@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Conciliación Novamotos</title>
+<style>
+  :root { --azul:#1f3864; --gris:#f3f4f6; --borde:#d1d5db; --ok:#166534; --mal:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; font-size:15px; color:#111827; background:#fff; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 4px 0 4px; color: var(--azul); }
+  h2 { font-size: 16px; margin: 22px 0 8px; color: var(--azul); }
+  p.sub { margin: 0 0 14px; color:#4b5563; }
+  .card { background: var(--gris); border:1px solid var(--borde); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  label { display:block; font-weight:bold; margin-bottom:2px; }
+  .ayuda { font-size: 12.5px; color:#4b5563; margin: 0 0 6px; }
+  input[type=file], input[type=number], input[type=text] { width:100%; padding:8px; border:1px solid var(--borde); border-radius:8px; background:#fff; font-size:15px; }
+  .fila { display:flex; gap:10px; } .fila > div { flex:1; }
+  button { background: var(--azul); color:#fff; border:0; border-radius:10px; padding:13px 16px; font-size:16px; font-weight:bold; width:100%; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  a.boton { display:block; text-align:center; background: var(--ok); color:#fff; text-decoration:none; border-radius:10px; padding:13px 16px; font-size:16px; font-weight:bold; margin:12px 0; }
+  pre#log { background:#111827; color:#e5e7eb; border-radius:8px; padding:10px; font-size:12.5px; white-space:pre-wrap; margin:12px 0 0; min-height: 0; }
+  pre#log:empty { display:none; }
+  table { border-collapse: collapse; width:100%; font-size:13.5px; }
+  th, td { padding: 6px 8px; border-bottom:1px solid var(--borde); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { background: var(--azul); color:#fff; font-weight:bold; }
+  .ok { color: var(--ok); font-weight:bold; } .mal { color: var(--mal); font-weight:bold; }
+  .nota { font-size:12.5px; color:#4b5563; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Conciliación Novamotos</h1>
+  <p class="sub">Metes los exportes de SICAR y sale el Excel con cada movimiento explicado, estado de resultados, cobros, banco e inventario.</p>
+  <p class="nota">🔒 Todo se procesa en este navegador. Los archivos no se suben a ningún servidor.</p>
+
+  <div class="card">
+    <label for="fU">1. Utilidad (SICAR)</label>
+    <p class="ayuda">Reportes › Utilidades por ventas, periodo desde 2023-01-01, Detalle = No.</p>
+    <input id="fU" type="file" accept=".xlsx,.xls">
+  </div>
+  <div class="card">
+    <label for="fC">2. articulosExportados (SICAR)</label>
+    <p class="ayuda">Procesos › Exportar, con y sin existencias.</p>
+    <input id="fC" type="file" accept=".xlsx,.xls">
+  </div>
+  <div class="card">
+    <label for="fL">3. Libro PROYECTO NOVAMOTOS (opcional, provisional)</label>
+    <p class="ayuda">De aquí salen los cobros (hoja «LER Pagos») y el banco (hoja «LER BAZ») mientras no tengamos el exporte de Tickets con forma de pago ni el estado de cuenta. Pesa ~20 MB: mejor desde una computadora. Sin él, se omiten Cobros y Banco.</p>
+    <input id="fL" type="file" accept=".xlsx,.xlsm">
+  </div>
+  <div class="card fila">
+    <div><label for="anio">Año</label><input id="anio" type="number" min="2020" max="2100"></div>
+    <div><label for="pref">Prefijo de hojas</label><input id="pref" type="text" value="LER"></div>
+  </div>
+
+  <button id="go" type="button">Generar</button>
+  <pre id="log"></pre>
+
+  <section id="res" hidden>
+    <a id="descarga" class="boton" href="#">Descargar Excel</a>
+    <div id="resumen"></div>
+  </section>
+  <p class="nota">Versión 1 · solo probada con Lerma. Las reglas viven al inicio del código de esta página (sección «REGLAS»).</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script>
+/* Sistema Novamotos v1 — motor (sucursal Lerma).
+ * De los exportes de SICAR a: movimientos explicados, estado de resultados, cobros por ticket, banco e inventario.
+ * Corre en el navegador (window.NM) y en Node (module.exports) para poder probarlo.
+ * Todas las reglas están en la sección REGLAS: si cambia una regla, se cambia solo ahí. */
+(function (root) {
+"use strict";
+
+/* ============================== REGLAS (una sola vez, aquí) ============================== */
+const TRASPASO = "Traspaso a sucursal", REGALO = "Regalo / obsequio", NCRED = "Nota de crédito";
+const GESTORIA = "Gestoría de placas", VENTA = "Venta";
+const REVISAR_COSTO = "Venta a costo (revisar)", REVISAR_CERO = "Ticket en cero (revisar)";
+const GESTORIA_PARES = [[500, 200], [250, 100]];            // (venta, costo) que SICAR registra en gestoría
+const NO_COBRABLES = new Set([TRASPASO, REGALO]);
+const TIPOS_NO_COBRO = new Set(["NOTA DE CREDITO", "REGALO", "TRASPASO", "CANCELADO"]); // renglones de Pagos que no son dinero
+const DERECHOS_GESTORIA = 1361;   // lo que se paga al gobierno por el trámite de placas; no es venta ni costo
+
+const WB = "(?![\\p{L}\\p{N}_])", WBS = "(?<![\\p{L}\\p{N}_])";   // \b que entiende acentos
+const BANCO_REGLAS = [   // [regex sobre el concepto, clase, rubros capturados que se consideran de acuerdo]
+  [/DEPOSITO (EN|DE) EFECTIVO/u, "Ingreso · venta en efectivo", ["VENTA"]],
+  [/LIQUIDACION AFILIACION/u, "Ingreso · venta con tarjeta", ["VENTA"]],
+  [/ABONO APLICACI|ABONO IVA DE TASA/u, "Reverso de comisión", ["COMISION", "OTROS", "VENTA"]],
+  [/COBRO (POR )?APLICACI[OÓ]N (DE )?TASA|COBRO IVA DE TASA/u, "Gasto · comisión de terminal", ["COMISION"]],
+  [new RegExp("CARGO DEVOLUCIONES|^DEV" + WB + "|DEVOLUCION", "u"), "Devolución", ["DEVOLUCION"]],
+  [/^PROPIAS|^TRASPASO \d{10,}/u, "Retiro del dueño / traspaso propio", ["PROPIAS"]],
+  [/TRANSPORTE|FLETE/u, "Gasto · transporte", ["TRANSPORTES"]],
+  [/^MECANICO/u, "Gasto · mecánico", ["MECANICO"]],
+  [/^SISTEMAS/u, "Gasto · sistemas", ["SISTEMAS"]],
+  [/EVENTO/u, "Gasto · eventos", ["EVENTO", "PUBLICIDAD"]],
+  [/REMODEL/u, "Gasto · remodelación", ["REMODELACION"]],
+  [new RegExp(WBS + "PED" + WB + "|PEDIDO|REFAC|REAFCC", "u"), "Compra de mercancía / refacciones", ["COMPRA", "COMPRAS"]],
+  [/^GASTO/u, "Gasto · operación", ["GASTOS", "OTROS"]],
+  [/TRANSFERENCIA INTERBANCARIA/u, "Ingreso · transferencia de cliente", ["VENTA"]],
+  [new RegExp("^(MOTO|TRAMITES MOTO|ENGANCHE|PAGO|ANTICIPO)" + WB, "u"), "Ingreso · cobro de cliente (concepto capturado)", ["VENTA"]],
+];
+
+function clasificar(r) {
+  const cli = String(r.cliente ?? "nan").toUpperCase();
+  if (r.doc === "Notas de Crédito") return [NCRED, "Documento NC de SICAR: resta de ventas y de costo."];
+  if (cli.startsWith("NOVAMOTOS")) return [TRASPASO, "Venta a otra sucursal con utilidad 0: sale del estado de resultados, solo mueve inventario."];
+  if (cli.includes("REGALO") || cli.includes("OBSEQUIO")) return [REGALO, "Salida de inventario sin venta: el costo es gasto de promoción."];
+  if (GESTORIA_PARES.some(([v, c]) => Math.abs(r.venta - v) < .5 && Math.abs(r.costo - c) < .5))
+    return [GESTORIA, "Trámite de placas: ingreso 500 / costo 200 (los 1,361 del gobierno no pasan por ventas)."];
+  if (r.venta <= 0) return [REVISAR_CERO, "Ticket sin venta: confirmar si fue cancelación o captura."];
+  if (Math.abs(r.utilidad) < .01) return [REVISAR_COSTO, "Venta a costo y sin ser traspaso ni regalo: revisar (posible error o robo)."];
+  return [VENTA, "Venta registrada en SICAR."];
+}
+
+function clasificarBanco(concepto, importe) {
+  const c = String(concepto ?? "None").toUpperCase().trim();
+  for (const [rx, clase, ok] of BANCO_REGLAS) if (rx.test(c)) return [clase, ok];
+  if (/^\d{20,}$/.test(c) && [1361, 822, 941].includes(Math.round(Math.abs(importe)))) return ["Gasto · gestoría (pago al gobierno)", ["GESTORIA"]];
+  return [importe > 0 ? "Ingreso por clasificar" : "Egreso por clasificar", null];
+}
+
+/* ============================== utilidades ============================== */
+const MS_DIA = 86400000;
+function money(s) {
+  if (typeof s === "number") return s;
+  const t = String(s ?? "").replace(/\$/g, "").replace(/,/g, "").trim();
+  return t === "" ? NaN : Number(t);
+}
+function toNum(v) { return typeof v === "number" ? v : (v === null || v === undefined || String(v).trim() === "" ? NaN : Number(String(v).trim())); }
+// Las fechas son "ingenuas" (sin zona horaria): se guardan como Date en UTC y se leen siempre con getUTC*.
+function serialADate(n) { return new Date(Math.round((n - 25569) * 86400) * 1000); }
+function toDate(v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  if (typeof v === "number") return v > 20000 && v < 100000 ? serialADate(v) : null;
+  const t = String(v).trim(); let m;
+  if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/)))
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
+  if ((m = t.match(/^(\d{2})[-/](\d{2})[-/](\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/)))   // El libro mezcla 'AAAA-MM-DD' y 'DD-MM-AAAA' como texto
+    return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
+  return null;
+}
+const p2 = (n) => String(n).padStart(2, "0");
+const fmtDia = (d) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;
+const fmtMes = (d) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}`;
+const fmt0 = (x) => Math.round(x).toLocaleString("en-US");
+const fin = (x) => (Number.isFinite(x) ? x : 0);
+const celda = (r, i) => { const v = r[i]; return v === undefined || v === "" ? null : v; };
+
+/* ============================== lectores ============================== */
+// rows = hoja como arreglo de arreglos, empezando en A1 (la fila 1 de Excel es rows[0])
+function leerUtilidad(rows) {
+  const out = []; let tot = {};
+  for (let i = 5; i < rows.length; i++) {            // el reporte arranca en el renglón 6
+    const r = rows[i] || [];
+    const A = celda(r, 0);
+    if (["Tickets", "Notas de Crédito", "Remisiones", "Factura CFDI"].includes(A) && celda(r, 15) !== null) {
+      const fecha = toDate(celda(r, 3));
+      if (fecha) out.push({ doc: A, fecha, folio: celda(r, 4), cliente: celda(r, 6), folio_f: celda(r, 12),
+                            venta: money(celda(r, 15)), costo: money(celda(r, 20)), utilidad: money(celda(r, 24)) });
+    }
+    if (celda(r, 11) === "TOTALES") {
+      const n = rows[i + 2] || [];
+      tot = { venta: money(celda(n, 11)), costo: money(celda(n, 18)), utilidad: money(celda(n, 22)) };
+    }
+  }
+  out.forEach((r, k) => (r._k = k));
+  out.sort((a, b) => a.fecha - b.fecha || a._k - b._k);     // orden estable por fecha
+  for (const r of out) { [r.clase, r.explicacion] = clasificar(r); r.mes = fmtMes(r.fecha); r.nc_ticket = null; r.nc_aplicada = 0; }
+  return { df: out, tot };
+}
+
+// Liga cada NC a su ticket: mismo cliente, ticket de hasta 90 días antes (o 7 después), venta >= NC.
+function ligarNC(df) {
+  const tk = df.filter((r) => r.doc === "Tickets");
+  const key = (x) => String(x ?? "nan").toUpperCase().trim();
+  for (const n of df.filter((r) => r.doc === "Notas de Crédito")) {
+    const c = tk.filter((t) => key(t.cliente) === key(n.cliente) && t.fecha <= n.fecha.getTime() + 7 * MS_DIA
+                              && t.fecha >= n.fecha.getTime() - 90 * MS_DIA && t.venta >= n.venta - .5);
+    if (c.length) {
+      let k = c[0], mejor = Math.abs(c[0].fecha - n.fecha);
+      for (const t of c) { const d = Math.abs(t.fecha - n.fecha); if (d < mejor) { mejor = d; k = t; } }
+      n.nc_ticket = toNum(k.folio); k.nc_aplicada += n.venta;
+    }
+  }
+  return df;
+}
+
+// rows = arreglo de objetos con los encabezados del catálogo (articulosExportados)
+function leerCatalogo(rows) {
+  const s = (v) => (v === null || v === undefined ? "" : String(v));
+  const inv = [];
+  for (const a of rows) {
+    const ex = fin(toNum(a["EXIST."])), pc = fin(toNum(a["PRECIO COMPRA"]));
+    if (!(ex > 0)) continue;
+    const dep = s(a["DEPARTAMENTO"]), cat = s(a["CATEGORIA"]);
+    let alerta = "";
+    if (dep.toUpperCase() === "SERVICIOS") alerta = "Servicio con existencia: no es inventario";
+    else if (dep.toUpperCase() === "SIN DEFINIR" || cat.toUpperCase() === "SIN DEFINIR") alerta = "Sin clasificar";
+    inv.push({ CLAVE: s(a["CLAVE"]), DESCRIPCION: s(a["DESCRIPCION"]), DEPARTAMENTO: dep, CATEGORIA: cat, EXIST: ex, PRECIO: pc, alerta });
+  }
+  return inv;
+}
+
+// LER Pagos: renglón 12 en adelante; folio = col G, cobrado = col C, tipo = col D
+function leerCobros(rows) {
+  const out = [];
+  for (let i = 11; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const folio = toNum(r[6]), cob = toNum(r[2]);
+    if (Number.isFinite(folio) && Number.isFinite(cob)) out.push({ folio: Math.trunc(folio), cobrado: cob, tipo: String(r[3] ?? "None").trim().toUpperCase() });
+  }
+  return out;
+}
+
+// LER BAZ: renglón 6 en adelante; op = B, rubro = D, fecha = E, concepto = G, importe = I
+function leerBanco(rows, anio) {
+  const out = [];
+  for (let i = 5; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const f = toDate(r[4]), imp = toNum(r[8]);
+    if (f && f.getUTCFullYear() === anio && Number.isFinite(imp)) {
+      const [clase, ok] = clasificarBanco(r[6], imp);
+      const rubro = String(r[3] ?? "None").trim().toUpperCase();
+      out.push({ op: r[1], fecha: f, concepto: r[6], importe: imp, clase, rubro, coincide: ok === null ? "—" : (ok.includes(rubro) ? "Sí" : "No") });
+    }
+  }
+  return out;
+}
+
+/* ============================== cálculo (lo que luego se escribe como fórmula) ============================== */
+function calcular(df, tot, inv, cobros, banco, anio) {
+  const conLibro = cobros !== null && banco !== null;
+  cobros = cobros || []; banco = banco || [];
+  const tickets = df.filter((r) => r.doc === "Tickets");
+  const ty = tickets.filter((r) => r.fecha.getUTCFullYear() === anio);
+  // cobros por folio
+  const cob = cobros.filter((c) => !TIPOS_NO_COBRO.has(c.tipo));
+  const porFolio = new Map(), bonoFolio = new Map(), medios = new Map();
+  for (const c of cob) {
+    porFolio.set(c.folio, (porFolio.get(c.folio) || 0) + c.cobrado);
+    if (c.tipo.startsWith("BONO")) bonoFolio.set(c.folio, (bonoFolio.get(c.folio) || 0) + c.cobrado);
+    if (!medios.has(c.folio)) medios.set(c.folio, new Map());
+    const m = medios.get(c.folio); m.set(c.tipo, (m.get(c.tipo) || 0) + c.cobrado);
+  }
+  // Un BONO (p. ej. de Maxikash) es dinero cobrado; salvo cuando es la propia nota de crédito del ticket (mismo monto):
+  // ahí el libro lo anota como "BONO" y SICAR como NC, y contarlo dos veces inflaría el cobro.
+  const cobradoDe = (f, nc) => (porFolio.get(f) || 0) - Math.min(bonoFolio.get(f) || 0, nc);
+  const textoMedios = (f) => medios.has(f) ? [...medios.get(f).entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([t, v]) => `${t} ${fmt0(v)}`).join(" + ") : "";
+  const filasCobro = !conLibro ? [] : ty.map((r) => {
+    const f = Math.trunc(toNum(r.folio)), neta = r.venta - r.nc_aplicada, h = cobradoDe(f, r.nc_aplicada);
+    const gob = (r.clase === GESTORIA && Math.abs(neta - h + DERECHOS_GESTORIA) < 1.5) ? DERECHOS_GESTORIA : 0;
+    const dif = neta - h + gob;
+    const estado = NO_COBRABLES.has(r.clase) ? "No requiere cobro"
+      : Math.abs(dif) <= 1 ? (gob > 0 ? "Cuadra (incluye derechos del gobierno)" : "Cuadra") : (dif > 0 ? "Saldo por cobrar" : "Cobrado de más");
+    return { r, f, neta, h, gob, dif, estado, medios: textoMedios(f) };
+  });
+  // excepciones
+  const ex = [];
+  const todosFolios = new Set(tickets.map((t) => toNum(t.folio)).filter(Number.isFinite).map(Math.trunc));
+  const folAnio = ty.map((t) => toNum(t.folio)).filter(Number.isFinite);
+  if (folAnio.length) {
+    const mn = Math.trunc(Math.min(...folAnio)), mx = Math.trunc(Math.max(...folAnio));
+    for (let f = mn; f <= mx; f++) if (!todosFolios.has(f))
+      ex.push(["Folio sin ticket en SICAR (cancelado)", `Folio ${f}`, "El libro debe explicarlo como cancelación; confirmar con el CFDI si hubo factura.", null]);
+  }
+  for (const r of df) if ((r.clase === REVISAR_COSTO || r.clase === REVISAR_CERO) && r.fecha.getUTCFullYear() === anio)
+    ex.push([r.clase, `Folio ${r.folio}`, `${r.cliente} — ${fmtDia(r.fecha)}`, r.venta]);
+  for (const r of df) if (r.doc === "Notas de Crédito" && r.nc_ticket === null)
+    ex.push(["NC sin ticket ligado", String(r.folio_f ?? ""), `${r.cliente} — ${fmtDia(r.fecha)}: no se halló ticket del mismo cliente en 90 días`, r.venta]);
+  for (const r of inv) if (r.alerta) ex.push(["Inventario: " + r.alerta.toLowerCase(), r.CLAVE.slice(0, 22), r.DESCRIPCION, r.EXIST * r.PRECIO]);
+  for (const x of filasCobro) {
+    if (NO_COBRABLES.has(x.r.clase) || Math.abs(x.dif) <= 1) continue;
+    ex.push(["Cobro: " + (x.dif > 0 ? "saldo por cobrar" : "cobrado de más"), `Folio ${x.f}`,
+             `${x.r.cliente} — ${x.r.clase} — venta neta ${fmt0(x.neta)}, cobrado ${fmt0(x.h)}; ${x.medios || "sin cobros capturados"}`, x.dif]);
+  }
+  for (const b of banco) if (b.clase.includes("por clasificar")) ex.push(["Banco por clasificar", `Op ${b.op}`, `${fmtDia(b.fecha)} ${b.concepto}`, b.importe]);
+  return { filasCobro, ex };
+}
+
+/* ============================== libro de salida (ExcelJS) ============================== */
+const MONEY = "#,##0.00;(#,##0.00);-", PCT = "0.0%;(0.0%);-";
+const colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+
+function construir(ExcelJS, df, tot, inv, cobros, banco, anio) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Sistema Novamotos v1"; wb.calcProperties = { fullCalcOnLoad: true };
+  const A = (o) => ({ name: "Arial", size: 10, ...o });
+  const BASE = A({}), BLUE = A({ color: { argb: "FF0000FF" } }), BOLD = A({ bold: true }), SMALL = A({ size: 9, italic: true });
+  const HF = A({ bold: true, color: { argb: "FFFFFFFF" } });
+  const put = (ws, r, c, v, o = {}) => {
+    const cell = ws.getCell(r, c);
+    if (o.f) cell.value = { formula: o.f, result: v };
+    else if (v !== null && v !== undefined && !(typeof v === "number" && Number.isNaN(v))) cell.value = v;
+    cell.font = o.font || BASE; if (o.fmt) cell.numFmt = o.fmt; return cell;
+  };
+  const encabezado = (ws, fila, titulos, anchos) => {
+    titulos.forEach((t, j) => { const c = ws.getCell(fila, j + 1); c.value = t; c.font = HF; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F3864" } }; c.alignment = { wrapText: true, vertical: "middle" }; });
+    if (anchos) anchos.forEach((w, j) => (ws.getColumn(j + 1).width = w));
+    ws.views = [{ state: "frozen", ySplit: fila }];
+  };
+  const conLibro = cobros !== null && banco !== null;
+  const { filasCobro, ex } = calcular(df, tot, inv, cobros, banco, anio);
+
+  // ---- LEEME
+  let ws = wb.addWorksheet("LEEME");
+  const texto = [
+    ["Sistema Novamotos v1 — sucursal Lerma", BOLD],
+    ["Entra: exportes de SICAR. Sale: cada movimiento explicado, estado de resultados, cobros por ticket, banco e inventario.", BASE], ["", BASE],
+    ["INPUT", BOLD],
+    ["1. Utilidad (Reportes > Utilidades por ventas, periodo desde 2023-01-01, Detalle = No).", BASE],
+    ["2. articulosExportados (Procesos > Exportar, con y sin existencias).", BASE],
+    ["3. Provisional: cobros y banco salen de las hojas LER Pagos y LER BAZ del libro PROYECTO NOVAMOTOS hasta tener el exporte de Tickets (F. Pago) y el estado de cuenta.", BASE], ["", BASE],
+    ["REGLAS (una sola vez, al inicio del código de la página)", BOLD],
+    ["Folio: cada ticket de SICAR existe una vez; los huecos de folio son tickets cancelados y salen en Excepciones.", BASE],
+    ["Nota de crédito: documento de SICAR; resta de ventas y costo y se liga al ticket por cliente, fecha y monto.", BASE],
+    ["Traspaso: cliente 'NOVAMOTOS <sucursal>' con utilidad 0 → fuera del estado de resultados (solo inventario).", BASE],
+    ["Regalo/obsequio: cliente 'REGALO OBSEQUIO' → venta 0 y su costo es gasto de promoción.", BASE],
+    ["Gestoría: tickets de 500/200 (250/100) → ingreso 500, costo 200; los 1,361 del gobierno no son venta ni costo.", BASE],
+    ["Cobros: lo cobrado en cada ticket debe igualar venta menos NC (en gestoría se descuentan los $1,361 del gobierno; un BONO cuenta como cobro, salvo que sea la propia NC); diferencias de $1 o menos se toman como redondeo; si no, queda 'Saldo por cobrar' o 'Cobrado de más'.", BASE],
+    ["Banco: el concepto del movimiento decide su clase (depósito, liquidación de tarjeta, comisión, devolución, propias, gasto).", BASE], ["", BASE],
+    ["LÍMITES DE ESTA VERSIÓN", BOLD],
+    ["Solo Lerma. Sin Detalle = Sí en el Utilidad no se separa moto / accesorio / servicio. Los medios de pago finos (Maxikash, Atrato…) siguen viniendo del libro.", BASE],
+    ["Celdas en azul = dato capturado del reporte de SICAR; en negro = fórmula.", BASE],
+  ];
+  texto.forEach(([t, f], i) => put(ws, i + 1, 1, t, { font: f }));
+  ws.getColumn(1).width = 140;
+
+  // ---- Movimientos
+  ws = wb.addWorksheet("Movimientos");
+  encabezado(ws, 1, ["Documento", "Fecha", "Mes", "Folio", "Cliente", "Folio factura", "Venta c/IVA (SICAR)", "Costo (SICAR)", "Utilidad (SICAR)", "Clase",
+                     "Venta para ER", "Costo para ER", "Gasto promoción", "Traspaso al costo", "NC aplicada al ticket", "Explicación"],
+             [16, 17, 9, 9, 34, 12, 15, 15, 15, 24, 15, 15, 14, 14, 12, 70]);
+  const mov = df.map((r, i) => {
+    const x = i + 2, fuera = r.clase === TRASPASO || r.clase === REGALO, nc = r.doc === "Notas de Crédito";
+    const K = fuera ? 0 : (nc ? -fin(r.venta) : fin(r.venta)), L = fuera ? 0 : (nc ? -fin(r.costo) : fin(r.costo));
+    const M = r.clase === REGALO ? fin(r.costo) : 0, N = r.clase === TRASPASO ? fin(r.costo) : 0;
+    [r.doc, r.fecha, r.mes, r.folio, r.cliente, r.folio_f].forEach((v, j) => put(ws, x, j + 1, v));
+    ws.getCell(x, 2).numFmt = "yyyy-mm-dd hh:mm";
+    put(ws, x, 7, r.venta, { font: BLUE, fmt: MONEY }); put(ws, x, 8, r.costo, { font: BLUE, fmt: MONEY }); put(ws, x, 9, r.utilidad, { font: BLUE, fmt: MONEY });
+    put(ws, x, 10, r.clase);
+    put(ws, x, 11, K, { f: `IF(OR(J${x}="${TRASPASO}",J${x}="${REGALO}"),0,IF(A${x}="Notas de Crédito",-G${x},G${x}))`, fmt: MONEY });
+    put(ws, x, 12, L, { f: `IF(OR(J${x}="${TRASPASO}",J${x}="${REGALO}"),0,IF(A${x}="Notas de Crédito",-H${x},H${x}))`, fmt: MONEY });
+    put(ws, x, 13, M, { f: `IF(J${x}="${REGALO}",H${x},0)`, fmt: MONEY });
+    put(ws, x, 14, N, { f: `IF(J${x}="${TRASPASO}",H${x},0)`, fmt: MONEY });
+    if (r.nc_ticket !== null) put(ws, x, 15, Math.trunc(r.nc_ticket));
+    put(ws, x, 16, r.explicacion);
+    return { r, K, L, M, N, nc };
+  });
+  const last = df.length + 1, rng = (c) => `Movimientos!$${c}$2:$${c}$${last}`;
+
+  // ---- ER mensual
+  ws = wb.addWorksheet("ER_mensual");
+  put(ws, 1, 1, "Estado de resultados mensual — Lerma (de SICAR)", { font: BOLD });
+  encabezado(ws, 3, ["Mes", "Ventas brutas", "Notas de crédito", "Ventas netas", "Costo de venta", "Utilidad bruta", "Margen", "Regalos (gasto promoción)", "Utilidad tras regalos", "Traspasos salientes (memo, al costo)"],
+             [10, 16, 16, 16, 16, 16, 9, 18, 18, 20]);
+  const meses = [...new Set(df.map((r) => r.mes))].sort(), r0 = 4;
+  const T = { B: 0, C: 0, D: 0, E: 0, F: 0, H: 0, I: 0, J: 0 }, er = [];
+  meses.forEach((m, k) => {
+    const x = r0 + k, mm = mov.filter((o) => o.r.mes === m);
+    const B = mm.filter((o) => !o.nc).reduce((s, o) => s + o.K, 0), C = mm.filter((o) => o.nc).reduce((s, o) => s + o.K, 0);
+    const E = mm.reduce((s, o) => s + o.L, 0), H = mm.reduce((s, o) => s + o.M, 0), J = mm.reduce((s, o) => s + o.N, 0);
+    const D = B + C, F = D - E, G = D === 0 ? 0 : F / D, I = F - H;
+    put(ws, x, 1, m);
+    put(ws, x, 2, B, { f: `SUMIFS(${rng("K")},${rng("C")},$A${x},${rng("A")},"<>Notas de Crédito")`, fmt: MONEY });
+    put(ws, x, 3, C, { f: `SUMIFS(${rng("K")},${rng("C")},$A${x},${rng("A")},"Notas de Crédito")`, fmt: MONEY });
+    put(ws, x, 4, D, { f: `B${x}+C${x}`, fmt: MONEY });
+    put(ws, x, 5, E, { f: `SUMIFS(${rng("L")},${rng("C")},$A${x})`, fmt: MONEY });
+    put(ws, x, 6, F, { f: `D${x}-E${x}`, fmt: MONEY });
+    put(ws, x, 7, G, { f: `IF(D${x}=0,0,F${x}/D${x})`, fmt: PCT });
+    put(ws, x, 8, H, { f: `SUMIFS(${rng("M")},${rng("C")},$A${x})`, fmt: MONEY });
+    put(ws, x, 9, I, { f: `F${x}-H${x}`, fmt: MONEY });
+    put(ws, x, 10, J, { f: `SUMIFS(${rng("N")},${rng("C")},$A${x})`, fmt: MONEY });
+    T.B += B; T.C += C; T.D += D; T.E += E; T.F += F; T.H += H; T.I += I; T.J += J; er.push({ mes: m, B, C, D, E, F, H, I, J });
+  });
+  const rl = r0 + meses.length - 1, rt = rl + 1;
+  put(ws, rt, 1, "TOTAL", { font: BOLD });
+  [[2, "B"], [3, "C"], [4, "D"], [5, "E"], [6, "F"], [8, "H"], [9, "I"], [10, "J"]].forEach(([j, k]) => put(ws, rt, j, T[k], { f: `SUM(${colL(j)}${r0}:${colL(j)}${rl})`, font: BOLD, fmt: MONEY }));
+  put(ws, rt, 7, T.D === 0 ? 0 : T.F / T.D, { f: `IF(D${rt}=0,0,F${rt}/D${rt})`, font: BOLD, fmt: PCT });
+  const c0 = rt + 3;
+  put(ws, c0 - 1, 1, "Cuadre contra los TOTALES del reporte de SICAR", { font: BOLD });
+  ["", "Reconstruido", "Reporte SICAR", "Diferencia"].forEach((t, j) => put(ws, c0, j + 1, t, { font: BOLD }));
+  const sumG = (col, nc) => df.filter((r) => (r.doc === "Notas de Crédito") === nc).reduce((s, r) => s + fin(r[col]), 0);
+  const recV = sumG("venta", false) - sumG("venta", true), recC = sumG("costo", false) - sumG("costo", true), recU = recV - recC;
+  const cuadre = [["Ventas", `SUMIFS(${rng("G")},${rng("A")},"<>Notas de Crédito")-SUMIFS(${rng("G")},${rng("A")},"Notas de Crédito")`, recV, tot.venta],
+                  ["Costo", `SUMIFS(${rng("H")},${rng("A")},"<>Notas de Crédito")-SUMIFS(${rng("H")},${rng("A")},"Notas de Crédito")`, recC, tot.costo],
+                  ["Utilidad", `B${c0 + 1}-B${c0 + 2}`, recU, tot.utilidad]];
+  const cuadreRes = [];
+  cuadre.forEach(([t, f, rec, sic], k) => {
+    const x = c0 + 1 + k; put(ws, x, 1, t); put(ws, x, 2, rec, { f, fmt: MONEY }); put(ws, x, 3, sic, { font: BLUE, fmt: MONEY });
+    put(ws, x, 4, rec - sic, { f: `B${x}-C${x}`, fmt: MONEY }); cuadreRes.push({ concepto: t, reconstruido: rec, sicar: sic, diferencia: rec - sic });
+  });
+  put(ws, c0 + 5, 1, "Fuente del reporte SICAR: renglón TOTALES del archivo Utilidad.", { font: SMALL });
+
+  // ---- Cobros (solo si hay libro)
+  let cobrosRes = null, bancoRes = null;
+  if (conLibro) {
+  ws = wb.addWorksheet(`Cobros_${anio}`);
+  put(ws, 1, 1, `Cobros por ticket ${anio} — cobrado (libro, provisional) contra venta de SICAR menos NC`, { font: BOLD });
+  encabezado(ws, 3, ["Folio", "Fecha", "Cliente", "Clase", "Venta SICAR", "NC aplicada", "Venta neta", "Cobrado", "Por cuenta del gobierno", "Diferencia", "Estado", "Medios de pago (libro)"],
+             [8, 12, 34, 24, 14, 12, 14, 14, 14, 14, 24, 60]);
+  filasCobro.forEach((o, k) => {
+    const x = 4 + k, r = o.r;
+    put(ws, x, 1, o.f); put(ws, x, 2, r.fecha, { fmt: "yyyy-mm-dd" }); put(ws, x, 3, r.cliente); put(ws, x, 4, r.clase);
+    put(ws, x, 5, r.venta, { font: BLUE, fmt: MONEY }); put(ws, x, 6, r.nc_aplicada, { font: BLUE, fmt: MONEY });
+    put(ws, x, 7, o.neta, { f: `E${x}-F${x}`, fmt: MONEY }); put(ws, x, 8, o.h, { font: BLUE, fmt: MONEY });
+    put(ws, x, 9, o.gob, { f: `IF(AND(D${x}="${GESTORIA}",ABS(G${x}-H${x}+$O$12)<1.5),$O$12,0)`, fmt: MONEY });
+    put(ws, x, 10, o.dif, { f: `G${x}-H${x}+I${x}`, fmt: MONEY });
+    put(ws, x, 11, o.estado, { f: `IF(OR(D${x}="${TRASPASO}",D${x}="${REGALO}"),"No requiere cobro",IF(ABS(J${x})<=1,IF(I${x}>0,"Cuadra (incluye derechos del gobierno)","Cuadra"),IF(J${x}>0,"Saldo por cobrar","Cobrado de más")))` });
+    put(ws, x, 12, o.medios);
+  });
+  const fc = 3 + filasCobro.length, estados = ["Cuadra", "Cuadra (incluye derechos del gobierno)", "Saldo por cobrar", "Cobrado de más", "No requiere cobro"];
+  put(ws, 3, 14, "Resumen", { font: BOLD });
+  cobrosRes = {};
+  estados.forEach((e, k) => { const n = filasCobro.filter((o) => o.estado === e).length; cobrosRes[e] = n; put(ws, 4 + k, 14, e); put(ws, 4 + k, 15, n, { f: `COUNTIF($K$4:$K$${fc},N${4 + k})` }); });
+  const sumEstado = (e) => filasCobro.filter((o) => o.estado === e).reduce((s, o) => s + o.dif, 0);
+  cobrosRes.saldoPorCobrar = sumEstado("Saldo por cobrar"); cobrosRes.cobradoDeMas = sumEstado("Cobrado de más");
+  put(ws, 9, 14, "Saldo por cobrar ($)"); put(ws, 9, 15, cobrosRes.saldoPorCobrar, { f: `SUMIFS($J$4:$J$${fc},$K$4:$K$${fc},"Saldo por cobrar")`, fmt: MONEY });
+  put(ws, 10, 14, "Cobrado de más ($)"); put(ws, 10, 15, cobrosRes.cobradoDeMas, { f: `SUMIFS($J$4:$J$${fc},$K$4:$K$${fc},"Cobrado de más")`, fmt: MONEY });
+  put(ws, 12, 14, "Derechos de gestoría al gobierno ($)"); put(ws, 12, 15, DERECHOS_GESTORIA, { font: BLUE, fmt: MONEY });
+  put(ws, 13, 14, "Dato de Fer (29-nov-2026): de cada $1,861 cobrado, $1,361 es del gobierno.", { font: SMALL });
+  ws.getColumn(14).width = 38; ws.getColumn(15).width = 16;
+
+  // ---- Banco
+  ws = wb.addWorksheet(`Banco_${anio}`);
+  put(ws, 1, 1, `Banco ${anio} — clase por regla contra rubro capturado a mano (provisional, del libro)`, { font: BOLD });
+  encabezado(ws, 3, ["Operación", "Fecha", "Concepto", "Importe", "Clase (regla)", "Rubro capturado", "¿Coincide?"], [10, 12, 52, 14, 34, 16, 11]);
+  banco.forEach((b, k) => {
+    const x = 4 + k; put(ws, x, 1, b.op); put(ws, x, 2, b.fecha, { fmt: "yyyy-mm-dd" }); put(ws, x, 3, b.concepto);
+    put(ws, x, 4, b.importe, { font: BLUE, fmt: MONEY }); put(ws, x, 5, b.clase); put(ws, x, 6, b.rubro); put(ws, x, 7, b.coincide);
+  });
+  const fb = 3 + banco.length, si = banco.filter((b) => b.coincide === "Sí").length, no = banco.filter((b) => b.coincide === "No").length, sin = banco.filter((b) => b.coincide === "—").length;
+  put(ws, 3, 9, "Resumen", { font: BOLD });
+  put(ws, 4, 9, "Movimientos con regla"); put(ws, 4, 10, si + no, { f: `COUNTIF($G$4:$G$${fb},"Sí")+COUNTIF($G$4:$G$${fb},"No")` });
+  put(ws, 5, 9, "Coinciden con el rubro capturado"); put(ws, 5, 10, si, { f: `COUNTIF($G$4:$G$${fb},"Sí")` });
+  put(ws, 6, 9, "% de acuerdo"); put(ws, 6, 10, si + no === 0 ? 0 : si / (si + no), { f: "IF(J4=0,0,J5/J4)", fmt: PCT });
+  put(ws, 7, 9, "Por clasificar (a mano)"); put(ws, 7, 10, sin, { f: `COUNTIF($G$4:$G$${fb},"—")` });
+  ws.getColumn(9).width = 32;
+  bancoRes = { filas: banco.length, conRegla: si + no, coinciden: si, pct: si + no === 0 ? 0 : si / (si + no), porClasificar: sin };
+
+  }
+  // ---- Inventario
+  ws = wb.addWorksheet("Inventario");
+  put(ws, 1, 1, "Inventario a costo (existencia × precio de compra sin IVA), de articulosExportados", { font: BOLD });
+  encabezado(ws, 3, ["Clave", "Descripción", "Departamento", "Categoría", "Existencia", "Costo unitario", "Valor", "Alerta"], [26, 36, 16, 16, 11, 14, 15, 40]);
+  const invOrd = inv.map((r, i) => ({ r, i })).sort((a, b) => (a.r.DEPARTAMENTO < b.r.DEPARTAMENTO ? -1 : a.r.DEPARTAMENTO > b.r.DEPARTAMENTO ? 1 : a.i - b.i)).map((o) => o.r);
+  invOrd.forEach((r, k) => {
+    const x = 4 + k; put(ws, x, 1, r.CLAVE); put(ws, x, 2, r.DESCRIPCION); put(ws, x, 3, r.DEPARTAMENTO); put(ws, x, 4, r.CATEGORIA);
+    put(ws, x, 5, r.EXIST, { font: BLUE }); put(ws, x, 6, r.PRECIO, { font: BLUE, fmt: MONEY });
+    put(ws, x, 7, r.EXIST * r.PRECIO, { f: `E${x}*F${x}`, fmt: MONEY }); put(ws, x, 8, r.alerta);
+  });
+  const fi = 3 + inv.length, deps = [...new Set(inv.map((r) => r.DEPARTAMENTO).filter((d) => d !== ""))].sort();
+  put(ws, 3, 10, "Departamento", { font: BOLD }); put(ws, 3, 11, "Valor", { font: BOLD });
+  const valDep = (d) => inv.filter((r) => r.DEPARTAMENTO === d).reduce((s, r) => s + r.EXIST * r.PRECIO, 0);
+  deps.forEach((d, k) => { put(ws, 4 + k, 10, d); put(ws, 4 + k, 11, valDep(d), { f: `SUMIFS($G$4:$G$${fi},$C$4:$C$${fi},J${4 + k})`, fmt: MONEY }); });
+  const kt = 4 + deps.length, invTotal = inv.reduce((s, r) => s + r.EXIST * r.PRECIO, 0), invServ = valDep("SERVICIOS");
+  put(ws, kt, 10, "TOTAL", { font: BOLD }); put(ws, kt, 11, invTotal, { f: `SUM($G$4:$G$${fi})`, fmt: MONEY });
+  put(ws, kt + 1, 10, "Sin servicios"); put(ws, kt + 1, 11, invTotal - invServ, { f: `K${kt}-SUMIFS($G$4:$G$${fi},$C$4:$C$${fi},"SERVICIOS")`, fmt: MONEY });
+  ws.getColumn(10).width = 18; ws.getColumn(11).width = 16;
+
+  // ---- Excepciones
+  ws = wb.addWorksheet("Excepciones");
+  encabezado(ws, 1, ["Tipo", "Referencia", "Detalle", "Monto"], [34, 22, 90, 16]);
+  ex.forEach((e, k) => { e.forEach((v, j) => put(ws, 2 + k, j + 1, v)); ws.getCell(2 + k, 4).numFmt = MONEY; });
+
+  const clases = {}; df.forEach((r) => (clases[r.clase] = (clases[r.clase] || 0) + 1));
+  const excTipos = {}; ex.forEach((e) => (excTipos[e[0]] = (excTipos[e[0]] || 0) + 1));
+  return { wb, resumen: { movimientos: df.length, ncLigadas: df.filter((r) => r.nc_ticket !== null).length, ncTotal: df.filter((r) => r.doc === "Notas de Crédito").length,
+                          clases, er, erTotal: T, cuadre: cuadreRes, cobros: cobrosRes, banco: bancoRes,
+                          inventario: { total: invTotal, sinServicios: invTotal - invServ }, excepciones: ex.length, excTipos } };
+}
+
+/* ============================== lectura de hojas (SheetJS) ============================== */
+// Convierte una hoja en arreglo de arreglos que empieza en A1, sin importar dónde arranque su rango.
+function hoja2d(XLSX, ws, maxCols) {
+  const rg = XLSX.utils.decode_range(ws["!ref"] || "A1");
+  rg.s.r = 0; rg.s.c = 0; if (maxCols) rg.e.c = Math.min(rg.e.c, maxCols - 1);
+  ws["!ref"] = XLSX.utils.encode_range(rg);
+  return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
+}
+function hojaObjetos(XLSX, ws) { return XLSX.utils.sheet_to_json(ws, { raw: true, defval: null }); }
+
+root.NM = { hoja2d, hojaObjetos, leerUtilidad, ligarNC, leerCatalogo, leerCobros, leerBanco, construir, calcular, clasificar, clasificarBanco, toDate, fmtDia,
+            reglas: { TRASPASO, REGALO, NCRED, GESTORIA, VENTA, REVISAR_COSTO, REVISAR_CERO, DERECHOS_GESTORIA } };
+if (typeof module !== "undefined" && module.exports) module.exports = root.NM;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const tick = () => new Promise((r) => setTimeout(r, 30));
+  const log = (m) => { $("log").textContent += m + "\n"; };
+  const dinero = (x) => { x = Math.abs(x) < 0.005 ? 0 : x; return (x < 0 ? "-$" : "$") + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  $("anio").value = new Date().getFullYear();
+  let urlAnterior = null;
+
+  function buscarHoja(nombres, buscado) {
+    const b = buscado.trim().toLowerCase();
+    return nombres.find((n) => n.trim().toLowerCase() === b) || null;
+  }
+
+  function celdaTexto(t, cls) { const td = document.createElement("td"); td.textContent = t; if (cls) td.className = cls; return td; }
+  function tabla(encabezados, filas) {
+    const t = document.createElement("table"), h = t.createTHead().insertRow();
+    encabezados.forEach((e) => { const th = document.createElement("th"); th.textContent = e; h.appendChild(th); });
+    const b = t.createTBody();
+    filas.forEach((f) => { const tr = b.insertRow(); f.forEach((v) => tr.appendChild(celdaTexto(v.t ?? v, v.c))); });
+    return t;
+  }
+  function titulo(txt) { const h = document.createElement("h2"); h.textContent = txt; return h; }
+
+  function pintar(r, nombreArchivo) {
+    const c = $("resumen"); c.replaceChildren();
+    const maxDif = Math.max(...r.cuadre.map((x) => Math.abs(x.diferencia)));
+    const p = document.createElement("p"); p.className = maxDif < 0.5 ? "ok" : "mal";
+    p.textContent = maxDif < 0.5 ? "✔ El estado de resultados cuadra con los TOTALES de SICAR (diferencia 0)." : "✖ No cuadra con los TOTALES de SICAR: revisar.";
+    c.appendChild(p);
+    c.appendChild(tabla(["Cuadre", "Reconstruido", "SICAR", "Diferencia"], r.cuadre.map((x) => [x.concepto, dinero(x.reconstruido), dinero(x.sicar), dinero(x.diferencia)])));
+
+    const porAnio = {};
+    r.er.forEach((m) => { const a = m.mes.slice(0, 4); const o = (porAnio[a] = porAnio[a] || { D: 0, E: 0, F: 0, H: 0, I: 0 }); o.D += m.D; o.E += m.E; o.F += m.F; o.H += m.H; o.I += m.I; });
+    c.appendChild(titulo("Estado de resultados por año"));
+    c.appendChild(tabla(["Año", "Ventas netas", "Costo", "Utilidad", "Tras regalos"], Object.keys(porAnio).sort().map((a) => [a, dinero(porAnio[a].D), dinero(porAnio[a].E), dinero(porAnio[a].F), dinero(porAnio[a].I)])));
+
+    c.appendChild(titulo(`Movimientos explicados (${r.movimientos})`));
+    c.appendChild(tabla(["Clase", "Núm."], Object.entries(r.clases).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, String(v)])));
+    const nota = document.createElement("p"); nota.className = "nota"; nota.textContent = `Notas de crédito ligadas a su ticket: ${r.ncLigadas} de ${r.ncTotal}.`; c.appendChild(nota);
+
+    if (r.cobros) {
+      c.appendChild(titulo("Cobros por ticket"));
+      const f = ["Cuadra", "Cuadra (incluye derechos del gobierno)", "No requiere cobro"].map((k) => [k, String(r.cobros[k])]);
+      f.push([{ t: "Saldo por cobrar", c: "mal" }, `${r.cobros["Saldo por cobrar"]} · ${dinero(r.cobros.saldoPorCobrar)}`]);
+      f.push([{ t: "Cobrado de más", c: "mal" }, `${r.cobros["Cobrado de más"]} · ${dinero(r.cobros.cobradoDeMas)}`]);
+      c.appendChild(tabla(["Estado", "Tickets"], f));
+      c.appendChild(titulo("Banco"));
+      c.appendChild(tabla(["", ""], [["Movimientos del año", String(r.banco.filas)], ["Con regla", String(r.banco.conRegla)], ["Coinciden con tu rubro", `${r.banco.coinciden} (${(r.banco.pct * 100).toFixed(1)}%)`], ["Por clasificar a mano", String(r.banco.porClasificar)]]));
+    }
+    c.appendChild(titulo("Inventario a costo"));
+    c.appendChild(tabla(["", ""], [["Total", dinero(r.inventario.total)], ["Sin servicios", dinero(r.inventario.sinServicios)]]));
+    c.appendChild(titulo(`Excepciones para revisar (${r.excepciones})`));
+    c.appendChild(tabla(["Tipo", "Núm."], Object.entries(r.excTipos).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, String(v)])));
+    const n2 = document.createElement("p"); n2.className = "nota"; n2.textContent = "El detalle de cada excepción está en la hoja «Excepciones» del Excel."; c.appendChild(n2);
+  }
+
+  async function generar() {
+    const btn = $("go"); btn.disabled = true; $("log").textContent = ""; $("res").hidden = true;
+    try {
+      if (typeof XLSX === "undefined" || typeof ExcelJS === "undefined") throw new Error("No cargaron las librerías (XLSX / ExcelJS). Revisa tu conexión y recarga la página.");
+      const fU = $("fU").files[0], fC = $("fC").files[0], fL = $("fL").files[0];
+      if (!fU || !fC) throw new Error("Faltan el Utilidad y el articulosExportados.");
+      const anio = parseInt($("anio").value, 10) || new Date().getFullYear();
+      const pref = ($("pref").value || "LER").trim();
+
+      log("Leyendo Utilidad…"); await tick();
+      const wbU = XLSX.read(await fU.arrayBuffer(), { type: "array" });
+      const { df, tot } = NM.leerUtilidad(NM.hoja2d(XLSX, wbU.Sheets[wbU.SheetNames[0]]));
+      if (!df.length) throw new Error("El Utilidad no trae renglones de Tickets ni Notas de Crédito. ¿Es el reporte «Utilidades por ventas»?");
+      if (!Number.isFinite(tot.venta)) throw new Error("No encontré el renglón TOTALES del Utilidad: el archivo está incompleto.");
+      NM.ligarNC(df);
+      log(`  ${df.length} movimientos.`);
+
+      log("Leyendo catálogo…"); await tick();
+      const wbC = XLSX.read(await fC.arrayBuffer(), { type: "array" });
+      const filasC = NM.hojaObjetos(XLSX, wbC.Sheets[wbC.SheetNames[0]]);
+      if (!filasC.length || !("EXIST." in filasC[0]) || !("PRECIO COMPRA" in filasC[0])) throw new Error("El catálogo no trae las columnas EXIST. y PRECIO COMPRA: ¿es el articulosExportados?");
+      const inv = NM.leerCatalogo(filasC);
+      log(`  ${inv.length} artículos con existencia.`);
+
+      let cobros = null, banco = null;
+      if (fL) {
+        log("Leyendo el libro (puede tardar un poco)…"); await tick();
+        const buf = await fL.arrayBuffer();
+        const nombres = XLSX.read(buf, { type: "array", bookSheets: true }).SheetNames;
+        const nP = buscarHoja(nombres, `${pref} Pagos`), nB = buscarHoja(nombres, `${pref} BAZ`);
+        if (!nP || !nB) throw new Error(`No encontré las hojas «${pref} Pagos» y «${pref} BAZ» en el libro.`);
+        const wbL = XLSX.read(buf, { type: "array", dense: true, sheets: [nP, nB], cellStyles: false, cellFormula: false, cellHTML: false });
+        cobros = NM.leerCobros(NM.hoja2d(XLSX, wbL.Sheets[nP], 7));
+        banco = NM.leerBanco(NM.hoja2d(XLSX, wbL.Sheets[nB], 9), anio);
+        log(`  ${cobros.length} renglones de cobro, ${banco.length} movimientos de banco de ${anio}.`);
+      } else log("Sin libro: se omiten las hojas de Cobros y Banco.");
+
+      log("Armando el Excel…"); await tick();
+      const { wb, resumen } = NM.construir(ExcelJS, df, tot, inv, cobros, banco, anio);
+      const datos = await wb.xlsx.writeBuffer();
+      const blob = new Blob([datos], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      if (urlAnterior) URL.revokeObjectURL(urlAnterior);
+      urlAnterior = URL.createObjectURL(blob);
+      const nombre = `Novamotos_${pref}_Sistema_${anio}.xlsx`;
+      const a = $("descarga"); a.href = urlAnterior; a.download = nombre; a.textContent = `Descargar ${nombre}`;
+      pintar(resumen, nombre); $("res").hidden = false;
+      log("Listo.");
+    } catch (e) {
+      log("✖ " + (e && e.message ? e.message : e));
+    } finally { btn.disabled = false; }
+  }
+  $("go").addEventListener("click", generar);
+})();
+</script>
+</body>
+</html>
