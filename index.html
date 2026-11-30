@@ -1046,6 +1046,10 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 #mxs .mxsk button i{font:600 10px system-ui,-apple-system,sans-serif;font-style:normal;text-shadow:0 0 2px #000}
 #mxs .mxsk button.on{opacity:.95}
 #mxs .mxsx svg{width:16px;height:16px;stroke:rgba(0,0,0,.7);stroke-width:2.6;stroke-linecap:round;fill:none}
+#mxs .mxsa{position:absolute;left:12px;top:calc(22px + env(safe-area-inset-top,0px));display:flex;gap:8px;z-index:5}
+#mxs .mxsa button{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.28);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+#mxs .mxsa svg{width:17px;height:17px;stroke:rgba(0,0,0,.7);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.mxacts.e{padding:calc(6px + env(safe-area-inset-top,0px)) 4px 0}
 #mxs .mxsm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 #mxs .mxsm img,#mxs .mxsm video{width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
 #mxs .mxsm iframe{width:100%;height:100%;border:0;background:#000}
@@ -2084,7 +2088,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v257';
+const APPV='v258';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3901,7 +3905,7 @@ async function mxOpenM(m){
 function mxCur(){const d=MV.d;return d&&d.m.find(x=>x.n===PFS.m)}
 /* ---------- v236: fotos y videos arriba a pantalla completa; al deslizar baja la info ---------- */
 const MXS={n:'',i:0,L:[],cur:'',touched:0,muted:0,t0:0,tm:0,dn:null,q:0,auto:0,an:0,anim:0,ls:0,dir:0,st:0,tch:0};
-const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><div class="mxsk"><button type="button" data-mxs="up" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button><button type="button" class="dn" data-mxs="dn" aria-label="No me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button></div><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><div class="mxsa" id="mxsa"></div><div class="mxsk"><button type="button" data-mxs="up" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button><button type="button" class="dn" data-mxs="dn" aria-label="No me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button></div><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
 function mxItems(m){
   const k=pfSlug(m.n),o=MXD[k]||mxNew(),LV=o.vd.filter(v=>!v.del&&(v.f||v.l)),isF=v=>v.f||(v.l&&pfVid(v.l).k==='dr');
   const a=LV.filter(isF).map(v=>({id:'v'+v.id,t:'v',v:v}));
@@ -3927,7 +3931,7 @@ function mxsInit(m,startId){
   document.body.classList.add('mxon','mxtop');document.getElementById('menu').classList.add('mxsn');
   MXS.i=Math.max(0,startId?L.findIndex(x=>x.id===startId):0);MXS.touched=startId?1:0;MXS.t0=Date.now();
   if(!w.dataset.on){w.dataset.on='1';
-    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx,.mxsk'))return;MXS.dn={x:e.clientX,y:e.clientY}});
+    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx,.mxsk,.mxsa'))return;MXS.dn={x:e.clientX,y:e.clientY}});
     w.addEventListener('pointermove',e=>{const d=MXS.dn;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(dy<-22&&-dy>Math.abs(dx)*1.2){MXS.dn=null;mxsClose()}});
     w.addEventListener('pointercancel',()=>{MXS.dn=null});
     w.addEventListener('pointerup',e=>{const d=MXS.dn;MXS.dn=null;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y,ax=Math.abs(dx),ay=Math.abs(dy);
@@ -3949,10 +3953,12 @@ function mxsPlay(v){const w=document.getElementById('mxs'),p=v.play();if(p&&p.ca
 function mxsMid(){const w=document.getElementById('mxs'),v=w&&w.querySelector('video');if(!v)return;
   if(MXS.muted){v.muted=false;MXS.muted=0;w.classList.remove('mu');if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}return}
   if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}else v.pause()}
-function mxsBar(){const w=document.getElementById('mxs'),a=document.getElementById('mxab'),it=MXS.L[MXS.i];if(w)w.classList.toggle('mu',!!MXS.muted);mxsThumbs();if(!a)return;
-  if(!it||(w&&w.classList.contains('none'))){a.innerHTML='<button type="button" data-mxs="add">+ Agregar foto o video</button>';return}
-  const del=it.t==='p'?!it.p.c:!it.v.tec,cp=it.t==='p'?'Copiar foto':(it.v.l?'Copiar link del video':'Compartir video');
-  a.innerHTML='<button type="button" data-mxs="copy">'+cp+'</button>'+(del?'<button type="button" class="d" data-mxs="del">Quitar</button>':'')+'<button type="button" class="p" data-mxs="add" aria-label="Agregar foto o video">+</button>'}
+function mxsBar(){const w=document.getElementById('mxs'),a=document.getElementById('mxab'),t=document.getElementById('mxsa'),x=document.getElementById('mxacts'),it=MXS.L[MXS.i];if(w)w.classList.toggle('mu',!!MXS.muted);mxsThumbs();
+  const none=!it||(w&&w.classList.contains('none'));if(x)x.classList.toggle('e',!none);
+  if(a)a.innerHTML=none?'<button type="button" data-mxs="add">+ Agregar foto o video</button>':'';
+  if(!t||none){if(t)t.innerHTML='';return}
+  const del=it.t==='p'?!it.p.c:!it.v.tec,sh=it.t!=='p'&&!it.v.l,cp=it.t==='p'?'Copiar foto':(it.v.l?'Copiar link del video':'Compartir video'),ic=d=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+  t.innerHTML='<button type="button" data-mxs="copy" aria-label="'+cp+'">'+ic(sh?'M12 15V3M8 7l4-4 4 4M5 12v8h14v-8':'M9 9h11v11H9zM15 5H4v11')+'</button><button type="button" data-mxs="add" aria-label="Agregar foto o video">'+ic('M12 5v14M5 12h14')+'</button>'+(del?'<button type="button" data-mxs="del" aria-label="Quitar">'+ic('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')+'</button>':'')}
 function mxAddMenu(){
   let w=document.getElementById('mxavw');if(w)w.remove();w=document.createElement('div');w.id='mxavw';
   w.innerHTML='<div class="mxab"><b>Agregar</b><button type="button" class="y" data-mxa="ph">Foto</button><button type="button" class="y" data-mxa="vf">Video</button><button type="button" data-mxa="vl">Video de internet (link)</button><button type="button" class="n" data-mxa="x">Cancelar</button></div>';
@@ -4125,8 +4131,8 @@ function pfDraw3(){
   mxsOff();
   p.innerHTML='<div id="mxs" class="none">'+MXSH+'</div><div class="mxacts" id="mxacts"><div id="mxab"></div><input id="mxpf" type="file" accept="image/*" multiple hidden><input id="mxaf0" type="file" accept="video/*" hidden></div>'
   +'<div class="mxhd"><b>'+esc(L[0])+'</b>'+(L[1]?'<small>'+esc(L[1])+'</small>':'')+'<span class="mxp">'+(m.p?mxn(m.p):'')+'</span></div>'
-  +'<div class="pfc"><textarea id="mxsv" class="mxsv" rows="4" placeholder="Argumento de venta" aria-label="Argumento de venta"></textarea></div>'
   +'<div class="pfc mtd"><div class="sg" id="pff"><b>Ficha técnica</b><div class="note" style="margin-top:6px">…</div></div></div>'
+  +'<div class="pfc"><textarea id="mxsv" class="mxsv" rows="4" placeholder="Argumento de venta" aria-label="Argumento de venta"></textarea></div>'
   +mxPago(m)
   +'<div class="pfc mtd"><div class="sg"><b>Seguro</b>'+pfSeg(m)+'</div></div>'
   +'<div class="pfc"><h4>En sucursales</h4><div class="pfxs">'+ex+'</div></div>';
