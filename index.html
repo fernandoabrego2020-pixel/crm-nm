@@ -1010,12 +1010,12 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 #mxs{position:relative;flex:none;margin:calc(-8px - env(safe-area-inset-top,0px)) -6px 0;height:100vh;height:100dvh;background:#000;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
 #mxs.none{display:none}
 #mxs .mxsx{position:absolute;right:12px;top:calc(22px + env(safe-area-inset-top,0px));width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.92);z-index:5;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 6px rgba(0,0,0,.35)}
-#mxs .mxsv{position:absolute;right:6px;bottom:16px;display:flex;gap:0;z-index:5}
-#mxs .mxsv button{width:34px;height:34px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;opacity:.3;cursor:pointer;color:#fff}
-#mxs .mxsv button svg{width:15px;height:15px;fill:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.9))}
-#mxs .mxsv button.dn svg{transform:rotate(180deg)}
-#mxs .mxsv button i{font:600 10px system-ui,-apple-system,sans-serif;font-style:normal;text-shadow:0 0 2px #000}
-#mxs .mxsv button.on{opacity:.95}
+#mxs .mxsk{position:absolute;right:6px;bottom:16px;display:flex;gap:0;z-index:5}
+#mxs .mxsk button{width:34px;height:34px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;opacity:.3;cursor:pointer;color:#fff}
+#mxs .mxsk button svg{width:15px;height:15px;fill:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.9))}
+#mxs .mxsk button.dn svg{transform:rotate(180deg)}
+#mxs .mxsk button i{font:600 10px system-ui,-apple-system,sans-serif;font-style:normal;text-shadow:0 0 2px #000}
+#mxs .mxsk button.on{opacity:.95}
 #mxs .mxsx svg{width:20px;height:20px;stroke:#000;stroke-width:3;stroke-linecap:round;fill:none}
 #mxs .mxsm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 #mxs .mxsm img,#mxs .mxsm video{width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
@@ -2044,7 +2044,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v238';
+const APPV='v239';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3860,7 +3860,7 @@ async function mxOpenM(m){
 function mxCur(){const d=MV.d;return d&&d.m.find(x=>x.n===PFS.m)}
 /* ---------- v236: fotos y videos arriba a pantalla completa; al deslizar baja la info ---------- */
 const MXS={n:'',i:0,L:[],cur:'',touched:0,muted:0,t0:0,tm:0,dn:null,q:0,auto:0,an:0,anim:0,ls:0,dir:0,st:0,tch:0};
-const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><div class="mxsv"><button type="button" data-mxs="up" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button><button type="button" class="dn" data-mxs="dn" aria-label="No me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button></div><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><div class="mxsk"><button type="button" data-mxs="up" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button><button type="button" class="dn" data-mxs="dn" aria-label="No me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button></div><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
 function mxItems(m){
   const k=pfSlug(m.n),o=MXD[k]||mxNew(),LV=o.vd.filter(v=>!v.del&&(v.f||v.l)),isF=v=>v.f||(v.l&&pfVid(v.l).k==='dr');
   const a=LV.filter(isF).map(v=>({id:'v'+v.id,t:'v',v:v}));
@@ -3886,7 +3886,7 @@ function mxsInit(m,startId){
   document.body.classList.add('mxon','mxtop');document.getElementById('menu').classList.add('mxsn');
   MXS.i=Math.max(0,startId?L.findIndex(x=>x.id===startId):0);MXS.touched=startId?1:0;MXS.t0=Date.now();
   if(!w.dataset.on){w.dataset.on='1';
-    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx,.mxsv'))return;MXS.dn={x:e.clientX,y:e.clientY}});
+    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx,.mxsk'))return;MXS.dn={x:e.clientX,y:e.clientY}});
     w.addEventListener('pointermove',e=>{const d=MXS.dn;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(dy<-22&&-dy>Math.abs(dx)*1.2){MXS.dn=null;mxsClose()}});
     w.addEventListener('pointercancel',()=>{MXS.dn=null});
     w.addEventListener('pointerup',e=>{const d=MXS.dn;MXS.dn=null;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y,ax=Math.abs(dx),ay=Math.abs(dy);
@@ -3979,7 +3979,7 @@ function mxsDraw(){
 }
 /* copia local de los videos de Drive: se ven con el reproductor del teléfono, completos y en su calidad original */
 let MXVDB=null;const MXVC={},MXDL={},MXDLP={},MXVX={nodl:0};
-const mxvSkip=()=>{const t=Number(lget('crm-vnd')||0);return t>0&&Date.now()-t<432e5};
+const mxvSkip=()=>true; // Drive no deja reproducir directo (ni en iPhone ni en Chrome): siempre se baja la copia
 function mxvDb(){return MXVDB||(MXVDB=new Promise(r=>{try{const o=indexedDB.open('crm-mxv',1);o.onupgradeneeded=()=>o.result.createObjectStore('v');o.onsuccess=()=>r(o.result);o.onerror=()=>r(null);o.onblocked=()=>r(null)}catch(e){r(null)}}))}
 async function mxvGet(id){if(MXVC[id])return MXVC[id];const d=await mxvDb();if(!d)return '';return new Promise(res=>{try{const t=d.transaction('v').objectStore('v').get(id);t.onsuccess=()=>{const b=t.result;if(b&&b.size&&!MXVC[id]){try{MXVC[id]=URL.createObjectURL(b)}catch(e){}}res(MXVC[id]||'')};t.onerror=()=>res('')}catch(e){res('')}})}
 async function mxvPut(id,blob){if(!id||!blob)return;try{if(!MXVC[id])MXVC[id]=URL.createObjectURL(blob)}catch(e){}const d=await mxvDb();if(d){try{d.transaction('v','readwrite').objectStore('v').put(blob,id)}catch(e){}}}
