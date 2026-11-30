@@ -877,7 +877,7 @@ body.hasnav input,body.hasnav textarea,body.hasnav select{font-size:16px!importa
 .lc .p2wq{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#e5f1eb;color:var(--g8);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .lc .p2wq svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 
-.lc .lt{align-items:center}
+.lc .lt{align-items:center;min-height:40px}
 .lc .lt small,.lc .lt small.d8,.lc .lt small.d14{color:var(--g8);font-weight:700}
 .lc .lt .p2wq{margin-left:2px}
 
@@ -1688,6 +1688,7 @@ const p2Sh=a=>{const w=String(AGL(a)).split(' ');return w[w.length-1]};
 const DN=n=>n==='Fer'&&ROLE==='vendedor'?'Lerma Fer':n;
 const P2FAB='<button class="p2fab p2ag" data-p2="agenda" aria-label="Agenda"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></svg></button><button class="p2fab" data-p2="fab" aria-label="Agregar cliente"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Cliente</button>';
 const P2={stay:{},fm:0,q:'',sq:0,f:null,fp:0,cat:'neu',lim:50,act:{},at:{},ed:0,tp:null,eli:0,win:0,tmp:null,sending:0,open:null,tt:0};
+try{const a0=JSON.parse(localStorage.getItem('crm-p2act')||'{}');if(a0&&typeof a0==='object')P2.act=a0}catch(e){}
 const P2PH={empezar:['Enviar m\u00e1s fotos','g1'],ofrecer:['Enviar m\u00e1s fotos','g1'],aprobar:['Buscar aprobaci\u00f3n','g4'],visita:['Buscar visita','g8'],vendidos:['Buscar visita','g8'],apartar:['Buscar visita','g8']};
 const P2OPT=[['empezar','Enviar m\u00e1s fotos','g1'],['aprobar','Buscar aprobaci\u00f3n','g4'],['visita','Buscar visita','g8']];
 const P2GRP={empezar:'empezar',ofrecer:'empezar',aprobar:'aprobar',visita:'visita',vendidos:'visita',apartar:'visita'};
@@ -1768,7 +1769,7 @@ function copyTel(t){
   const fb=()=>{const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(x);x.focus();x.select();try{document.execCommand('copy')?ok():toast('No se pudo copiar',1)}catch(e){toast('No se pudo copiar',1)}x.remove()};
   try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}
 }
-function p2Act(){const k=(P2.cat==='imp'&&ADMIN)?'*':S.ag,n=Date.now();if((P2.at[k]||0)>n-60000)return;P2.at[k]=n;try{api('leads_act',{ag:k}).then(r=>{if(r&&r.ok&&r.m){Object.keys(r.m).forEach(t=>{P2.act[t]=r.m[t]});p2Refresh()}}).catch(()=>{})}catch(e){}}
+function p2Act(){const k=(P2.cat==='imp'&&ADMIN)?'*':S.ag,n=Date.now();if((P2.at[k]||0)>n-60000)return;P2.at[k]=n;try{api('leads_act',{ag:k}).then(r=>{if(r&&r.ok&&r.m){let ch=0;Object.keys(r.m).forEach(t=>{if(P2.act[t]!==r.m[t]){P2.act[t]=r.m[t];ch=1}});if(ch){try{localStorage.setItem('crm-p2act',JSON.stringify(P2.act))}catch(e){}p2Refresh()}}}).catch(()=>{})}catch(e){}}
 function p2View(){
   const sv=P2.sv;P2.sv=null;
   if(sv){P2.ed=0}else{P2.cat='neu';P2.lim=50;P2.ed=0;P2.eli=0;P2.stay={}}
@@ -2074,7 +2075,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v250';
+const APPV='v251';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
