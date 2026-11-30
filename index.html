@@ -1547,6 +1547,8 @@ body.vxon{overflow:hidden}
 .vxk{background:#fff;border:1px solid #e0e0e0;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.1);padding:15px;text-align:center}
 .vxk .l{font-size:14px;color:#666;margin-bottom:6px}.vxk .v{font-size:24px;font-weight:700;color:#e30613}
 .vxem{text-align:center;color:#888;padding:30px 10px;font-size:15px}
+.vxpw{max-width:340px;margin:10px auto 6px;display:flex;flex-direction:column;gap:12px;text-align:center}.vxpw p{margin:0;color:#666;font-size:15px}
+.vxpw input{height:46px;border:1px solid #ddd;border-radius:6px;padding:0 12px;font:inherit;font-size:16px;text-align:center}.vxpw .vxgo{justify-content:center}.vxer{min-height:20px;color:#c00511;font-size:14px;font-weight:600}
 @media(max-width:900px){.vxs{display:none}.vxm{padding:16px}.vxh{padding:0 14px}.vxg.g4,.vxg.g5{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.vxks{grid-template-columns:1fr 1fr}.vxc{padding:16px}.vxc h2{font-size:20px}.vxm h1{font-size:22px;margin-bottom:14px}}
 </style>
 </head>
@@ -2199,7 +2201,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v267';
+const APPV='v268';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4771,7 +4773,7 @@ async function quejasView(){
 }
 
 /* ---------- v267: reporte de asistencia del administrador (mismas zonas que el de Ventuara) ---------- */
-const AR={a:'',b:'',ord:'fa',ret:0,emp:[],suc:[],est:'',he:'10:00',hs:'19:00',tol:15,d:null,rows:null,busy:0};
+const AR={a:'',b:'',ord:'fa',ret:0,emp:[],suc:[],dep:[],est:'',tdia:'',he:'10:00',hs:'19:00',tol:'',d:null,rows:null,busy:0};
 const arYmd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const arDmy=d=>{const p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:String(d)};
 const arSec=h=>{const p=String(h||'').split(':');return (+p[0]||0)*3600+(+p[1]||0)*60+(+p[2]||0)};
@@ -4781,22 +4783,22 @@ const AREST=[['','Todos los estados'],['COMPLETO','Completo'],['PENDIENTE','Pend
 const ARORD=[['fa','Fecha (Ascendente)'],['fd','Fecha (Descendente)'],['ea','Empleado (A-Z)'],['ed','Empleado (Z-A)']];
 const ARCOL=['Empleado','Número','Sucursal','Departamento','Fecha','Hora Entrada','Hora Salida','Horario Entrada','Horario Salida','Retardo','Minutos Retardo','Día Festivo','Descripción Festivo','Tipo Festivo','Minutos Trabajados','Estado','Comentario','Razón Edición','Editado Por'];
 const ARCOL2=['Empleado','Número','Sucursal','Departamento','Horas Trabajadas','Días Trabajados','Retardos','Días Festivos','Días Trabajados (Fechas)'];
-function arCfg(){try{const o=JSON.parse(lget('crm-arcfg')||'{}');if(/^\d\d:\d\d$/.test(o.he))AR.he=o.he;if(/^\d\d:\d\d$/.test(o.hs))AR.hs=o.hs;if(o.tol>=0)AR.tol=+o.tol}catch(e){}}
+function arCfg(){try{const o=JSON.parse(lget('crm-arcfg')||'{}');if(/^\d\d:\d\d$/.test(o.he))AR.he=o.he;if(/^\d\d:\d\d$/.test(o.hs))AR.hs=o.hs;AR.tol=o.tol===''||o.tol==null?'':Math.max(0,+o.tol||0)}catch(e){}}
 function arBuild(){
   const d=AR.d;if(!d||!d.ok){AR.rows=null;return}
   const G={};(d.marks||[]).forEach(m=>{const k=m.c+'|'+m.d;(G[k]=G[k]||[]).push(String(m.h||''))});
   let R=Object.keys(G).map(k=>{const i=k.lastIndexOf('|'),c=k.slice(0,i),dd=k.slice(i+1),hs=G[k].sort(),en=hs[0],sa=hs.length>1?hs[hs.length-1]:'',
-    min=sa?Math.max(0,Math.floor((arSec(sa)-arSec(en))/60)):0,late=Math.floor((arSec(en)-arSec(AR.he+':00'))/60),ret=late>AR.tol;
+    min=sa?Math.max(0,Math.floor((arSec(sa)-arSec(en))/60)):0,late=Math.floor((arSec(en)-arSec(AR.he+':00'))/60),ret=AR.tol!==''&&late>AR.tol;
     return {c:c,nm:DN(AGL(c)),d:dd,en:en.slice(0,5),sa:sa?sa.slice(0,5):'-',min:min,ret:ret,late:ret?late:0,est:sa?'COMPLETO':(dd===d.hoy?'PENDIENTE':'INCOMPLETO'),suc:arSuc(c)}});
   if(AR.emp.length)R=R.filter(r=>AR.emp.includes(r.c));
-  if(AR.suc.length)R=R.filter(r=>AR.suc.includes(ACC[r.c]||''));
+  if(AR.suc.length)R=R.filter(r=>AR.suc.includes(MSUC.some(x=>x[0]===ACC[r.c])?ACC[r.c]:'-'));
   if(AR.est)R=R.filter(r=>r.est===AR.est);
-  if(AR.dep==='-'||AR.tdia==='d'||AR.tdia==='l')R=[];
+  if((AR.dep.length&&!AR.dep.includes('Ventas'))||AR.tdia==='d'||AR.tdia==='l'||AR.est==='EDITADO')R=[];
   if(AR.ret)R=R.filter(r=>r.ret);
   const cmp={fa:(x,y)=>x.d.localeCompare(y.d)||x.nm.localeCompare(y.nm),fd:(x,y)=>y.d.localeCompare(x.d)||x.nm.localeCompare(y.nm),ea:(x,y)=>x.nm.localeCompare(y.nm)||x.d.localeCompare(y.d),ed:(x,y)=>y.nm.localeCompare(x.nm)||x.d.localeCompare(y.d)};
   AR.rows=R.sort(cmp[AR.ord]||cmp.fa)
 }
-const arRow=r=>[r.nm,'-',r.suc,'Ventas',arDmy(r.d),r.en,r.sa,AR.he,AR.hs,r.ret?'SI':'NO',r.ret?String(r.late):'-','NO','-','-',arHM(r.min),r.est,'-','-','-'];
+const arRow=r=>[r.nm,'-',r.suc,'Ventas',arDmy(r.d),r.en,r.sa,AR.he,AR.hs,r.ret?'Sí':'NO',r.ret?r.late+' min':'-','NO','-','-',arHM(r.min),r.est,'-','-','-'];
 function arSum(){const S={};(AR.rows||[]).forEach(r=>{const o=S[r.c]=S[r.c]||{nm:r.nm,suc:r.suc,min:0,dias:{},ret:0};o.min+=r.min;o.dias[r.d]=1;if(r.ret)o.ret++});
   return Object.keys(S).map(k=>S[k]).sort((a,b)=>a.nm.localeCompare(b.nm)).map(o=>{const ds=Object.keys(o.dias).sort();return {nm:o.nm,suc:o.suc,min:o.min,nd:ds.length,ret:o.ret,ds:ds}})}
 const arRow2=o=>[o.nm,'-',o.suc,'Ventas',arHM(o.min),String(o.nd),String(o.ret),'0',o.ds.map(arDmy).join(', ')];
@@ -4807,22 +4809,23 @@ function arExp(kind,sum){
   if(kind==='csv')return arDown(nm+'.csv','text/csv;charset=utf-8','\ufeff'+[H].concat(R).map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n'));
   arDown(nm+'.xls','application/vnd.ms-excel','\ufeff<html><head><meta charset="utf-8"></head><body><table border="1"><tr>'+H.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr>'+R.map(r=>'<tr>'+r.map(c=>'<td style="mso-number-format:\'\\@\'">'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table></body></html>')
 }
-const ARI={rep:'<svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg>',fil:'<svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z" fill="currentColor" stroke="none"/></svg>',tab:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M9 5v14"/></svg>',usr:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><circle cx="18" cy="15" r="2.5"/></svg>',xls:'<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12l4 5M13 12l-4 5"/></svg>',und:'<svg viewBox="0 0 24 24"><path d="M4 9h10a5 5 0 010 10H9"/><path d="M8 5L4 9l4 4"/></svg>',bk:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',adm:'<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.6" fill="currentColor" stroke="none"/><path d="M5 20a7 7 0 0114 0z" fill="currentColor" stroke="none"/></svg>'};
+const ARI={rep:'<svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg>',fil:'<svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z" fill="currentColor" stroke="none"/></svg>',tab:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M9 5v14"/></svg>',usr:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><circle cx="18" cy="15" r="2.5"/></svg>',xls:'<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12l4 5M13 12l-4 5"/></svg>',und:'<svg viewBox="0 0 24 24"><path d="M4 9h10a5 5 0 010 10H9"/><path d="M8 5L4 9l4 4"/></svg>',lk:'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',bk:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',adm:'<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.6" fill="currentColor" stroke="none"/><path d="M5 20a7 7 0 0114 0z" fill="currentColor" stroke="none"/></svg>'};
 function arChips(L,kind,lab){return L.map(v=>'<span class="vxch">'+esc(lab(v))+'<button type="button" data-ar="rm" data-k="'+kind+'" data-v="'+esc(v)+'" aria-label="Quitar">×</button></span>').join('')}
 function arFilt(){
-  const emps=AG.filter(a=>!AR.emp.includes(a)),sucs=MSUC.filter(x=>!AR.suc.includes(x[0])),sn=k=>(MSUC.find(x=>x[0]===k)||[k,k])[1];
-  const act=[];if(AR.emp.length)act.push(AR.emp.length+' empleados');if(AR.suc.length)act.push(AR.suc.length+' sucursales');if(AR.dep)act.push('1 departamentos');if(AR.est)act.push('estado');if(AR.tdia)act.push('tipo de día');if(AR.ret)act.push('solo retardos');
+  const SUCS=[['-','Sin Sucursal']].concat(MSUC),DEPS=[['-','Sin Departamento'],['Ventas','Ventas']];
+  const emps=AG.filter(a=>!AR.emp.includes(a)),sucs=SUCS.filter(x=>!AR.suc.includes(x[0])),deps=DEPS.filter(x=>!AR.dep.includes(x[0])),sn=k=>(SUCS.find(x=>x[0]===k)||[k,k])[1],dn=k=>(DEPS.find(x=>x[0]===k)||[k,k])[1];
+  const act=[];if(AR.emp.length)act.push(AR.emp.length+' empleados');if(AR.suc.length)act.push(AR.suc.length+' sucursales');if(AR.dep.length)act.push(AR.dep.length+' departamentos');if(AR.est)act.push('estado');if(AR.tdia)act.push('tipo de día');if(AR.ret)act.push('solo retardos');
   const sel=(id,L,v)=>'<select id="'+id+'">'+L.map(x=>'<option value="'+x[0]+'"'+(x[0]===v?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>';
   return '<div class="vxf"><div class="vxft">'+ARI.fil+'Filtros de Reporte</div>'
   +'<div class="vxg g4"><label><span>Fecha Inicio <i>*</i></span><input type="date" id="ara" value="'+AR.a+'"></label><label><span>Fecha Fin <i>*</i></span><input type="date" id="arb" value="'+AR.b+'"></label>'
   +'<label>Ordenar por'+sel('aro',ARORD,AR.ord)+'</label>'
   +'<label>Retardos<span class="vxsw"><input type="checkbox" id="arr0"'+(AR.ret?' checked':'')+'><b></b>Mostrar solo registros con retardo</span></label></div>'
-  +'<div class="vxg g5"><label>Empleados<div class="vxms">'+arChips(AR.emp,'emp',v=>DN(AGL(v)))+'<select id="are"><option value="">Seleccione</option>'+emps.map(a=>'<option value="'+esc(a)+'">'+esc(DN(AGL(a)))+'</option>').join('')+'</select></div></label>'
-  +'<label>Sucursales<div class="vxms">'+arChips(AR.suc,'suc',sn)+'<select id="ars"><option value="">Seleccione</option>'+sucs.map(x=>'<option value="'+x[0]+'">'+esc(x[1])+'</option>').join('')+'</select></div></label>'
-  +'<label>Departamentos<div class="vxms">'+sel('ard',[['','Seleccione'],['Ventas','Ventas'],['-','Sin Departamento']],AR.dep||'')+'</div></label>'
+  +'<div class="vxg g5"><label>Empleados<div class="vxms">'+arChips(AR.emp,'emp',v=>DN(AGL(v)))+'<select id="are"><option value="">Seleccionar...</option>'+emps.map(a=>'<option value="'+esc(a)+'">'+esc(DN(AGL(a)))+'</option>').join('')+'</select></div></label>'
+  +'<label>Sucursales<div class="vxms">'+arChips(AR.suc,'suc',sn)+'<select id="ars"><option value="">Seleccionar...</option>'+sucs.map(x=>'<option value="'+x[0]+'">'+esc(x[1])+'</option>').join('')+'</select></div></label>'
+  +'<label>Departamentos<div class="vxms">'+arChips(AR.dep,'dep',dn)+'<select id="ard"><option value="">Seleccionar...</option>'+deps.map(x=>'<option value="'+x[0]+'">'+esc(x[1])+'</option>').join('')+'</select></div></label>'
   +'<label>Estado del Registro'+sel('art',AREST,AR.est)+'</label>'
   +'<label>Tipo de Día'+sel('ary',[['','Todos los días'],['n','Día Normal'],['d','Asueto Descanso'],['l','Asueto Laborado (Pago Especial)']],AR.tdia||'')+'</label></div>'
-  +'<div class="vxg g5 vxhz"><label>Horario Entrada<input type="time" id="arhe" value="'+AR.he+'"></label><label>Horario Salida<input type="time" id="arhs" value="'+AR.hs+'"></label><label>Tolerancia de retardo (min)<input type="number" id="artl" min="0" max="120" value="'+AR.tol+'"></label></div>'
+  +'<div class="vxg g5 vxhz"><label>Horario Entrada<input type="time" id="arhe" value="'+AR.he+'"></label><label>Horario Salida<input type="time" id="arhs" value="'+AR.hs+'"></label><label>Tolerancia de retardo (min)<input type="number" id="artl" min="0" max="600" placeholder="Sin calcular" value="'+AR.tol+'"></label></div>'
   +'<div class="vxac">Filtros activos: '+(act.length?act.map(x=>'<span>'+x+'</span>').join(''):'<span>Ninguno</span>')+'</div></div>'
   +'<div class="vxbt"><button type="button" class="vxgo" data-ar="go"'+(AR.busy?' disabled':'')+'>'+ARI.rep+(AR.busy?'GENERANDO…':'GENERAR REPORTE')+'</button><button type="button" class="vxcl" data-ar="clr">'+ARI.und+'Limpiar Filtros</button></div>'
 }
@@ -4831,7 +4834,7 @@ function arRes(){
   if(AR.d&&!AR.d.ok)return '<div class="vxem">No se pudo generar el reporte. Intenta de nuevo.</div>';
   if(!AR.rows)return '';
   const R=AR.rows,S=arSum(),tm=S.reduce((a,o)=>a+o.min,0),td=S.reduce((a,o)=>a+o.nd,0),tr=S.reduce((a,o)=>a+o.ret,0);
-  const pill=c=>c==='NO'||c==='COMPLETO'?'<span class="vxp ok">'+c+'</span>':c==='SI'||c==='INCOMPLETO'?'<span class="vxp bad">'+c+'</span>':c==='PENDIENTE'?'<span class="vxp pen">'+c+'</span>':esc(c);
+  const pill=c=>c==='NO'||c==='COMPLETO'?'<span class="vxp ok">'+c+'</span>':c==='Sí'||c==='INCOMPLETO'?'<span class="vxp bad">'+c+'</span>':c==='PENDIENTE'?'<span class="vxp pen">'+c+'</span>':esc(c);
   const tb=(H,rows,pl)=>'<div class="vxtw"><table class="vxt"><thead><tr>'+H.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((c,i)=>'<td>'+(pl&&(i===9||i===11||i===15)?pill(c):esc(c))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   const k=(n,l)=>'<div class="vxk"><div class="l">'+l+'</div><div class="v">'+n+'</div></div>';
   return '<div class="vxsep"></div><div class="vxrh"><h3>'+ARI.tab+'Resultados del Reporte <small>('+R.length+' registros encontrados)</small></h3><div><button type="button" class="x1" data-ar="xls">'+ARI.xls+'Exportar a Excel</button><button type="button" class="x2" data-ar="csv">'+ARI.xls+'Exportar a CSV</button></div></div>'
@@ -4839,35 +4842,45 @@ function arRes(){
   +'<div class="vxsep"></div><div class="vxrh"><h3>'+ARI.usr+'Resumen por Empleado</h3><div><button type="button" class="x1" data-ar="xls2">'+ARI.xls+'Exportar Resumen</button><button type="button" class="x2" data-ar="csv2">'+ARI.xls+'Exportar a CSV</button></div></div>'
   +'<div class="vxks">'+k(S.length,'Total Empleados')+k(arHM(tm),'Total Horas Trabajadas')+k(td,'Total Días Trabajados')+k(tr,'Total Retardos')+k(0,'Días Festivos Trabajados')+'</div>'+(S.length?tb(ARCOL2,S.map(arRow2),0):'')
 }
-function arDraw(part){const w=document.getElementById('arw');if(!w)return;if(part!=='res')document.getElementById('arfl').innerHTML=arFilt();document.getElementById('arrs').innerHTML=arRes()}
-function arRead(){const g=id=>document.getElementById(id),a=g('ara'),b=g('arb');if(!a)return;AR.a=a.value;AR.b=b.value;AR.ord=g('aro').value;AR.ret=g('arr0').checked?1:0;AR.est=g('art').value;AR.dep=g('ard').value;AR.tdia=g('ary').value;
-  if(/^\d\d:\d\d$/.test(g('arhe').value))AR.he=g('arhe').value;if(/^\d\d:\d\d$/.test(g('arhs').value))AR.hs=g('arhs').value;AR.tol=Math.max(0,Math.min(120,+g('artl').value||0));lset('crm-arcfg',JSON.stringify({he:AR.he,hs:AR.hs,tol:AR.tol}))}
+function arDraw(part){const w=document.getElementById('arw');if(!w||!document.getElementById('arfl'))return;if(part!=='res')document.getElementById('arfl').innerHTML=arFilt();document.getElementById('arrs').innerHTML=arRes()}
+function arRead(){const g=id=>document.getElementById(id),a=g('ara'),b=g('arb');if(!a)return;AR.a=a.value;AR.b=b.value;AR.ord=g('aro').value;AR.ret=g('arr0').checked?1:0;AR.est=g('art').value;AR.tdia=g('ary').value;
+  if(/^\d\d:\d\d$/.test(g('arhe').value))AR.he=g('arhe').value;if(/^\d\d:\d\d$/.test(g('arhs').value))AR.hs=g('arhs').value;AR.tol=g('artl').value===''?'':Math.max(0,Math.min(600,+g('artl').value||0));lset('crm-arcfg',JSON.stringify({he:AR.he,hs:AR.hs,tol:AR.tol}))}
 async function arGo(){
   arRead();if(!AR.a||!AR.b)return toast('Pon fecha de inicio y de fin',1);if(AR.a>AR.b)return toast('La fecha de inicio va antes que la de fin',1);
-  AR.busy=1;AR.rows=null;arDraw();let r=null;try{r=await api('asis_get',{a:AR.a,b:AR.b})}catch(e){}
-  AR.busy=0;AR.d=r&&r.ok&&r.rng?r:{ok:false};
+  AR.busy=1;AR.rows=null;arDraw();let r=null;try{r=await api('asis_get',{a:AR.a,b:AR.b,k:arKey()})}catch(e){}
+  AR.busy=0;if(r&&r.err==='pw'){lset('crm-asrep-k','');AR.rows=null;AR.d=null;return arGate('La contraseña cambió. Escríbela de nuevo.')}AR.d=r&&r.ok&&r.rng?r:{ok:false};
   arBuild();arDraw()
 }
+const arKey=()=>lget('crm-asrep-k')||'';
+async function arHash(pw){const n=String(pw||'').toLowerCase().replace(/[^a-z0-9]/g,''),b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('nm-asrep:'+n));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}
+function arGate(msg){const c=document.getElementById('arcd');if(!c)return;c.innerHTML='<h2>Reporte de Asistencia Detallada</h2><form class="vxpw" id="arpf" autocomplete="on"><p>Escribe la contraseña para ver los reportes.</p><input name="username" value="reportes" autocomplete="username" hidden><input id="arpw" type="password" placeholder="Contraseña" autocomplete="current-password" autocapitalize="none" aria-label="Contraseña"><button type="submit" class="vxgo" id="arpb">Entrar</button><div class="vxer" role="alert">'+esc(msg||'')+'</div></form>';
+  const f=document.getElementById('arpf');try{document.getElementById('arpw').focus()}catch(e){}
+  f.onsubmit=async e=>{e.preventDefault();const v=document.getElementById('arpw').value,b=document.getElementById('arpb'),er=f.querySelector('.vxer');if(!v)return;b.disabled=true;b.textContent='Entrando…';er.textContent='';
+    let h='',r=null;try{h=await arHash(v);const d=arYmd(Date.now());r=await api('asis_get',{a:d,b:d,k:h})}catch(x){}
+    if(r&&r.ok&&r.rng){lset('crm-asrep-k',h);return arOpen()}
+    b.disabled=false;b.textContent='Entrar';er.textContent=r&&r.err==='pw'?'Contraseña incorrecta':'No se pudo comprobar. Intenta de nuevo.'}}
+function arOpen(){const c=document.getElementById('arcd');if(!c)return;c.innerHTML='<h2>Reporte de Asistencia Detallada</h2><p class="vxd">Registros completos de entrada y salida, retardos, horas trabajadas y estados.</p><div id="arfl"></div><div id="arrs"></div>';arDraw()}
 function asRepClose(){const w=document.getElementById('arw');if(w)w.remove();document.body.classList.remove('vxon')}
 function asRepView(){
   const m=document.getElementById('menu');arCfg();asRepClose();
-  if(!AR.a){AR.b=arYmd(Date.now());AR.a=arYmd(Date.now()-14*864e5)}
+  if(!AR.a){AR.b=arYmd(Date.now());AR.a=arYmd(Date.now()-30*864e5)}
   m.innerHTML='';m.style.display='block';
   const w=document.createElement('div');w.id='arw';w.className='vx';
   w.innerHTML='<header class="vxh"><div class="vxlg"><b>NOVA</b>MOTOS</div><div class="vxwl">Bienvenido, Admin<span>'+ARI.adm+'</span></div></header>'
    +'<div class="vxb"><aside class="vxs"><div class="vxpf"><span>'+ARI.adm+'</span><div><b>Administrador</b><small>Panel de Control</small></div></div>'
    +'<div class="vxnl">Navegación</div><button type="button" class="vxn" data-ar="back">'+ARI.bk+'Volver al CRM</button>'
-   +'<div class="vxnl">Informes</div><button type="button" class="vxn on">'+ARI.rep+'Reportes</button></aside>'
-   +'<main class="vxm"><h1>'+ARI.rep+'Reportes</h1><div class="vxc"><h2>Reporte de Asistencia Detallada</h2><p class="vxd">Registros completos de entrada y salida, retardos, horas trabajadas y estados.</p><div id="arfl"></div><div id="arrs"></div></div></main></div>';
+   +'<div class="vxnl">Informes</div><button type="button" class="vxn on">'+ARI.rep+'Reportes</button><div class="vxnl">Configuración</div><button type="button" class="vxn" data-ar="lock">'+ARI.lk+'Cerrar en este dispositivo</button></aside>'
+   +'<main class="vxm"><h1>'+ARI.rep+'Reportes</h1><div class="vxc" id="arcd"></div></main></div>';
   document.body.appendChild(w);document.body.classList.add('vxon');
   w.onclick=e=>{const b=e.target.closest('[data-ar]');if(!b)return;const a=b.dataset.ar;
     if(a==='back'){asRepClose();return navGo('mas')}
+    if(a==='lock'){lset('crm-asrep-k','');AR.rows=null;AR.d=null;return arGate('')}
     if(a==='go')return arGo();
-    if(a==='clr'){AR.emp=[];AR.suc=[];AR.est='';AR.dep='';AR.tdia='';AR.ret=0;AR.ord='fa';AR.b=arYmd(Date.now());AR.a=arYmd(Date.now()-14*864e5);AR.rows=null;AR.d=null;return arDraw()}
+    if(a==='clr'){AR.emp=[];AR.suc=[];AR.est='';AR.dep=[];AR.tdia='';AR.ret=0;AR.ord='fa';AR.b=arYmd(Date.now());AR.a=arYmd(Date.now()-30*864e5);AR.rows=null;AR.d=null;return arDraw()}
     if(a==='rm'){arRead();const L=AR[b.dataset.k],i=L.indexOf(b.dataset.v);if(i>=0)L.splice(i,1);return arDraw('f')}
     if(a==='xls')return arExp('xls',0);if(a==='csv')return arExp('csv',0);if(a==='xls2')return arExp('xls',1);if(a==='csv2')return arExp('csv',1)};
-  w.onchange=e=>{const id=e.target.id;if(id==='are'||id==='ars'){const v=e.target.value;arRead();if(v){const L=id==='are'?AR.emp:AR.suc;if(!L.includes(v))L.push(v)}arDraw('f')}else if(id==='arr0'||id==='ard'||id==='art'||id==='ary'){arRead();arDraw('f')}};
-  arDraw()
+  w.onchange=e=>{const id=e.target.id;if(id==='are'||id==='ars'||id==='ard'){const v=e.target.value;arRead();if(v){const L=id==='are'?AR.emp:id==='ars'?AR.suc:AR.dep;if(!L.includes(v))L.push(v)}arDraw('f')}else if(id==='arr0'||id==='art'||id==='ary'){arRead();arDraw('f')}};
+  if(arKey())arOpen();else arGate('')
 }
 
 function masView(){
@@ -4882,10 +4895,10 @@ function masView(){
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',(ME!=='Fer'&&ANA_CON.includes(ME)?[QUIEN]:[]).concat(ME==='Fer'?[QJT]:[],ANAT,[N('Ubicación','ubic'),N('Catálogo','catd'),N('An\u00e1lisis','analisis')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip')]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat(ME==='Fer'?[['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')]]]:[])));
-  else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
-  else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),QJT,L('Panel de control',NLINK.panel())]));
-  else h=G([N('Trámites','tram'),N('Invitación para el cliente','vip'),L('Inventario disponible',NLINK.inv())]);
+  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',(ME!=='Fer'&&ANA_CON.includes(ME)?[QUIEN]:[]).concat(ME==='Fer'?[QJT]:[],ANAT,[N('Ubicación','ubic'),N('Catálogo','catd'),N('An\u00e1lisis','analisis')],ME==='Fer'?[]:[N('Revisar asistencia','asrep')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip')]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat(ME==='Fer'?[['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')]]]:[])));
+  else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
+  else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
+  else h=G([N('Trámites','tram'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
   m.innerHTML='<div class="in p2">'+h+'<div style="text-align:center;color:#8a99a3;font-size:12px;margin:18px 0 6px">CRM '+APPV+'</div></div>';
   m.style.display='block';
 }
