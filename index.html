@@ -1010,6 +1010,12 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 #mxs{position:relative;flex:none;margin:calc(-8px - env(safe-area-inset-top,0px)) -6px 0;height:100vh;height:100dvh;background:#000;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
 #mxs.none{display:none}
 #mxs .mxsx{position:absolute;right:12px;top:calc(22px + env(safe-area-inset-top,0px));width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.92);z-index:5;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+#mxs .mxsv{position:absolute;right:6px;bottom:16px;display:flex;gap:0;z-index:5}
+#mxs .mxsv button{width:34px;height:34px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;opacity:.3;cursor:pointer;color:#fff}
+#mxs .mxsv button svg{width:15px;height:15px;fill:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.9))}
+#mxs .mxsv button.dn svg{transform:rotate(180deg)}
+#mxs .mxsv button i{font:600 10px system-ui,-apple-system,sans-serif;font-style:normal;text-shadow:0 0 2px #000}
+#mxs .mxsv button.on{opacity:.95}
 #mxs .mxsx svg{width:20px;height:20px;stroke:#000;stroke-width:3;stroke-linecap:round;fill:none}
 #mxs .mxsm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 #mxs .mxsm img,#mxs .mxsm video{width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
@@ -2038,7 +2044,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v237';
+const APPV='v238';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3849,18 +3855,28 @@ async function mxOpenM(m){
   const o=MXD[k];o.vd.forEach(v=>{if(v.f)v.url=mxUrl(v)});
   if(PFS.v===3&&PFS.m===m.n)mxRender(m);
   mxAuto(k,m);
-  api('moto_get',{k:k}).then(r=>{if(PFS.v===3&&PFS.m===m.n&&mxMerge(k,r)){mxSave(k);mxRender(m)}try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}},()=>{})
+  api('moto_get',{k:k}).then(r=>{try{if(r&&r.ok&&r.vt&&MXD[k]&&JSON.stringify(MXD[k].vt||{})!==JSON.stringify(r.vt)){MXD[k].vt=r.vt;mxLocal(k);if(PFS.v===3&&PFS.m===m.n){if(MXS.touched)mxsThumbs();else mxsSync(m)}}}catch(e){}if(PFS.v===3&&PFS.m===m.n&&mxMerge(k,r)){mxSave(k);mxRender(m)}try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}},()=>{})
 }
 function mxCur(){const d=MV.d;return d&&d.m.find(x=>x.n===PFS.m)}
 /* ---------- v236: fotos y videos arriba a pantalla completa; al deslizar baja la info ---------- */
 const MXS={n:'',i:0,L:[],cur:'',touched:0,muted:0,t0:0,tm:0,dn:null,q:0,auto:0,an:0,anim:0,ls:0,dir:0,st:0,tch:0};
-const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><div class="mxsv"><button type="button" data-mxs="up" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button><button type="button" class="dn" data-mxs="dn" aria-label="No me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button></div><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
 function mxItems(m){
   const k=pfSlug(m.n),o=MXD[k]||mxNew(),LV=o.vd.filter(v=>!v.del&&(v.f||v.l)),isF=v=>v.f||(v.l&&pfVid(v.l).k==='dr');
   const a=LV.filter(isF).map(v=>({id:'v'+v.id,t:'v',v:v}));
   mxPhotos(m).forEach(p=>a.push({id:'p'+p.id,t:'p',p:p}));
   (MXTV.n===m.n&&MXTV.u?[{id:'tv',l:MXTV.u,tec:1}]:[]).concat(LV.filter(v=>!isF(v))).forEach(v=>a.push({id:'v'+v.id,t:'v',v:v}));
-  return a}
+  const vt=o.vt||{},sc=x=>{const c=vt[mxVk(x)];return c?(c[0]||0)-(c[1]||0):0};
+  return a.map((x,i)=>[x,i,sc(x)]).sort((p,q)=>q[2]-p[2]||p[1]-q[1]).map(p=>p[0])}
+function mxVk(it){return it.t==='p'?(it.p.c?'c:'+p2Hash(it.p.d):String(it.p.id)):(it.v.tec?'tv':String(it.v.id))}
+async function mxLocal(k){const o=MXD[k];if(!o)return;const d=await mxDb();if(d){try{d.transaction('m','readwrite').objectStore('m').put(o,k)}catch(e){}}}
+function mxsThumbs(){const w=document.getElementById('mxs'),it=MXS.L[MXS.i],m=mxCur();if(!w||!it||!m)return;const o=MXD[pfSlug(m.n)]||{},c=(o.vt||{})[mxVk(it)]||[0,0,0];
+  const u=w.querySelector('[data-mxs=up]'),d=w.querySelector('[data-mxs=dn]');if(!u||!d)return;
+  u.classList.toggle('on',c[2]>0);d.classList.toggle('on',c[2]<0);u.querySelector('i').textContent=c[0]>0?c[0]:'';d.querySelector('i').textContent=c[1]>0?c[1]:''}
+function mxVote(m,it,v){const k=pfSlug(m.n),o=MXD[k]=MXD[k]||mxNew(),key=mxVk(it);o.vt=o.vt||{};const c=(o.vt[key]||[0,0,0]).slice(),old=c[2]||0,nv=old===v?0:v;
+  if(old>0)c[0]--;if(old<0)c[1]--;if(nv>0)c[0]++;if(nv<0)c[1]++;c[2]=nv;o.vt[key]=c;mxsThumbs();mxLocal(k);
+  const bad=()=>toast('No se guard\u00f3 tu voto',1);
+  api('moto_vote',{k:k,id:key,v:nv}).then(r=>{if(r&&r.ok&&r.vt){o.vt=r.vt;mxLocal(k);mxsThumbs()}else bad()}).catch(bad)}
 function mxsOff(){document.body.classList.remove('mxon','mxtop');const m=document.getElementById('menu');if(m)m.classList.remove('mxsn');clearTimeout(MXS.tm);MXS.q++;MXS.n='';MXS.auto=0}
 function mxsInit(m,startId){
   const w=document.getElementById('mxs'),a=document.getElementById('mxacts');if(!w)return false;
@@ -3870,7 +3886,7 @@ function mxsInit(m,startId){
   document.body.classList.add('mxon','mxtop');document.getElementById('menu').classList.add('mxsn');
   MXS.i=Math.max(0,startId?L.findIndex(x=>x.id===startId):0);MXS.touched=startId?1:0;MXS.t0=Date.now();
   if(!w.dataset.on){w.dataset.on='1';
-    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx'))return;MXS.dn={x:e.clientX,y:e.clientY}});
+    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx,.mxsv'))return;MXS.dn={x:e.clientX,y:e.clientY}});
     w.addEventListener('pointermove',e=>{const d=MXS.dn;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(dy<-22&&-dy>Math.abs(dx)*1.2){MXS.dn=null;mxsClose()}});
     w.addEventListener('pointercancel',()=>{MXS.dn=null});
     w.addEventListener('pointerup',e=>{const d=MXS.dn;MXS.dn=null;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y,ax=Math.abs(dx),ay=Math.abs(dy);
@@ -3892,7 +3908,7 @@ function mxsPlay(v){const w=document.getElementById('mxs'),p=v.play();if(p&&p.ca
 function mxsMid(){const w=document.getElementById('mxs'),v=w&&w.querySelector('video');if(!v)return;
   if(MXS.muted){v.muted=false;MXS.muted=0;w.classList.remove('mu');if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}return}
   if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}else v.pause()}
-function mxsBar(){const w=document.getElementById('mxs'),a=document.getElementById('mxab'),it=MXS.L[MXS.i];if(w)w.classList.toggle('mu',!!MXS.muted);if(!a)return;
+function mxsBar(){const w=document.getElementById('mxs'),a=document.getElementById('mxab'),it=MXS.L[MXS.i];if(w)w.classList.toggle('mu',!!MXS.muted);mxsThumbs();if(!a)return;
   if(!it||(w&&w.classList.contains('none'))){a.innerHTML='<button type="button" data-mxs="add">+ Agregar foto o video</button>';return}
   const del=it.t==='p'?!it.p.c:!it.v.tec,cp=it.t==='p'?'Copiar foto':(it.v.l?'Copiar link del video':'Compartir video');
   a.innerHTML='<button type="button" data-mxs="copy">'+cp+'</button>'+(del?'<button type="button" class="d" data-mxs="del">Quitar</button>':'')+'<button type="button" class="p" data-mxs="add" aria-label="Agregar foto o video">+</button>'}
@@ -3912,6 +3928,7 @@ function mxsScroll(){const w=document.getElementById('mxs');if(!w||w.classList.c
   if(!top&&!v.paused){MXS.auto=1;v.pause()}else if(top&&v.paused&&MXS.auto){MXS.auto=0;mxsPlay(v)}}
 try{const mn0=document.getElementById('menu');mn0.addEventListener('scroll',mxsScroll,{passive:true});mn0.addEventListener('touchstart',()=>{MXS.tch=1;if(MXS.anim){MXS.an++;MXS.anim=0}},{passive:true});const te=()=>{MXS.tch=0;clearTimeout(MXS.st);MXS.st=setTimeout(mxsSettle,110)};mn0.addEventListener('touchend',te,{passive:true});mn0.addEventListener('touchcancel',te,{passive:true})}catch(e){}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-mxs]');if(!b)return;const a=b.dataset.mxs,it=MXS.L[MXS.i],mm=mxCur();if(a==='x')return mxsClose();if(a==='add'){if(mm)mxAddMenu();return}if(!it||!mm||MXS.n!==mm.n)return;
+  if(a==='up'||a==='dn')return mxVote(mm,it,a==='up'?1:-1);
   if(a==='copy'){if(it.t==='p')return mxCopyImg(it.p.d);const v=it.v;if(v.l)return pfCopy(v.l,'Link copiado');
     (async()=>{try{if(navigator.canShare&&navigator.canShare({files:[v.f]})){await navigator.share({files:[v.f]});return}}catch(er){}toast('Este navegador no deja compartir el archivo',1)})();return}
   if(a==='del'){const k=pfSlug(mm.n);askYN(it.t==='p'?'¿Quitar esta foto?':'¿Quitar este video?','Quitar',()=>{const o=MXD[k];if(!o)return;
@@ -3979,7 +3996,7 @@ function mxvFetch(id){
     const size=Number(a.size)||0,first=mxvB64(a.b);let got=first.length;const offs=[];for(let o=first.length;o<size;o+=CH)offs.push(o);
     const out=new Array(offs.length);let ix=0;MXDLP[id]=size?got/size:1;mxsProg(id);
     const wk=async()=>{while(ix<offs.length){const j=ix++,r=await one(offs[j]);if(!r||!r.ok)throw new Error('dl');out[j]=mxvB64(r.b);got+=out[j].length;MXDLP[id]=got/size;mxsProg(id)}};
-    await Promise.all([wk(),wk(),wk()]);
+    await Promise.all([wk(),wk(),wk(),wk(),wk()]);
     const blob=new Blob([first].concat(out),{type:/^video\//.test(String(a.mime||''))?a.mime:'video/mp4'});
     if(size&&blob.size!==size)throw new Error('size');
     await mxvPut(id,blob);return MXVC[id]||''})();
