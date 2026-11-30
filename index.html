@@ -2119,7 +2119,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v263';
+const APPV='v264';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4059,15 +4059,16 @@ function mxsDraw(){
   if(!vv)return viaDl();
   vv.addEventListener('error',()=>{if(st&&st!==2)return;st=0;lset('crm-vnd',String(Date.now()));viaDl()});
   vv.addEventListener('loadeddata',()=>{if(!st){st=2;clearTimeout(MXS.tm);try{localStorage.removeItem('crm-vnd')}catch(e){}}});
-  MXS.tm=setTimeout(()=>{if(!st&&live()&&vv.readyState<1){lset('crm-vnd',String(Date.now()));viaDl()}},8000);
+  MXS.tm=setTimeout(()=>{if(!st&&live()&&vv.readyState<1){lset('crm-vnd',String(Date.now()));viaDl()}},6000);
   start(vv)
 }
 /* copia local de los videos de Drive: se ven con el reproductor del teléfono, completos y en su calidad original */
 let MXVDB=null;const MXVC={},MXDL={},MXDLP={},MXVX={nodl:0};
-// con la llave de Drive el video se reproduce directo mientras carga; si falla, se baja la copia como antes
+// con la llave de Drive el video se reproduce directo mientras carga. Google corta ese acceso por ratos
+// ("tráfico inusual") tras varias reproducciones desde la misma red: entonces se baja la copia como antes y no se reintenta en 3 h
 const MXKEY='AIzaSyAwb4vsFgM10_9IvsmNb9T19ACVmdYF52M';
 const mxvDir=id=>'https:\x2F\x2Fwww.googleapis.com/drive/v3/files/'+id+'?alt=media&key='+MXKEY;
-const mxvSkip=()=>!MXKEY||Date.now()-(+lget('crm-vnd')||0)<6e5;
+const mxvSkip=()=>!MXKEY||Date.now()-(+lget('crm-vnd')||0)<108e5;
 function mxvDb(){return MXVDB||(MXVDB=new Promise(r=>{try{const o=indexedDB.open('crm-mxv',1);o.onupgradeneeded=()=>o.result.createObjectStore('v');o.onsuccess=()=>r(o.result);o.onerror=()=>r(null);o.onblocked=()=>r(null)}catch(e){r(null)}}))}
 async function mxvGet(id){if(MXVC[id])return MXVC[id];const d=await mxvDb();if(!d)return '';return new Promise(res=>{try{const t=d.transaction('v').objectStore('v').get(id);t.onsuccess=()=>{const b=t.result;if(b&&b.size&&!MXVC[id]){try{MXVC[id]=URL.createObjectURL(b)}catch(e){}}res(MXVC[id]||'')};t.onerror=()=>res('')}catch(e){res('')}})}
 async function mxvPut(id,blob){if(!id||!blob)return;try{if(!MXVC[id])MXVC[id]=URL.createObjectURL(blob)}catch(e){}const d=await mxvDb();if(d){try{d.transaction('v','readwrite').objectStore('v').put(blob,id)}catch(e){}}}
