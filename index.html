@@ -7,7 +7,7 @@ var EX="https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2
 function mk(ok,fail){return{
 withSuccessHandler:function(f){return mk(f,fail)},
 withFailureHandler:function(f){return mk(ok,f)},
-api:function(req){var op=(req&&req.op)||"",ac=window.AbortController?new AbortController():null,noab=op==="seg_emit"||!ac,ms=/^(ai|ia_|mk|ventas?_|seg_venta_|seg_leer)/.test(op)?90000:/^(lead_chat|ficha|wa_send|tools_|doc_|chats|folder_imgs|moto_v)/.test(op)?60000:20000,tm=0,dn=0;
+api:function(req){var op=(req&&req.op)||"",ac=window.AbortController?new AbortController():null,noab=op==="seg_emit"||!ac,ms=/^(ai|ia_|mk|ventas?_|seg_venta_|seg_leer)/.test(op)?90000:/^(lead_chat|ficha|wa_send|tools_|doc_|chats|folder_imgs|moto_v|moto_set)/.test(op)?60000:20000,tm=0,dn=0;
 if(!noab)tm=setTimeout(function(){dn=1;try{ac.abort()}catch(x){}var er=new Error("timeout");er.sinCon=1;er.timeout=1;if(fail)fail(er)},ms);
 fetch(EX,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({crm:1,req:req}),signal:noab?undefined:ac.signal}).then(function(r){return r.text()}).then(function(t){clearTimeout(tm);if(dn)return;if(ok)ok(t)}).catch(function(e){clearTimeout(tm);if(dn)return;try{e.sinCon=1}catch(x){}if(fail)fail(e)})
 }}}
@@ -2235,7 +2235,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v272';
+const APPV='v273';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4013,7 +4013,23 @@ const mxNew=()=>({ph:[],vd:[],sv:'',u:0});
 function mxDb(){return MXDB||(MXDB=new Promise(r=>{try{const q=indexedDB.open('crm-mx',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}}))}
 async function mxLoad(k){const d=await mxDb();if(!d){MXD[k]=MXD[k]||mxNew();return MXD[k]}return new Promise(res=>{try{const t=d.transaction('m').objectStore('m').get(k);t.onsuccess=()=>{MXD[k]=t.result||mxNew();res(MXD[k])};t.onerror=()=>{MXD[k]=MXD[k]||mxNew();res(MXD[k])}}catch(e){MXD[k]=MXD[k]||mxNew();res(MXD[k])}})}
 async function mxSave(k){const o=MXD[k];if(!o)return;o.u=Date.now();const d=await mxDb();if(d){try{d.transaction('m','readwrite').objectStore('m').put(o,k)}catch(e){toast('No se pudo guardar en este teléfono',1)}}clearTimeout(mxSave.tm);mxSave.tm=setTimeout(()=>mxPush(k),1500)}
-async function mxPush(k){const o=MXD[k];if(!o)return;try{await api('moto_set',{k:k,d:{sv:o.sv,u:o.u,vd:o.vd.filter(v=>v.l).map(v=>({id:v.id,l:v.l,t:v.t,del:v.del})),ph:o.ph.filter(p=>!p.c).map(p=>({id:p.id,t:p.t,del:p.del,d:/^data:image\//.test(p.d||'')?p.d:undefined,u:/^https?:/.test(p.d||'')?p.d:undefined}))}})}catch(e){}}
+const MXPB={};
+async function mxFit(d){
+  if(!/^data:image\//.test(d||'')||d.length<650000)return d;
+  const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=d});
+  for(const z of [[1600,.75],[1400,.72],[1200,.7],[1000,.68],[800,.65]]){const k=Math.min(1,z[0]/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const o=c.toDataURL('image/jpeg',z[1]);if(o.length<650000)return o}
+  return d}
+async function mxPush(k){const o=MXD[k];if(!o)return;
+  if(MXPB[k]){MXPB[k]=2;return}MXPB[k]=1;
+  try{
+    const isD=p=>/^data:image\//.test(p.d||'');let ch=false;
+    for(const p of o.ph){if(!p.c&&!p.del&&isD(p)&&p.d.length>=650000){try{const n=await mxFit(p.d);if(n!==p.d){p.d=n;delete p.sy;ch=true}}catch(e){}}}
+    const base={sv:o.sv,u:o.u,vd:o.vd.filter(v=>v.l).map(v=>({id:v.id,l:v.l,t:v.t,del:v.del}))},P=o.ph.filter(p=>!p.c);
+    const ack=r=>{if(!r||!r.ok)return;const ids=r.ids||((r.d&&r.d.ph)||[]).filter(x=>x.d||x.u).map(x=>x.id);o.ph.forEach(p=>{if(!p.sy&&isD(p)&&ids.indexOf(p.id)>=0){p.sy=1;ch=true}})};
+    ack(await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:P.map(p=>({id:p.id,t:p.t,del:p.del,u:/^https?:/.test(p.d||'')?p.d:undefined}))})}));
+    for(const p of P.filter(p=>!p.del&&!p.sy&&isD(p))){try{ack(await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:[{id:p.id,t:p.t,d:p.d}]})}))}catch(e){}}
+    if(ch)await mxLocal(k);
+  }catch(e){}finally{const again=MXPB[k]===2;MXPB[k]=0;if(again)mxPush(k)}}
 function mxMerge(k,r){const o=MXD[k];if(!o||!r||!r.ok||!r.d)return false;const s=r.d;let ch=false;
   if((s.u||0)>(o.u||0)&&typeof s.sv==='string'&&s.sv!==o.sv){o.sv=s.sv;ch=true}
   const mg=(a,b)=>{const m={};a.concat(b||[]).forEach(x=>{if(x&&x.id&&(!m[x.id]||x.del))m[x.id]=Object.assign({},m[x.id],x)});return Object.values(m)};
@@ -4022,7 +4038,7 @@ function mxMerge(k,r){const o=MXD[k];if(!o||!r||!r.ok||!r.d)return false;const s
   if(JSON.stringify(p2.map(x=>x.id))!==JSON.stringify(o.ph.map(x=>x.id))){o.ph=p2;ch=true}
   return ch}
 const mxId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-function mxShrink(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const M=1600,s=Math.min(1,M/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.86))};im.src=fr.result};fr.readAsDataURL(file)})}
+function mxShrink(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const M=1600,s=Math.min(1,M/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);mxFit(c.toDataURL('image/jpeg',.86)).then(res,rej)};im.src=fr.result};fr.readAsDataURL(file)})}
 function mxCatPh(m){const I=window.PFI||{},k=pfSlug(m.n),a=String(m.i||'').split(/[\s,;]+/).filter(u=>/^https?:/i.test(u));if(!a.length&&I[k])a.push(I[k]);return a.filter((u,i)=>a.indexOf(u)===i)}
 function mxPhotos(m){const k=pfSlug(m.n),o=MXD[k]||mxNew(),cat=mxCatPh(m).map((u,i)=>({id:'c'+i,d:u,c:1,fb:(window.PFI||{})[k]||''}));return cat.concat(o.ph.filter(p=>!p.del&&p.d))}
 function mxRender(m){
