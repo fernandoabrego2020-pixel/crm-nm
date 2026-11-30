@@ -1468,6 +1468,28 @@ body.hasnav .page{padding-bottom:calc(90px + var(--xb,0px))}
 #mpt .mpa .b{border:0;border-radius:12px;background:#eff2f5;color:#18202b;min-height:44px;font-weight:700}
 #mpt .mpa .b.wa{background:#2fa062;color:#fff}
 #mpt .mpa .b.dg{background:#fbecea;color:#b74131}
+
+/* v266: quejas */
+.qjb{position:absolute;top:8px;right:8px;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;background:#c9503f;color:#fff;font:700 12px/20px system-ui,-apple-system,sans-serif;font-style:normal;text-align:center}
+#nav .nv{position:relative}
+#nav .nv .qjd{position:absolute;top:6px;left:50%;margin-left:10px;width:9px;height:9px;border-radius:50%;background:#e5604e;box-shadow:0 0 0 2px #141b1f}
+.qjc{background:var(--card);border:1.5px solid var(--ln);border-radius:14px;padding:12px 14px;margin:0 0 10px}
+.qjc.nw{border-color:#e5a79d;background:#fdf6f5}
+.qjm{font-size:12px;color:var(--mu);font-weight:600;margin-bottom:4px}
+.qjm b{display:inline-block;background:#c9503f;color:#fff;border-radius:999px;padding:1px 8px;margin-right:6px;font-size:11px}
+.qjn{font-size:15px;font-weight:700;margin-bottom:6px;line-height:1.3}
+.qjc[data-qj]{cursor:pointer}
+.qjks{display:flex;flex-wrap:wrap;gap:6px}
+.qjk{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--soft);color:var(--mu)}
+.qjk.r{background:#fbe5e1;color:#b74131}.qjk.g{background:#e3f1ea;color:#20754d}
+.qjd2{display:none;margin-top:10px;border-top:1px solid var(--ln);padding-top:10px}
+.qjc.op .qjd2{display:block}
+.qjl2{font-size:14px;line-height:1.4;margin-top:8px;overflow-wrap:anywhere}
+.qjl2 i{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.03em}
+.qjx{font-size:15px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.qjr{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12.5px;color:var(--mu)}
+.qjr i{font-style:normal;font-weight:700}
+.qjw{display:block;margin-top:10px;text-align:center;text-decoration:none;background:#2fa062;color:#fff;border-radius:12px;padding:11px;font-weight:700;font-size:14px}
 </style>
 </head>
 <body>
@@ -1493,8 +1515,8 @@ body.hasnav .page{padding-bottom:calc(90px + var(--xb,0px))}
 <script>
 try{document.documentElement.classList.toggle('fdv',localStorage.getItem('crm-ferdev')==='1')}catch(e){}
 const H=3600e3,D=24*H;
-const AG=['Fer','Lerma Zayuri','Lerma Mario','Lerma Leo','Santiago Katy','Santiago Maggy','Valle Andrea','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Atlacomulco','Almoloya','Tenancingo Alexis','Tenancingo Toño'];
-const ACC={Fer:'fer','Lerma Zayuri':'lerma','Lerma Mario':'lerma','Lerma Leo':'lerma','Santiago Katy':'santiago','Santiago Maggy':'santiago','Valle Andrea':'valle','Valle Carlos':'valle','Valle Aodes Karla':'aodes','Valle Aodes Armando':'aodes',Atlacomulco:'atlacomulco',Almoloya:'almoloya','Tenancingo Alexis':'tenancingo','Tenancingo Toño':'tenancingo'};
+const AG=['Fer','Lerma Zayuri','Lerma Mario','Lerma Leo','Santiago Katy','Santiago Maggy','Valle Andrea','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Atlacomulco','Atlacomulco David','Almoloya','Tenancingo Alexis','Tenancingo Toño','Vendedores Externos'];
+const ACC={Fer:'fer','Lerma Zayuri':'lerma','Lerma Mario':'lerma','Lerma Leo':'lerma','Santiago Katy':'santiago','Santiago Maggy':'santiago','Valle Andrea':'valle','Valle Carlos':'valle','Valle Aodes Karla':'aodes','Valle Aodes Armando':'aodes',Atlacomulco:'atlacomulco','Atlacomulco David':'atlacomulco',Almoloya:'almoloya','Tenancingo Alexis':'tenancingo','Tenancingo Toño':'tenancingo'};
 const REN={Zayuri:'Lerma Zayuri',Lerma:'Lerma Zayuri',Mario:'Lerma Mario',Santiago:'Santiago Katy',Tenancingo:'Tenancingo Alexis','Valle de Bravo':'Valle Andrea',Aodes:'Valle Aodes Karla',Maggy:'Santiago Maggy'};
 let SP='',LMODE='enter',LFIRST='',UNDO_ADD=false,FULL=false,FULLS=true;
 const PROT=n=>false;
@@ -1708,7 +1730,7 @@ function agBar(){
   return `<div class="tabs g2"><div class="gr">${top}</div>${sub?`<div class="gp">${sub}</div>`:''}</div>`;
 }
 function portal(){
-  const ORD=['Lerma Zayuri','Lerma Mario','Lerma Leo','Fer','Santiago Maggy','Santiago Katy','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Valle Andrea','Almoloya','Tenancingo Alexis','Tenancingo Toño','Atlacomulco'];
+  const ORD=['Lerma Zayuri','Lerma Mario','Lerma Leo','Fer','Santiago Maggy','Santiago Katy','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Valle Andrea','Almoloya','Tenancingo Alexis','Tenancingo Toño','Atlacomulco','Atlacomulco David','Vendedores Externos'];
   const tile=(a,i)=>{const w=a.split(' ').slice(1),nm=a==='Fer'?'Fer':DISP[a]?DISP[a][0]:w[w.length-1],g=a==='Fer'?'Lerma':AGG(a),extra=a==='Fer'?' data-lr="vendedor"':'',wide=i===ORD.length-1&&ORD.length%2?' wide':'';return `<button class="pt2${wide}" style="--h:${HUE[g]||200}" data-p="${a}"${extra}><small>${esc(g)}</small><span>${esc(nm)}</span></button>`};
   return `<div class="pg2">${ORD.map(tile).join('')}</div><div class="pc"><button data-p="Fer" data-lr="tecnico">Técnico</button><button data-p="Director">Director</button></div>`;
 }
@@ -2119,7 +2141,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v265';
+const APPV='v266';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2850,7 +2872,7 @@ const NAVS={
 const ANA_CON=['Lerma Zayuri','Santiago Katy','Tenancingo Alexis','Valle Andrea','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Atlacomulco','Almoloya'];
 const DEFRX=new Set(ANA_CON);
 const navKey=role=>role==='vendedor'&&ANA_CON.includes(ME)?'vendana':role;
-const NLINK={panel:()=>GS(SH_PANEL),quejas:()=>GS(SH_QUEJAS),inv:()=>pisoUrl()};
+const NLINK={panel:()=>GS(SH_PANEL),inv:()=>pisoUrl()};
 const NDEF={vendedor:'pros',director:'pros',tecnico:'conv',admin:'tram'};
 const NTIT={uso:'Tiempo de uso',quien:'Escribieron',conv:'Chats',make:'Gasto de Make',onoff:'Prender y apagar Anas',venta:'Registrar venta',tram:'Trámites'};
 const FERDEV=()=>{const f=lget('crm-ferdev');if(f==='1')return true;if(f==='0'||!ME)return false;return (ROLE||roleOf(ME))==='vendedor'};
@@ -4639,6 +4661,57 @@ function vipClick(ev){
   }
 }
 
+/* ---------- v266: quejas de clientes dentro del CRM, con aviso cuando hay nuevas ---------- */
+const QJ={total:0,nw:0,d:null,t:0};
+const qjCan=()=>ME==='Fer'||(ROLE||roleOf(ME))==='director';
+const qjSeenK=()=>'crm-qj-seen-'+(ME||'');
+function qjBadge(){
+  const n=QJ.nw;document.querySelectorAll('.qjb').forEach(b=>{b.hidden=!n;b.textContent=n>99?'99+':String(n||'')});
+  const nv=document.querySelector('#nav .nv[data-nv="quejas"]')||document.querySelector('#nav .nv[data-nv="mas"]');
+  if(nv){let d=nv.querySelector('.qjd');if(n&&!d){d=document.createElement('i');d.className='qjd';nv.appendChild(d)}else if(!n&&d)d.remove()}
+}
+function qjSet(total){QJ.total=total;const sv=lget(qjSeenK());if(sv===''){lset(qjSeenK(),String(total));QJ.nw=0}else QJ.nw=Math.max(0,total-(+sv||0));qjBadge()}
+async function qjCheck(){try{if(!ready||!qjCan()||document.hidden||CUR==='quejas')return;const r=await api('quejas_get',{c:1});if(r&&r.ok)qjSet(Number(r.total)||0)}catch(e){}}
+setTimeout(qjCheck,6000);setInterval(qjCheck,3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(qjCheck,1500)});
+function qjFecha(t){const m=String(t||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);if(!m)return String(t||'');return (+m[3])+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][(+m[2])-1]+' · '+(+m[4])+':'+m[5]}
+function qjCard(H,row,isNew){
+  const C=H.map((h,i)=>[String(h||'').trim(),String(row[i]==null?'':row[i]).trim()]).filter(x=>x[1]);if(!C.length)return '';
+  const find=re=>C.find(x=>re.test(x[0]));
+  const f=find(/fecha|hora|date|marca temporal/i),su=find(/sucursal|tienda/i),cl=find(/cliente|nombre/i),ti=find(/t[ií]tulo/i),tp=find(/^tipo/i),nv=find(/nivel/i),st=find(/estado|estatus/i),ac=find(/acci[oó]n/i),rs=find(/respondi/i),es=find(/escalado/i),cs=find(/^caso|^id$/i);
+  let tx=find(/resumen|queja|motivo|mensaje|descrip|detalle|comentario/i);
+  const used=[f,su,cl,ti,tp,nv,st,ac,rs,es,cs,tx],rest=C.filter(x=>used.indexOf(x)<0);
+  if(!tx&&rest.length){tx=rest.sort((a,b)=>b[1].length-a[1].length).shift()}
+  const top=[su&&su[1],f&&qjFecha(f[1])].filter(Boolean).join(' · ');
+  const tel=cl?(String(cl[1]).match(/\d[\d\s\-]{8,}\d/)||[''])[0].replace(/\D/g,'').slice(-10):'';
+  const open_=st&&/abiert|pend|nuev|sin/i.test(st[1]);
+  const chip=(x,c)=>x?'<span class="qjk'+(c?' '+c:'')+'">'+esc(x[1])+'</span>':'';
+  const ln=(l,x)=>x?'<div class="qjl2"><i>'+l+'</i>'+esc(x[1])+'</div>':'';
+  return '<div class="qjc'+(isNew?' nw':'')+'" data-qj="1"><div class="qjm">'+(isNew?'<b>Nueva</b>':'')+esc(top)+'</div>'
+    +'<div class="qjn">'+esc(ti?ti[1]:(tx?tx[1].slice(0,70):'Queja'))+'</div>'
+    +'<div class="qjks">'+chip(st,open_?'r':'g')+chip(nv)+chip(tp)+'</div>'
+    +'<div class="qjd2">'+(tx&&ti?'<div class="qjx">'+esc(tx[1])+'</div>':'')+ln('Qué hacer',ac)+ln('Cliente',cl)+ln('Agencia respondió',rs)+ln('Escalado hasta',es)+rest.map(x=>ln(esc(x[0]),x)).join('')
+    +(tel.length===10?'<a class="qjw" target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/52'+tel+'">WhatsApp al cliente</a>':'')+'</div></div>'
+}
+function qjDraw(){
+  const w=document.getElementById('qjl');if(!w)return;const r=QJ.d;
+  if(!r){w.innerHTML='<div class="pfem">Cargando quejas…</div>';return}
+  if(!r.ok){w.innerHTML='<div class="pfem">No se pudieron cargar. Intenta de nuevo.</div>';return}
+  const H=r.head||[],R=(r.rows||[]).map((x,i)=>[x,(r.from||2)+i-1]).filter(x=>x[0].some(c=>String(c||'').trim())).reverse(),seen=QJ.seen0;
+  w.innerHTML=R.length?R.map(x=>qjCard(H,x[0],x[1]>seen)).join(''):'<div class="pfem">Sin quejas.</div>'
+}
+async function quejasView(){
+  const m=document.getElementById('menu');
+  m.innerHTML='<div class="in" id="qjw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b style="margin-left:8px">Quejas de clientes</b></div><div id="qjl"></div></div>';
+  m.style.display='block';m.scrollTop=0;
+  document.getElementById('qjw').onclick=e=>{if(e.target.closest('a'))return;const c=e.target.closest('[data-qj]');if(c)c.classList.toggle('op')};
+  const sv=lget(qjSeenK());QJ.seen0=sv===''?1e9:(+sv||0);
+  qjDraw();
+  let r=null;try{r=await api('quejas_get',{n:80})}catch(e){}
+  QJ.d=r&&r.ok?r:{ok:false};QJ.t=Date.now();
+  if(r&&r.ok){QJ.total=Number(r.total)||0;lset(qjSeenK(),String(QJ.total));QJ.nw=0;qjBadge()}
+  if(CUR==='quejas')qjDraw()
+}
+
 function masView(){
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
   const ch='<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',ex='<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>';
@@ -4646,14 +4719,14 @@ function masView(){
   const N=(t,v)=>'<button class="mxt" data-nv="'+v+'"><span>'+t+'</span></button>';
   const TAIL=ME==='Fer'?[]:['<button class="mxt" id="mlo2"><span>Cerrar sesión</span></button>'];
   const G=a=>'<div class="mxg">'+a.concat(TAIL).join('')+'</div>';
-  const ANAT=[N('Ana (mi asistente)','ana')];
+  const ANAT=[N('Ana (mi asistente)','ana')],QJT='<button class="mxt" data-nv="quejas"><span>Quejas de clientes</span><i class="qjb"'+(QJ.nw?'':' hidden')+'>'+(QJ.nw||'')+'</i></button>';
   try{pfTi()}catch(e){}
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',(ME!=='Fer'&&ANA_CON.includes(ME)?[QUIEN]:[]).concat([N('An\u00e1lisis','analisis')],ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip')]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat(ME==='Fer'?[['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),L('Quejas de clientes',NLINK.quejas())]]]:[])));
+  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',(ME!=='Fer'&&ANA_CON.includes(ME)?[QUIEN]:[]).concat(ME==='Fer'?[QJT]:[],ANAT,[N('Ubicación','ubic'),N('Catálogo','catd'),N('An\u00e1lisis','analisis')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip')]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat(ME==='Fer'?[['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso')]]]:[])));
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
-  else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),L('Quejas de clientes',NLINK.quejas()),L('Panel de control',NLINK.panel())]));
+  else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),QJT,L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Invitación para el cliente','vip'),L('Inventario disponible',NLINK.inv())]);
   m.innerHTML='<div class="in p2">'+h+'<div style="text-align:center;color:#8a99a3;font-size:12px;margin:18px 0 6px">CRM '+APPV+'</div></div>';
   m.style.display='block';
@@ -4822,6 +4895,7 @@ function navGo0(id){
   if(id==='anam'){anaMenuView();return}
   if(id==='ubic'){ubicView();return}
   if(id==='catd'){catdView();return}
+  if(id==='quejas'){quejasView();return}
   if(id==='vtod'){vtodView();return}
   if(id==='mapa'){m.style.display='none';MAPM.show();return}
   if(id==='lead'){m.style.display='none';navSet('pros');openSheet();return}
