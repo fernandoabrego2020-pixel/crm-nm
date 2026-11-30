@@ -3993,7 +3993,7 @@ function mxsDraw(){
   else{const v=it.v,x=v.l?pfVid(v.l):null;
     if(v.f)h=vid(mxUrl(v),'');
     else if(x&&x.k==='mp')h=vid(x.em,'');
-    else if(x&&x.k==='dr'){if(MXVC[x.id])h=vid(MXVC[x.id],x.th);else{dr=x;h=mxvSkip()?'<img src="'+esc(x.th)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':vid('https:\x2F\x2Fdrive.usercontent.google.com/download?id='+x.id+'&export=download&confirm=t',x.th)}}
+    else if(x&&x.k==='dr'){if(MXVC[x.id])h=vid(MXVC[x.id],x.th);else{dr=x;h=mxvSkip()?'<img src="'+esc(x.th)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':vid(mxvDir(x.id),x.th)}}
     else if(x&&x.k==='ot')h='<a class="pfvo" target="_blank" rel="noopener" href="'+esc(v.l)+'">Abrir video</a>';
     else{h=fr(x?x.em:'');ifr=1}}
   let drx=dr;if(!drx&&it.t==='v'&&it.v.l&&!it.v.f){const x0=pfVid(it.v.l);if(x0.k==='dr')drx=x0}
@@ -4020,14 +4020,17 @@ function mxsDraw(){
     mxvFetch(dr.id).then(url=>{if(url)swap(url);else ifb()},()=>ifb())};
   mxvGet(dr.id).then(url=>{if(url&&st<2&&live()){const c=box.querySelector('video');if(!c||c.readyState<2||st===1){st=3;swap(url)}}});
   if(!vv)return viaDl();
-  vv.addEventListener('error',()=>{if(st)return;lset('crm-vnd',String(Date.now()));viaDl()});
+  vv.addEventListener('error',()=>{if(st&&st!==2)return;st=0;lset('crm-vnd',String(Date.now()));viaDl()});
   vv.addEventListener('loadeddata',()=>{if(!st){st=2;clearTimeout(MXS.tm);try{localStorage.removeItem('crm-vnd')}catch(e){}}});
-  MXS.tm=setTimeout(()=>{if(!st&&live()&&vv.readyState<1){lset('crm-vnd',String(Date.now()));viaDl()}},6000);
+  MXS.tm=setTimeout(()=>{if(!st&&live()&&vv.readyState<1){lset('crm-vnd',String(Date.now()));viaDl()}},8000);
   start(vv)
 }
 /* copia local de los videos de Drive: se ven con el reproductor del teléfono, completos y en su calidad original */
 let MXVDB=null;const MXVC={},MXDL={},MXDLP={},MXVX={nodl:0};
-const mxvSkip=()=>true; // Drive no deja reproducir directo (ni en iPhone ni en Chrome): siempre se baja la copia
+// con la llave de Drive el video se reproduce directo mientras carga; si falla, se baja la copia como antes
+const MXKEY='';
+const mxvDir=id=>'https:\x2F\x2Fwww.googleapis.com/drive/v3/files/'+id+'?alt=media&key='+MXKEY;
+const mxvSkip=()=>!MXKEY||Date.now()-(+lget('crm-vnd')||0)<6e5;
 function mxvDb(){return MXVDB||(MXVDB=new Promise(r=>{try{const o=indexedDB.open('crm-mxv',1);o.onupgradeneeded=()=>o.result.createObjectStore('v');o.onsuccess=()=>r(o.result);o.onerror=()=>r(null);o.onblocked=()=>r(null)}catch(e){r(null)}}))}
 async function mxvGet(id){if(MXVC[id])return MXVC[id];const d=await mxvDb();if(!d)return '';return new Promise(res=>{try{const t=d.transaction('v').objectStore('v').get(id);t.onsuccess=()=>{const b=t.result;if(b&&b.size&&!MXVC[id]){try{MXVC[id]=URL.createObjectURL(b)}catch(e){}}res(MXVC[id]||'')};t.onerror=()=>res('')}catch(e){res('')}})}
 async function mxvPut(id,blob){if(!id||!blob)return;try{if(!MXVC[id])MXVC[id]=URL.createObjectURL(blob)}catch(e){}const d=await mxvDb();if(d){try{d.transaction('v','readwrite').objectStore('v').put(blob,id)}catch(e){}}}
