@@ -878,6 +878,8 @@ body.hasnav input,body.hasnav textarea,body.hasnav select{font-size:16px!importa
 .lc .p2wq svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 
 .lc .lt{align-items:center;min-height:40px}
+#p2b .lc .ln b{font-size:15px;font-weight:700;line-height:1.3;letter-spacing:-.005em;color:var(--tx)}
+#p2b .lc .ln{line-height:1.3}
 .lc .lt small,.lc .lt small.d8,.lc .lt small.d14{color:var(--g8);font-weight:700}
 .lc .lt .p2wq{margin-left:2px}
 
@@ -1786,6 +1788,7 @@ function p2Quick(l){
   if(l.ph||!l.tel)return '';
   return '<button class="p2wq" data-p2="wq" data-id="'+l.id+'" aria-label="Abrir WhatsApp"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.9A8 8 0 1 1 21 12z"/></svg></button>'
 }
+const p2Cap=t=>{t=String(t||'');return t?t.charAt(0).toUpperCase()+t.slice(1):t};
 function p2Card(l,c){
   const sm=p2Sum(l),idf=String(l.idf||'').trim();
   const B=(a,t,cl)=>'<button class="p2a '+(cl||'')+'" data-p2="'+a+'" data-id="'+l.id+'">'+t+'</button>';
@@ -1806,7 +1809,7 @@ function p2Card(l,c){
   const mo=P2.mo===l.id;
   const res=op?'<div class="p2rs">'+D('ctx','ls','<span class="p2lb">Resumen:</span> '+esc(p2SumFull(l)))+'</div>':'';
   const more=op&&!RO?'<div class="lx"><button class="p2mo" data-p2="mo" data-id="'+l.id+'">M\u00e1s opciones <i class="cv">'+(mo?'\u25b4':'\u25be')+'</i></button>'+(mo?'<div class="p2mb">'+pn+chip+'</div>':'')+'</div>':'';
-  return '<div class="lc'+(op?' op':'')+(l.pin?' pinned':'')+'" data-id="'+l.id+'" data-c="'+c+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+'><div class="lt"><span class="ln">'+(c==='imp'?'<i class="p2st" aria-label="Importante">\u2605</i>':'')+'<b data-p2="ed" data-fld="idf" data-id="'+l.id+'">'+esc(p2Title(l))+'</b>'+((P2.q||(P2.f&&P2.cat==='neu'))&&c!=='neu'&&c!=='imp'?'<i class="p2ct">'+(c==='bas'?'Basura':c==='imp'?'Importante':'Eliminado')+'</i>':'')+(p2New(l)?'<i class="p2nw">Nuevo</i>':'')+p2Sg(l)+(l.pin?'<svg class="pinic" viewBox="0 0 24 24" role="img" aria-label="Fijado">'+P2I.pin+'</svg>':'')+'</span>'+(op?'<small class="'+p2Age(l)+'">'+esc(p2Dt(p2Last(l)))+' <i class="cv">\u25b4</i></small>':'')+(op?'':p2Quick(l))+'</div>'+(op?'<div class="p2blk">'+res+'<div class="p2id">'+(String(p2real(l)||'').trim()?D('name','p2nm','<span class="p2lb">Nombre:</span> '+esc(p2real(l))):D('name','p2nm p2e','+ Nombre'))+(String(ub||'').trim()?D('ub','p2ub','<span class="p2lb">Lugar:</span> '+esc(ub)):'')+'</div>'+(l.tel&&!l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> '+esc(fmt(l.tel))+'</div>':(l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> sin n\u00famero todav\u00eda</div>':''))+'</div>':'')+(op?'<div class="lr">'+wa+'</div>':'')+(op?'<div class="la">'+mv+'</div>':'')+more+'</div>';
+  return '<div class="lc'+(op?' op':'')+(l.pin?' pinned':'')+'" data-id="'+l.id+'" data-c="'+c+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+'><div class="lt"><span class="ln">'+(c==='imp'?'<i class="p2st" aria-label="Importante">\u2605</i>':'')+'<b data-p2="ed" data-fld="idf" data-id="'+l.id+'">'+esc(p2Cap(p2Title(l)))+'</b>'+((P2.q||(P2.f&&P2.cat==='neu'))&&c!=='neu'&&c!=='imp'?'<i class="p2ct">'+(c==='bas'?'Basura':c==='imp'?'Importante':'Eliminado')+'</i>':'')+(p2New(l)?'<i class="p2nw">Nuevo</i>':'')+p2Sg(l)+(l.pin?'<svg class="pinic" viewBox="0 0 24 24" role="img" aria-label="Fijado">'+P2I.pin+'</svg>':'')+'</span>'+(op?'<small class="'+p2Age(l)+'">'+esc(p2Dt(p2Last(l)))+' <i class="cv">\u25b4</i></small>':'')+(op?'':p2Quick(l))+'</div>'+(op?'<div class="p2blk">'+res+'<div class="p2id">'+(String(p2real(l)||'').trim()?D('name','p2nm','<span class="p2lb">Nombre:</span> '+esc(p2real(l))):D('name','p2nm p2e','+ Nombre'))+(String(ub||'').trim()?D('ub','p2ub','<span class="p2lb">Lugar:</span> '+esc(ub)):'')+'</div>'+(l.tel&&!l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> '+esc(fmt(l.tel))+'</div>':(l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> sin n\u00famero todav\u00eda</div>':''))+'</div>':'')+(op?'<div class="lr">'+wa+'</div>':'')+(op?'<div class="la">'+mv+'</div>':'')+more+'</div>';
 }
 function p2Render(){
   const b=document.getElementById('p2b');if(!b)return;
@@ -2075,7 +2078,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v251';
+const APPV='v252';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
