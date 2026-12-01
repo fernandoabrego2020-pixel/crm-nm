@@ -1046,6 +1046,13 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 #mxs .mxsk button i{font:600 10px system-ui,-apple-system,sans-serif;font-style:normal;text-shadow:0 0 2px #000}
 #mxs .mxsk button.on{opacity:.95}
 #mxs .mxsx svg{width:16px;height:16px;stroke:rgba(0,0,0,.7);stroke-width:2.6;stroke-linecap:round;fill:none}
+#mxs .mxsbk{position:absolute;left:4px;bottom:10px;width:46px;height:46px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;opacity:.3;cursor:pointer;z-index:5}
+#mxs .mxsbk svg{width:20px;height:20px;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;fill:none;filter:drop-shadow(0 0 2px rgba(0,0,0,.9))}
+#ubw .mxsbk{display:none}
+.pfvw{align-self:center;flex:none;margin:4px 0 0;border:0;background:none;color:#5b6676;opacity:.6;font:600 12px/1 system-ui,-apple-system,sans-serif;padding:10px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pfbar .pfvw{margin:0;padding:10px 6px}
+#pfvww{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+.pfvg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #mxs .mxsa{position:absolute;left:12px;top:calc(22px + env(safe-area-inset-top,0px));display:flex;gap:8px;z-index:5}
 #mxs .mxsa button{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.28);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 #mxs .mxsa svg{width:17px;height:17px;stroke:rgba(0,0,0,.7);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
@@ -2235,7 +2242,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v274';
+const APPV='v275';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3836,18 +3843,18 @@ const pfSlug=n=>String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u
 function pfJs(f){return PFL[f]||(PFL[f]=new Promise(r=>{const e=document.createElement('script');e.src=f+'?v='+(/pf[25]\.js$/.test(f)?2:1);e.onload=()=>r(1);e.onerror=()=>{PFL[f]=0;r(0)};document.head.appendChild(e)}))}
 function pfDraw1(){
   const p=document.getElementById('pf');if(!p)return;const I=window.PFI||{};p.className='pf';
-  p.innerHTML=PF1.map(([t,L])=>'<div class="pfr">'+esc(t)+'</div><div class="pfg" style="--n:'+Math.ceil(L.length/3)+'">'+L.map(x=>'<button class="pfm" data-pf="'+x[0]+'"><span class="pfi">'+(I[x[0]]?'<img src="'+I[x[0]]+'" alt="">':'<span class="pfh"></span>')+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<small>'+esc(x[2])+'</small>':'')+'</button>').join('')+'</div>').join('')
+  p.innerHTML=PF1.map(([t,L])=>'<div class="pfr">'+esc(t)+'</div><div class="pfg" style="--n:'+Math.ceil(L.length/3)+'">'+L.map(x=>'<button class="pfm" data-pf="'+x[0]+'"><span class="pfi">'+(I[x[0]]?'<img src="'+I[x[0]]+'" alt="">':'<span class="pfh"></span>')+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<small>'+esc(x[2])+'</small>':'')+'</button>').join('')+'</div>').join('')+PFVB
 }
 function pfView(){
   const m=document.getElementById('menu');m.classList.add('pfon');PFS.v=1;PFS.k='';PFS.m='';PFS.s=pfSuc0();
   m.innerHTML='<div class="pf" id="pf"></div>';m.style.display='block';m.scrollTop=0;
   const p=document.getElementById('pf');
-  p.onclick=e=>{const bk=e.target.closest&&e.target.closest('[data-pfb]');if(bk){pfShow(+bk.dataset.pfb||1);return}const pl=e.target.closest&&e.target.closest('[data-pfplay]');if(pl){pfPlay(pl.dataset.pfplay);return}const lc=e.target.closest&&e.target.closest('[data-pfloc]');if(lc){pfLoc(lc.dataset.pfloc);return}const cp=e.target.closest&&e.target.closest('[data-pfcp]');if(cp){pfCopy(cp.dataset.pfcp,'Link del video copiado');return}const b=e.target.closest&&e.target.closest('[data-pf]');if(b)pfOpen(b.dataset.pf)};
-  p.onchange=e=>{if(e.target.id==='pfs'){if(e.target.value==='__all'){PFS.s='';pfSucSet('');pfShow(PFS.v===4||!PFS.k?4:2);return}PFS.s=e.target.value;pfSucSet(PFS.s);MV.s=PFS.s;pfShow(PFS.k?2:4)}if(e.target.id==='pfls'){PFS.s=e.target.value;MV.s=PFS.s;pfLocVid()}};
-  pfDraw1();
+  p.onclick=e=>{const vw=e.target.closest&&e.target.closest('[data-pfvw]');if(vw){pfVwMenu();return}const bk=e.target.closest&&e.target.closest('[data-pfb]');if(bk){pfShow(+bk.dataset.pfb||1);return}const pl=e.target.closest&&e.target.closest('[data-pfplay]');if(pl){pfPlay(pl.dataset.pfplay);return}const lc=e.target.closest&&e.target.closest('[data-pfloc]');if(lc){pfLoc(lc.dataset.pfloc);return}const cp=e.target.closest&&e.target.closest('[data-pfcp]');if(cp){pfCopy(cp.dataset.pfcp,'Link del video copiado');return}const b=e.target.closest&&e.target.closest('[data-pf]');if(b)pfOpen(b.dataset.pf)};
+  p.onchange=e=>{if(e.target.id==='pfs'){if(e.target.value==='__all'){PFS.s='';pfSucSet('');pfShow(PFS.v===4||!PFS.k?4:2);return}PFS.s=e.target.value;pfSucSet(PFS.s);MV.s=PFS.s;pfShow(PFS.v===4?4:(PFS.k?2:4))}if(e.target.id==='pfls'){PFS.s=e.target.value;MV.s=PFS.s;pfLocVid()}};
+  if(pfVw()){PFS.v=4;pfDraw4()}else pfDraw1();
   setTimeout(mxSweep,2500);
   dispLoad().then(()=>{if(CUR==='moto'&&(PFS.v===2||PFS.v===4)&&document.getElementById('pf'))pfShow(PFS.v)});
-  pfJs('pf1.js').then(()=>Promise.all(['pf3.js','pf4.js','pf5.js','pf6.js','pf7.js'].map(pfJs))).then(()=>{if(CUR==='moto'&&PFS.v===1&&document.getElementById('pf'))pfDraw1()});
+  pfJs('pf1.js').then(()=>Promise.all((pfVw()?['pf2.js']:[]).concat(['pf3.js','pf4.js','pf5.js','pf6.js','pf7.js']).map(pfJs))).then(()=>{if(CUR!=='moto'||!document.getElementById('pf'))return;if(PFS.v===1)pfDraw1();else if(PFS.v===4)pfDraw4()});
   if(!MV.d||Date.now()-MV.t>12e4){try{api('motos').then(r=>{if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}).catch(()=>{})}catch(e){}}
 }
 const PFV={d:null,t:0,p:null};
@@ -4077,7 +4084,7 @@ const mxOn=m=>!!m&&(m.ub?(CUR==='ubic'&&UBS.k===m.ub):(PFS.v===3&&PFS.m===m.n));
 function mxCur(){if(CUR==='ubic')return ubM(UBS.k);const d=MV.d;return d&&d.m.find(x=>x.n===PFS.m)}
 /* ---------- v236: fotos y videos arriba a pantalla completa; al deslizar baja la info ---------- */
 const MXS={n:'',i:0,L:[],cur:'',touched:0,muted:0,t0:0,tm:0,dn:null,q:0,auto:0,an:0,anim:0,ls:0,dir:0,st:0,tch:0};
-const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><div class="mxsa" id="mxsa"></div><div class="mxsk"><button type="button" data-mxs="up" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button><button type="button" class="dn" data-mxs="dn" aria-label="No me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button></div><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+const MXSH='<div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxspp"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div><div class="mxsl"></div><div class="mxsp"></div><div class="mxsn">Toca para oír</div><div class="mxsh"></div><div class="mxsa" id="mxsa"></div><div class="mxsk"><button type="button" data-mxs="up" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button><button type="button" class="dn" data-mxs="dn" aria-label="No me gusta"><svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><i></i></button></div><button type="button" class="mxsbk" data-mxs="bk" aria-label="Regresar a las motos"><svg viewBox="0 0 24 24"><path d="M19 12H6M11 6l-6 6 6 6"/></svg></button><button type="button" class="mxsx" data-mxs="x" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
 function mxItems(m){
   const k=pfSlug(m.n),o=MXD[k]||mxNew(),LV=o.vd.filter(v=>!v.del&&(v.f||v.l)),isF=v=>v.f||(v.l&&pfVid(v.l).k==='dr');
   const a=[];if(m.ub){const T=PFT.d||{};[[T[m.ub],'tv1'],[T[m.ub+'#2'],'tv2']].forEach(z=>{if(z[0])a.push({id:'v'+z[1],t:'v',v:{id:z[1],l:z[0],tec:1}})})}
@@ -4104,7 +4111,7 @@ function mxsInit(m,startId){
   document.body.classList.add('mxon','mxtop');document.getElementById('menu').classList.add('mxsn');
   MXS.i=Math.max(0,startId?L.findIndex(x=>x.id===startId):0);MXS.touched=startId?1:0;MXS.t0=Date.now();
   if(!w.dataset.on){w.dataset.on='1';
-    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx,.mxsk,.mxsa'))return;MXS.dn={x:e.clientX,y:e.clientY}});
+    w.addEventListener('pointerdown',e=>{if(e.target.closest('a,iframe,.mxsx,.mxsk,.mxsa,.mxsbk'))return;MXS.dn={x:e.clientX,y:e.clientY}});
     w.addEventListener('pointermove',e=>{const d=MXS.dn;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(dy<-22&&-dy>Math.abs(dx)*1.2){MXS.dn=null;mxsClose()}});
     w.addEventListener('pointercancel',()=>{MXS.dn=null});
     w.addEventListener('pointerup',e=>{const d=MXS.dn;MXS.dn=null;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y,ax=Math.abs(dx),ay=Math.abs(dy);
@@ -4147,7 +4154,7 @@ function mxsScroll(){const w=document.getElementById('mxs');if(!w||w.classList.c
   const v=w.querySelector('video');if(!v)return;
   if(!top&&!v.paused){MXS.auto=1;v.pause()}else if(top&&v.paused&&MXS.auto){MXS.auto=0;mxsPlay(v)}}
 try{const mn0=document.getElementById('menu');mn0.addEventListener('scroll',mxsScroll,{passive:true});mn0.addEventListener('touchstart',()=>{MXS.tch=1;if(MXS.anim){MXS.an++;MXS.anim=0}},{passive:true});const te=()=>{MXS.tch=0;clearTimeout(MXS.st);MXS.st=setTimeout(mxsSettle,110)};mn0.addEventListener('touchend',te,{passive:true});mn0.addEventListener('touchcancel',te,{passive:true})}catch(e){}
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-mxs]');if(!b)return;const a=b.dataset.mxs,it=MXS.L[MXS.i],mm=mxCur();if(a==='x')return mxsClose();if(a==='add'){if(mm)mxAddMenu();return}if(!it||!mm||MXS.n!==mm.n)return;
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-mxs]');if(!b)return;const a=b.dataset.mxs,it=MXS.L[MXS.i],mm=mxCur();if(a==='x')return mxsClose();if(a==='bk')return pfBack();if(a==='add'){if(mm)mxAddMenu();return}if(!it||!mm||MXS.n!==mm.n)return;
   if(a==='up'||a==='dn')return mxVote(mm,it,a==='up'?1:-1);
   if(a==='copy'){if(it.t==='p')return mxCopyImg(it.p.d);const v=it.v;if(mm.ub&&v.id==='tv1')return ubCopy();if(mm.ub&&v.id==='tv2')return pfCopy(v.l,'Video de motos copiado');if(v.l)return pfCopy(v.l,'Link copiado');
     (async()=>{try{if(navigator.canShare&&navigator.canShare({files:[v.f]})){await navigator.share({files:[v.f]});return}}catch(er){}toast('Este navegador no deja compartir el archivo',1)})();return}
@@ -4337,8 +4344,22 @@ function pfDraw3(){
 const PFS={k:'',s:'',v:1,m:''};
 const PFG={'Cuatrimoto':'Cuatrimotos','UTV':'UTV y side by side','Carga':'Veh\u00edculos de carga','Motoneta':'Motonetas','Chopper':'Choppers y custom','Deportiva':'Deportivas','Doble prop\u00f3sito':'Doble prop\u00f3sito','Trabajo y reparto':'Trabajo y reparto','Traslado diario':'Urbanas'};
 const PFGO=['Cuatrimoto','UTV','Carga','Motoneta','Chopper','Deportiva','Doble prop\u00f3sito','Trabajo y reparto','Traslado diario'];
-function pfSuc0(){let v='';try{v=localStorage.getItem('crm-pfs')||''}catch(e){}return v==='all'?'':(MSUC.some(x=>x[0]===v)?v:'')}
-function pfSucSet(v){try{localStorage.setItem('crm-pfs',v||'all')}catch(e){}}
+function pfSuc0(){let v='';try{v=localStorage.getItem(pfVw()?'crm-pfl':'crm-pfs')||''}catch(e){}return v==='all'?'':(MSUC.some(x=>x[0]===v)?v:'')}
+function pfSucSet(v){try{localStorage.setItem(pfVw()?'crm-pfl':'crm-pfs',v||'all')}catch(e){}}
+/* v275: vista de Info. '' = normal (por tipo); 'l' = lista directa de la sucursal guardada o del cat\u00e1logo completo. Cada vista recuerda su propia sucursal (crm-pfs normal, crm-pfl lista) */
+function pfVw(){let v='';try{v=localStorage.getItem('crm-pfv')||''}catch(e){}return v==='l'?'l':''}
+function pfVwSet(v){try{localStorage.setItem('crm-pfv',v||'')}catch(e){}}
+const PFVB='<button type="button" class="pfvw" data-pfvw="1">Cambiar vista</button>';
+function pfVwMenu(){
+  let w=document.getElementById('pfvww');if(w)w.remove();w=document.createElement('div');w.id='pfvww';
+  const cur=pfVw()?(PFS.s||'__all'):'__def',bt=(v,t)=>'<button type="button"'+(v===cur?' class="y"':'')+' data-pfvv="'+v+'">'+t+'</button>';
+  w.innerHTML='<div class="mxab"><b>Vista</b>'+bt('__def','Normal')+'<div class="pfvg">'+MSUC.map(x=>bt(x[0],x[1])).join('')+'</div>'+bt('__all','Cat\u00e1logo completo')+'</div>';
+  document.body.appendChild(w);
+  w.onclick=e=>{const b=e.target.closest&&e.target.closest('[data-pfvv]');if(!b&&e.target!==w)return;w.remove();if(!b)return;const v=b.dataset.pfvv;
+    if(v==='__def'){pfVwSet('');PFS.s=pfSuc0();PFS.k='';pfShow(1);return}
+    pfVwSet('l');PFS.s=v==='__all'?'':v;pfSucSet(PFS.s);if(PFS.s)MV.s=PFS.s;PFS.k='';pfShow(4);
+    pfJs('pf2.js').then(()=>{if(CUR==='moto'&&PFS.v===4&&document.getElementById('pf'))pfDraw4()})}}
+function pfBack(){if(!document.getElementById('pf')||PFS.v!==3)return;const v=PFS.fr===4?4:(PFS.k?2:1),y=PFS.sc||0;pfShow(v);const m=document.getElementById('menu');if(m&&y)m.scrollTop=y}
 const PFOV={'lifan-kpt400':'Traslado diario'};
 function pfGrp(m){const ov=PFOV[pfSlug(m.n)];if(ov)return ov;const u=mUsos(m);for(const g of PFGO)if(u.indexOf(g)>=0)return g;return 'Traslado diario'}
 function pfLab(m){const t=String(m.t||''),c=/(\d{2,4})\s?cc/i.exec(t)||/(\d{2,4})\s?cc/i.exec(m.n);
@@ -4363,7 +4384,7 @@ function pfDraw4(){
   if(!d||!d.m){p.innerHTML='<div class="pfem">Cargando motos\u2026</div>';api('motos').then(r=>{if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now();if(PFS.v===4)pfDraw4()}}).catch(()=>{});return}
   const si4=PFS.s?MSUC.findIndex(x=>x[0]===PFS.s):-1,G={};d.m.forEach(m=>{if(si4>=0&&!(m.e&&m.e[si4]))return;const g=pfGrp(m);(G[g]=G[g]||[]).push(m)});
   const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
-  p.innerHTML='<div class="pfbar"><button class="pfbk" data-pfb="1">\u2190 Motos</button><label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>'+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('')
+  p.innerHTML='<div class="pfbar">'+(pfVw()?PFVB:'<button class="pfbk" data-pfb="1">\u2190 Motos</button>')+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>'+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('')
 }
 function mxWarm(L){try{(L||[]).forEach(m=>{const k=pfSlug(m.n);const pre=o=>{try{o.vd.forEach(v=>{if(v.del)return;if(v.f)v.url=mxUrl(v);else if(v.l){const x=pfVid(v.l);if(x.k==='dr')mxvGet(x.id)}})}catch(e){}};if(MXD[k])pre(MXD[k]);else mxLoad(k).then(pre)})}catch(e){}}
 function pfShow(v){PFS.v=v;if(v!==3)mxsOff();const m=document.getElementById('menu');if(m)m.scrollTop=0;if(v===1)pfDraw1();else if(v===2)pfDraw2();else if(v===4)pfDraw4();else pfDraw3()}
@@ -4371,6 +4392,7 @@ async function pfOpen(k){
   if(!MV.d||!MV.d.m){const p=document.getElementById('pf');if(p)toast('Cargando cat\u00e1logo\u2026',1);try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}catch(e){}}
   if(!MV.d){toast('No se pudo cargar el cat\u00e1logo',1);return}
   const m=MV.d.m.find(x=>pfSlug(x.n)===k);if(!m){toast('No encontr\u00e9 esa moto en el cat\u00e1logo',1);return}
+  const mn0=document.getElementById('menu');if(PFS.v===4||PFS.v===2)PFS.sc=mn0?mn0.scrollTop:0;
   if(PFS.v===4){PFS.k=k;PFS.m=m.n;PFS.fr=4;pfShow(3);return}
   if(PFS.v===2||PFS.v===3){PFS.m=m.n;pfShow(3);return}
   PFS.k=k;PFS.m=m.n;PFS.fr=0;
