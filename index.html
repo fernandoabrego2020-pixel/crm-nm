@@ -2235,7 +2235,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v273';
+const APPV='v274';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4052,7 +4052,7 @@ function mxRender(m){
   mxsSync(m);
 }
 let MXCH=Promise.resolve();const MXUPQ={};
-function mxAuto(k,m){const o=MXD[k];if(!o||!navigator.onLine)return;o.vd.filter(v=>v.f&&!v.del&&!MXUPQ[v.id]).forEach(v=>{MXUPQ[v.id]=1;MXCH=MXCH.then(()=>mxUpVideo(v.f,k,m,v.id)).catch(()=>{}).then(()=>{delete MXUPQ[v.id]})})}
+function mxAuto(k,m){const o=MXD[k];if(!o||!navigator.onLine)return;o.vd.filter(v=>v.f&&!v.del&&!v.bad&&!MXUPQ[v.id]).forEach(v=>{MXUPQ[v.id]=1;MXCH=MXCH.then(()=>mxUpVideo(v.f,k,m,v.id)).catch(()=>{}).then(()=>{delete MXUPQ[v.id]})})}
 async function mxSweep(){
   if(mxSweep.d||!navigator.onLine)return;
   for(let i=0;i<20&&!(MV.d&&MV.d.m);i++)await new Promise(r=>setTimeout(r,500));
@@ -4246,31 +4246,48 @@ async function mxCopyImg(src){
   try{const b=await (await fetch(src)).blob(),f=new File([b],'moto.jpg',{type:b.type||'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){}
   toast('No se pudo copiar. Mantén pulsada la foto.',1)
 }
-function mxVidLocal(f,k,m,msg){MXD[k]=MXD[k]||mxNew();const v={id:mxId(),f:f,t:Date.now()};try{v.url=URL.createObjectURL(f)}catch(x){}MXD[k].vd.push(v);mxSave(k);if(PFS.m===m.n)mxRender(m);toast(msg||'Video guardado en este teléfono',1)}
+function mxVidLocal(f,k,m,msg,up){MXD[k]=MXD[k]||mxNew();const v={id:mxId(),f:f,t:Date.now()};if(up)v.up=up;try{v.url=URL.createObjectURL(f)}catch(x){}MXD[k].vd.push(v);mxSave(k);if(PFS.m===m.n)mxRender(m);toast(msg||'Video guardado en este teléfono',1)}
 async function mxUpVideo(f,k,m,oldId){
+  const nm=m&&m.ub?'la ubicación':((m&&m.n)||'la moto'),V=oldId?(((MXD[k]||{}).vd||[]).find(x=>x.id===oldId)||null):null;
+  if(!f||!f.size){if(V){V.bad=1;mxLocal(k)}toast('Un video de '+nm+' ya no se puede leer en este teléfono. Bórralo y súbelo otra vez',1);return}
   if(f.size>250*1024*1024){if(oldId){toast('Pesa más de 250 MB: mejor pega un link',1);return}mxVidLocal(f,k,m,'Muy pesado para compartirlo. Quedó solo en este teléfono; mejor pega un link');return}
   let box=document.getElementById('mxup');if(box)box.remove();box=document.createElement('div');box.id='mxup';
   box.style.cssText='position:fixed;left:12px;right:12px;bottom:96px;z-index:99999;background:#14202a;color:#fff;border-radius:14px;padding:12px 14px;font:600 14px system-ui;box-shadow:0 8px 24px rgba(0,0,0,.4)';
   box.textContent='Subiendo video… 0%';document.body.appendChild(box);
-  const CH=1048576;
+  const CH=1048576,mime=f.type||'video/mp4',pc=o=>Math.min(99,Math.floor(o/f.size*100));
+  const stat=async u=>{try{const r=await api('moto_vup',{a:'stat',u:u,total:f.size});if(r&&r.ok)return r}catch(e){}return null};
+  let u='',off=0,id='',step='inicio',code='';
   try{
-    const s=await api('moto_vup',{a:'start',name:f.name||'video',mime:f.type||'video/mp4'});if(!s||!s.ok)throw new Error('start');
-    let off=0,id='';
-    while(off<f.size){
-      const part=f.slice(off,Math.min(off+CH,f.size));
-      const b=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>rej(fr.error);fr.readAsDataURL(part)});
+    /* v274: si la subida se quedó a medias, sigue donde iba en vez de empezar de cero */
+    if(V&&V.up&&V.up.u&&V.up.total===f.size){const r=await stat(V.up.u);if(r&&r.id)id=r.id;else if(r&&r.off>=0&&r.off<f.size){u=V.up.u;off=r.off;box.textContent='Subiendo video… '+pc(off)+'%'}}
+    if(!id&&!u){const s=await api('moto_vup',{a:'start',name:f.name||'video',mime:mime});if(!s||!s.ok||!s.u){code=(s&&(s.c||s.err))||'';throw new Error('start')}u=s.u;off=0;if(V){V.up={u:u,total:f.size};mxLocal(k)}}
+    let bad=0;
+    while(!id&&off<f.size){
+      step='envío';const part=f.slice(off,Math.min(off+CH,f.size));let b='';
+      try{b=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>rej(fr.error);fr.readAsDataURL(part)})}catch(e){b=''}
+      if(!b){step='lectura';throw new Error('lectura')}
       let r=null;
-      for(let t=0;t<3&&!r;t++){try{const x=await api('moto_vup',{a:'put',u:s.u,off:off,total:f.size,mime:f.type||'video/mp4',b:b});if(x&&x.ok)r=x}catch(e){}}
-      if(!r)throw new Error('put');
-      off+=part.size;if(r.id)id=r.id;
-      box.textContent='Subiendo video… '+Math.min(99,Math.floor(off/f.size*100))+'%'
+      for(let t=0;t<3&&!r;t++){try{const x=await api('moto_vup',{a:'put',u:u,off:off,total:f.size,mime:mime,b:b});if(x&&x.ok)r=x;else if(x)code=x.c||x.err||code}catch(e){}if(!r)await new Promise(z=>setTimeout(z,1200*(t+1)))}
+      if(!r){const q=await stat(u);
+        if(q&&q.id){id=q.id;break}
+        if(q&&q.off>off){off=q.off;bad=0;box.textContent='Subiendo video… '+pc(off)+'%';continue}
+        if(++bad>=2||!navigator.onLine)throw new Error('put');
+        continue}
+      bad=0;if(r.id){id=r.id;break}
+      off=(r.next>off&&r.next<=f.size)?r.next:off+part.size;
+      box.textContent='Subiendo video… '+pc(off)+'%'
     }
     if(!id)throw new Error('id');
-    const z=await api('moto_vup',{a:'fin',id:id});if(!z||!z.ok||!z.l)throw new Error('fin');
+    step='final';const z=await api('moto_vup',{a:'fin',id:id});if(!z||!z.ok||!z.l){code=(z&&z.err)||'';throw new Error('fin')}
     try{await mxvPut(id,f)}catch(e){}
-    MXD[k]=MXD[k]||mxNew();MXD[k].vd.push({id:mxId(),l:z.l,t:Date.now()});if(oldId){const q=MXD[k].vd.find(x=>x.id===oldId);if(q){q.del=1;q.f=null;q.url=''}}mxSave(k);
+    MXD[k]=MXD[k]||mxNew();MXD[k].vd.push({id:mxId(),l:z.l,t:Date.now()});if(oldId){const q=MXD[k].vd.find(x=>x.id===oldId);if(q){q.del=1;q.f=null;q.url='';delete q.up}}mxSave(k);
     box.remove();if(PFS.m===m.n)mxRender(m);toast('Video subido. Ya lo ven todos',1)
-  }catch(e){box.remove();if(oldId)toast('No se pudo subir. Sigue solo en este teléfono',1);else mxVidLocal(f,k,m,'No se pudo subir. Quedó solo en este teléfono')}
+  }catch(e){box.remove();
+    const why=step==='lectura'?'este teléfono ya no puede leer el archivo':!navigator.onLine?'no hay internet':('se cortó en '+pc(off)+'%'+(code?' (código '+code+')':''));
+    try{lset('crm-vid-err',JSON.stringify({t:Date.now(),k:k,paso:step,cod:String(code),pct:pc(off),mb:Math.round(f.size/1048576)}))}catch(x){}
+    if(step==='lectura'&&V){V.bad=1;mxLocal(k)}
+    if(oldId)toast('Video de '+nm+': no se pudo subir, '+why+'. Sigue en este teléfono',1);
+    else mxVidLocal(f,k,m,'Video de '+nm+': no se pudo subir, '+why+'. Quedó en este teléfono',u?{u:u,total:f.size}:null)}
 }
 function mxAddVideo(){
   let w=document.getElementById('mxavw');if(w)w.remove();w=document.createElement('div');w.id='mxavw';
