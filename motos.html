@@ -161,7 +161,7 @@ try{var m0=new URLSearchParams(location.search).get("m");if(m0&&/^[\w-]+$/.test(
 post({op:"pub_cat"}).then(function(r){
   if(!r||!r.ok){$("list").innerHTML='<div class="pfem">No se pudo cargar el catálogo. Intenta de nuevo en un momento.</div>';return}
   var d=r.d||{};
-  M=(r.m||[]).filter(function(m){return m.n}).map(function(m){m.k=slug(m.n);if(m.e)m.e=m.e.slice();SUC.forEach(function(x,i){var o=d[x[0]]&&d[x[0]][m.k];if(o){if(!m.e)m.e=SUC.map(function(){return 0});m.e[i]=o.v?1:0}});m.tr=tier(m);return m});
+  M=(r.m||[]).filter(function(m){return m.n&&slug(m.n)!=="lifan-kpr-roja-250"}).map(function(m){m.k=slug(m.n);if(m.e)m.e=m.e.slice();SUC.forEach(function(x,i){var o=d[x[0]]&&d[x[0]][m.k];if(o){if(!m.e)m.e=SUC.map(function(){return 0});m.e[i]=o.v?1:0}});m.tr=tier(m);return m});
   draw();var k=q.get("m");if(k)open(k,0);
   js("pf1.js").then(function(){draw();return Promise.all(["pf2.js","pf3.js","pf4.js","pf5.js","pf6.js","pf7.js"].map(js))}).then(function(){draw();if(CUR&&V.L.length===1&&V.L[0].t==="c"&&pic(CUR)!==V.L[0].u){V.L[0].u=pic(CUR);vDraw()}})
 }).catch(function(){$("list").innerHTML='<div class="pfem">Sin conexión. Revisa tu internet e intenta de nuevo.</div>'});
