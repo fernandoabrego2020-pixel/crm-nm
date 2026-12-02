@@ -1062,6 +1062,8 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 .usog{background:var(--card,#fff);border:1px solid var(--ln);border-radius:14px;margin:0 0 8px;overflow:hidden}.usog summary{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 14px 16px;cursor:pointer;list-style:none;font-size:17px}.usog summary::-webkit-details-marker{display:none}.usog summary b{font-size:19px;white-space:nowrap}.usog summary i{position:absolute;left:0;bottom:0;height:4px;background:#f26a1b;border-radius:0 3px 3px 0}.usog.z summary{opacity:.45}
 .usop{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid var(--ln);font-size:15px}.usop small{display:block;font-size:12px;color:var(--mu)}.usop.z{opacity:.5}.usop b{white-space:nowrap}
 .usob{display:block;margin:14px auto 0;border:0;background:none;color:var(--mu);font:600 13px system-ui,-apple-system,sans-serif;text-decoration:underline;padding:10px;cursor:pointer}
+.p2a.fo{background:#f26a1b;border-color:#f26a1b;color:#fff}
+.pfpk{position:sticky;top:calc(4px + env(safe-area-inset-top,0px));z-index:6;display:flex;align-items:center;gap:10px;margin:0 0 6px;padding:10px 8px 10px 14px;border-radius:14px;background:#18202b;color:#fff;font:600 14px/1.2 system-ui,-apple-system,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}.pfpk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pfpk button{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:15px;cursor:pointer}
 .pfvw{align-self:center;flex:none;margin:4px 0 0;border:0;background:none;color:#5b6676;opacity:.6;font:600 12px/1 system-ui,-apple-system,sans-serif;padding:10px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pfbar .pfvw{margin:0;padding:10px 6px}
 #pfvww{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
@@ -1965,7 +1967,7 @@ const p2Cap=t=>{t=String(t||'');return t?t.charAt(0).toUpperCase()+t.slice(1):t}
 function p2Card(l,c){
   const sm=p2Sum(l),idf=String(l.idf||'').trim();
   const B=(a,t,cl)=>'<button class="p2a '+(cl||'')+'" data-p2="'+a+'" data-id="'+l.id+'">'+t+'</button>';
-  let wa=l.ph?B('num','Agregar número','wa'):B('chat','WhatsApp','wa'),mv='',pn='';
+  let wa=l.ph?B('num','Agregar número','wa'):B('chat','WhatsApp','wa')+B('fotos','Mandar fotos','fo'),mv='',pn='';
   if(c==='eli')mv=B('neu','Recuperar')+B('bas','A basura');
   else{
     if(c!=='imp'&&ADMIN)mv+=B('imp','★ Importante','st');
@@ -2258,7 +2260,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v281';
+const APPV='v282';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2564,6 +2566,7 @@ document.addEventListener('click',e=>{
   if(a==='ed'){const cd=t.closest('.lc'),zx=cd?e.clientX-cd.getBoundingClientRect().left:0;if(P2.open===id&&!P2.ed&&zx<=105)return p2Edit(l,t,t.dataset.fld);return p2Tog(id)}
   if(a==='num'){const card=t.closest('.lc');if(card){P2.ed=1;const la=card.querySelector('.la');la.innerHTML='<div class="nm"><input class="p2i" inputmode="tel" placeholder="WhatsApp, 10 d\u00edgitos" maxlength="16"><button class="p2a st" data-p2="numok">Guardar</button></div>';la.querySelector('input').focus()}return}
   if(a==='chat')return p2Wa(l);
+  if(a==='fotos'){if(!l.tel)return;PFS.pick={tel:l.tel,id:l.id,nm:p2Cap(p2Title(l))};PFS.pk1=1;return navGo('moto')}
   if(a==='wq')return p2WaDirect(l);
   if(a==='copy')return copyTel(l.tel);
   if(a==='imp'||a==='neu'||a==='bas'||a==='ven'||a==='eli')return p2Move(l,a);
@@ -3464,7 +3467,7 @@ function evFlush(){
 setInterval(evFlush,180000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)evFlush()});
 const EVLAB={'nv:p2':'Pestaña Prospectos','nv:moto':'Pestaña Info','nv:mapa':'Pestaña Cambaceo','nv:mas':'Pestaña Más','nv:conv':'Pestaña Chats','nv:quien':'Pestaña Escribieron','nv:onoff':'Pestaña Anas','nv:uso':'Pestaña Uso','nv:vip':'Invitación al cliente','nv:ana':'Ana','nv:tvent':'Tramitar venta','nv:seg':'Tramitar seguro','nv:ine10':'Tramitar INE','nv:ubic':'Ubicación','p2:fab':'+ Cliente','p2:cat':'Cambiar pestaña (Basura/Neutros/Importantes)','p2:ph':'Siguiente paso','p2:setph':'Elegir siguiente paso','p2:chat':'WhatsApp del lead','p2:pin':'Fijar lead','p2:ed':'Editar un campo','p2:num':'Agregar número','p2:neu':'Pasar a Neutro','p2:bas':'Pasar a Basura','p2:imp':'Pasar a Importante','p2:eli':'Eliminar','p2:ia':'Preguntar a la IA','p2:mo':'Más opciones','rg:save':'Guardar leads (registro)','rg:add':'Escribir a mano','rg:pick':'Leer fotos con IA','rg:read':'Leer fotos','rg:keepdup':'Guardar igual (repetido)','rg:opendup':'Abrir el existente','rg:rmr':'Quitar fila','rg:x':'Cerrar registro','id:mlo':'Cerrar sesión','id:undo':'Deshacer','nip:make':'Crear NIP','off:try':'Reintentar (sin conexión)','off:retry':'Reintentar (sin conexión)','ay:yes':'Confirmar invitación'};
-Object.assign(EVLAB,{'nv:asis':'Checar asistencia','nv:asrep':'Revisar asistencia','nv:catd':'Cat\u00e1logo','nv:analisis':'An\u00e1lisis','nv:trep':'Tramitar reporte','nv:venta':'Registrar una venta','nv:make':'Gasto de Ana','mxs:x':'Visor: tache (regresar)','mxs:ft':'Visor: ficha t\u00e9cnica','mxs:up':'Visor: me gusta','mxs:dn':'Visor: no me gusta','mxs:copy':'Visor: copiar o compartir','mxs:add':'Visor: agregar foto o video','mxs:del':'Visor: quitar','as:mk':'Asistencia: checar','as:retry':'Asistencia: reintentar c\u00e1mara','as:go':'Bot\u00f3n Checar asistencia','as:pick':'Asistencia: cambiar qui\u00e9n checa','as:who':'Asistencia: elegir persona','as:undo':'Asistencia: me equivoqu\u00e9','as:shot':'Asistencia: tomar foto','as:x':'Asistencia: cerrar','pfvv:__def':'Info: vista normal','pfvv:__all':'Info: cat\u00e1logo completo','id:asgo':'Bot\u00f3n Checar asistencia'});
+Object.assign(EVLAB,{'nv:asis':'Checar asistencia','nv:asrep':'Revisar asistencia','nv:catd':'Cat\u00e1logo','nv:analisis':'An\u00e1lisis','nv:trep':'Tramitar reporte','nv:venta':'Registrar una venta','nv:make':'Gasto de Ana','mxs:x':'Visor: tache (regresar)','mxs:ft':'Visor: ficha t\u00e9cnica','mxs:up':'Visor: me gusta','mxs:dn':'Visor: no me gusta','mxs:copy':'Visor: mandar por WhatsApp','p2:fotos':'Mandar fotos (prospecto)','pfpk:x':'Mandar fotos: cancelar','mxs:add':'Visor: agregar foto o video','mxs:del':'Visor: quitar','as:mk':'Asistencia: checar','as:retry':'Asistencia: reintentar c\u00e1mara','as:go':'Bot\u00f3n Checar asistencia','as:pick':'Asistencia: cambiar qui\u00e9n checa','as:who':'Asistencia: elegir persona','as:undo':'Asistencia: me equivoqu\u00e9','as:shot':'Asistencia: tomar foto','as:x':'Asistencia: cerrar','pfvv:__def':'Info: vista normal','pfvv:__all':'Info: cat\u00e1logo completo','id:asgo':'Bot\u00f3n Checar asistencia'});
 const evLab=k=>EVLAB[k]||(k.indexOf('pf:')===0?'Moto: '+k.slice(3):k.indexOf('pfvv:')===0?'Info: vista '+k.slice(5):k);
 const SCRLAB={asis:'Asistencia',asrep:'Revisar asistencia',catd:'Cat\u00e1logo',analisis:'An\u00e1lisis',p2:'Prospectos',moto:'Info',mapa:'Cambaceo',mas:'Más',conv:'Chats',quien:'Escribieron',onoff:'Anas',uso:'Uso',registro:'Registro de leads',nip:'Pantalla de NIP',hoja:'Hoja',invitacion:'Invitación al cliente',confirmar:'Confirmación',ana:'Ana',vendedor:'Inicio vendedor',tecnico:'Inicio Fer'};
 const scrLab=s=>SCRLAB[s]||s;
@@ -3869,13 +3872,13 @@ const pfSlug=n=>String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u
 function pfJs(f){return PFL[f]||(PFL[f]=new Promise(r=>{const e=document.createElement('script');e.src=f+'?v='+(/pf[25]\.js$/.test(f)?2:1);e.onload=()=>r(1);e.onerror=()=>{PFL[f]=0;r(0)};document.head.appendChild(e)}))}
 function pfDraw1(){
   const p=document.getElementById('pf');if(!p)return;const I=window.PFI||{};p.className='pf';
-  p.innerHTML=PF1.map(([t,L])=>'<div class="pfr">'+esc(t)+'</div><div class="pfg" style="--n:'+Math.ceil(L.length/3)+'">'+L.map(x=>'<button class="pfm" data-pf="'+x[0]+'"><span class="pfi">'+(I[x[0]]?'<img src="'+I[x[0]]+'" alt="">':'<span class="pfh"></span>')+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<small>'+esc(x[2])+'</small>':'')+'</button>').join('')+'</div>').join('')+PFVB
+  p.innerHTML=PF1.map(([t,L])=>'<div class="pfr">'+esc(t)+'</div><div class="pfg" style="--n:'+Math.ceil(L.length/3)+'">'+L.map(x=>'<button class="pfm" data-pf="'+x[0]+'"><span class="pfi">'+(I[x[0]]?'<img src="'+I[x[0]]+'" alt="">':'<span class="pfh"></span>')+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<small>'+esc(x[2])+'</small>':'')+'</button>').join('')+'</div>').join('')+PFVB;pfPickDraw()
 }
 function pfView(){
-  const m=document.getElementById('menu');m.classList.add('pfon');PFS.v=1;PFS.k='';PFS.m='';PFS.s=pfSuc0();
+  const m=document.getElementById('menu');m.classList.add('pfon');PFS.v=1;PFS.k='';PFS.m='';PFS.s=pfSuc0();if(PFS.pk1)PFS.pk1=0;else PFS.pick=null;
   m.innerHTML='<div class="pf" id="pf"></div>';m.style.display='block';m.scrollTop=0;
   const p=document.getElementById('pf');
-  p.onclick=e=>{const vw=e.target.closest&&e.target.closest('[data-pfvw]');if(vw){pfVwMenu();return}const bk=e.target.closest&&e.target.closest('[data-pfb]');if(bk){pfShow(+bk.dataset.pfb||1);return}const pl=e.target.closest&&e.target.closest('[data-pfplay]');if(pl){pfPlay(pl.dataset.pfplay);return}const lc=e.target.closest&&e.target.closest('[data-pfloc]');if(lc){pfLoc(lc.dataset.pfloc);return}const cp=e.target.closest&&e.target.closest('[data-pfcp]');if(cp){pfCopy(cp.dataset.pfcp,'Link del video copiado');return}const b=e.target.closest&&e.target.closest('[data-pf]');if(b)pfOpen(b.dataset.pf)};
+  p.onclick=e=>{const pk=e.target.closest&&e.target.closest('[data-pfpk]');if(pk){PFS.pick=null;navGo('p2');return}const vw=e.target.closest&&e.target.closest('[data-pfvw]');if(vw){pfVwMenu();return}const bk=e.target.closest&&e.target.closest('[data-pfb]');if(bk){pfShow(+bk.dataset.pfb||1);return}const pl=e.target.closest&&e.target.closest('[data-pfplay]');if(pl){pfPlay(pl.dataset.pfplay);return}const lc=e.target.closest&&e.target.closest('[data-pfloc]');if(lc){pfLoc(lc.dataset.pfloc);return}const cp=e.target.closest&&e.target.closest('[data-pfcp]');if(cp){pfCopy(cp.dataset.pfcp,'Link del video copiado');return}const b=e.target.closest&&e.target.closest('[data-pf]');if(b)pfOpen(b.dataset.pf)};
   p.onchange=e=>{if(e.target.id==='pfs'){if(e.target.value==='__all'){PFS.s='';pfSucSet('');pfShow(PFS.v===4||!PFS.k?4:2);return}PFS.s=e.target.value;pfSucSet(PFS.s);MV.s=PFS.s;pfShow(PFS.v===4?4:(PFS.k?2:4))}if(e.target.id==='pfls'){PFS.s=e.target.value;MV.s=PFS.s;pfLocVid()}};
   if(pfVw()){PFS.v=4;pfDraw4()}else pfDraw1();
   setTimeout(mxSweep,2500);
@@ -4163,8 +4166,8 @@ function mxsBar(){const w=document.getElementById('mxs'),a=document.getElementBy
   const none=!it||(w&&w.classList.contains('none'));if(x)x.classList.toggle('e',!none);
   if(a)a.innerHTML=none?'<button type="button" data-mxs="add">+ Agregar foto o video</button>':'';
   if(!t||none){if(t)t.innerHTML='';return}
-  const del=it.t==='p'?!it.p.c:!it.v.tec,sh=it.t!=='p'&&!it.v.l,cp=it.t==='p'?'Copiar foto':(it.v.tec&&it.v.id==='tv1'?'Copiar ubicación':it.v.l?'Copiar link del video':'Compartir video'),ic=d=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
-  t.innerHTML='<button type="button" data-mxs="copy" aria-label="'+cp+'">'+ic(sh?'M12 15V3M8 7l4-4 4 4M5 12v8h14v-8':'M9 9h11v11H9zM15 5H4v11')+'</button><button type="button" data-mxs="add" aria-label="Agregar foto o video">'+ic('M12 5v14M5 12h14')+'</button>'+(del?'<button type="button" data-mxs="del" aria-label="Quitar">'+ic('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')+'</button>':'')}
+  const del=it.t==='p'?!it.p.c:!it.v.tec,sh=it.t!=='p'&&!it.v.l,ubi=it.t!=='p'&&it.v.tec&&it.v.id==='tv1',cp=ubi?'Copiar ubicación':'Mandar por WhatsApp',ic=d=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+  t.innerHTML='<button type="button" data-mxs="copy" aria-label="'+cp+'">'+ic(ubi?'M9 9h11v11H9zM15 5H4v11':'M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.9A8 8 0 1 1 21 12z')+'</button><button type="button" data-mxs="add" aria-label="Agregar foto o video">'+ic('M12 5v14M5 12h14')+'</button>'+(del?'<button type="button" data-mxs="del" aria-label="Quitar">'+ic('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')+'</button>':'')}
 function mxAddMenu(){
   let w=document.getElementById('mxavw');if(w)w.remove();w=document.createElement('div');w.id='mxavw';
   w.innerHTML='<div class="mxab"><b>Agregar</b><button type="button" class="y" data-mxa="ph">Foto</button><button type="button" class="y" data-mxa="vf">Video</button><button type="button" data-mxa="vl">Video de internet (link)</button><button type="button" class="n" data-mxa="x">Cancelar</button></div>';
@@ -4182,8 +4185,7 @@ function mxsScroll(){const w=document.getElementById('mxs');if(!w||w.classList.c
 try{const mn0=document.getElementById('menu');mn0.addEventListener('scroll',mxsScroll,{passive:true});mn0.addEventListener('touchstart',()=>{MXS.tch=1;if(MXS.anim){MXS.an++;MXS.anim=0}},{passive:true});const te=()=>{MXS.tch=0;clearTimeout(MXS.st);MXS.st=setTimeout(mxsSettle,110)};mn0.addEventListener('touchend',te,{passive:true});mn0.addEventListener('touchcancel',te,{passive:true})}catch(e){}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-mxs]');if(!b)return;const a=b.dataset.mxs,it=MXS.L[MXS.i],mm=mxCur();if(a==='x')return (document.getElementById('pf')&&PFS.v===3)?pfBack():mxsClose();if(a==='ft')return mxsClose();if(a==='add'){if(mm)mxAddMenu();return}if(!it||!mm||MXS.n!==mm.n)return;
   if(a==='up'||a==='dn')return mxVote(mm,it,a==='up'?1:-1);
-  if(a==='copy'){if(it.t==='p')return mxCopyImg(it.p.d);const v=it.v;if(mm.ub&&v.id==='tv1')return ubCopy();if(mm.ub&&v.id==='tv2')return pfCopy(v.l,'Video de motos copiado');if(v.l)return pfCopy(v.l,'Link copiado');
-    (async()=>{try{if(navigator.canShare&&navigator.canShare({files:[v.f]})){await navigator.share({files:[v.f]});return}}catch(er){}toast('Este navegador no deja compartir el archivo',1)})();return}
+  if(a==='copy'){if(it.t!=='p'&&mm.ub&&it.v.id==='tv1')return ubCopy();mxShare(it,mm);return}
   if(a==='del'){const k=pfSlug(mm.n);askYN(it.t==='p'?'¿Quitar esta foto?':'¿Quitar este video?','Quitar',()=>{const o=MXD[k];if(!o)return;
     if(it.t==='p'){const q=o.ph.find(x=>x.id===it.p.id);if(q){q.del=1;q.d=''}}else{const q=o.vd.find(x=>x.id===it.v.id);if(q){if(q.l){const x=pfVid(q.l);if(x.k==='dr')mxvDel(x.id)}q.del=1;q.f=null;q.url=''}}
     mxSave(k);mxRender(mm)})}});
@@ -4270,6 +4272,16 @@ function mxsSync(m){
   document.getElementById('mxsb').innerHTML=L.length>1?L.map((x,q)=>'<i'+(q<=j?' class="on"':'')+'></i>').join(''):''
 }
 document.addEventListener('keydown',e=>{const w=document.getElementById('mxs');if(!w||w.classList.contains('none')||!document.body.classList.contains('mxtop')||/^(INPUT|TEXTAREA|SELECT)$/.test((e.target&&e.target.tagName)||''))return;if(e.key==='ArrowRight')mxsGo(1);else if(e.key==='ArrowLeft')mxsGo(-1);else if(e.key==='ArrowDown')mxsClose()});
+/* v282: compartir el archivo real (foto o video) para mandarlo por WhatsApp; si el telefono no deja, cae a copiar o a mandar la liga */
+async function mxShare(it,mm){
+  const sh=async f=>{try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return 1}}catch(e){if(e&&e.name==='AbortError')return 1}return 0};
+  const nm=pfSlug(mm.n)||'moto';
+  if(it.t==='p'){try{let b=await (await fetch(it.p.d)).blob();if(b.type!=='image/jpeg'){const bm=await createImageBitmap(b),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0);b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92))}if(await sh(new File([b],nm+'.jpg',{type:'image/jpeg'})))return}catch(e){}return mxCopyImg(it.p.d)}
+  const v=it.v;
+  if(v.f){if(await sh(v.f))return;toast('Este navegador no deja compartir el archivo',1);return}
+  if(v.l){const x=pfVid(v.l);if(x.k==='dr'){try{const u=await mxvGet(x.id);if(u){const b=await (await fetch(u)).blob();if(await sh(new File([b],nm+'.mp4',{type:b.type||'video/mp4'})))return}}catch(e){}}
+    window.open('https:\x2F\x2Fwa.me/?text='+encodeURIComponent(mm.n+': '+v.l),'_blank','noopener')}
+}
 async function mxCopyImg(src){
   try{
     let b=await (await fetch(src)).blob();
@@ -4403,22 +4415,29 @@ function pfDraw2(){
   const hasSel=si<0||(sel.e&&sel.e[si]);
   const all=[sel].concat(L);mxWarm(all);
   const bar='<div class="pfbar"><button class="pfbk" data-pfb="1">\u2190 Motos</button><label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>';
-  p.innerHTML=bar+'<div class="pfr">'+esc(PFG[g]||g)+'</div>'+(L.length||hasSel?'<div class="pfg" style="--n:'+Math.max(1,Math.ceil(all.length/3))+'">'+all.map((m,i)=>pfCell(m,I,i===0,i===0&&!hasSel?sn:'')).join('')+'</div>':'')+(L.length?'':'<div class="pfem">No hay m\u00e1s motos de este tipo en '+esc(sn)+'</div>')
+  p.innerHTML=bar+'<div class="pfr">'+esc(PFG[g]||g)+'</div>'+(L.length||hasSel?'<div class="pfg" style="--n:'+Math.max(1,Math.ceil(all.length/3))+'">'+all.map((m,i)=>pfCell(m,I,i===0,i===0&&!hasSel?sn:'')).join('')+'</div>':'')+(L.length?'':'<div class="pfem">No hay m\u00e1s motos de este tipo en '+esc(sn)+'</div>');pfPickDraw()
 }
 function pfDraw4(){
   const p=document.getElementById('pf');if(!p)return;const I=window.PFI||{};p.className='pf pf2';const d=MV.d;
   if(!d||!d.m){p.innerHTML='<div class="pfem">Cargando motos\u2026</div>';api('motos').then(r=>{if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now();if(PFS.v===4)pfDraw4()}}).catch(()=>{});return}
   const si4=PFS.s?MSUC.findIndex(x=>x[0]===PFS.s):-1,G={};d.m.forEach(m=>{if(si4>=0&&!(m.e&&m.e[si4]))return;const g=pfGrp(m);(G[g]=G[g]||[]).push(m)});
   const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
-  p.innerHTML='<div class="pfbar">'+(pfVw()?PFVB:'<button class="pfbk" data-pfb="1">\u2190 Motos</button>')+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>'+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('')
+  p.innerHTML='<div class="pfbar">'+(pfVw()?PFVB:'<button class="pfbk" data-pfb="1">\u2190 Motos</button>')+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>'+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('');pfPickDraw()
 }
 function mxWarm(L){try{(L||[]).forEach(m=>{const k=pfSlug(m.n);const pre=o=>{try{o.vd.forEach(v=>{if(v.del)return;if(v.f)v.url=mxUrl(v);else if(v.l){const x=pfVid(v.l);if(x.k==='dr')mxvGet(x.id)}})}catch(e){}};if(MXD[k])pre(MXD[k]);else mxLoad(k).then(pre)})}catch(e){}}
 function pfShow(v){PFS.v=v;if(v!==3)mxsOff();const m=document.getElementById('menu');if(m)m.scrollTop=0;if(v===1)pfDraw1();else if(v===2)pfDraw2();else if(v===4)pfDraw4();else pfDraw3()}
+function pfPickDraw(){const p=document.getElementById('pf');if(!p)return;const o=p.querySelector('.pfpk');if(o)o.remove();if(!PFS.pick||PFS.v===3)return;p.insertAdjacentHTML('afterbegin','<div class="pfpk"><span>Elige la moto para <b>'+esc(PFS.pick.nm||fmt(PFS.pick.tel))+'</b></span><button type="button" data-pfpk="x" aria-label="Cancelar">✕</button></div>')}
+function pfSend(m){const pk=PFS.pick;if(!pk||!pk.tel)return;const k=pfSlug(m.n),u=cliUrl(k,PFS.s||cliSuc()),L=pfLab(m);
+  const txt=L[0]+(L[1]?' '+L[1]:'')+': fotos, videos y precio\n'+u;
+  const a=document.createElement('a');a.href='https:\x2F\x2Fwa.me/52'+pk.tel+'?text='+encodeURIComponent(txt);a.target='_blank';a.rel='noopener';a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+  try{const l=S.leads.find(x=>x.id===pk.id);if(l)p2Seen(l)}catch(e){}
+  PFS.pick=null;navGo('p2');toast('Liga de '+L[0]+' lista en WhatsApp',1)}
 async function pfOpen(k){
   if(!MV.d||!MV.d.m){const p=document.getElementById('pf');if(p)toast('Cargando cat\u00e1logo\u2026',1);try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}catch(e){}}
   if(!MV.d){toast('No se pudo cargar el cat\u00e1logo',1);return}
   const m=MV.d.m.find(x=>pfSlug(x.n)===k);if(!m){toast('No encontr\u00e9 esa moto en el cat\u00e1logo',1);return}
   const mn0=document.getElementById('menu');if(PFS.v===4||PFS.v===2)PFS.sc=mn0?mn0.scrollTop:0;
+  if(PFS.pick&&(PFS.v===4||PFS.v===2))return pfSend(m);
   if(PFS.v===4){PFS.k=k;PFS.m=m.n;PFS.fr=4;pfShow(3);return}
   if(PFS.v===2||PFS.v===3){PFS.m=m.n;pfShow(3);return}
   PFS.k=k;PFS.m=m.n;PFS.fr=0;
@@ -5103,6 +5122,9 @@ async function axSubmit(f){
   bt.disabled=false;bt.textContent=tx;bad('No se pudo guardar. Intenta de nuevo.')
 }
 
+/* v282: pagina para clientes (motos.html): una liga por sucursal y, con moto, directo a sus fotos y videos */
+const cliSuc=()=>ADMIN?mSucKey(S.ag):(MSUC.some(x=>x[0]===ACC[ME])?ACC[ME]:'lerma');
+function cliUrl(k,s){let b='motos.html';try{b=new URL('motos.html',location.href.split('#')[0].split('?')[0]).href}catch(e){}return b+'?s='+(s||cliSuc())+(k?'&m='+encodeURIComponent(k):'')}
 function masView(){
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
   const ch='<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',ex='<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>';
@@ -5115,7 +5137,7 @@ function masView(){
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd'),N('An\u00e1lisis','analisis')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip')]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')]]])));
+  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd'),N('An\u00e1lisis','analisis')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),L('P\u00e1gina para clientes',cliUrl())]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')]]])));
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
