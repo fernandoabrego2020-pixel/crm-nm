@@ -1050,6 +1050,10 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 #ubw .mxsbk{display:none}
 .aswho{margin:8px 0 0;text-align:center;font-size:13px;color:var(--mu,#5b6676)}.aswho button{border:0;background:none;padding:6px 4px;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 #asc .asnm{position:absolute;left:0;right:0;top:calc(18px + env(safe-area-inset-top,0px));text-align:center;color:#fff;font:700 18px system-ui,-apple-system,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none}
+.uso .usot{display:flex;justify-content:space-between;align-items:baseline;margin:12px 2px 8px;color:var(--mu)}.uso .usot b{font-size:26px;color:var(--tx)}
+.usog{background:var(--card,#fff);border:1px solid var(--ln);border-radius:14px;margin:0 0 8px;overflow:hidden}.usog summary{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 14px 16px;cursor:pointer;list-style:none;font-size:17px}.usog summary::-webkit-details-marker{display:none}.usog summary b{font-size:19px;white-space:nowrap}.usog summary i{position:absolute;left:0;bottom:0;height:4px;background:#f26a1b;border-radius:0 3px 3px 0}.usog.z summary{opacity:.45}
+.usop{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid var(--ln);font-size:15px}.usop small{display:block;font-size:12px;color:var(--mu)}.usop.z{opacity:.5}.usop b{white-space:nowrap}
+.usob{display:block;margin:14px auto 0;border:0;background:none;color:var(--mu);font:600 13px system-ui,-apple-system,sans-serif;text-decoration:underline;padding:10px;cursor:pointer}
 .pfvw{align-self:center;flex:none;margin:4px 0 0;border:0;background:none;color:#5b6676;opacity:.6;font:600 12px/1 system-ui,-apple-system,sans-serif;padding:10px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pfbar .pfvw{margin:0;padding:10px 6px}
 #pfvww{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
@@ -1617,10 +1621,12 @@ body.vxon{overflow:hidden}
 <script>
 try{document.documentElement.classList.toggle('fdv',localStorage.getItem('crm-ferdev')==='1')}catch(e){}
 const H=3600e3,D=24*H;
-const AG=['Fer','Lerma Zayuri','Lerma Mario','Lerma Leo','Santiago Katy','Santiago Maggy','Valle Andrea','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Atlacomulco','Atlacomulco David','Almoloya','Almoloya Armando','Tenancingo Alexis','Tenancingo Toño','Gerente Alberto','Gerente Juan Carlos','Gerente Maria Dolores','Gerente Daniel','Vendedores Externos'];
+const AG=['Fer','Lerma Zayuri','Lerma Mario','Lerma Leo','Santiago Katy','Santiago Maggy','Santiago Juan Carlos','Valle Andrea','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Valle Aodes Alberto','Atlacomulco','Atlacomulco David','Almoloya','Almoloya Armando','Tenancingo Alexis','Tenancingo Toño','Tenancingo Lola','Director Ortega','Vendedores Externos'];
+/* GONE: perfiles dados de baja. Ya no entran ni salen en listas; siguen en el selector de Fer mientras tengan leads */
+const GONE=['Lerma Mario'],AGA=()=>AG.filter(a=>GONE.indexOf(a)<0);
 const GER=a=>/^Gerente /.test(String(a||''));
-const ACC={Fer:'fer','Lerma Zayuri':'lerma','Lerma Mario':'lerma','Lerma Leo':'lerma','Santiago Katy':'santiago','Santiago Maggy':'santiago','Valle Andrea':'valle','Valle Carlos':'valle','Valle Aodes Karla':'aodes','Valle Aodes Armando':'aodes',Atlacomulco:'atlacomulco','Atlacomulco David':'atlacomulco',Almoloya:'almoloya','Almoloya Armando':'almoloya','Tenancingo Alexis':'tenancingo','Tenancingo Toño':'tenancingo'};
-const REN={Zayuri:'Lerma Zayuri',Lerma:'Lerma Zayuri',Mario:'Lerma Mario',Santiago:'Santiago Katy',Tenancingo:'Tenancingo Alexis','Valle de Bravo':'Valle Andrea',Aodes:'Valle Aodes Karla',Maggy:'Santiago Maggy'};
+const ACC={Fer:'fer','Lerma Zayuri':'lerma','Lerma Mario':'lerma','Lerma Leo':'lerma','Santiago Katy':'santiago','Santiago Maggy':'santiago','Valle Andrea':'valle','Valle Carlos':'valle','Valle Aodes Karla':'aodes','Valle Aodes Armando':'aodes',Atlacomulco:'atlacomulco','Atlacomulco David':'atlacomulco',Almoloya:'almoloya','Almoloya Armando':'almoloya','Tenancingo Alexis':'tenancingo','Tenancingo Toño':'tenancingo','Santiago Juan Carlos':'santiago','Valle Aodes Alberto':'aodes','Tenancingo Lola':'tenancingo'};
+const REN={'Gerente Alberto':'Valle Aodes Alberto','Gerente Juan Carlos':'Santiago Juan Carlos','Gerente Maria Dolores':'Tenancingo Lola','Gerente Daniel':'Director Ortega',Zayuri:'Lerma Zayuri',Lerma:'Lerma Zayuri',Mario:'Lerma Mario',Santiago:'Santiago Katy',Tenancingo:'Tenancingo Alexis','Valle de Bravo':'Valle Andrea',Aodes:'Valle Aodes Karla',Maggy:'Santiago Maggy'};
 let SP='',LMODE='enter',LFIRST='',UNDO_ADD=false,FULL=false,FULLS=true;
 const PROT=n=>false;
 const NEEDPIN=new Set(['mv','rm','back']);const FREEA=new Set(['nxw','nxv','locmap']);const free0=f=>f();let LASTAG={};
@@ -1779,7 +1785,7 @@ function locBlock(l){
 function adminBlock(l){
   if(!ADMIN)return '';
   const arm=delArm===l.id;
-  return `<div class="sn"><div class="note">Administrar (solo Fer)</div><div class="sub2"><select id="mvsel">${AG.map(a=>`<option value="${a}"${a===l.own?' selected':''}>${a}</option>`).join('')}</select><button class="b" data-a="mv">Mover de cuenta</button></div><button class="b dg" data-a="rm">${arm?'¿Seguro? Toca otra vez para eliminar':'Eliminar lead'}</button></div>`;
+  return `<div class="sn"><div class="note">Administrar (solo Fer)</div><div class="sub2"><select id="mvsel">${AGA().map(a=>`<option value="${a}"${a===l.own?' selected':''}>${a}</option>`).join('')}</select><button class="b" data-a="mv">Mover de cuenta</button></div><button class="b dg" data-a="rm">${arm?'¿Seguro? Toca otra vez para eliminar':'Eliminar lead'}</button></div>`;
 }
 function ctxBlock(l){
   const ia='';
@@ -1823,8 +1829,8 @@ const LOGO='<svg class="wm" viewBox="70 30 1080 590" role="img" aria-label="Nova
 
 const AGG=a=>a==='Fer'?'Fer':a.split(' ')[0];
 const AGP=a=>a==='Fer'?'Fer':a.split(' ').slice(1).join(' ');
-const HUE={Fer:250,Lerma:210,Santiago:150,Valle:30,Atlacomulco:330,Almoloya:280,Tenancingo:180,Gerente:0};
-function agGroups(x){const gs=[];AG.filter(a=>a!==x).forEach(a=>{const g=AGG(a);let o=gs.find(y=>y.g===g);if(!o){o={g,m:[]};gs.push(o)}o.m.push(a)});return gs}
+const HUE={Fer:250,Lerma:210,Santiago:150,Valle:30,Atlacomulco:330,Almoloya:280,Tenancingo:180,Director:0};
+function agGroups(x){const gs=[];AGA().filter(a=>a!==x).forEach(a=>{const g=AGG(a);let o=gs.find(y=>y.g===g);if(!o){o={g,m:[]};gs.push(o)}o.m.push(a)});return gs}
 function agBar(){
   const gs=agGroups(),cnt=a=>S.leads.filter(l=>l.own===a&&!l.done&&!l.ph).length,cur=AGG(S.ag);
   const top=gs.map(o=>{const n=o.m.reduce((q,a)=>q+cnt(a),0),tg=o.g===cur?S.ag:(LASTAG[o.g]||o.m[0]);return `<button style="--h:${HUE[o.g]||200}" aria-pressed="${o.g===cur}" data-ag="${esc(tg)}">${esc(o.g)}<em>${n}</em></button>`}).join('');
@@ -1833,7 +1839,7 @@ function agBar(){
   return `<div class="tabs g2"><div class="gr">${top}</div>${sub?`<div class="gp">${sub}</div>`:''}</div>`;
 }
 function portal(){
-  const ORD=['Lerma Zayuri','Lerma Mario','Lerma Leo','Fer','Santiago Maggy','Santiago Katy','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Valle Andrea','Almoloya','Almoloya Armando','Tenancingo Alexis','Tenancingo Toño','Atlacomulco','Atlacomulco David','Gerente Alberto','Gerente Juan Carlos','Gerente Maria Dolores','Gerente Daniel','Vendedores Externos'];
+  const ORD=['Lerma Zayuri','Lerma Leo','Fer','Santiago Maggy','Santiago Katy','Santiago Juan Carlos','Valle Carlos','Valle Andrea','Valle Aodes Karla','Valle Aodes Armando','Valle Aodes Alberto','Almoloya','Almoloya Armando','Tenancingo Alexis','Tenancingo Toño','Tenancingo Lola','Atlacomulco','Atlacomulco David','Director Ortega','Vendedores Externos'];
   const tile=(a,i)=>{const w=a.split(' ').slice(1),nm=a==='Fer'?'Fer':DISP[a]?DISP[a][0]:w[w.length-1],g=a==='Fer'?'Lerma':AGG(a),extra=a==='Fer'?' data-lr="vendedor"':'',wide=i===ORD.length-1&&ORD.length%2?' wide':'';return `<button class="pt2${wide}" style="--h:${HUE[g]||200}" data-p="${a}"${extra}><small>${esc(g)}</small><span>${esc(nm)}</span></button>`};
   return `<div class="pg2">${ORD.map(tile).join('')}</div>`;
 }
@@ -1844,8 +1850,8 @@ function newAuto(L,gid){if(gid==='cartera'||gid==='referidos')return [];const sm
 function markSeen(L,gid){const a=newAuto(L,gid);if(!a.length)return;const sm=seenMap();a.forEach(l=>{sm[l.tel]=1});const ks=Object.keys(sm);if(ks.length>1500)ks.slice(0,ks.length-1000).forEach(k=>delete sm[k]);lset('crm-seen',JSON.stringify(sm))}
 function welcome(){const pn=phN();return '<div class="wel"><div class="wn">'+esc(pname(String(ME))[0])+'</div>'+(RO||ROLE==='admin'?'':'<div class="qs"><button id="qsb" data-qs="1"'+(QSBUSY?' disabled':'')+'>'+(QSBUSY?'Ubicando\u2026':'\u2316 Guardar ubicaci\u00f3n y llenar despu\u00e9s'+(pn?' \u00b7 '+pn:''))+'</button></div><div class="addl"><div class="ab"><button data-add="ia">IA</button><button data-add="man">Manual</button></div><div class="al">\u2196 Agregar leads \u2197</div></div>')+'</div>'}
 
-const AGL=a=>a==='Fer'?'Lerma Fer':a==='Atlacomulco'?'Atlacomulco Abel':a==='Almoloya'?'Almoloya Jari':a;
-const p2Sh=a=>{if(DISP[a])return DISP[a][0];const w=String(AGL(a)).split(' ');return w[w.length-1]};
+const AGL=a=>a==='Fer'?'Lerma Fer':a==='Atlacomulco'?'Atlacomulco Abel':a==='Almoloya'?'Almoloya Jari':GONE.indexOf(a)>=0?a+' (baja)':a;
+const p2Sh=a=>{if(DISP[a])return DISP[a][0];const w=String(AGL(a)).replace(' (baja)','').split(' ');return w[w.length-1]};
 const DN=n=>n==='Fer'&&ROLE==='vendedor'?'Lerma Fer':n;
 const P2FAB='<button class="p2fab p2ag" data-p2="agenda" aria-label="Agenda"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></svg></button><button class="p2fab" data-p2="fab" aria-label="Agregar cliente"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Cliente</button>';
 const P2={stay:{},fm:0,q:'',sq:0,f:null,fp:0,cat:'neu',lim:50,act:{},at:{},ed:0,tp:null,eli:0,win:0,tmp:null,sending:0,open:null,tt:0};
@@ -1936,7 +1942,7 @@ function p2View(){
   if(sv){P2.ed=0}else{P2.cat='neu';P2.lim=50;P2.ed=0;P2.eli=0;P2.stay={};P2.dflt=1}
   if(ADMIN){const sv=lget('crm-p2ag');if(sv&&AG.includes(sv))S.ag=sv}
   const m=document.getElementById('menu');
-  m.innerHTML='<div class="in p2"><div class="p2h">'+(ADMIN?'<div class="p2sw"><span class="p2sv" id="p2sv">'+esc(p2Sh(S.ag))+'</span><i class="cv">\u25be</i><select id="p2ag" aria-label="Cuenta">'+AG.map(a=>'<option value="'+esc(a)+'"'+(a===S.ag?' selected':'')+'>'+esc(AGL(a))+'</option>').join('')+(FERDEV()&&swOpts().length?'<option disabled>\u2500\u2500\u2500\u2500\u2500\u2500</option>'+swOpts().map(k=>'<option value="'+k+'">'+esc(SWL[k])+'</option>').join(''):'')+'</select></div>':'<b>Clientes</b>')+p2Btns()+'</div>'+(FERDEV()&&swCur()!=='@vendedor'&&SWL[swCur()]?'<div class="p2r">Est\u00e1s en vista '+esc(SWL[swCur()])+(RO?' (solo lectura). Para agregar o editar cambia a Lerma Fer.':'.')+'</div>':'')+'<div id="p2b"></div>'+P2FAB+'</div>';
+  m.innerHTML='<div class="in p2"><div class="p2h">'+(ADMIN?'<div class="p2sw"><span class="p2sv" id="p2sv">'+esc(p2Sh(S.ag))+'</span><i class="cv">\u25be</i><select id="p2ag" aria-label="Cuenta">'+AG.filter(a=>GONE.indexOf(a)<0||a===S.ag||S.leads.some(l=>l.own===a)).map(a=>'<option value="'+esc(a)+'"'+(a===S.ag?' selected':'')+'>'+esc(AGL(a))+'</option>').join('')+(FERDEV()&&swOpts().length?'<option disabled>\u2500\u2500\u2500\u2500\u2500\u2500</option>'+swOpts().map(k=>'<option value="'+k+'">'+esc(SWL[k])+'</option>').join(''):'')+'</select></div>':'<b>Clientes</b>')+p2Btns()+'</div>'+(FERDEV()&&swCur()!=='@vendedor'&&SWL[swCur()]?'<div class="p2r">Est\u00e1s en vista '+esc(SWL[swCur()])+(RO?' (solo lectura). Para agregar o editar cambia a Lerma Fer.':'.')+'</div>':'')+'<div id="p2b"></div>'+P2FAB+'</div>';
   m.style.display='block';p2Render();p2Act();
   if(sv){m.scrollTop=sv.sc;requestAnimationFrame(()=>{m.scrollTop=sv.sc})}
   const sel=document.getElementById('p2ag');if(sel)sel.onchange=()=>{if(sel.value.charAt(0)==='@'){const v=sel.value;sel.value=S.ag;return swTo(v)}S.ag=sel.value;lset('crm-p2ag',S.ag);const sv=document.getElementById('p2sv');if(sv)sv.textContent=p2Sh(S.ag);P2.lim=50;P2.eli=0;if(!P2.q&&!P2.f){P2.cat='neu';P2.dflt=1;P2.auto=0}p2Render();p2Act()};
@@ -2244,7 +2250,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v278';
+const APPV='v279';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2866,7 +2872,7 @@ function pcClick(b){
     needFull(()=>{api('pin_unblock',{name:n}).then(r=>{if(r&&r.ok){BLQ=BLQ.filter(x=>x.n!==n);pcRender();toast('Cuenta desbloqueada: '+n,1)}else toast('No se pudo desbloquear',1)}).catch(()=>toast('Sin conexi\u00f3n',1))});
   }
 }
-const DISP={Atlacomulco:['Abel','Atlacomulco'],Almoloya:['Jari','Almoloya'],'Gerente Juan Carlos':['Juan Carlos','Gerente'],'Gerente Maria Dolores':['Maria Dolores','Gerente']};
+const DISP={Atlacomulco:['Abel','Atlacomulco'],Almoloya:['Jari','Almoloya'],'Santiago Juan Carlos':['Juan Carlos','Santiago'],'Valle Aodes Alberto':['Alberto','Valle Aodes']};
 function pname(a){if(DISP[a])return DISP[a];const w=a.split(' ');return w.length>1?[w[w.length-1],w.slice(0,-1).join(' ')]:[a,'']}
 function showLogin(msg){
   ready=false;TOK='';lset('crm-tok','');bkpClr();stClr();if(!LU)LU=lget('crm-user');
@@ -3404,19 +3410,28 @@ async function sgHist(){
   if(sv)sv.onclick=async()=>{const v=sgV('sgLast').replace(/[^0-9]/g,'');if(!v)return;let g;try{g=await api('seg_cfg',{last:v})}catch(e){g=null}document.getElementById('sgCfgM').textContent=g&&g.ok?'Listo. La siguiente póliza será '+g.next:'No se pudo guardar.'};
 }
 const hm=n=>n>=60?Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')+' min':n+' min';
-async function usoView(){
-  const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
-  m.innerHTML=`<div class="in"><div class="mh2"><b>Tiempo de uso</b><button id="mlo">Cerrar sesión</button></div><button class="b" data-act="open" style="margin:0 0 10px;width:100%">Qué botones tocan y dónde dejan de usarlo</button><div id="usr" class="note">Cargando…</div></div>`;m.style.display='block';
-  let r;try{r=await api('uso_get')}catch(e){r=null}
-  const box=document.getElementById('usr');if(!box)return;
+const USO={d:0,r:null,o:{}};
+const USOF=[[0,'Hoy'],[1,'Ayer'],[7,'7 días'],[30,'30 días']];
+async function usoView(keep){
+  const m=document.getElementById('menu');
+  m.innerHTML='<div class="in uso"><div class="mh2"><b>Tiempo de uso</b><button id="mlo">Cerrar sesión</button></div><div class="chips">'+USOF.map(x=>'<button data-usod="'+x[0]+'" aria-pressed="'+(USO.d===x[0])+'">'+x[1]+'</button>').join('')+'</div><div id="usr" class="note">Cargando…</div><button class="usob" data-act="open">Qué botones tocan</button></div>';m.style.display='block';
+  if(!keep||!USO.r){let r;try{r=await api('uso_get')}catch(e){r=null}USO.r=r}
+  const r=USO.r,box=document.getElementById('usr');if(!box)return;
   if(!r||!r.ok){box.textContent='No se pudo cargar.';return}
   const mx2=d=>new Date(Date.now()-d*864e5).toLocaleDateString('en-CA',{timeZone:'America/Mexico_City'});
-  const t0=mx2(0),t1=mx2(1),t7=mx2(6),by={};
-  (r.rows||[]).forEach(x=>{const o=by[x.c]=by[x.c]||{h:0,a:0,s:0,t:0,u:0};if(x.d===t0)o.h+=x.m;if(x.d===t1)o.a+=x.m;if(x.d>=t7)o.s+=x.m;o.t+=x.m;if(x.u>o.u)o.u=x.u});
-  const L=Object.keys(by).sort((a,b)=>by[b].s-by[a].s);
-  const ago=t=>{if(!t)return '';const k=Math.round((Date.now()-t)/6e4);return k<2?'ahora':k<60?'hace '+k+' min':k<1440?'hace '+Math.round(k/60)+' h':'hace '+Math.round(k/1440)+' d'};
-  box.outerHTML=L.length?'<table class="sg" style="width:100%;font-size:13px"><tr style="color:var(--mu);text-align:right"><td style="text-align:left"></td><td>Hoy</td><td>Ayer</td><td>7 d</td><td>30 d</td></tr>'+L.map(n=>{const o=by[n];return `<tr style="text-align:right"><td style="text-align:left"><b>${esc(n)}</b><br><small style="color:var(--mu)">${ago(o.u)}</small></td><td><b>${hm(o.h)}</b></td><td>${hm(o.a)}</td><td>${hm(o.s)}</td><td>${hm(o.t)}</td></tr>`}).join('')+'</table>':'<div class="soonp">Sin datos todavía.</div>';
+  const t0=mx2(0),t1=mx2(1),t7=mx2(6),inR=d=>USO.d===0?d===t0:USO.d===1?d===t1:USO.d===7?d>=t7:true;
+  const by={};(r.rows||[]).forEach(x=>{const c=REN[x.c]||x.c,o=by[c]=by[c]||{m:0,u:0};if(inR(x.d))o.m+=x.m;if(x.u>o.u)o.u=x.u});
+  const ago=t=>{if(!t)return 'sin uso';const k=Math.round((Date.now()-t)/6e4);return k<2?'ahora':k<60?'hace '+k+' min':k<1440?'hace '+Math.round(k/60)+' h':'hace '+Math.round(k/1440)+' d'};
+  const G=MSUC.map(x=>({k:x[0],n:x[1],p:[],m:0})).concat([{k:'',n:'Sin sucursal',p:[],m:0}]),gi={};G.forEach(g=>{gi[g.k]=g});
+  const sk=c=>ACC[c]&&gi[ACC[c]]?ACC[c]:'';
+  AGA().forEach(c=>{gi[sk(c)].p.push(c)});
+  Object.keys(by).forEach(c=>{const g=gi[sk(c)];if(g.p.indexOf(c)<0&&by[c].m>0)g.p.push(c)});
+  G.forEach(g=>{g.p.sort((a,b)=>((by[b]||{}).m||0)-((by[a]||{}).m||0));g.m=g.p.reduce((q,c)=>q+((by[c]||{}).m||0),0)});
+  const S2=G.slice(0,-1).sort((a,b)=>b.m-a.m).concat(G.slice(-1)),mx=Math.max(1,...S2.slice(0,-1).map(g=>g.m)),tot=G.reduce((q,g)=>q+g.m,0);
+  box.outerHTML='<div id="usr"><div class="usot"><span>Total</span><b>'+hm(tot)+'</b></div>'+S2.map(g=>'<details class="usog'+(g.m?'':' z')+'"'+(USO.o[g.k]?' open':'')+' data-usog="'+g.k+'"><summary><span>'+esc(g.n)+'</span><b>'+hm(g.m)+'</b><i style="width:'+Math.round(g.m/mx*100)+'%"></i></summary>'+g.p.map(c=>{const o=by[c]||{m:0,u:0};return '<div class="usop'+(o.m?'':' z')+'"><span>'+esc(c==='Fer'?'Fer':pname(c)[0])+'<small>'+ago(o.u)+'</small></span><b>'+hm(o.m)+'</b></div>'}).join('')+'</details>').join('')+'</div>';
 }
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-usod]');if(b){USO.d=+b.dataset.usod;usoView(1)}});
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.usog!==undefined)USO.o[d.dataset.usog]=d.open},true);
 const EVQ={};let EVA='',EVS='';
 const EVATT=['nv','p2','rg','av','a','nip','off','ay','pf','mxs','as','pfvv'];
 function evKey(t){
@@ -4905,7 +4920,7 @@ const ARI={rep:'<svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 16v-5
 function arChips(L,kind,lab){return L.map(v=>'<span class="vxch">'+esc(lab(v))+'<button type="button" data-ar="rm" data-k="'+kind+'" data-v="'+esc(v)+'" aria-label="Quitar">×</button></span>').join('')}
 function arFilt(){
   const SUCS=[['-','Sin Sucursal']].concat(MSUC),DEPS=[['-','Sin Departamento'],['Ventas','Ventas']];
-  const emps=AG.filter(a=>!AR.emp.includes(a)),sucs=SUCS.filter(x=>!AR.suc.includes(x[0])),deps=DEPS.filter(x=>!AR.dep.includes(x[0])),sn=k=>(SUCS.find(x=>x[0]===k)||[k,k])[1],dn=k=>(DEPS.find(x=>x[0]===k)||[k,k])[1];
+  const emps=AGA().filter(a=>!AR.emp.includes(a)),sucs=SUCS.filter(x=>!AR.suc.includes(x[0])),deps=DEPS.filter(x=>!AR.dep.includes(x[0])),sn=k=>(SUCS.find(x=>x[0]===k)||[k,k])[1],dn=k=>(DEPS.find(x=>x[0]===k)||[k,k])[1];
   const act=[];if(AR.emp.length)act.push(AR.emp.length+' empleados');if(AR.suc.length)act.push(AR.suc.length+' sucursales');if(AR.dep.length)act.push(AR.dep.length+' departamentos');if(AR.est)act.push('estado');if(AR.tdia)act.push('tipo de día');if(AR.ret)act.push('solo retardos');
   const sel=(id,L,v)=>'<select id="'+id+'">'+L.map(x=>'<option value="'+x[0]+'"'+(x[0]===v?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>';
   return '<div class="vxf"><div class="vxft">'+ARI.fil+'Filtros de Reporte</div>'
@@ -5056,7 +5071,7 @@ function axClick(b,e){
   if(a==='del'){const t=b.dataset.axt,o=axById(t,id);if(!o)return;AX.m={k:'del',t:t,id:id,nota:t==='fes'?o.idx+' '+(o.desc||''):(o.nombre||'')};
     return axModal('Confirmar Eliminación','<p>'+(t==='fes'?'¿Estás seguro de que deseas eliminar este día festivo?':'¿Estás seguro de que deseas eliminar este tipo de evento?')+'</p>','<button type="submit" class="vxgo r">Eliminar</button>')}
 }
-const ORDP=()=>AG.filter(c=>c!=='Vendedores Externos'&&c!=='Lerma Leo');
+const ORDP=()=>AGA().filter(c=>c!=='Vendedores Externos'&&c!=='Lerma Leo');
 async function axSubmit(f){
   const M=AX.m;if(!M||AX.busy)return;const g=n=>f.elements[n],v=n=>String(g(n).value||'').trim(),er=f.querySelector('.vxer'),bt=f.querySelector('[type=submit]'),tx=bt.textContent,bad=m=>{er.textContent=m};
   let op='as_save',t=M.k,row=null,nota='';
@@ -5149,7 +5164,7 @@ function asClose(){asStop();AS.busy=0;const o=document.getElementById('asc');if(
 function asisGo(){navGo('asis');if(!ADMIN)asisCam()}
 function asWho(){
   asClose();
-  const L=['Fer'].concat(AG.filter(n=>n!=='Fer'));
+  const L=['Fer'].concat(AGA().filter(n=>n!=='Fer'));
   asBox('<button type="button" class="asx" data-as="x" aria-label="Cancelar">✕</button><div class="asr"><b style="font-size:26px">¿Quién checa?</b><div class="asqs">'+L.map(n=>'<button type="button" class="asq" data-as="who" data-n="'+esc(n)+'">'+esc(AGL(n))+'</button>').join('')+'</div></div>');
 }
 function asGeo(){
