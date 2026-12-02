@@ -2244,7 +2244,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v277';
+const APPV='v278';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3406,7 +3406,7 @@ async function sgHist(){
 const hm=n=>n>=60?Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')+' min':n+' min';
 async function usoView(){
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
-  m.innerHTML=`<div class="in"><div class="mh2"><b>Tiempo de uso</b><button id="mlo">Cerrar sesión</button></div>${ME==='Fer'?'<button class="b" data-act="open" style="margin:0 0 10px;width:100%">Qué botones tocan y dónde dejan de usarlo</button>':''}<div id="usr" class="note">Cargando…</div></div>`;m.style.display='block';
+  m.innerHTML=`<div class="in"><div class="mh2"><b>Tiempo de uso</b><button id="mlo">Cerrar sesión</button></div><button class="b" data-act="open" style="margin:0 0 10px;width:100%">Qué botones tocan y dónde dejan de usarlo</button><div id="usr" class="note">Cargando…</div></div>`;m.style.display='block';
   let r;try{r=await api('uso_get')}catch(e){r=null}
   const box=document.getElementById('usr');if(!box)return;
   if(!r||!r.ok){box.textContent='No se pudo cargar.';return}
@@ -3463,8 +3463,8 @@ async function actView(){
    `<div class="sg"><b>Dónde dejan de usarlo</b><div class="note" style="margin:2px 0 6px">Último botón y pantalla antes de dejar el CRM 15 min o más</div>${r.ends.length?r.ends.slice(0,10).map(x=>`<div style="margin-top:6px;font-size:14px">${rw(esc(scrLab(x[0]))+' · '+esc(evLab(x[1])),x[2])}</div>`).join(''):'<div class="note">Todavía no hay sesiones terminadas.</div>'}</div>`+
    `<div class="sg"><b>Por cuenta</b>${cs.map(c=>{const o=r.cu[c];return `<div style="margin-top:8px;font-size:14px">${rw('<b>'+esc(c)+'</b>',o.taps+' toques · '+o.ses+(o.ses===1?' sesión':' sesiones'))}<small style="color:var(--mu)">Último: ${esc(scrLab(o.ls))} · ${esc(evLab(o.la))} · ${ago(o.lt)}</small></div>`}).join('')}</div>`;
 }
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-act],[data-actd]');if(!b||ME!=='Fer')return;if(b.dataset.act==='open')return actView();if(b.dataset.act==='back')return usoView();if(b.dataset.actd){ACT.d=+b.dataset.actd;return actView()}});
-document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='actc'&&ME==='Fer'){ACT.c=t.value;actView()}});
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-act],[data-actd]');if(!b)return;if(b.dataset.act==='open')return actView();if(b.dataset.act==='back')return usoView();if(b.dataset.actd){ACT.d=+b.dataset.actd;return actView()}});
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='actc'){ACT.c=t.value;actView()}});
 let lastAct=Date.now();
 ['click','touchstart','keydown','scroll','mousemove'].forEach(e=>document.addEventListener(e,()=>{lastAct=Date.now()},{passive:true,capture:true}));
 let usoAcc=0;try{usoAcc=Number(lget('crm-usoacc'))||0}catch(e){}
@@ -3601,7 +3601,7 @@ function torreBg(id){
 }
 const DEFOWN={lerma:'Lerma Zayuri',santiago:'Santiago Katy',tenancingo:'Tenancingo Alexis'};
 window.__convOk=function(key){
-  if(ME==='Fer'||(ROLE||roleOf(ME))!=='vendedor')return true;
+  if((ROLE||roleOf(ME))!=='admin')return true;
   const t=String(key||'').replace(/\D/g,'').slice(-10);
   for(const l of S.leads)if(l.tel===t)return true;
   if(TAKEN.has(t))return false;
@@ -3610,11 +3610,10 @@ window.__convOk=function(key){
 };
 function torreView(id){
   const bg=document.getElementById('tbg');if(bg)bg.remove();
-  const m=document.getElementById('menu'),role=ME==='Fer'?'tecnico':(ROLE||roleOf(ME));
+  const m=document.getElementById('menu'),role=(ROLE||roleOf(ME))==='vendedor'?'tecnico':(ROLE||roleOf(ME));
   const tt={conv:'Chats',quien:'Escribieron',make:'Gasto de Make',onoff:'Anas'}[id];
-  if(role==='vendedor'&&!ACC[ME]){m.innerHTML='<div class="in"><div class="mh2"><b>'+tt+'</b><button id="mlo">Cerrar sesi\u00f3n</button></div><div class="soonp">Tu perfil no tiene agencia asignada. Aqu\u00ed no hay chats.</div></div>';m.style.display='block';return}
   const sec={conv:['tbl','msg'],quien:['msg'],make:['din','gas'],onoff:['bot']}[id];
-  m.innerHTML=`<div class="in"><div class="mh2"><b>${tt}</b><button id="mlo">Cerrar sesión</button></div>${id==='onoff'&&ME==='Fer'?'<div style="margin:-4px 0 10px"><button class="mtl" data-nv="ana" style="background:none;border:0;padding:0;cursor:pointer;font-family:inherit">Horario, catálogo y números bloqueados</button></div>':''}<div id="t3" class="pane"><div class="wrap">${T3HTML}</div></div></div>`;
+  m.innerHTML=`<div class="in"><div class="mh2"><b>${tt}</b><button id="mlo">Cerrar sesión</button></div>${id==='onoff'&&role==='tecnico'?'<div style="margin:-4px 0 10px"><button class="mtl" data-nv="ana" style="background:none;border:0;padding:0;cursor:pointer;font-family:inherit">Horario, catálogo y números bloqueados</button></div>':''}<div id="t3" class="pane"><div class="wrap">${T3HTML}</div></div></div>`;
   m.style.display='block';
   {const t3=document.getElementById('t3');if(t3){if(id==='quien')t3.classList.add('qm');if(role==='vendedor')t3.classList.add('vq')}}
   m.querySelectorAll('#t3 [data-sec]').forEach(s=>{s.hidden=sec.indexOf(s.dataset.sec)<0});
@@ -4816,7 +4815,7 @@ function vipClick(ev){
 
 /* ---------- v266: quejas de clientes dentro del CRM, con aviso cuando hay nuevas ---------- */
 const QJ={total:0,nw:0,d:null,t:0};
-const qjCan=()=>ME==='Fer'||(ROLE||roleOf(ME))==='director';
+const qjCan=()=>(ROLE||roleOf(ME))!=='admin';
 const qjSeenK=()=>'crm-qj-seen-'+(ME||'');
 function qjBadge(){
   const n=QJ.nw;document.querySelectorAll('.qjb').forEach(b=>{b.hidden=!n;b.textContent=n>99?'99+':String(n||'')});
@@ -5093,7 +5092,7 @@ function masView(){
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',(ME!=='Fer'?[QUIEN]:[]).concat(ME==='Fer'?[QJT]:[],ANAT,[N('Ubicación','ubic'),N('Catálogo','catd'),N('An\u00e1lisis','analisis')],ME==='Fer'?[]:[N('Revisar asistencia','asrep')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip')]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat(ME==='Fer'?[['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('Registrar una venta','venta'),L('Panel de control',NLINK.panel())]]]:[])));
+  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd'),N('An\u00e1lisis','analisis')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip')]]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fcomercios.atratopago.com\x2Fv3\x2Fpartner\x2Flogin')]]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')]]])));
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
