@@ -37,6 +37,9 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 #mxs{position:relative;flex:none;margin:0 -6px;height:100vh;height:100dvh;background:#000;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
 #mxs .mxsm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 #mxs .mxsm img{width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
+#mxs .mxsm video{width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
+#mxs .mxsn{position:absolute;left:50%;transform:translateX(-50%);bottom:72px;z-index:4;border:0;border-radius:999px;padding:8px 14px;background:rgba(0,0,0,.55);color:#fff;font:600 13px system-ui,-apple-system,sans-serif;cursor:pointer}
+#mxs .mxsg{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-46px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;animation:mxsp .8s linear infinite;pointer-events:none}@keyframes mxsp{to{transform:rotate(360deg)}}
 #mxs .mxsm iframe{width:100%;height:100%;border:0;background:#000}
 #mxs.ifr .mxsm{top:calc(20px + env(safe-area-inset-top,0px));bottom:76px}
 #mxs .mxsb{position:absolute;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));display:flex;gap:4px;z-index:3;pointer-events:none}
@@ -90,6 +93,7 @@ function draw(){
     h+='<div class="pfr t'+t+'">'+esc(TL[t])+'</div><div class="pfg'+(t>2?' s':'')+'">'+a.map(cell).join("")+'</div>'});
   $("list").innerHTML=h||'<div class="pfem">No hay motos por ahora.</div>'}
 function js(f){return PFL[f]||(PFL[f]=new Promise(function(r){var e=document.createElement("script");e.src=f+"?v="+(f==="pf7.js"?5:2);e.onload=function(){var I=window.PFI||{},A={"lifan-kpr-roja-250":"lifan-kpr-250","aodes-pathcross-550-variante-por-confirmar":"aodes-pathcross-550-l-standard"};Object.keys(A).forEach(function(k){if(!I[k]&&I[A[k]])I[k]=I[A[k]]});r(1)};e.onerror=function(){r(0)};document.head.appendChild(e)}))}
+function vdr(l){var m=/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([\w-]{20,})/.exec(l);return m?m[1]:""}
 function vid(l){var m=/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([\w-]{20,})/.exec(l);if(m)return "https://drive.google.com/file/d/"+m[1]+"/preview";m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/.exec(l);if(m)return "https://www.youtube.com/embed/"+m[1]+"?playsinline=1";return ""}
 var CUR=null,V={L:[],i:0,dn:null,ph:{}};
 function waUrl(m){return "https://wa.me/"+WA+"?text="+encodeURIComponent("Busco una moto: "+m.n+" (agencia "+SN+")")}
@@ -105,24 +109,39 @@ function open(k,push){
    +'<div class="pfc"><h4>En sucursales</h4><div class="pfxs">'+ex+'</div></div>';
   $("d").classList.add("on");document.body.classList.add("lock");$("d").scrollTop=0;document.title=L[0]+" · Novamotos "+SN;
   if(push!==0){try{history.pushState({k:k},"","?s="+S+"&m="+encodeURIComponent(k))}catch(e){}}
-  V.L=pic(m)?[{t:"c",u:pic(m)}]:[];V.i=0;V.ph={};vInit();vDraw();
-  post({op:"pub_moto",k:k}).then(function(r){if(CUR!==m||!r||!r.ok)return;
-    var ph=(r.ph||[]).slice().sort(function(a,b){return (b.s-a.s)||(a.t-b.t)}).map(function(p){return {t:"p",id:p.id,u:p.u}}),vd=(r.vd||[]).filter(function(v){return vid(v.l)}).sort(function(a,b){return b.s-a.s}).map(function(v){return {t:"v",u:vid(v.l)}});
-    if(!ph.length&&!vd.length)return;var was=V.L[V.i];V.L=ph.concat(V.L,vd);V.i=0;vDraw();
-    ph.forEach(function(p,i){if(p.u)return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){if(CUR!==m)return;V.ph[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){});
+  V.L=pic(m)?[{t:"c",u:pic(m)}]:[];V.i=0;V.ph={};V.wait=1;vInit();vDraw();
+  var wend=function(){if(CUR===m&&V.wait){V.wait=0;vDraw()}};setTimeout(wend,9000);
+  post({op:"pub_moto",k:k}).then(function(r){if(CUR!==m)return;if(!r||!r.ok)return wend();
+    var ph=(r.ph||[]).slice().sort(function(a,b){return (b.s-a.s)||(a.t-b.t)}).map(function(p){return {t:"p",id:p.id,u:p.u}}),vd=(r.vd||[]).filter(function(v){return vid(v.l)}).sort(function(a,b){return b.s-a.s}).map(function(v){return {t:"v",u:vid(v.l),dr:vdr(v.l)}});
+    V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(V.L,vd);V.i=0;vDraw();
+    ph.forEach(function(p,i){if(p.u)return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){if(CUR!==m)return;V.ph[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
   post({op:"pub_ficha",n:m.n}).then(function(f){if(CUR!==m)return;ficha(f)}).catch(function(){ficha(null)})}
+var VB={},VP={},VX={};
+function b64u(s){var bin=atob(s),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);return u}
+function vdl(id){if(VP[id])return VP[id];var CH=2097152;
+  function one(off,t){t=t||0;return post({op:"pub_vdl",id:id,off:off,n:CH}).then(function(x){if(x&&x.ok&&x.b)return x;if(x&&x.err&&!off)throw new Error("no");if(t<2)return one(off,t+1);throw new Error("dl")},function(e){if(t<2&&String(e&&e.message)!=="no")return one(off,t+1);throw e})}
+  function pct(got,size){var e=document.getElementById("vpr"),it=V.L[V.i];if(e&&it&&it.dr===id&&size)e.textContent="Cargando video… "+Math.min(99,Math.round(got/size*100))+"%"}
+  VP[id]=one(0).then(function(a){var size=Number(a.size)||0,first=b64u(a.b),offs=[],out=[],ix=0,got=first.length;for(var o=first.length;o<size;o+=CH)offs.push(o);pct(got,size);
+    function wk(){if(ix>=offs.length)return Promise.resolve();var j=ix++;return one(offs[j]).then(function(r){out[j]=b64u(r.b);got+=out[j].length;pct(got,size);return wk()})}
+    return Promise.all([wk(),wk(),wk(),wk()]).then(function(){var mm=String(a.mime||"");VB[id]=URL.createObjectURL(new Blob([first].concat(out),{type:/^video\//.test(mm)&&!/quicktime/.test(mm)?mm:"video/mp4"}));return VB[id]})});
+  VP[id].catch(function(){delete VP[id]});return VP[id]}
 function vDraw(){
   var w=$("mxs"),b=$("mxsm"),it=V.L[V.i];if(!w||!b)return;
   $("mxsb").innerHTML=V.L.length>1?V.L.map(function(_,i){return '<i'+(i<=V.i?' class="on"':'')+'></i>'}).join(""):"";
-  w.classList.toggle("ifr",!!it&&it.t==="v");
+  var G='<div class="mxsg"></div>';
+  if(V.wait){w.classList.remove("ifr");$("mxsb").innerHTML="";b.innerHTML=G+'<div class="mxsl">Cargando fotos y videos…</div>';return}
+  var nat=!!it&&it.t==="v"&&it.dr&&!VX[it.dr];
+  w.classList.toggle("ifr",!!it&&it.t==="v"&&!nat);
   if(!it){b.innerHTML='<div class="mxsl">Sin fotos todavía</div>';return}
+  if(nat){if(VB[it.dr]){b.innerHTML='<video playsinline autoplay muted loop src="'+VB[it.dr]+'"></video><button type="button" class="mxsn" data-x="snd">Toca para oír</button>';try{var ve=b.querySelector("video");ve.muted=true;ve.addEventListener("error",function(){VX[it.dr]=1;if(V.L[V.i]===it)vDraw()});var pr=ve.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}return}
+    b.innerHTML=G+'<div class="mxsl" id="vpr">Cargando video…</div>';vdl(it.dr).then(function(){if(V.L[V.i]===it)vDraw()},function(){VX[it.dr]=1;if(V.L[V.i]===it)vDraw()});return}
   if(it.t==="v"){b.innerHTML='<iframe allow="autoplay; fullscreen" allowfullscreen src="'+esc(it.u)+'"></iframe>';return}
   var u=it.t==="p"?(it.u||V.ph[it.id]):it.u;
-  b.innerHTML=u&&u!=="x"?'<img alt="" referrerpolicy="no-referrer" src="'+(u.indexOf("data:")===0?u:esc(u))+'">':'<div class="mxsl">'+(u==="x"?"No se pudo cargar":"Cargando foto…")+'</div>'}
+  b.innerHTML=u&&u!=="x"?'<img alt="" referrerpolicy="no-referrer" src="'+(u.indexOf("data:")===0?u:esc(u))+'">':(u==="x"?"":G)+'<div class="mxsl">'+(u==="x"?"No se pudo cargar":"Cargando foto…")+'</div>'}
 function vGo(d){var j=V.i+d;if(j<0)return;if(j>=V.L.length)return vDown();V.i=j;vDraw()}
 function vDown(){var w=$("mxs"),d=$("d");if(!w)return;var a=d.scrollTop,to=w.offsetHeight,t0=performance.now();(function st(t){var k=Math.min(1,(t-t0)/200),e=1-Math.pow(1-k,3);d.scrollTop=a+(to-a)*e;if(k<1)requestAnimationFrame(st)})(t0)}
 function vInit(){var w=$("mxs");
-  w.addEventListener("pointerdown",function(e){if(e.target.closest("a,iframe,.mxsx,.mxsbk,.mxsw"))return;V.dn={x:e.clientX,y:e.clientY}});
+  w.addEventListener("pointerdown",function(e){if(e.target.closest("a,iframe,.mxsx,.mxsbk,.mxsw,.mxsn"))return;V.dn={x:e.clientX,y:e.clientY}});
   w.addEventListener("pointermove",function(e){var d=V.dn;if(!d)return;var dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.abs(dy)>22&&Math.abs(dy)>Math.abs(dx)*1.2){V.dn=null;vDown()}});
   w.addEventListener("pointercancel",function(){V.dn=null});
   w.addEventListener("pointerup",function(e){var d=V.dn;V.dn=null;if(!d)return;var dx=e.clientX-d.x,dy=e.clientY-d.y,ax=Math.abs(dx),ay=Math.abs(dy);
@@ -132,7 +151,7 @@ function ficha(f){var b=$("fi");if(!b)return;var sp=f&&f.ok&&!f.none?(f.sp||[]):
   b.innerHTML='<h4>Ficha técnica</h4><table>'+sp.map(function(x){return x[0]==="#"?'<tr><th colspan="2">'+esc(x[1])+'</th></tr>':x[0]===""?'<tr><td colspan="2" style="text-align:left;font-weight:400">'+esc(x[1])+'</td></tr>':'<tr><td>'+esc(String(x[0]).replace(/:\s*$/,""))+'</td><td>'+esc(x[1])+'</td></tr>'}).join("")+'</table>'}
 function close(pop){CUR=null;$("d").classList.remove("on");document.body.classList.remove("lock");$("din").innerHTML="";document.title="Novamotos "+SN;if(!pop){try{history.pushState({},"","?s="+S)}catch(e){}}}
 document.addEventListener("click",function(e){var t=e.target;
-  var x=t.closest&&t.closest("[data-x]");if(x){if(x.dataset.x==="ft")return vDown();if(history.state&&history.state.k)history.back();else close();return}
+  var x=t.closest&&t.closest("[data-x]");if(x){if(x.dataset.x==="snd"){var ve=$("mxsm").querySelector("video");if(ve){ve.muted=!ve.muted;x.textContent=ve.muted?"Toca para oír":"Silenciar";try{var q=ve.play();if(q&&q.catch)q.catch(function(){})}catch(e){}}return}if(x.dataset.x==="ft")return vDown();if(history.state&&history.state.k)history.back();else close();return}
   var k=t.closest&&t.closest("[data-k]");if(k){open(k.dataset.k);return}});
 window.addEventListener("popstate",function(){var k=new URLSearchParams(location.search).get("m");if(k&&M.length)open(k,0);else close(1)});
 $("sn").textContent=SN;document.title="Novamotos "+SN;

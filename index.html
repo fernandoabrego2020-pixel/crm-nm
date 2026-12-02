@@ -793,6 +793,7 @@ body.hasnav input,body.hasnav textarea,body.hasnav select{font-size:16px!importa
 .anbig{font-size:18px;color:var(--tx)}
 .ann{font-size:12px;color:var(--mu,#667681);margin-top:8px}
 .lc .p2fu{font-style:normal;font-size:11px;font-weight:700;line-height:1;color:#fff;background:var(--g8);border-radius:999px;padding:3px 8px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.lc .p2es{font-style:normal;font-size:11px;font-weight:700;line-height:1;color:#fff;background:#d9822b;border-radius:999px;padding:3px 8px;margin-left:8px;vertical-align:2px;white-space:nowrap}
 .lc .p2nw{font-style:normal;font-size:11px;font-weight:700;line-height:1;color:#fff;background:var(--g1);border-radius:999px;padding:3px 8px;margin-left:8px;vertical-align:2px;letter-spacing:.02em}
 .p2t .p2c span.p2nb,.p2t .p2c.on span.p2nb{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--g1);border-radius:999px;padding:2px 7px;margin-left:5px;line-height:1.3}
 .p2lp{font-size:12px;color:var(--mu);margin:-4px 2px 10px}
@@ -969,7 +970,7 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 #mdock #msave{order:-1}
 .lc .lt b{font-size:16px;line-height:21px}
 .lc .p2nw{font-size:10px;padding:2px 7px}
-.lc .p2fu{font-size:10px;padding:2px 7px}
+.lc .p2fu,.lc .p2es{font-size:10px;padding:2px 7px}
 
 #menu.pfon{padding:0;--bg:#e9ebee;background:#e9ebee;overflow-x:hidden}
 .pf{position:relative;display:flex;flex-direction:column;min-height:100%;max-width:560px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top,0px)) 6px 8px;background:repeating-linear-gradient(135deg,#f6f7f9 0 44px,#e1e4e8 44px 88px);color:#18202b}
@@ -1090,6 +1091,7 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 #mxs.pz .mxspp{display:flex}
 #mxs .mxsl{display:none;position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;animation:mxsp .8s linear infinite;z-index:3;pointer-events:none}
 #mxs.ld:not(.pz) .mxsl{display:block}
+body.mxwt #mxs .mxsm,body.mxwt #mxs .mxsb{visibility:hidden}body.mxwt #mxs .mxsl{display:block}
 @keyframes mxsp{to{transform:rotate(360deg)}}
 #mxs .mxsp{display:none;position:absolute;left:0;right:0;top:calc(50% + 30px);text-align:center;font:600 14px system-ui,-apple-system,sans-serif;z-index:3;pointer-events:none;text-shadow:0 1px 4px #000}
 #mxs.dl .mxsp{display:block}
@@ -1311,7 +1313,7 @@ body.mxon.mxtop #nav{transform:translateY(110%)}
 .lc .lt b{font-size:12.5px;line-height:16px}
 .lc .lt b.no{font-size:12px}
 .lc .p2nw{font-size:9px;padding:2px 6px;margin-left:6px}
-.lc .p2fu{font-size:9px;padding:2px 6px;margin-left:6px}
+.lc .p2fu,.lc .p2es{font-size:9px;padding:2px 6px;margin-left:6px}
 .pfm img.pfp{height:100%;max-height:none;top:0;bottom:auto;object-fit:contain;object-position:center;background:#fff}
 .pfhero img.pfp{object-fit:contain;background:#fff}
 #p2tl .tlq{width:100%;box-sizing:border-box;border:1px solid var(--ln);background:var(--bg);color:var(--tx);border-radius:12px;padding:10px 12px;font-size:15px;margin:2px 0 6px;font-family:inherit}
@@ -1877,6 +1879,10 @@ const p2real=l=>{const n=String(l.name||'').trim();return n&&!/^[\d\s+()-]{6,}$/
 const p2Title=l=>{const i=String(l.idf||'').trim();if(i)return i;const n=p2real(l);if(n)return n;const m=String(l.moto||'').trim().replace(/^sin moto$/i,'');if(m)return m;return fmt(l.tel||'')||'Sin datos'};
 const NEWBASE=1794426417435,LABV=2;
 const p2SgT=a=>a<36e5?Math.max(1,Math.floor(a/6e4))+' min':Math.floor(a/36e5)+' h';
+/* v289: etiqueta "Esperando respuesta": la pone el detector de alertas de Make (una vez al dia, 9:00); aqui solo se lee */
+const ESP={d:{},t:0};
+const p2Es=l=>{const e=ESP.d[String((l&&l.tel)||'').replace(/\D/g,'').slice(-10)];return e?'<i class="p2es" title="'+esc(e.x||'')+'">Esperando respuesta</i>':''};
+function espLoad(){if(Date.now()-ESP.t<18e5)return;ESP.t=Date.now();api('esp_get').then(r=>{if(r&&r.ok&&r.d){const ch=JSON.stringify(Object.keys(r.d).sort())!==JSON.stringify(Object.keys(ESP.d).sort());ESP.d=r.d;if(ch&&CUR==='p2'){try{p2Render()}catch(e){}}}else ESP.t=Date.now()-17e5},()=>{ESP.t=Date.now()-17e5})}
 const p2Sg=l=>{const a=Date.now()-(l.seg||0);return(!l.seg||a>432e5||a<-6e4)?'':'<i class="p2fu" data-t="'+l.seg+'">hace '+p2SgT(a)+'</i>'};
 setInterval(()=>{document.querySelectorAll('.p2fu').forEach(e=>{const a=Date.now()-(+e.dataset.t||0);if(a>432e5||a<-6e4)e.remove();else e.textContent='hace '+p2SgT(a)})},20000);
 const p2New=l=>!l.vis&&(!l.ph||l.fld)&&(l.c||0)>NEWBASE&&p2cat(l)!=='eli';
@@ -1986,9 +1992,9 @@ function p2Card(l,c){
   const mo=P2.mo===l.id;
   const res=op?'<div class="p2rs">'+D('ctx','ls','<span class="p2lb">Resumen:</span> '+esc(p2SumFull(l)))+'</div>':'';
   const more=op&&!RO?'<div class="lx"><button class="p2mo" data-p2="mo" data-id="'+l.id+'">M\u00e1s opciones <i class="cv">'+(mo?'\u25b4':'\u25be')+'</i></button>'+(mo?'<div class="p2mb">'+pn+chip+'</div>':'')+'</div>':'';
-  return '<div class="lc'+(op?' op':'')+(l.pin?' pinned':'')+'" data-id="'+l.id+'" data-c="'+c+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+'><div class="lt"><span class="ln">'+(c==='imp'?'<i class="p2st" aria-label="Importante">\u2605</i>':'')+'<b data-p2="ed" data-fld="idf" data-id="'+l.id+'">'+esc(p2Cap(p2Title(l)))+'</b>'+((P2.q||(P2.f&&P2.cat==='neu'))&&c!=='neu'&&c!=='imp'?'<i class="p2ct">'+(c==='bas'?'Basura':c==='imp'?'Importante':'Eliminado')+'</i>':'')+(p2New(l)?'<i class="p2nw">Nuevo</i>':'')+p2Sg(l)+(l.pin?'<svg class="pinic" viewBox="0 0 24 24" role="img" aria-label="Fijado">'+P2I.pin+'</svg>':'')+'</span>'+(op?'<small class="'+p2Age(l)+'">'+esc(p2Dt(p2Last(l)))+' <i class="cv">\u25b4</i></small>':'')+(op?'':p2Quick(l))+'</div>'+(op?'<div class="p2blk">'+res+'<div class="p2id">'+(String(p2real(l)||'').trim()?D('name','p2nm','<span class="p2lb">Nombre:</span> '+esc(p2real(l))):D('name','p2nm p2e','+ Nombre'))+(String(ub||'').trim()?D('ub','p2ub','<span class="p2lb">Lugar:</span> '+esc(ub)):'')+'</div>'+(l.tel&&!l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> '+esc(fmt(l.tel))+'</div>':(l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> sin n\u00famero todav\u00eda</div>':''))+'</div>':'')+(op?'<div class="lr">'+wa+'</div>':'')+(op?'<div class="la">'+mv+'</div>':'')+more+'</div>';
+  return '<div class="lc'+(op?' op':'')+(l.pin?' pinned':'')+'" data-id="'+l.id+'" data-c="'+c+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+'><div class="lt"><span class="ln">'+(c==='imp'?'<i class="p2st" aria-label="Importante">\u2605</i>':'')+'<b data-p2="ed" data-fld="idf" data-id="'+l.id+'">'+esc(p2Cap(p2Title(l)))+'</b>'+((P2.q||(P2.f&&P2.cat==='neu'))&&c!=='neu'&&c!=='imp'?'<i class="p2ct">'+(c==='bas'?'Basura':c==='imp'?'Importante':'Eliminado')+'</i>':'')+(p2New(l)?'<i class="p2nw">Nuevo</i>':'')+p2Sg(l)+p2Es(l)+(l.pin?'<svg class="pinic" viewBox="0 0 24 24" role="img" aria-label="Fijado">'+P2I.pin+'</svg>':'')+'</span>'+(op?'<small class="'+p2Age(l)+'">'+esc(p2Dt(p2Last(l)))+' <i class="cv">\u25b4</i></small>':'')+(op?'':p2Quick(l))+'</div>'+(op?'<div class="p2blk">'+res+'<div class="p2id">'+(String(p2real(l)||'').trim()?D('name','p2nm','<span class="p2lb">Nombre:</span> '+esc(p2real(l))):D('name','p2nm p2e','+ Nombre'))+(String(ub||'').trim()?D('ub','p2ub','<span class="p2lb">Lugar:</span> '+esc(ub)):'')+'</div>'+(l.tel&&!l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> '+esc(fmt(l.tel))+'</div>':(l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> sin n\u00famero todav\u00eda</div>':''))+'</div>':'')+(op?'<div class="lr">'+wa+'</div>':'')+(op?'<div class="la">'+mv+'</div>':'')+more+'</div>';
 }
-function p2Render(){
+function p2Render(){try{espLoad()}catch(e){}
   const b=document.getElementById('p2b');if(!b)return;
   if(P2.dflt&&S.leads.some(l=>l.own===S.ag)){P2.dflt=0;if(!P2.q&&!P2.f){P2.cat=p2Pool('imp').length?'imp':'neu';P2.auto=1}}
   else if(P2.auto&&P2.cat==='imp'&&!P2.q&&!P2.f&&!p2Pool('imp').length)P2.cat='neu';
@@ -2262,7 +2268,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v288';
+const APPV='v290';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4109,17 +4115,21 @@ async function mxOpenM(m){
   const k=pfSlug(m.n);await mxLoad(k);
   // fabrica URLs locales para videos de archivo
   const o=MXD[k];o.vd.forEach(v=>{if(v.f)v.url=mxUrl(v)});
+  mxWaitSet(!o.ph.some(p=>!p.c&&!p.del&&p.d));
   if(mxOn(m))mxRender(m);
   mxAuto(k,m);
   mxPull(k,m,0)
 }
 /* v285: las fotos del servidor llegan por tandas y solo las que este telefono no tiene; se guardan aunque ya hayas salido de la moto */
+/* v290: la primera vez que se abre una moto se ve "cargando" hasta que llegan sus fotos, en vez de solo la de catalogo */
+function mxWaitSet(on){document.body.classList.toggle('mxwt',!!on);clearTimeout(mxWaitSet.t);if(on)mxWaitSet.t=setTimeout(()=>document.body.classList.remove('mxwt'),12000)}
 function mxPull(k,m,n){const o0=MXD[k];if(!o0)return;const h=o0.ph.filter(p=>!p.c&&!p.del&&p.d).map(p=>p.id);
   api('moto_get',{k:k,h:h}).then(r=>{try{if(r&&r.ok&&r.vt&&MXD[k]&&JSON.stringify(MXD[k].vt||{})!==JSON.stringify(r.vt)){MXD[k].vt=r.vt;mxLocal(k);if(mxOn(m)){if(MXS.touched)mxsThumbs();else mxsSync(m)}}}catch(e){}
     let ch=false;try{ch=mxMerge(k,r)}catch(e){}
     if(ch){mxLocal(k);if(mxOn(m))mxRender(m)}
+    if(mxOn(m))mxWaitSet(0);
     if(r&&r.ok&&r.more&&ch&&n<40)return mxPull(k,m,n+1);
-    try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}},()=>{})
+    try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}},()=>{if(mxOn(m))mxWaitSet(0)})
 }
 const ubM=k=>({n:'ub-'+k,ub:k});
 const mxOn=m=>!!m&&(m.ub?(CUR==='ubic'&&UBS.k===m.ub):(PFS.v===3&&PFS.m===m.n));
@@ -5715,7 +5725,7 @@ const MAPM=(function(){
     const q=($('mfq').value||'').trim().toLowerCase(),d=q.replace(/\D/g,'');
     const vm=fm==='visit',pm=fm==='ph',ad=fm==='adopt',dd=l=>l.loc&&me?Math.hypot(mx(l.loc[1])-mx(me[1]),my(l.loc[0])-my(me[0])):1e12;
     const L=S.leads.filter(l=>l.own===S.ag&&(pm?l.ph:vm?l.vz:ad?(!l.ph&&!l.loc):!l.loc)&&(!q||fq(l,q)||(d&&String(l.tel).includes(d.length>10?norm(d):d)))).sort((a,b)=>vm&&me?dd(a)-dd(b):(p2Last(b)-p2Last(a))||(b.c-a.c)).slice(0,40);
-    $('mfr').innerHTML=L.length?L.map(l=>l.ph?`<button class="mrow" data-id="${l.id}">Sin datos<small>Guardado ${ago(l.c)}${l.loc?' · ±'+l.loc[2]+' m':''}</small></button>`:`<div class="mrow lc" role="button" data-id="${l.id}"${p2Phase(l)?' style="--k:var(--'+p2Phase(l)[1]+')"':''}><div class="lt"><span class="ln"><b>${esc(p2Title(l))}</b>${p2New(l)?'<i class="p2nw">Nuevo</i>':''}${p2Sg(l)}</span></div><div class="mrs">${esc(fmt(l.tel))} · ${PN[baseOf(l)]}${vm&&!l.loc?' · sin ubicación':''}</div></div>`).join(''):'<div class="note">'+(vm?'No hay leads pendientes de visita.':'No hay leads sin ubicación con esa búsqueda.')+'</div>';
+    $('mfr').innerHTML=L.length?L.map(l=>l.ph?`<button class="mrow" data-id="${l.id}">Sin datos<small>Guardado ${ago(l.c)}${l.loc?' · ±'+l.loc[2]+' m':''}</small></button>`:`<div class="mrow lc" role="button" data-id="${l.id}"${p2Phase(l)?' style="--k:var(--'+p2Phase(l)[1]+')"':''}><div class="lt"><span class="ln"><b>${esc(p2Title(l))}</b>${p2New(l)?'<i class="p2nw">Nuevo</i>':''}${p2Sg(l)+p2Es(l)}</span></div><div class="mrs">${esc(fmt(l.tel))} · ${PN[baseOf(l)]}${vm&&!l.loc?' · sin ubicación':''}</div></div>`).join(''):'<div class="note">'+(vm?'No hay leads pendientes de visita.':'No hay leads sin ubicación con esa búsqueda.')+'</div>';
   }
   function openFind(m,aid){fm=m;adopt=aid||null;mv=null;$('mft').textContent=m==='adopt'?'Poner un lead aqu\u00ed':m==='ph'?'Guardados sin datos':m==='visit'?'Por visitar':'Ubicar prospecto';$('mfn').textContent=m==='adopt'?'Toca el lead que ya tienes y se queda en esta ubicaci\u00f3n.':m==='ph'?'Toca uno para verlo en el mapa y llenar sus datos.':m==='visit'?'Toca el lead para verlo en el mapa. Si ya diste Ubicarme, salen del m\u00e1s cercano al m\u00e1s lejano.':'Toca el lead y despu\u00e9s toca en el mapa donde est\u00e1.';$('mfq').value='';renderFind();$('mfs').className='mfs show'}
   function closeFind(){$('mfs').className='mfs'}
