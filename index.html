@@ -2258,7 +2258,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v280';
+const APPV='v281';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5162,7 +5162,7 @@ function anView(){
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-an]');if(!b)return;AN.d=+b.dataset.an||14;if(CUR==='analisis'){const sc=document.getElementById('menu').scrollTop;anView();document.getElementById('menu').scrollTop=sc}});
 
 /* ---------- v185: asistencia (entrada/salida con foto de la camara) ---------- */
-const AS={st:null,tm:0,mark:null,busy:0,rows:null};
+const AS={st:null,tm:0,mark:null,busy:0,rows:null,gq:0};
 const asQK=()=>'crm-as-'+(ME||'');
 function asQGet(){try{const a=JSON.parse(lget(asQK())||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function asQSet(a){try{if(a.length)localStorage.setItem(asQK(),JSON.stringify(a.slice(-10)));else localStorage.removeItem(asQK())}catch(e){}}
@@ -5214,10 +5214,26 @@ function asGeo(){
     navigator.geolocation.getCurrentPosition(p=>{AS.geo={la:+p.coords.latitude.toFixed(6),lo:+p.coords.longitude.toFixed(6),pr:Math.round(p.coords.accuracy||0)};res(AS.geo)},()=>{AS.geo=null;res(null)},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
   });
 }
-function asisCam(tp){
+/* v281: solo se checa estando en la sucursal (300 m mas la precision del GPS, tope 200 m). Perfiles sin sucursal: sin restriccion */
+const ASGEO={lerma:[19.3126624,-99.5423555],atlacomulco:[19.7936989,-99.8873355],santiago:[19.1811809,-99.4751615],tenancingo:[18.9714955,-99.5864674],valle:[19.189829,-100.129388],aodes:[19.18763,-100.1298669],almoloya:[19.3116163,-99.7302556]},ASRAD=300;
+const asSuc=c=>c==='Fer'?'lerma':(ASGEO[ACC[c]]?ACC[c]:'');
+function asDist(g,c){const p=Math.PI/180,x=(g.lo-c[1])*p*Math.cos((g.la+c[0])/2*p),y=(g.la-c[0])*p;return Math.sqrt(x*x+y*y)*6371000}
+const asKm=d=>d<1000?Math.round(d/10)*10+' m':(d<10000?(d/1000).toFixed(1):Math.round(d/1000))+' km';
+async function asisCam(tp){
   if(AS.busy)return;
   if(tp)AS.tp=tp;if(!ASTP[AS.tp])AS.tp='entrada';
   clearTimeout(AS.ct);AS.who=ADMIN?asMe():'';asClose();asGeo();
+  const sk=asSuc(ADMIN?asMe():ME);
+  if(sk){
+    const X='<button type="button" class="asx" data-as="x" aria-label="Cancelar">✕</button>',q=++AS.gq;
+    asBox(X+'<div id="asm" class="t">Buscando tu ubicación…</div>');
+    const g=await AS.gp;if(q!==AS.gq||!document.getElementById('asc'))return;
+    const sn=(MSUC.find(x=>x[0]===sk)||[sk,sk])[1];
+    if(!g){asBox(X+'<div class="asr"><b style="font-size:24px">Activa tu ubicación</b><small>Solo se puede checar estando en la sucursal. Permite la ubicación en el navegador y vuelve a intentar.</small><button type="button" class="y" data-as="retry">Reintentar</button></div>');return}
+    const d=asDist(g,ASGEO[sk]);
+    if(d>ASRAD+Math.min(Math.max(g.pr||0,0),200)){asBox(X+'<div class="asr"><b style="font-size:24px">Estás a '+asKm(d)+' de '+esc(sn)+'</b><small>Solo se puede checar estando en la sucursal.</small><button type="button" class="y" data-as="retry">Reintentar</button></div>');return}
+    asClose();
+  }
   const o=document.createElement('div');o.id='asc';
   o.innerHTML='<video id="asv" playsinline muted autoplay></video><div id="asm" class="t">Abriendo cámara…</div><button type="button" class="asx" data-as="x" aria-label="Cancelar">✕</button><button type="button" class="asb" data-as="shot" aria-label="Tomar foto"></button><div class="asnm">'+esc(ASTP[AS.tp])+(ADMIN&&AS.who?'<small>'+esc(AGL(AS.who))+'</small>':'')+'</div>';
   document.body.appendChild(o);
@@ -5250,6 +5266,7 @@ async function asisSend(img){
   let r=null;
   try{r=await api('asis',{img:rec.img,cid:rec.cid,dev:devId(),q:rec.q,tp:rec.tp,la:rec.la,lo:rec.lo,pr:rec.pr})}catch(e){r=null}
   if(r&&r.ok){asOk(r);return}
+  if(r&&(r.err==='lejos'||r.err==='sinubic')){AS.busy=0;asBox('<button type="button" class="asx" data-as="x" aria-label="Cancelar">✕</button><div class="asr"><b style="font-size:24px">'+(r.err==='lejos'?'Estás a '+asKm(r.m||0)+' de la sucursal':'Activa tu ubicación')+'</b><small>Solo se puede checar estando en la sucursal. No se guardó la marca.</small><button type="button" class="y" data-as="x">Entendido</button></div>');return}
   if(r&&r.err==='auth'){asClose();showLogin('Tu sesión venció, entra otra vez.');const q=asQGet();q.push(rec);asQSet(q);return}
   const q=asQGet();q.push(rec);asQSet(q);
   asBox('<div class="asr"><b>Sin conexión</b><small>Tu foto quedó guardada en el teléfono ('+asHM(new Date().toTimeString())+'). Se manda sola al volver la señal.</small><button type="button" class="y" data-as="x">Listo</button></div>');
@@ -5269,7 +5286,7 @@ async function asisUndo(){
 async function asisFlush(){
   if(!ME||!ASIS)return;let q=asQGet();if(!q.length)return;
   const rest=[];
-  for(const rec of q){let r=null;try{r=await api('asis',{img:rec.img,cid:rec.cid,dev:devId(),late:1,tcms:rec.tcms,q:rec.q,tp:rec.tp,la:rec.la,lo:rec.lo,pr:rec.pr})}catch(e){r=null}if(!(r&&(r.ok||r.err==='foto')))rest.push(rec)}
+  for(const rec of q){let r=null;try{r=await api('asis',{img:rec.img,cid:rec.cid,dev:devId(),late:1,tcms:rec.tcms,q:rec.q,tp:rec.tp,la:rec.la,lo:rec.lo,pr:rec.pr})}catch(e){r=null}if(!(r&&(r.ok||r.err==='foto'||r.err==='lejos'||r.err==='sinubic')))rest.push(rec)}
   asQSet(rest);
   if(rest.length<q.length)asisRows();
 }
@@ -5305,7 +5322,7 @@ function asisView(){
 document.addEventListener('click',e=>{
   const b=e.target&&e.target.closest&&e.target.closest('[data-as]');if(!b)return;
   const a=b.dataset.as;
-  if(a==='x'){clearTimeout(AS.ct);return asClose()}
+  if(a==='x'){clearTimeout(AS.ct);AS.gq++;return asClose()}
   if(a==='shot'){return asisShot()}
   if(a==='mk'){return asisCam(b.dataset.tp)}
   if(a==='retry'){return asisCam()}
