@@ -2268,7 +2268,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v290';
+const APPV='v291';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3026,7 +3026,8 @@ function navInit(){
   n.innerHTML=NV.map(x=>NLINK[x[0]]?`<a class="nv" target="_blank" rel="noopener" href="${NLINK[x[0]]()}"><svg viewBox="0 0 24 24">${IC[x[2]]}</svg>${x[1]}</a>`:`<button class="nv" data-nv="${x[0]}"><svg viewBox="0 0 24 24">${IC[x[2]]}</svg>${x[1]}${x[0]==='quien'?'<i class="bdg" hidden></i>':''}</button>`).join('');
   document.body.classList.toggle('fermap',FERDEV());
   n.style.display='flex';n.style.justifyContent='space-around';document.body.classList.add('hasnav');window.__nbadge(window.__nb||0);
-  navGo(NV.some(x=>x[0]==='p2')?'p2':(NDEF[role]||'pros'));
+  /* v291: la primera pantalla al abrir es Info (las motos); si ya estabas en otra pestana (p. ej. al cambiar de perfil) te quedas ahi */
+  navGo(CUR&&NV.some(x=>x[0]===CUR)?CUR:NV.some(x=>x[0]==='moto')?'moto':NV.some(x=>x[0]==='p2')?'p2':(NDEF[role]||'pros'));
 }
 function navSet(id){try{document.documentElement.classList.toggle('fdv',FERDEV())}catch(e){}CUR=id;const bs=document.querySelectorAll('#nav .nv');let hit=0;bs.forEach(b=>{if(b.dataset.nv===id)hit=1});bs.forEach(b=>b.classList.toggle('on',b.dataset.nv===id||(!hit&&b.dataset.nv==='mas')))}
 const IMG=[['Traslado diario','13DaPNJGQ8pwbCu0AI67puE6OhTKkkrBm',1],['Cuatrimoto','1ERQ5iCoFhkiYnnpXUvRd_REuSkKFqhLe',3],['Doble propósito','1fucT_n1HVF5bG7kDzNsj6qTQgGFJcXwK',4],['Deportiva','1zLSfk9ofF5EFZKZyA4TjqfLkzWOcPREj',6],['Scooter','1OQ_dsaspqImVZN6-bcmuxVS7NmO7Axj8',9],['Trabajo y carga','1AbFJPcvTrudYnClp5hnafaeZ51VPLpp0',2],['Chopper y custom','1OXa0XsgW6oQBeOk0qgNt9Mrn1Tc_9qb9',5]];
