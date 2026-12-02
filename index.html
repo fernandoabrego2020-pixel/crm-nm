@@ -1886,11 +1886,11 @@ const NEWBASE=1794426417435,LABV=2;
 const p2SgT=a=>a<36e5?Math.max(1,Math.floor(a/6e4))+' min':Math.floor(a/36e5)+' h';
 /* v289: etiqueta "Esperando respuesta": la pone el detector de alertas de Make (una vez al dia, 9:00); aqui solo se lee */
 const ESP={d:{},t:0};
-const p2Es=l=>{const t=String((l&&l.tel)||'').replace(/\D/g,'').slice(-10),e=ESP.d[t];return e?'<i class="p2es" title="'+esc(e.x||'')+'">Esperando respuesta</i>':(INS.d[t]?'<i class="p2es p2in">Insistir</i>':'')};
-const p2Wait=l=>!!ESP.d[String((l&&l.tel)||'').replace(/\D/g,'').slice(-10)];
+const p2Es=l=>{const t=String((l&&l.tel)||'').replace(/\D/g,'').slice(-10),e=ESP.d[t]||INS.e[t];return e?'<i class="p2es" title="'+esc(e.x||'')+'">Esperando respuesta</i>':(INS.d[t]?'<i class="p2es p2in">Insistir</i>':'')};
+const p2Wait=l=>{const t=String((l&&l.tel)||'').replace(/\D/g,'').slice(-10);return !!(ESP.d[t]||INS.e[t])};
 /* v293: etiqueta "Insistir": el chat termina en una pregunta de Ana o de la agencia y el cliente no ha contestado (lo calcula el servidor, sin IA) */
-const INS={d:{},t:0,s:''};
-function insLoad(){let s='lerma';try{s=S.ag==='Fer'?'fer':(ACC[S.ag]||'lerma')}catch(e){}if(INS.s===s&&Date.now()-INS.t<18e5)return;INS.s=s;INS.t=Date.now();api('ins_get',{suc:s}).then(r=>{if(INS.s!==s)return;if(r&&r.ok&&r.d){const ch=JSON.stringify(Object.keys(r.d).sort())!==JSON.stringify(Object.keys(INS.d).sort());INS.d=r.d;if(ch&&CUR==='p2'){try{p2Render()}catch(e){}}}else INS.t=Date.now()-17e5},()=>{INS.t=Date.now()-17e5})}
+const INS={d:{},e:{},t:0,s:''};
+function insLoad(){let s='lerma';try{s=S.ag==='Fer'?'fer':(ACC[S.ag]||'lerma')}catch(e){}if(INS.s===s&&Date.now()-INS.t<18e5)return;INS.s=s;INS.t=Date.now();api('ins_get',{suc:s}).then(r=>{if(INS.s!==s)return;if(r&&r.ok&&r.d){const ky=o=>JSON.stringify(Object.keys(o||{}).sort()),ch=ky(r.d)!==ky(INS.d)||ky(r.e)!==ky(INS.e);INS.d=r.d;INS.e=r.e||{};if(ch&&CUR==='p2'){try{p2Render()}catch(e){}}}else INS.t=Date.now()-17e5},()=>{INS.t=Date.now()-17e5})}
 function espLoad(){if(Date.now()-ESP.t<18e5)return;ESP.t=Date.now();api('esp_get').then(r=>{if(r&&r.ok&&r.d){const ch=JSON.stringify(Object.keys(r.d).sort())!==JSON.stringify(Object.keys(ESP.d).sort());ESP.d=r.d;if(ch&&CUR==='p2'){try{p2Render()}catch(e){}}}else ESP.t=Date.now()-17e5},()=>{ESP.t=Date.now()-17e5})}
 const p2Sg=l=>{const a=Date.now()-(l.seg||0);return(!l.seg||a>432e5||a<-6e4)?'':'<i class="p2fu" data-t="'+l.seg+'">hace '+p2SgT(a)+'</i>'};
 setInterval(()=>{document.querySelectorAll('.p2fu').forEach(e=>{const a=Date.now()-(+e.dataset.t||0);if(a>432e5||a<-6e4)e.remove();else e.textContent='hace '+p2SgT(a)})},20000);
@@ -2277,7 +2277,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v299';
+const APPV='v300';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3889,7 +3889,7 @@ const PF1=[['Cuatrimotos',[['treck-titan-300cc','Titan','300 cc'],['treck-warrio
 ['Veh\u00edculos comerciales',[['treck-motocarro-rampante-250cc-plus','Rampante','250 cc'],['winmex-motocarro-wm250','Motocarro WM','250 cc'],['winmex-motocarro-wm200','Motocarro WM','200 cc']]]];
 const PFOK=()=>FERDEV()&&(ROLE||roleOf(ME))==='vendedor';
 const pfSlug=n=>String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
-function pfJs(f){return PFL[f]||(PFL[f]=new Promise(r=>{const e=document.createElement('script');e.src=f+'?v='+(/pf7\.js$/.test(f)?6:/pf[12]\.js$/.test(f)?3:/pf5\.js$/.test(f)?2:1);e.onload=()=>{pfAlias();r(1)};e.onerror=()=>{PFL[f]=0;r(0)};document.head.appendChild(e)}))}
+function pfJs(f){return PFL[f]||(PFL[f]=new Promise(r=>{const e=document.createElement('script');e.src=f+'?v='+(/pf7\.js$/.test(f)?7:/pf[12]\.js$/.test(f)?3:/pf5\.js$/.test(f)?2:1);e.onload=()=>{pfAlias();r(1)};e.onerror=()=>{PFL[f]=0;r(0)};document.head.appendChild(e)}))}
 /* v283: motos de inventario que son el mismo modelo que una del cat\u00e1logo usan su imagen */
 const PFAL={'lifan-kpr-roja-250':'lifan-kpr-250','aodes-pathcross-550-variante-por-confirmar':'aodes-pathcross-550-l-standard'};
 function pfAlias(){const I=window.PFI;if(!I)return;Object.keys(PFAL).forEach(a=>{if(!I[a]&&I[PFAL[a]])I[a]=I[PFAL[a]]})}
@@ -4157,8 +4157,9 @@ function mxItems(m){
   const k=pfSlug(m.n),o=MXD[k]||mxNew(),LV=o.vd.filter(v=>!v.del&&(v.f||v.l)),isF=v=>v.f||(v.l&&pfVid(v.l).k==='dr');
   const a=[];if(m.ub){const T=PFT.d||{};[[T[m.ub],'tv1'],[T[m.ub+'#2'],'tv2']].forEach(z=>{if(z[0])a.push({id:'v'+z[1],t:'v',v:{id:z[1],l:z[0],tec:1}})})}
   LV.filter(isF).forEach(v=>a.push({id:'v'+v.id,t:'v',v:v}));
-  mxPhotos(m).forEach(p=>a.push({id:'p'+p.id,t:'p',p:p}));
-  (MXTV.n===m.n&&MXTV.u?[{id:'tv',l:MXTV.u,tec:1}]:[]).concat(LV.filter(v=>!isF(v))).forEach(v=>a.push({id:'v'+v.id,t:'v',v:v}));
+  const PH=mxPhotos(m),RP=PH.filter(p=>!p.c),OV=(MXTV.n===m.n&&MXTV.u?[{id:'tv',l:MXTV.u,tec:1}]:[]).concat(LV.filter(v=>!isF(v)));
+  (RP.length||a.length||OV.length?RP:PH).forEach(p=>a.push({id:'p'+p.id,t:'p',p:p}));
+  OV.forEach(v=>a.push({id:'v'+v.id,t:'v',v:v}));
   const vt=o.vt||{},sc=x=>{const c=vt[mxVk(x)];return c?(c[0]||0)-(c[1]||0):0};
   return a.map((x,i)=>[x,i,sc(x)]).sort((p,q)=>q[2]-p[2]||p[1]-q[1]).map(p=>p[0])}
 function mxVk(it){return it.t==='p'?(it.p.c?'c:'+p2Hash(it.p.d):String(it.p.id)):(it.v.tec?String(it.v.id):String(it.v.id))}

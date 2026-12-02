@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#111418">
+<meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://script.google.com">
 <link rel="icon" type="image/png" href="icon-192.png?v=3">
 <title>Novamotos</title>
@@ -15,7 +15,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 /* igual que la seccion Info del CRM */
 .pf{position:relative;display:flex;flex-direction:column;min-height:100%;max-width:560px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top,0px)) 6px calc(14px + env(safe-area-inset-bottom,0px));background:repeating-linear-gradient(135deg,#f6f7f9 0 44px,#e1e4e8 44px 88px);color:#18202b}
 #list{display:flex;flex-direction:column}
-.top{display:flex;align-items:baseline;gap:8px;margin:2px 6px 2px}.top b{font:900 italic 18px/1 system-ui,-apple-system,sans-serif;text-transform:uppercase;letter-spacing:.02em}.top b i{font-style:inherit;color:#e8481c}.top span{font:800 14px/1 system-ui,sans-serif;color:#5b6676}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:calc(-8px - env(safe-area-inset-top,0px)) -6px 8px;padding:calc(11px + env(safe-area-inset-top,0px)) 14px 11px;background:#000}.top img{display:block;height:26px;width:auto}.top b{font:900 italic 18px/1 system-ui,-apple-system,sans-serif;text-transform:uppercase;letter-spacing:.02em}.top b i{font-style:inherit;color:#e8481c}.top span{font:800 14px/1 system-ui,sans-serif;color:#c9ced6}
 .pfr{align-self:flex-start;margin:6px 0 0 -6px;padding:6px 28px 6px 14px;background:linear-gradient(90deg,#f26a1b,#e8481c);color:#fff;font:900 14px/1 system-ui,-apple-system,sans-serif;letter-spacing:.05em;text-transform:uppercase;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);border-radius:0 6px 6px 0;box-shadow:0 2px 6px rgba(0,0,0,.18)}
 .pfr.t3,.pfr.t4{background:linear-gradient(90deg,#3b4654,#18202b)}
 .pfg{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:132px}
@@ -65,7 +65,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 0;bor
 </style>
 </head>
 <body>
-<div class="pf" id="pf"><div class="top"><b>Nova<i>motos</i></b><span id="sn"></span></div><div id="list"><div class="pfem">Cargando motos…</div></div><div class="foot">Precios y existencias pueden cambiar sin aviso. Crédito sujeto a aprobación.</div></div>
+<div class="pf" id="pf"><div class="top"><img src="logo-novamotos.webp?v=1" alt="Novamotos" width="640" height="83"><span id="sn"></span></div><div id="list"><div class="pfem">Cargando motos…</div></div><div class="foot">Precios y existencias pueden cambiar sin aviso. Crédito sujeto a aprobación.</div></div>
 <div id="d"><div class="pf pf3" id="din"></div></div>
 <script>
 (function(){
@@ -87,12 +87,30 @@ function img(m){var I=window.PFI||{};return I[m.k]?'<img loading="lazy" alt="" s
 function tier(m){var e=m.e;if(!e)return 4;if(e[si])return 1;var nr=(NEAR[S]||[]).some(function(k){var j=SUC.findIndex(function(x){return x[0]===k});return j>=0&&e[j]});if(nr)return 2;return e.some(function(v){return v})?3:4}
 var TL={1:"En piso en "+SN,2:"Cerca · llega en 2 días",3:"En otras sucursales",4:"Sobre pedido"};
 function cell(m){var L=lab(m);return '<button class="pfm" data-k="'+esc(m.k)+'"><span class="pfi">'+img(m)+'</span><b>'+esc(L[0])+'</b>'+(L[1]?'<small>'+L[1]+'</small>':'')+'</button>'}
+/* mismo orden que la seccion Info del CRM: por categoria (primero las que llenan fila de 3) y dentro por precio; las categorias chicas van juntas al final */
+var GO=["Cuatrimoto","UTV","Carga","Motoneta","Chopper","Deportiva","Doble propósito","Trabajo y reparto","Traslado diario","Eléctrica"];
+function grp(m){if(m.k==="lifan-kpt400")return 8;var nn=String(m.n||"");if(/scala/i.test(nn))return 0;if(/\b(a04|runner|tian lai|yachi)\b|^tigre\b|bicicleta el[eé]ctrica/i.test(nn))return 9;
+  var t=String(m.t||"").toLowerCase(),c=m.c||"",u={};
+  if(t.indexOf("motoneta")>=0)u["Motoneta"]=1;
+  if(c==="Urbanas"&&!/chopper|naked|deportiva|adventure/.test(t))u["Traslado diario"]=1;
+  if(c==="Motos de trabajo"||(c==="Urbanas"&&t.indexOf("trabajo")===0))u["Trabajo y reparto"]=1;
+  if(c==="Doble propósito"||t.indexOf("doble prop")>=0)u["Doble propósito"]=1;
+  if(/naked|deportiva/.test(t))u["Deportiva"]=1;
+  if(t.indexOf("chopper")>=0)u["Chopper"]=1;
+  if(c==="Cuatrimotos")u["Cuatrimoto"]=1;
+  if(c==="SSV/UTV")u["UTV"]=1;
+  if(c==="Motocarros")u["Carga"]=1;
+  for(var i=0;i<GO.length;i++)if(u[GO[i]])return i;return 8}
+function ord(a){var C={},bp=function(x,y){return (x.p||9e9)-(y.p||9e9)};a.forEach(function(m){var g=grp(m);(C[g]=C[g]||[]).push(m)});
+  var sm=Object.keys(C).filter(function(g){return C[g].length<3});if(sm.length>=2){C[99]=[];sm.forEach(function(g){C[99]=C[99].concat(C[g]);delete C[g]})}
+  var ks=Object.keys(C).map(Number).sort(function(x,y){return ((x===99)-(y===99))||(Math.min(3,C[y].length)-Math.min(3,C[x].length))||(x-y)}),o=[];
+  ks.forEach(function(g){o=o.concat(C[g].sort(bp))});return o}
 function draw(){
   var G={1:[],2:[],3:[],4:[]};M.forEach(function(m){G[m.tr].push(m)});var h="";
-  [1,2,3,4].forEach(function(t){var a=G[t].sort(function(x,y){return (x.p||9e9)-(y.p||9e9)});if(!a.length)return;
+  [1,2,3,4].forEach(function(t){var a=ord(G[t]);if(!a.length)return;
     h+='<div class="pfr t'+t+'">'+esc(TL[t])+'</div><div class="pfg'+(t>2?' s':'')+'">'+a.map(cell).join("")+'</div>'});
   $("list").innerHTML=h||'<div class="pfem">No hay motos por ahora.</div>'}
-function js(f){return PFL[f]||(PFL[f]=new Promise(function(r){var e=document.createElement("script");e.src=f+"?v="+(f==="pf7.js"?6:3);e.onload=function(){var I=window.PFI||{},A={"lifan-kpr-roja-250":"lifan-kpr-250","aodes-pathcross-550-variante-por-confirmar":"aodes-pathcross-550-l-standard"};Object.keys(A).forEach(function(k){if(!I[k]&&I[A[k]])I[k]=I[A[k]]});r(1)};e.onerror=function(){r(0)};document.head.appendChild(e)}))}
+function js(f){return PFL[f]||(PFL[f]=new Promise(function(r){var e=document.createElement("script");e.src=f+"?v="+(f==="pf7.js"?7:3);e.onload=function(){var I=window.PFI||{},A={"lifan-kpr-roja-250":"lifan-kpr-250","aodes-pathcross-550-variante-por-confirmar":"aodes-pathcross-550-l-standard"};Object.keys(A).forEach(function(k){if(!I[k]&&I[A[k]])I[k]=I[A[k]]});r(1)};e.onerror=function(){r(0)};document.head.appendChild(e)}))}
 function vdr(l){var m=/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([\w-]{20,})/.exec(l);return m?m[1]:""}
 function vid(l){var m=/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([\w-]{20,})/.exec(l);if(m)return "https://drive.google.com/file/d/"+m[1]+"/preview";m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/.exec(l);if(m)return "https://www.youtube.com/embed/"+m[1]+"?playsinline=1";return ""}
 var CUR=null,V={L:[],i:0,dn:null,ph:{}};
@@ -101,7 +119,7 @@ function open(k,push){
   var m=M.filter(function(x){return x.k===k})[0];if(!m)return;CUR=m;var L=lab(m),w=+m.p||0,ok=w>0&&w<=1e5;
   var K=[[36,.02014],[24,.02179],[18,.02395],[12,.02896]];
   var ex=m.e?SUC.map(function(x,i){return '<span class="pfx'+(m.e[i]?" on":"")+(i===si?" me":"")+'">'+(m.e[i]?"✓ ":"")+esc(x[1])+'</span>'}).join(""):'<span class="pfx">Sobre pedido</span>';
-  $("din").innerHTML='<div id="mxs"><div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxsh"></div><button type="button" class="mxsbk" data-x="ft">Ficha técnica</button><a class="mxsw" target="_blank" rel="noopener" href="'+waUrl(m)+'">Me interesa</a><button type="button" class="mxsx" data-x="x" aria-label="Regresar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
+  $("din").innerHTML='<div id="mxs"><div class="mxsm" id="mxsm"></div><div class="mxsb" id="mxsb"></div><div class="mxsz l"></div><div class="mxsz r"></div><div class="mxsh"></div><button type="button" class="mxsbk" data-x="ft">Precio</button><a class="mxsw" target="_blank" rel="noopener" href="'+waUrl(m)+'">Me interesa</a><button type="button" class="mxsx" data-x="x" aria-label="Regresar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
    +'<div class="mxhd"><b>'+esc(L[0])+'</b>'+(L[1]?'<small>'+L[1]+'</small>':'')+'<span class="mxp">'+(m.p?mx(m.p):"")+'</span></div>'
    +'<a class="wa" target="_blank" rel="noopener" href="'+waUrl(m)+'">Me interesa</a>'
    +'<div class="pfc" id="fi"><h4>Ficha técnica</h4><div class="note">…</div></div>'
@@ -114,7 +132,7 @@ function open(k,push){
   var pmq=PRE[k]||post({op:"pub_moto",k:k});delete PRE[k];
   pmq.then(function(r){if(CUR!==m)return;if(!r||!r.ok)return wend();
     var ph=(r.ph||[]).slice().sort(function(a,b){return (b.s-a.s)||(a.t-b.t)}).map(function(p){return {t:"p",id:p.id,u:p.u}}),vd=(r.vd||[]).filter(function(v){return vid(v.l)}).sort(function(a,b){return b.s-a.s}).map(function(v){return {t:"v",u:vid(v.l),dr:vdr(v.l)}});
-    V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(V.L,vd);V.i=0;vDraw();
+    V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(vd);V.i=0;vDraw();
     ph.forEach(function(p,i){if(p.u)return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){if(CUR!==m)return;V.ph[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
   post({op:"pub_ficha",n:m.n}).then(function(f){if(CUR!==m)return;ficha(f)}).catch(function(){ficha(null)})}
 /* videos ligeros (hasta 20 MB) se bajan y se ven con reproductor propio; los pesados siguen con el de Drive, que no hace esperar la descarga */
