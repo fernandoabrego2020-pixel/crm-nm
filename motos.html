@@ -92,7 +92,7 @@ function draw(){
   [1,2,3,4].forEach(function(t){var a=G[t].sort(function(x,y){return (x.p||9e9)-(y.p||9e9)});if(!a.length)return;
     h+='<div class="pfr t'+t+'">'+esc(TL[t])+'</div><div class="pfg'+(t>2?' s':'')+'">'+a.map(cell).join("")+'</div>'});
   $("list").innerHTML=h||'<div class="pfem">No hay motos por ahora.</div>'}
-function js(f){return PFL[f]||(PFL[f]=new Promise(function(r){var e=document.createElement("script");e.src=f+"?v="+(f==="pf7.js"?5:2);e.onload=function(){var I=window.PFI||{},A={"lifan-kpr-roja-250":"lifan-kpr-250","aodes-pathcross-550-variante-por-confirmar":"aodes-pathcross-550-l-standard"};Object.keys(A).forEach(function(k){if(!I[k]&&I[A[k]])I[k]=I[A[k]]});r(1)};e.onerror=function(){r(0)};document.head.appendChild(e)}))}
+function js(f){return PFL[f]||(PFL[f]=new Promise(function(r){var e=document.createElement("script");e.src=f+"?v="+(f==="pf7.js"?6:3);e.onload=function(){var I=window.PFI||{},A={"lifan-kpr-roja-250":"lifan-kpr-250","aodes-pathcross-550-variante-por-confirmar":"aodes-pathcross-550-l-standard"};Object.keys(A).forEach(function(k){if(!I[k]&&I[A[k]])I[k]=I[A[k]]});r(1)};e.onerror=function(){r(0)};document.head.appendChild(e)}))}
 function vdr(l){var m=/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([\w-]{20,})/.exec(l);return m?m[1]:""}
 function vid(l){var m=/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?.*id=)([\w-]{20,})/.exec(l);if(m)return "https://drive.google.com/file/d/"+m[1]+"/preview";m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/.exec(l);if(m)return "https://www.youtube.com/embed/"+m[1]+"?playsinline=1";return ""}
 var CUR=null,V={L:[],i:0,dn:null,ph:{}};
