@@ -111,13 +111,14 @@ function open(k,push){
   if(push!==0){try{history.pushState({k:k},"","?s="+S+"&m="+encodeURIComponent(k))}catch(e){}}
   V.L=pic(m)?[{t:"c",u:pic(m)}]:[];V.i=0;V.ph={};V.wait=1;vInit();vDraw();
   var wend=function(){if(CUR===m&&V.wait){V.wait=0;vDraw()}};setTimeout(wend,9000);
-  post({op:"pub_moto",k:k}).then(function(r){if(CUR!==m)return;if(!r||!r.ok)return wend();
+  var pmq=PRE[k]||post({op:"pub_moto",k:k});delete PRE[k];
+  pmq.then(function(r){if(CUR!==m)return;if(!r||!r.ok)return wend();
     var ph=(r.ph||[]).slice().sort(function(a,b){return (b.s-a.s)||(a.t-b.t)}).map(function(p){return {t:"p",id:p.id,u:p.u}}),vd=(r.vd||[]).filter(function(v){return vid(v.l)}).sort(function(a,b){return b.s-a.s}).map(function(v){return {t:"v",u:vid(v.l),dr:vdr(v.l)}});
     V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(V.L,vd);V.i=0;vDraw();
     ph.forEach(function(p,i){if(p.u)return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){if(CUR!==m)return;V.ph[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
   post({op:"pub_ficha",n:m.n}).then(function(f){if(CUR!==m)return;ficha(f)}).catch(function(){ficha(null)})}
 /* videos ligeros (hasta 20 MB) se bajan y se ven con reproductor propio; los pesados siguen con el de Drive, que no hace esperar la descarga */
-var VB={},VP={},VX={},VMAX=20971520;
+var VB={},VP={},VX={},VMAX=20971520;var PRE={};
 function b64u(s){var bin=atob(s),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);return u}
 function vdl(id){if(VP[id])return VP[id];var CH=2097152;
   function one(off,t,n){t=t||0;return post({op:"pub_vdl",id:id,off:off,n:n||CH}).then(function(x){if(x&&x.ok&&x.b)return x;if(x&&x.err&&!off)throw new Error("no");if(t<2)return one(off,t+1,n);throw new Error("dl")},function(e){if(t<2&&String(e&&e.message)!=="no")return one(off,t+1,n);throw e})}
@@ -156,6 +157,7 @@ document.addEventListener("click",function(e){var t=e.target;
   var k=t.closest&&t.closest("[data-k]");if(k){open(k.dataset.k);return}});
 window.addEventListener("popstate",function(){var k=new URLSearchParams(location.search).get("m");if(k&&M.length)open(k,0);else close(1)});
 $("sn").textContent=SN;document.title="Novamotos "+SN;
+try{var m0=new URLSearchParams(location.search).get("m");if(m0&&/^[\w-]+$/.test(m0)){PRE[m0]=post({op:"pub_moto",k:m0});PRE[m0].catch(function(){})}}catch(e){}
 post({op:"pub_cat"}).then(function(r){
   if(!r||!r.ok){$("list").innerHTML='<div class="pfem">No se pudo cargar el catálogo. Intenta de nuevo en un momento.</div>';return}
   var d=r.d||{};

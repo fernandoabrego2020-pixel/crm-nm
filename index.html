@@ -793,6 +793,7 @@ body.hasnav input,body.hasnav textarea,body.hasnav select{font-size:16px!importa
 .anbig{font-size:18px;color:var(--tx)}
 .ann{font-size:12px;color:var(--mu,#667681);margin-top:8px}
 .lc .p2fu{font-style:normal;font-size:11px;font-weight:700;line-height:1;color:#fff;background:var(--g8);border-radius:999px;padding:3px 8px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.p2esb{display:block;width:100%;margin:8px 0 0;padding:9px 12px;border:1.5px solid #d9822b;border-radius:12px;background:#fdf3e7;color:#a85a12;font:600 14px/1.1 system-ui,-apple-system,sans-serif;text-align:left;cursor:pointer}.p2esb b{font-weight:800;margin-right:4px}.p2esb.on{background:#d9822b;color:#fff}
 .lc .p2es{font-style:normal;font-size:11px;font-weight:700;line-height:1;color:#fff;background:#d9822b;border-radius:999px;padding:3px 8px;margin-left:8px;vertical-align:2px;white-space:nowrap}
 .lc .p2nw{font-style:normal;font-size:11px;font-weight:700;line-height:1;color:#fff;background:var(--g1);border-radius:999px;padding:3px 8px;margin-left:8px;vertical-align:2px;letter-spacing:.02em}
 .p2t .p2c span.p2nb,.p2t .p2c.on span.p2nb{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--g1);border-radius:999px;padding:2px 7px;margin-left:5px;line-height:1.3}
@@ -1933,7 +1934,8 @@ const P2FT=[['empezar','Enviar m\u00e1s fotos','g1','moto'],['aprobar','Buscar a
 const p2nz=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function p2Keep(l){
   if(P2.fp&&!l.pin)return false;
-  if(P2.f&&!String(P2.q||'').trim()){const ph=p2Phase(l);if(!ph||P2GRP[ph[2]]!==P2.f)return false}
+  if(P2.f==='esp'&&!String(P2.q||'').trim()){if(!p2Es(l))return false}
+  else if(P2.f&&!String(P2.q||'').trim()){const ph=p2Phase(l);if(!ph||P2GRP[ph[2]]!==P2.f)return false}
   const q=p2nz(P2.q).trim();if(q){const h=p2nz([l.name,l.idf,l.ub,l.tel,p2SumFull(l),l.moto].join(' '));const qd=q.replace(/\D/g,'');let byTel=false;if(qd.length>=4&&/^[\d\s().+-]+$/.test(q)){let qn=norm(qd);if(qn.length>10)qn=qn.slice(-10);byTel=String(l.tel||'').replace(/\D/g,'').indexOf(qn)>=0}if(!byTel&&!q.split(/\s+/).every(w=>h.indexOf(w)>=0))return false}
   return true}
 function p2Btns(){
@@ -1945,8 +1947,8 @@ function p2Tb(){
   return h}
 function p2Tiles(L){
   const n={};P2FT.forEach(f=>{n[f[0]]=0});
-  L.forEach(l=>{const ph=p2Phase(l);const g=ph&&P2GRP[ph[2]];if(g&&n[g]!==undefined)n[g]++});
-  return '<div class="p2g">'+P2FT.map(f=>'<button style="--k:var(--'+f[2]+')" class="'+(P2.f===f[0]?'on':'')+'" data-p2="tile" data-v="'+f[0]+'"><b>'+n[f[0]]+'</b><span>'+f[1]+'</span></button>').join('')+'</div>'}
+  let ne=0;L.forEach(l=>{const ph=p2Phase(l);const g=ph&&P2GRP[ph[2]];if(g&&n[g]!==undefined)n[g]++;if(p2Es(l))ne++});
+  return '<div class="p2g">'+P2FT.map(f=>'<button style="--k:var(--'+f[2]+')" class="'+(P2.f===f[0]?'on':'')+'" data-p2="tile" data-v="'+f[0]+'"><b>'+n[f[0]]+'</b><span>'+f[1]+'</span></button>').join('')+'</div>'+(ne||P2.f==='esp'?'<button type="button" class="p2esb'+(P2.f==='esp'?' on':'')+'" data-p2="tile" data-v="esp"><b>'+ne+'</b> esperando respuesta</button>':'')}
 const P2E={imp:ADMIN_TXT(),neu:'No hay clientes en neutros.',bas:'La basura está vacía.'};
 function ADMIN_TXT(){return ADMIN?'Vacío. Marca con ★ solo los que de verdad importan.':'Aquí salen los clientes que Fer marque como importantes.'}
 function copyTel(t){
@@ -2268,7 +2270,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v291';
+const APPV='v292';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4124,14 +4126,18 @@ async function mxOpenM(m){
 /* v285: las fotos del servidor llegan por tandas y solo las que este telefono no tiene; se guardan aunque ya hayas salido de la moto */
 /* v290: la primera vez que se abre una moto se ve "cargando" hasta que llegan sus fotos, en vez de solo la de catalogo */
 function mxWaitSet(on){document.body.classList.toggle('mxwt',!!on);clearTimeout(mxWaitSet.t);if(on)mxWaitSet.t=setTimeout(()=>document.body.classList.remove('mxwt'),12000)}
-function mxPull(k,m,n){const o0=MXD[k];if(!o0)return;const h=o0.ph.filter(p=>!p.c&&!p.del&&p.d).map(p=>p.id);
+function mxPull(k,m,n,done){const o0=MXD[k];if(!o0){if(done)done();return}const h=o0.ph.filter(p=>!p.c&&!p.del&&p.d).map(p=>p.id);
   api('moto_get',{k:k,h:h}).then(r=>{try{if(r&&r.ok&&r.vt&&MXD[k]&&JSON.stringify(MXD[k].vt||{})!==JSON.stringify(r.vt)){MXD[k].vt=r.vt;mxLocal(k);if(mxOn(m)){if(MXS.touched)mxsThumbs();else mxsSync(m)}}}catch(e){}
     let ch=false;try{ch=mxMerge(k,r)}catch(e){}
     if(ch){mxLocal(k);if(mxOn(m))mxRender(m)}
     if(mxOn(m))mxWaitSet(0);
-    if(r&&r.ok&&r.more&&ch&&n<40)return mxPull(k,m,n+1);
-    try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}},()=>{if(mxOn(m))mxWaitSet(0)})
+    if(r&&r.ok&&r.more&&ch&&n<40)return mxPull(k,m,n+1,done);
+    try{if(r&&r.ok&&MXD[k]&&!MXD[k].pl){MXD[k].pl=Date.now();mxLocal(k)}}catch(e){}
+    try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}if(done)done()},()=>{if(mxOn(m))mxWaitSet(0);if(done)done()})
 }
+/* v292: baja en segundo plano, una sola vez por telefono, las fotos de las motos de la lista (maximo 12 por sesion) para que abran sin esperar */
+const MXPFQ={on:0,n:0};
+async function mxPrefetch(L){if(MXPFQ.on||MXPFQ.n>=12)return;MXPFQ.on=1;try{for(const m of (L||[])){if(MXPFQ.n>=12||CUR!=='moto')break;const k=pfSlug(m.n);const o=await mxLoad(k);if(!o||o.pl)continue;MXPFQ.n++;await new Promise(res=>mxPull(k,m,0,res));await new Promise(z=>setTimeout(z,500))}}catch(e){}MXPFQ.on=0}
 const ubM=k=>({n:'ub-'+k,ub:k});
 const mxOn=m=>!!m&&(m.ub?(CUR==='ubic'&&UBS.k===m.ub):(PFS.v===3&&PFS.m===m.n));
 function mxCur(){if(CUR==='ubic')return ubM(UBS.k);const d=MV.d;return d&&d.m.find(x=>x.n===PFS.m)}
@@ -4346,6 +4352,7 @@ function mxVidLocal(f,k,m,msg,up){MXD[k]=MXD[k]||mxNew();const v={id:mxId(),f:f,
 async function mxUpVideo(f,k,m,oldId){
   const nm=m&&m.ub?'la ubicación':((m&&m.n)||'la moto'),V=oldId?(((MXD[k]||{}).vd||[]).find(x=>x.id===oldId)||null):null;
   if(!f||!f.size){if(V){V.bad=1;mxLocal(k)}toast('Un video de '+nm+' ya no se puede leer en este teléfono. Bórralo y súbelo otra vez',1);return}
+  if(f.size>20971520&&f.size<=250*1024*1024)toast('Video de '+Math.round(f.size/1048576)+' MB: se sube, pero pesa mucho. Corto o en calidad normal se ve mejor',1);
   if(f.size>250*1024*1024){if(oldId){toast('Pesa más de 250 MB: mejor pega un link',1);return}mxVidLocal(f,k,m,'Muy pesado para compartirlo. Quedó solo en este teléfono; mejor pega un link');return}
   let box=document.getElementById('mxup');if(box)box.remove();box=document.createElement('div');box.id='mxup';
   box.style.cssText='position:fixed;left:12px;right:12px;bottom:96px;z-index:99999;background:#14202a;color:#fff;border-radius:14px;padding:12px 14px;font:600 14px system-ui;box-shadow:0 8px 24px rgba(0,0,0,.4)';
@@ -4433,10 +4440,11 @@ function pfDraw3(){
 const PFS={k:'',s:'',v:1,m:''};
 const PFG={'Cuatrimoto':'Cuatrimotos','UTV':'UTV y side by side','Carga':'Veh\u00edculos de carga','Motoneta':'Motonetas','Chopper':'Choppers y custom','Deportiva':'Deportivas','Doble prop\u00f3sito':'Doble prop\u00f3sito','Trabajo y reparto':'Trabajo y reparto','Traslado diario':'Urbanas'};
 const PFGO=['Cuatrimoto','UTV','Carga','Motoneta','Chopper','Deportiva','Doble prop\u00f3sito','Trabajo y reparto','Traslado diario'];
-function pfSuc0(){let v='';try{v=localStorage.getItem(pfVw()?'crm-pfl':'crm-pfs')||''}catch(e){}return v==='all'?'':(MSUC.some(x=>x[0]===v)?v:'')}
+function pfSuc0(){let v=null;try{v=localStorage.getItem(pfVw()?'crm-pfl':'crm-pfs')}catch(e){}if(v===null&&pfVw()){try{v=cliSuc()}catch(e){v=''}}v=v||'';return v==='all'?'':(MSUC.some(x=>x[0]===v)?v:'')}
 function pfSucSet(v){try{localStorage.setItem(pfVw()?'crm-pfl':'crm-pfs',v||'all')}catch(e){}}
 /* v275: vista de Info. '' = normal (por tipo); 'l' = lista directa de la sucursal guardada o del cat\u00e1logo completo. Cada vista recuerda su propia sucursal (crm-pfs normal, crm-pfl lista) */
-function pfVw(){let v='';try{v=localStorage.getItem('crm-pfv')||''}catch(e){}return v==='l'?'l':''}
+/* v292: la vista por sucursal (1 toque) es la de todos; solo quien eligio Normal a mano se queda en Normal */
+function pfVw(){let v=null;try{v=localStorage.getItem('crm-pfv')}catch(e){}return v===''||v==='n'?'':'l'}
 function pfVwSet(v){try{localStorage.setItem('crm-pfv',v||'')}catch(e){}}
 const PFVB='<button type="button" class="pfvw" data-pfvw="1">Cambiar vista</button>';
 function pfVwMenu(){
@@ -4472,8 +4480,9 @@ function pfDraw4(){
   const p=document.getElementById('pf');if(!p)return;const I=window.PFI||{};p.className='pf pf2';const d=MV.d;
   if(!d||!d.m){p.innerHTML='<div class="pfem">Cargando motos\u2026</div>';api('motos').then(r=>{if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now();if(PFS.v===4)pfDraw4()}}).catch(()=>{});return}
   const si4=PFS.s?MSUC.findIndex(x=>x[0]===PFS.s):-1,G={};d.m.forEach(m=>{if(si4>=0&&!(m.e&&m.e[si4]))return;const g=pfGrp(m);(G[g]=G[g]||[]).push(m)});
-  const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
-  p.innerHTML='<div class="pfbar">'+(pfVw()?PFVB:'<button class="pfbk" data-pfb="1">\u2190 Motos</button>')+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>'+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('');pfPickDraw()
+  const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return (Math.min(3,G[b].length)-Math.min(3,G[a].length))||(i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
+  const low=!!pfVw(),bar='<div class="pfbar"'+(low?' style="margin:18px 0 8px"':'')+'>'+(low?PFVB:'<button class="pfbk" data-pfb="1">\u2190 Motos</button>')+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>';
+  p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('')+(low?bar:'');pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
 }
 function mxWarm(L){try{(L||[]).forEach(m=>{const k=pfSlug(m.n);const pre=o=>{try{o.vd.forEach(v=>{if(v.del)return;if(v.f)v.url=mxUrl(v);else if(v.l){const x=pfVid(v.l);if(x.k==='dr')mxvGet(x.id)}})}catch(e){}};if(MXD[k])pre(MXD[k]);else mxLoad(k).then(pre)})}catch(e){}}
 function pfShow(v){PFS.v=v;if(v!==3)mxsOff();const m=document.getElementById('menu');if(m)m.scrollTop=0;if(v===1)pfDraw1();else if(v===2)pfDraw2();else if(v===4)pfDraw4();else pfDraw3()}
