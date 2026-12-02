@@ -7,7 +7,7 @@ var EX="https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2
 function mk(ok,fail){return{
 withSuccessHandler:function(f){return mk(f,fail)},
 withFailureHandler:function(f){return mk(ok,f)},
-api:function(req){var op=(req&&req.op)||"",ac=window.AbortController?new AbortController():null,noab=op==="seg_emit"||!ac,ms=/^(ai|ia_|mk|ventas?_|seg_venta_|seg_leer)/.test(op)?90000:/^(lead_chat|ficha|wa_send|tools_|doc_|chats|folder_imgs|moto_v|moto_set)/.test(op)?60000:20000,tm=0,dn=0;
+api:function(req){var op=(req&&req.op)||"",ac=window.AbortController?new AbortController():null,noab=op==="seg_emit"||!ac,ms=/^(ai|ia_|mk|ventas?_|seg_venta_|seg_leer)/.test(op)?90000:/^(lead_chat|ficha|wa_send|tools_|doc_|chats|folder_imgs|moto_v|moto_set|moto_get)/.test(op)?60000:20000,tm=0,dn=0;
 if(!noab)tm=setTimeout(function(){dn=1;try{ac.abort()}catch(x){}var er=new Error("timeout");er.sinCon=1;er.timeout=1;if(fail)fail(er)},ms);
 fetch(EX,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({crm:1,req:req}),signal:noab?undefined:ac.signal}).then(function(r){return r.text()}).then(function(t){clearTimeout(tm);if(dn)return;if(ok)ok(t)}).catch(function(e){clearTimeout(tm);if(dn)return;try{e.sinCon=1}catch(x){}if(fail)fail(e)})
 }}}
@@ -2260,7 +2260,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v284';
+const APPV='v285';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4051,7 +4051,7 @@ const mxUrl=v=>{if(!v||!v.f)return '';if(MXU[v.id])return MXU[v.id];try{return M
 const mxNew=()=>({ph:[],vd:[],sv:'',u:0});
 function mxDb(){return MXDB||(MXDB=new Promise(r=>{try{const q=indexedDB.open('crm-mx',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}}))}
 async function mxLoad(k){const d=await mxDb();if(!d){MXD[k]=MXD[k]||mxNew();return MXD[k]}return new Promise(res=>{try{const t=d.transaction('m').objectStore('m').get(k);t.onsuccess=()=>{MXD[k]=t.result||mxNew();res(MXD[k])};t.onerror=()=>{MXD[k]=MXD[k]||mxNew();res(MXD[k])}}catch(e){MXD[k]=MXD[k]||mxNew();res(MXD[k])}})}
-async function mxSave(k){const o=MXD[k];if(!o)return;o.u=Date.now();const d=await mxDb();if(d){try{d.transaction('m','readwrite').objectStore('m').put(o,k)}catch(e){toast('No se pudo guardar en este teléfono',1)}}clearTimeout(mxSave.tm);mxSave.tm=setTimeout(()=>mxPush(k),1500)}
+async function mxSave(k){const o=MXD[k];if(!o)return;o.u=Date.now();o.dy=1;const d=await mxDb();if(d){try{d.transaction('m','readwrite').objectStore('m').put(o,k)}catch(e){toast('No se pudo guardar en este teléfono',1)}}clearTimeout(mxSave.tm);mxSave.tm=setTimeout(()=>mxPush(k),1500)}
 const MXPB={};
 async function mxFit(d){
   if(!/^data:image\//.test(d||'')||d.length<650000)return d;
@@ -4065,14 +4065,14 @@ async function mxPush(k){const o=MXD[k];if(!o)return;
     for(const p of o.ph){if(!p.c&&!p.del&&isD(p)&&p.d.length>=650000){try{const n=await mxFit(p.d);if(n!==p.d){p.d=n;delete p.sy;ch=true}}catch(e){}}}
     const base={sv:o.sv,u:o.u,vd:o.vd.filter(v=>v.l).map(v=>({id:v.id,l:v.l,t:v.t,del:v.del}))},P=o.ph.filter(p=>!p.c);
     const ack=r=>{if(!r||!r.ok)return;const ids=r.ids||((r.d&&r.d.ph)||[]).filter(x=>x.d||x.u).map(x=>x.id);o.ph.forEach(p=>{if(!p.sy&&isD(p)&&ids.indexOf(p.id)>=0){p.sy=1;ch=true}})};
-    ack(await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:P.map(p=>({id:p.id,t:p.t,del:p.del,u:/^https?:/.test(p.d||'')?p.d:undefined}))})}));
+    const r0=await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:P.map(p=>({id:p.id,t:p.t,del:p.del,u:/^https?:/.test(p.d||'')?p.d:undefined}))})});ack(r0);if(r0&&r0.ok&&o.dy){delete o.dy;ch=true}
     for(const p of P.filter(p=>!p.del&&!p.sy&&isD(p))){try{ack(await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:[{id:p.id,t:p.t,d:p.d}]})}))}catch(e){}}
     if(ch)await mxLocal(k);
   }catch(e){}finally{const again=MXPB[k]===2;MXPB[k]=0;if(again)mxPush(k)}}
 function mxMerge(k,r){const o=MXD[k];if(!o||!r||!r.ok||!r.d)return false;const s=r.d;let ch=false;
   if((s.u||0)>(o.u||0)&&typeof s.sv==='string'&&s.sv!==o.sv){o.sv=s.sv;ch=true}
   const mg=(a,b)=>{const m={};a.concat(b||[]).forEach(x=>{if(x&&x.id&&(!m[x.id]||x.del))m[x.id]=Object.assign({},m[x.id],x)});return Object.values(m)};
-  const v2=mg(o.vd,(s.vd||[]).map(v=>v)),p2=mg(o.ph,(s.ph||[]).map(p=>p.u&&!p.d?Object.assign({},p,{d:p.u}):p));
+  const v2=mg(o.vd,(s.vd||[]).map(v=>v)),L={},p2=(o.ph.forEach(p=>{L[p.id]=1}),mg(o.ph,(s.ph||[]).filter(p=>p&&(p.d||p.u||p.del||L[p.id])).map(p=>{const q=Object.assign({},p);delete q.h;delete q.w;if(q.u&&!q.d)q.d=q.u;else if(q.d)q.sy=1;return q})));
   if(JSON.stringify(v2.map(x=>x.id))!==JSON.stringify(o.vd.map(x=>x.id))){o.vd=v2;ch=true}
   if(JSON.stringify(p2.map(x=>x.id))!==JSON.stringify(o.ph.map(x=>x.id))){o.ph=p2;ch=true}
   return ch}
@@ -4099,7 +4099,7 @@ async function mxSweep(){
   try{const db=await mxDb();if(!db)return;
     const ks=await new Promise(r=>{try{const q=db.transaction('m').objectStore('m').getAllKeys();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])}catch(e){r([])}});
     for(const k of ks){if(!MXD[k])await mxLoad(k);const o=MXD[k];if(!o)continue;
-      if((o.ph&&o.ph.some(p=>p.d&&!p.c&&!p.del))||(o.vd&&o.vd.some(v=>v.l&&!v.del))||o.sv)await mxPush(k);
+      if(o.dy||(o.ph&&o.ph.some(p=>!p.c&&!p.del&&!p.sy&&/^data:image\//.test(p.d||''))))await mxPush(k);
       const m=MV.d.m.find(x=>pfSlug(x.n)===k)||(/^ub-/.test(k)?ubM(k.slice(3)):null);if(m)mxAuto(k,m)}
   }catch(e){}
 }
@@ -4109,7 +4109,15 @@ async function mxOpenM(m){
   const o=MXD[k];o.vd.forEach(v=>{if(v.f)v.url=mxUrl(v)});
   if(mxOn(m))mxRender(m);
   mxAuto(k,m);
-  api('moto_get',{k:k}).then(r=>{try{if(r&&r.ok&&r.vt&&MXD[k]&&JSON.stringify(MXD[k].vt||{})!==JSON.stringify(r.vt)){MXD[k].vt=r.vt;mxLocal(k);if(mxOn(m)){if(MXS.touched)mxsThumbs();else mxsSync(m)}}}catch(e){}if(mxOn(m)&&mxMerge(k,r)){mxSave(k);mxRender(m)}try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}},()=>{})
+  mxPull(k,m,0)
+}
+/* v285: las fotos del servidor llegan por tandas y solo las que este telefono no tiene; se guardan aunque ya hayas salido de la moto */
+function mxPull(k,m,n){const o0=MXD[k];if(!o0)return;const h=o0.ph.filter(p=>!p.c&&!p.del&&p.d).map(p=>p.id);
+  api('moto_get',{k:k,h:h}).then(r=>{try{if(r&&r.ok&&r.vt&&MXD[k]&&JSON.stringify(MXD[k].vt||{})!==JSON.stringify(r.vt)){MXD[k].vt=r.vt;mxLocal(k);if(mxOn(m)){if(MXS.touched)mxsThumbs();else mxsSync(m)}}}catch(e){}
+    let ch=false;try{ch=mxMerge(k,r)}catch(e){}
+    if(ch){mxLocal(k);if(mxOn(m))mxRender(m)}
+    if(r&&r.ok&&r.more&&ch&&n<40)return mxPull(k,m,n+1);
+    try{const o=MXD[k];if(o&&r&&r.ok&&r.d){const sid={};(r.d.vd||[]).concat(r.d.ph||[]).forEach(x=>{sid[x.id]=1});if(o.vd.some(x=>x.l&&!sid[x.id])||o.ph.some(x=>x.d&&!x.c&&!sid[x.id])||(o.sv&&!r.d.sv))mxPush(k)}}catch(e){}},()=>{})
 }
 const ubM=k=>({n:'ub-'+k,ub:k});
 const mxOn=m=>!!m&&(m.ub?(CUR==='ubic'&&UBS.k===m.ub):(PFS.v===3&&PFS.m===m.n));
