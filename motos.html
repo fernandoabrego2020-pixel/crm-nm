@@ -116,14 +116,15 @@ function open(k,push){
     V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(V.L,vd);V.i=0;vDraw();
     ph.forEach(function(p,i){if(p.u)return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){if(CUR!==m)return;V.ph[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
   post({op:"pub_ficha",n:m.n}).then(function(f){if(CUR!==m)return;ficha(f)}).catch(function(){ficha(null)})}
-var VB={},VP={},VX={};
+/* videos ligeros (hasta 20 MB) se bajan y se ven con reproductor propio; los pesados siguen con el de Drive, que no hace esperar la descarga */
+var VB={},VP={},VX={},VMAX=20971520;
 function b64u(s){var bin=atob(s),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);return u}
 function vdl(id){if(VP[id])return VP[id];var CH=2097152;
-  function one(off,t){t=t||0;return post({op:"pub_vdl",id:id,off:off,n:CH}).then(function(x){if(x&&x.ok&&x.b)return x;if(x&&x.err&&!off)throw new Error("no");if(t<2)return one(off,t+1);throw new Error("dl")},function(e){if(t<2&&String(e&&e.message)!=="no")return one(off,t+1);throw e})}
+  function one(off,t,n){t=t||0;return post({op:"pub_vdl",id:id,off:off,n:n||CH}).then(function(x){if(x&&x.ok&&x.b)return x;if(x&&x.err&&!off)throw new Error("no");if(t<2)return one(off,t+1,n);throw new Error("dl")},function(e){if(t<2&&String(e&&e.message)!=="no")return one(off,t+1,n);throw e})}
   function pct(got,size){var e=document.getElementById("vpr"),it=V.L[V.i];if(e&&it&&it.dr===id&&size)e.textContent="Cargando video… "+Math.min(99,Math.round(got/size*100))+"%"}
-  VP[id]=one(0).then(function(a){var size=Number(a.size)||0,first=b64u(a.b),offs=[],out=[],ix=0,got=first.length;for(var o=first.length;o<size;o+=CH)offs.push(o);pct(got,size);
+  VP[id]=one(0,0,262144).then(function(a){var size=Number(a.size)||0;if(size>VMAX)throw new Error("big");var first=b64u(a.b),offs=[],out=[],ix=0,got=first.length;for(var o=first.length;o<size;o+=CH)offs.push(o);pct(got,size);
     function wk(){if(ix>=offs.length)return Promise.resolve();var j=ix++;return one(offs[j]).then(function(r){out[j]=b64u(r.b);got+=out[j].length;pct(got,size);return wk()})}
-    return Promise.all([wk(),wk(),wk(),wk()]).then(function(){var mm=String(a.mime||"");VB[id]=URL.createObjectURL(new Blob([first].concat(out),{type:/^video\//.test(mm)&&!/quicktime/.test(mm)?mm:"video/mp4"}));return VB[id]})});
+    return Promise.all([wk(),wk(),wk(),wk(),wk(),wk()]).then(function(){var mm=String(a.mime||"");VB[id]=URL.createObjectURL(new Blob([first].concat(out),{type:/^video\//.test(mm)&&!/quicktime/.test(mm)?mm:"video/mp4"}));return VB[id]})});
   VP[id].catch(function(){delete VP[id]});return VP[id]}
 function vDraw(){
   var w=$("mxs"),b=$("mxsm"),it=V.L[V.i];if(!w||!b)return;
