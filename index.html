@@ -998,6 +998,8 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 .pfm.sel .pfi:before{content:"";position:absolute;left:6%;right:6%;bottom:-2px;top:6%;border:3px solid #e8481c;border-radius:14px;background:rgba(232,72,28,.07)}
 .pfm .pfn{display:block;margin-top:1px;color:#fff;background:#18202b;border-radius:6px;font:700 9px/1 system-ui,-apple-system,sans-serif;padding:2px 5px;text-transform:uppercase}
 .pf2 .pfg{flex:none;grid-auto-rows:150px;min-height:0}
+/* v294: en la vista por sucursal cada categoria ocupa una sola fila; si tiene mas de 3 motos se desliza de lado y la cuarta se asoma */
+.pf2 .pfg.hx{display:flex;overflow-x:auto;overflow-y:hidden;height:150px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}.pf2 .pfg.hx::-webkit-scrollbar{display:none}.pf2 .pfg.hx>.pfm{flex:0 0 30.5%;height:150px;scroll-snap-align:start}.pf2 .pfg.hx.hx3>.pfm{flex-basis:33.333%}
 .pfem{padding:40px 20px;text-align:center;font:700 16px/1.3 system-ui,-apple-system,sans-serif;color:#5b6676}
 
 .pf{--card:#fff;--tx:#18202b;--mu:#5b6676;--ln:#dfe3e9;--soft:#eef1f5}
@@ -2275,7 +2277,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v293';
+const APPV='v294';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4487,7 +4489,7 @@ function pfDraw4(){
   const si4=PFS.s?MSUC.findIndex(x=>x[0]===PFS.s):-1,G={};d.m.forEach(m=>{if(si4>=0&&!(m.e&&m.e[si4]))return;const g=pfGrp(m);(G[g]=G[g]||[]).push(m)});
   const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return (Math.min(3,G[b].length)-Math.min(3,G[a].length))||(i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
   const low=!!pfVw(),bar='<div class="pfbar"'+(low?' style="margin:18px 0 8px"':'')+'>'+(low?PFVB:'<button class="pfbk" data-pfb="1">\u2190 Motos</button>')+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>';
-  p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('')+(low?bar:'');pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
+  p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg'+(low?(G[g].length>3?' hx':' hx hx3'):'')+'">'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+'</div>').join('')+(low?bar:'');pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
 }
 function mxWarm(L){try{(L||[]).forEach(m=>{const k=pfSlug(m.n);const pre=o=>{try{o.vd.forEach(v=>{if(v.del)return;if(v.f)v.url=mxUrl(v);else if(v.l){const x=pfVid(v.l);if(x.k==='dr')mxvGet(x.id)}})}catch(e){}};if(MXD[k])pre(MXD[k]);else mxLoad(k).then(pre)})}catch(e){}}
 function pfShow(v){PFS.v=v;if(v!==3)mxsOff();const m=document.getElementById('menu');if(m)m.scrollTop=0;if(v===1)pfDraw1();else if(v===2)pfDraw2();else if(v===4)pfDraw4();else pfDraw3()}
