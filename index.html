@@ -1005,7 +1005,7 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 .pf2 .pfar{display:none}
 @media (hover:hover) and (pointer:fine){.pf2 .pfg.hx{cursor:grab}.pf2 .pfar{display:flex;align-items:center;justify-content:center;position:sticky;z-index:3;flex:0 0 34px;width:34px;height:34px;align-self:center;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 2px 8px rgba(24,32,43,.28);cursor:pointer}.pf2 .pfar svg{width:18px;height:18px;fill:none;stroke:#18202b;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.pf2 .pfar.l{left:4px;margin-right:-34px}.pf2 .pfar.r{right:4px;margin-left:-34px}.pf2 .pfg.hx.hx2 .pfar{grid-row:1/3;margin:0}.pf2 .pfg.hx.hx2 .pfar.l{grid-column:1;justify-self:start}.pf2 .pfg.hx.hx2 .pfar.r{grid-column:var(--c);justify-self:end}.pf2 .pfg.hx.at0 .pfar.l,.pf2 .pfg.hx.at1 .pfar.r{visibility:hidden}}.pf2 .pfg.hx>.pfm{flex:0 0 30.5%;height:150px;scroll-snap-align:start}.pf2 .pfg.hx.hx3>.pfm{flex-basis:33.333%}
 /* v296: todas las fotos de la fila caben en el mismo recuadro apaisado, asi una moto alta no se ve mas grande que una larga */
-.pf2 .pfg.hx{height:auto;align-items:flex-end}.pf2 .pfg.hx>.pfm{height:auto}.pf2 .pfg.hx>.pfm .pfi{flex:none;aspect-ratio:1.45/1;width:100%}
+.pf2 .pfg.hx{height:auto;align-items:flex-end}.pf2 .pfg.hx>.pfm{height:auto}.pf2 .pfg.hx>.pfm .pfi{flex:none;aspect-ratio:1.45/var(--pfk,1);width:100%}
 .pfem{padding:40px 20px;text-align:center;font:700 16px/1.3 system-ui,-apple-system,sans-serif;color:#5b6676}
 
 .pf{--card:#fff;--tx:#18202b;--mu:#5b6676;--ln:#dfe3e9;--soft:#eef1f5}
@@ -2284,7 +2284,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v305';
+const APPV='v306';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4498,10 +4498,14 @@ function pfDraw2(){
 const PFAR=['<button type="button" class="pfar l" aria-label="Anteriores"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>','<button type="button" class="pfar r" aria-label="Siguientes"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>'];
 function pfEnds(r){r.classList.toggle('at0',r.scrollLeft<4);r.classList.toggle('at1',r.scrollLeft+r.clientWidth>r.scrollWidth-4)}
 /* v305: si en la sucursal sobra pantalla, las categorias con mas de 3 motos pasan a dos filas (de arriba hacia abajo, mientras quepan) */
-function pfFill(p){try{const box=document.getElementById('menu');if(!box||!p||!p.lastElementChild)return;
-  let free=box.clientHeight-(p.lastElementChild.getBoundingClientRect().bottom-p.getBoundingClientRect().top)-14;
-  p.querySelectorAll('.pfg.hx:not(.hx3)').forEach(r=>{const C=[...r.querySelectorAll('.pfm')],h=r.offsetHeight;if(C.length<4||free<h+4)return;const c=Math.max(3,Math.ceil(C.length/2));
-    C.forEach((e,i)=>{e.style.gridRow=i<c?1:2;e.style.gridColumn=(i%c)+1});r.style.setProperty('--c',c);r.classList.add('hx2');if(c<=3)r.classList.add('hx3');free-=h});
+function pfFill(p){try{const box=document.getElementById('menu');if(!box||!p||!p.lastElementChild)return;p.style.removeProperty('--pfk');
+  const free=()=>box.clientHeight-(p.lastElementChild.getBoundingClientRect().bottom-p.getBoundingClientRect().top)-14;
+  const two=r=>{const C=[...r.querySelectorAll('.pfm')],c=Math.max(3,Math.ceil(C.length/2));C.forEach((e,i)=>{e.style.gridRow=i<c?1:2;e.style.gridColumn=(i%c)+1});r.style.setProperty('--c',c);r.classList.add('hx2');if(c<=3)r.classList.add('hx3')};
+  let f=free(),sq=0;
+  [...p.querySelectorAll('.pfg.hx:not(.hx3)')].forEach(r=>{if(sq)return;const h=r.offsetHeight;if(r.querySelectorAll('.pfm').length<4)return;if(f>=h+4){two(r);f=free()}else if(f>=h*.45){two(r);sq=1;f=free()}});
+  /* v306: lo que sobra (o lo que falta cuando se metio una fila mas, apretada) se reparte en la altura de las fotos para que la pantalla quede llena */
+  if(f>8||(sq&&f<0)){for(let i=0;i<3;i++){const H=[...p.querySelectorAll('.pfg.hx')].reduce((a,r)=>{const e=r.querySelector('.pfi');return a+(e?e.offsetHeight:0)*(r.classList.contains('hx2')?2:1)},0);if(!H)break;
+    const k0=parseFloat(p.style.getPropertyValue('--pfk'))||1,k=Math.max(.72,Math.min(1.45,k0*(H+f)/H));p.style.setProperty('--pfk',k.toFixed(3));f=free();if(Math.abs(f)<3)break}}
   p.querySelectorAll('.pfg.hx').forEach(pfEnds)}catch(e){}}
 (function(){let d=null,kill=0;const row=e=>e.target.closest&&e.target.closest('.pf2 .pfg.hx');
   const ends=pfEnds;
