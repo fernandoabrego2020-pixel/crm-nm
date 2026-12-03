@@ -130,16 +130,21 @@ function open(k,push){
    +'<div class="pfc"><h4>En sucursales</h4><div class="pfxs">'+ex+'</div></div>';
   $("d").classList.add("on");document.body.classList.add("lock");$("d").scrollTop=0;document.title=L[0]+" · Novamotos "+SN;
   if(push!==0){try{history.pushState({k:k},"","?s="+S+"&m="+encodeURIComponent(k))}catch(e){}}
-  V.L=pic(m)?[{t:"c",u:pic(m)}]:[];V.i=0;V.ph={};V.wait=1;vInit();vDraw();
+  V.L=pic(m)?[{t:"c",u:pic(m)}]:[];V.i=0;V.ph=PHC[k]||(PHC[k]={});V.wait=MC[k]?0:1;vInit();vDraw();
   var wend=function(){if(CUR===m&&V.wait){V.wait=0;vDraw()}};setTimeout(wend,9000);
-  var pmq=PRE[k]||post({op:"pub_moto",k:k});delete PRE[k];
-  pmq.then(function(r){if(CUR!==m)return;if(!r||!r.ok)return wend();
+  var pmq=MC[k]?Promise.resolve(MC[k]):(PRE[k]||post({op:"pub_moto",k:k}));delete PRE[k];
+  pmq.then(function(r){if(r&&r.ok)MC[k]=r;if(CUR!==m)return;if(!r||!r.ok)return wend();
     var ph=(r.ph||[]).slice().sort(function(a,b){return (b.s-a.s)||(a.t-b.t)}).map(function(p){return {t:"p",id:p.id,u:p.u}}),vd=(r.vd||[]).filter(function(v){return vid(v.l)}).sort(function(a,b){return b.s-a.s}).map(function(v){return {t:"v",u:vid(v.l),dr:vdr(v.l)}});
     V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(vd);V.i=0;vDraw();
-    ph.forEach(function(p,i){if(p.u)return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){if(CUR!==m)return;V.ph[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
+    ph.forEach(function(p,i){if(p.u||(V.ph[p.id]&&V.ph[p.id]!=="x"))return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){(PHC[k]||{})[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(CUR!==m)return;if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
   post({op:"pub_ficha",n:m.n}).then(function(f){if(CUR!==m)return;ficha(f)}).catch(function(){ficha(null)})}
 /* videos ligeros (hasta 20 MB) se bajan y se ven con reproductor propio; los pesados siguen con el de Drive, que no hace esperar la descarga */
-var VB={},VP={},VX={},VMAX=20971520;var PRE={};
+var VB={},VP={},VX={},VMAX=20971520;var PRE={},MC={},PHC={};
+/* igual que en el CRM: el video de Drive se reproduce directo mientras carga (sin esperar la descarga ni usar el visor de Drive).
+   Si Google corta ese acceso por un rato, se baja la copia (hasta 20 MB) y, si no se puede, queda el visor de Drive; no se reintenta en 3 h */
+var DKEY="AIzaSyAwb4vsFgM10_9IvsmNb9T19ACVmdYF52M",VD={};
+function dskip(){try{return Date.now()-(+localStorage.getItem("nm-vnd")||0)<108e5}catch(e){return false}}
+function dfail(id){VD[id]=0;try{localStorage.setItem("nm-vnd",String(Date.now()))}catch(e){}}
 function b64u(s){var bin=atob(s),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);return u}
 function vdl(id){if(VP[id])return VP[id];var CH=2097152;
   function one(off,t,n){t=t||0;return post({op:"pub_vdl",id:id,off:off,n:n||CH}).then(function(x){if(x&&x.ok&&x.b)return x;if(x&&x.err&&!off)throw new Error("no");if(t<2)return one(off,t+1,n);throw new Error("dl")},function(e){if(t<2&&String(e&&e.message)!=="no")return one(off,t+1,n);throw e})}
@@ -156,7 +161,14 @@ function vDraw(){
   var nat=!!it&&it.t==="v"&&it.dr&&!VX[it.dr];
   w.classList.toggle("ifr",!!it&&it.t==="v"&&!nat);
   if(!it){b.innerHTML='<div class="mxsl">Sin fotos todavía</div>';return}
-  if(nat){if(VB[it.dr]){b.innerHTML='<video playsinline autoplay muted loop src="'+VB[it.dr]+'"></video><button type="button" class="mxsn" data-x="snd">Toca para oír</button>';try{var ve=b.querySelector("video");ve.muted=true;ve.addEventListener("error",function(){VX[it.dr]=1;if(V.L[V.i]===it)vDraw()});var pr=ve.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}return}
+  clearTimeout(V.tm);
+  if(nat){var dir=!VB[it.dr]&&VD[it.dr]!==0&&(VD[it.dr]===1||!dskip()),src=VB[it.dr]||(dir?"https://www.googleapis.com/drive/v3/files/"+it.dr+"?alt=media&key="+DKEY:"");
+    if(src){b.innerHTML='<video playsinline webkit-playsinline autoplay muted loop preload="auto"'+(dir?' poster="https://drive.google.com/thumbnail?id='+it.dr+'&sz=w800"':'')+' src="'+src+'"></video>'+(dir?'<div class="mxsl" id="vpr">Cargando video…</div>':'')+'<button type="button" class="mxsn" data-x="snd">Toca para oír</button>';
+      try{var ve=b.querySelector("video");ve.muted=true;
+        var bad=function(){if(dir)dfail(it.dr);else VX[it.dr]=1;if(V.L[V.i]===it)vDraw()};ve.addEventListener("error",bad);
+        if(dir){var okd=function(){var e=document.getElementById("vpr");if(e)e.remove();if(VD[it.dr]!==1){VD[it.dr]=1;try{localStorage.removeItem("nm-vnd")}catch(e){}}};ve.addEventListener("loadeddata",okd);ve.addEventListener("playing",okd);
+          V.tm=setTimeout(function(){if(V.L[V.i]===it&&ve.isConnected&&ve.readyState<1&&VD[it.dr]!==1)bad()},7000)}
+        var pr=ve.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}return}
     b.innerHTML=G+'<div class="mxsl" id="vpr">Cargando video…</div>';vdl(it.dr).then(function(){if(V.L[V.i]===it)vDraw()},function(){VX[it.dr]=1;if(V.L[V.i]===it)vDraw()});return}
   if(it.t==="v"){b.innerHTML='<iframe allow="autoplay; fullscreen" allowfullscreen src="'+esc(it.u)+'"></iframe>';return}
   var u=it.t==="p"?(it.u||V.ph[it.id]):it.u;
