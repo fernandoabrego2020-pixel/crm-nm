@@ -1001,8 +1001,9 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 .pf2 .pfg{flex:none;grid-auto-rows:150px;min-height:0}
 /* v294: en la vista por sucursal cada categoria ocupa una sola fila; si tiene mas de 3 motos se desliza de lado y la cuarta se asoma */
 .pf2 .pfg.hx{display:flex;overflow-x:auto;overflow-y:hidden;height:150px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}.pf2 .pfg.hx::-webkit-scrollbar{display:none}
+.pf2 .pfg.hx.hx2{display:grid;grid-template-columns:none;grid-template-rows:auto auto;grid-auto-flow:column;grid-auto-columns:30.5%;align-items:end}.pf2 .pfg.hx.hx2.hx3{grid-auto-columns:33.333%}.pf2 .pfg.hx.hx2>.pfm{min-width:0}
 .pf2 .pfar{display:none}
-@media (hover:hover) and (pointer:fine){.pf2 .pfg.hx{cursor:grab}.pf2 .pfar{display:flex;align-items:center;justify-content:center;position:sticky;z-index:3;flex:0 0 34px;width:34px;height:34px;align-self:center;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 2px 8px rgba(24,32,43,.28);cursor:pointer}.pf2 .pfar svg{width:18px;height:18px;fill:none;stroke:#18202b;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.pf2 .pfar.l{left:4px;margin-right:-34px}.pf2 .pfar.r{right:4px;margin-left:-34px}.pf2 .pfg.hx.at0 .pfar.l,.pf2 .pfg.hx.at1 .pfar.r{visibility:hidden}}.pf2 .pfg.hx>.pfm{flex:0 0 30.5%;height:150px;scroll-snap-align:start}.pf2 .pfg.hx.hx3>.pfm{flex-basis:33.333%}
+@media (hover:hover) and (pointer:fine){.pf2 .pfg.hx{cursor:grab}.pf2 .pfar{display:flex;align-items:center;justify-content:center;position:sticky;z-index:3;flex:0 0 34px;width:34px;height:34px;align-self:center;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 2px 8px rgba(24,32,43,.28);cursor:pointer}.pf2 .pfar svg{width:18px;height:18px;fill:none;stroke:#18202b;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.pf2 .pfar.l{left:4px;margin-right:-34px}.pf2 .pfar.r{right:4px;margin-left:-34px}.pf2 .pfg.hx.hx2 .pfar{grid-row:1/3;margin:0}.pf2 .pfg.hx.hx2 .pfar.l{grid-column:1;justify-self:start}.pf2 .pfg.hx.hx2 .pfar.r{grid-column:var(--c);justify-self:end}.pf2 .pfg.hx.at0 .pfar.l,.pf2 .pfg.hx.at1 .pfar.r{visibility:hidden}}.pf2 .pfg.hx>.pfm{flex:0 0 30.5%;height:150px;scroll-snap-align:start}.pf2 .pfg.hx.hx3>.pfm{flex-basis:33.333%}
 /* v296: todas las fotos de la fila caben en el mismo recuadro apaisado, asi una moto alta no se ve mas grande que una larga */
 .pf2 .pfg.hx{height:auto;align-items:flex-end}.pf2 .pfg.hx>.pfm{height:auto}.pf2 .pfg.hx>.pfm .pfi{flex:none;aspect-ratio:1.45/1;width:100%}
 .pfem{padding:40px 20px;text-align:center;font:700 16px/1.3 system-ui,-apple-system,sans-serif;color:#5b6676}
@@ -2283,7 +2284,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v304';
+const APPV='v305';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4495,8 +4496,15 @@ function pfDraw2(){
 }
 /* v304: en computadora las filas deslizables se mueven arrastrando con el mouse o con las flechas de la orilla (en celular no salen) */
 const PFAR=['<button type="button" class="pfar l" aria-label="Anteriores"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>','<button type="button" class="pfar r" aria-label="Siguientes"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>'];
+function pfEnds(r){r.classList.toggle('at0',r.scrollLeft<4);r.classList.toggle('at1',r.scrollLeft+r.clientWidth>r.scrollWidth-4)}
+/* v305: si en la sucursal sobra pantalla, las categorias con mas de 3 motos pasan a dos filas (de arriba hacia abajo, mientras quepan) */
+function pfFill(p){try{const box=document.getElementById('menu');if(!box||!p||!p.lastElementChild)return;
+  let free=box.clientHeight-(p.lastElementChild.getBoundingClientRect().bottom-p.getBoundingClientRect().top)-14;
+  p.querySelectorAll('.pfg.hx:not(.hx3)').forEach(r=>{const C=[...r.querySelectorAll('.pfm')],h=r.offsetHeight;if(C.length<4||free<h+4)return;const c=Math.max(3,Math.ceil(C.length/2));
+    C.forEach((e,i)=>{e.style.gridRow=i<c?1:2;e.style.gridColumn=(i%c)+1});r.style.setProperty('--c',c);r.classList.add('hx2');if(c<=3)r.classList.add('hx3');free-=h});
+  p.querySelectorAll('.pfg.hx').forEach(pfEnds)}catch(e){}}
 (function(){let d=null,kill=0;const row=e=>e.target.closest&&e.target.closest('.pf2 .pfg.hx');
-  const ends=r=>{r.classList.toggle('at0',r.scrollLeft<4);r.classList.toggle('at1',r.scrollLeft+r.clientWidth>r.scrollWidth-4)};
+  const ends=pfEnds;
   document.addEventListener('scroll',e=>{const r=e.target;if(r&&r.classList&&r.classList.contains('hx'))ends(r)},true);
   document.addEventListener('click',e=>{if(kill){kill=0;e.stopPropagation();e.preventDefault();return}const a=e.target.closest&&e.target.closest('.pfar');if(!a)return;e.stopPropagation();const r=a.parentNode;r.scrollBy({left:(a.classList.contains('l')?-1:1)*r.clientWidth*.9,behavior:'smooth'})},true);
   document.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;const r=row(e);if(!r||(e.target.closest&&e.target.closest('.pfar')))return;d={r:r,x:e.clientX,s:r.scrollLeft,m:0}});
@@ -4512,7 +4520,7 @@ function pfDraw4(){
   if(pfVw()){const sm=Object.keys(G).filter(g=>G[g].length<3);if(sm.length>=2){G.__o=[];sm.forEach(g=>{G.__o=G.__o.concat(G[g]);delete G[g]})}}
   const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return ((a==='__o')-(b==='__o'))||(Math.min(3,G[b].length)-Math.min(3,G[a].length))||(i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
   const low=!!pfVw(),bar=low?'<div class="pfbar" style="margin:18px 0 8px">'+PFVB+'</div>':'<div class="pfbar">'+'<button class="pfbk" data-pfb="1">\u2190 Motos</button>'+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>';
-  p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg'+(low?(G[g].length>3?' hx at0':' hx hx3'):'')+'">'+(low&&G[g].length>3?PFAR[0]:'')+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+(low&&G[g].length>3?PFAR[1]:'')+'</div>').join('')+(low?bar:'');pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
+  p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg'+(low?(G[g].length>3?' hx at0':' hx hx3'):'')+'">'+(low&&G[g].length>3?PFAR[0]:'')+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+(low&&G[g].length>3?PFAR[1]:'')+'</div>').join('')+(low?bar:'');if(low)pfFill(p);pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
 }
 function mxWarm(L){try{(L||[]).forEach(m=>{const k=pfSlug(m.n);const pre=o=>{try{o.vd.forEach(v=>{if(v.del)return;if(v.f)v.url=mxUrl(v);else if(v.l){const x=pfVid(v.l);if(x.k==='dr')mxvGet(x.id)}})}catch(e){}};if(MXD[k])pre(MXD[k]);else mxLoad(k).then(pre)})}catch(e){}}
 function pfShow(v){PFS.v=v;if(v!==3)mxsOff();const m=document.getElementById('menu');if(m)m.scrollTop=0;if(v===1)pfDraw1();else if(v===2)pfDraw2();else if(v===4)pfDraw4();else pfDraw3()}
