@@ -2287,7 +2287,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v307';
+const APPV='v308';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4801,7 +4801,7 @@ async function tvSend(){
   }catch(e){er.innerHTML='<div class="sgerr">No se pudo enviar. Revisa tu conexión y vuelve a intentar (si ya se había guardado, no se duplica).</div>'}
   TV.busy=false;const g=document.getElementById('tvGo');if(g){g.disabled=false;g.textContent='Enviar'}
 }
-let TVA={};
+let TVA={},TVQ={};
 async function tvHist(){
   const h=document.getElementById('tvH');if(!h)return;
   let r;try{r=await api('seg_venta_list')}catch(e){r=null}
@@ -4819,7 +4819,9 @@ async function tvHist(){
       o.textContent=t;o.disabled=false;return}
     if(q){q.disabled=true;q.textContent='Armando\u2026';try{await api('seg_venta_armar',{id:q.dataset.tvr})}catch(x){}setTimeout(tvHist,4000)}
   };
-  r.rows.forEach(x=>{if(x.estado==='pendiente'&&!TVA[x.id]){TVA[x.id]=1;api('seg_venta_armar',{id:x.id}).then(()=>setTimeout(tvHist,5000)).catch(()=>{})}});
+  /* v308: una venta que se quedó a medias primero se pregunta al servidor (si ya está lista se recoge; si falló, sale Error con Reintentar); solo se manda armar la que nunca se armó */
+  r.rows.forEach(x=>{if(x.estado!=='pendiente'&&x.estado!=='armando')return;if(TVS&&TVS.id===x.id&&TVS.st==='armando')return;if(TVQ[x.id])return;TVQ[x.id]=1;
+    api('seg_venta_estado',{id:x.id}).then(d=>{if(d&&d.ok&&d.st==='pendiente'&&!TVA[x.id]){TVA[x.id]=1;return api('seg_venta_armar',{id:x.id})}}).catch(()=>{}).then(()=>{TVQ[x.id]=0})});
   if(r.rows.some(x=>x.estado==='armando'||x.estado==='pendiente'))setTimeout(()=>{if(document.getElementById('tvH'))tvHist()},9000);
 }
 /* ===== v165: videos por moto, Herramientas completas, Clientes selectos ===== */
