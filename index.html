@@ -1527,6 +1527,15 @@ body.hasnav .page{padding-bottom:calc(90px + var(--xb,0px))}
 .qjr{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12.5px;color:var(--mu)}
 .qjr i{font-style:normal;font-weight:700}
 .qjw{display:block;margin-top:10px;text-align:center;text-decoration:none;background:#2fa062;color:#fff;border-radius:12px;padding:11px;font-weight:700;font-size:14px}
+/* v314: comentarios y queja resuelta */
+.qjcm{margin-top:12px;border-top:1px solid var(--ln);padding-top:10px}
+.qjco{font-size:14px;line-height:1.4;margin-top:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.qjco i{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:var(--mu)}
+.qjta{display:block;width:100%;box-sizing:border-box;margin-top:10px;min-height:64px;border:1.5px solid var(--ln);border-radius:12px;padding:10px 12px;font:16px/1.35 system-ui,-apple-system,sans-serif;background:var(--card);color:inherit;resize:vertical}
+.qjbt{display:flex;gap:8px;margin-top:8px}
+.qjbt button{flex:1;min-height:44px;border-radius:12px;border:1.5px solid var(--ln);background:var(--soft);color:inherit;font-weight:700;font-size:14px}
+.qjbt button.ok{background:#2fa062;border-color:#2fa062;color:#fff}
+.qjbt button:disabled{opacity:.5}
 
 /* v267: reporte de asistencia del administrador, igual al de Ventuara (se usa en escritorio) */
 body.vxon{overflow:hidden}
@@ -2294,7 +2303,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v313';
+const APPV='v314';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4978,7 +4987,7 @@ function vipClick(ev){
 }
 
 /* ---------- v266: quejas de clientes dentro del CRM, con aviso cuando hay nuevas ---------- */
-const QJ={total:0,nw:0,d:null,t:0};
+const QJ={total:0,nw:0,d:null,t:0,op:{}};
 const qjCan=()=>(ROLE||roleOf(ME))!=='admin';
 const qjSeenK=()=>'crm-qj-seen-'+(ME||'');
 function qjBadge(){
@@ -4990,7 +4999,7 @@ function qjSet(total){QJ.total=total;const sv=lget(qjSeenK());if(sv===''){lset(q
 async function qjCheck(){try{if(!ready||!qjCan()||document.hidden||CUR==='quejas')return;const r=await api('quejas_get',{c:1});if(r&&r.ok)qjSet(Number(r.total)||0)}catch(e){}}
 setTimeout(qjCheck,6000);setInterval(qjCheck,3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(qjCheck,1500)});
 function qjFecha(t){const m=String(t||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);if(!m)return String(t||'');return (+m[3])+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][(+m[2])-1]+' · '+(+m[4])+':'+m[5]}
-function qjCard(H,row,isNew){
+function qjCard(H,row,isNew,k,sg){
   const C=H.map((h,i)=>[String(h||'').trim(),String(row[i]==null?'':row[i]).trim()]).filter(x=>x[1]);if(!C.length)return '';
   const find=re=>C.find(x=>re.test(x[0]));
   const f=find(/fecha|hora|date|marca temporal/i),su=find(/sucursal|tienda/i),cl=find(/cliente|nombre/i),ti=find(/t[ií]tulo/i),tp=find(/^tipo/i),nv=find(/nivel/i),st=find(/estado|estatus/i),ac=find(/acci[oó]n/i),rs=find(/respondi/i),es=find(/escalado/i),cs=find(/^caso|^id$/i);
@@ -5002,24 +5011,37 @@ function qjCard(H,row,isNew){
   const open_=st&&/abiert|pend|nuev|sin/i.test(st[1]);
   const chip=(x,c)=>x?'<span class="qjk'+(c?' '+c:'')+'">'+esc(x[1])+'</span>':'';
   const ln=(l,x)=>x?'<div class="qjl2"><i>'+l+'</i>'+esc(x[1])+'</div>':'';
-  return '<div class="qjc'+(isNew?' nw':'')+'" data-qj="1"><div class="qjm">'+(isNew?'<b>Nueva</b>':'')+esc(top)+'</div>'
+  sg=sg||{};const cm=Array.isArray(sg.c)?sg.c:[],who=a=>a==='Fer'?'Fer':pname(String(a||''))[0],dt=t=>{const d=new Date(t);return d.getDate()+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][d.getMonth()]+' · '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
+  return '<div class="qjc'+(isNew?' nw':'')+(QJ.op[k]?' op':'')+'" data-qj="1" data-k="'+esc(k)+'"><div class="qjm">'+(isNew?'<b>Nueva</b>':'')+esc(top)+'</div>'
     +'<div class="qjn">'+esc(ti?ti[1]:(tx?tx[1].slice(0,70):'Queja'))+'</div>'
-    +'<div class="qjks">'+chip(st,open_?'r':'g')+chip(nv)+chip(tp)+'</div>'
+    +'<div class="qjks">'+(sg.res?'<span class="qjk g">\u2713 Resuelta</span>':chip(st,open_?'r':'g'))+chip(nv)+chip(tp)+'</div>'
     +'<div class="qjd2">'+(tx&&ti?'<div class="qjx">'+esc(tx[1])+'</div>':'')+ln('Qué hacer',ac)+ln('Cliente',cl)+ln('Agencia respondió',rs)+ln('Escalado hasta',es)+rest.map(x=>ln(esc(x[0]),x)).join('')
-    +(tel.length===10?'<a class="qjw" target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/52'+tel+'">WhatsApp al cliente</a>':'')+'</div></div>'
+    +(tel.length===10?'<a class="qjw" target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/52'+tel+'">WhatsApp al cliente</a>':'')
+    +'<div class="qjcm">'+cm.map(c=>'<div class="qjco"><i>'+esc(who(c.a))+' · '+esc(dt(c.t))+'</i>'+esc(c.x)+'</div>').join('')
+    +(sg.res&&sg.rb?'<div class="qjco"><i>Resuelta por '+esc(who(sg.rb))+' · '+esc(dt(sg.rt))+'</i></div>':'')
+    +'<textarea class="qjta" placeholder="Comentario" rows="2"></textarea><div class="qjbt"><button type="button" data-qa="com">Comentar</button><button type="button" data-qa="res" class="'+(sg.res?'':'ok')+'">'+(sg.res?'Reabrir':'Queja resuelta')+'</button></div></div>'
+    +'</div></div>'
 }
 function qjDraw(){
   const w=document.getElementById('qjl');if(!w)return;const r=QJ.d;
   if(!r){w.innerHTML='<div class="pfem">Cargando quejas…</div>';return}
   if(!r.ok){w.innerHTML='<div class="pfem">No se pudieron cargar. Intenta de nuevo.</div>';return}
   const H=r.head||[],R=(r.rows||[]).map((x,i)=>[x,(r.from||2)+i-1]).filter(x=>x[0].some(c=>String(c||'').trim())).reverse(),seen=QJ.seen0;
-  w.innerHTML=R.length?R.map(x=>qjCard(H,x[0],x[1]>seen)).join(''):'<div class="pfem">Sin quejas.</div>'
+  const sg=r.seg||{},kf=x=>(r.tab||'')+'|'+(x[1]+1)+'|'+String(x[0][0]||'').trim();
+  w.innerHTML=R.length?R.map(x=>qjCard(H,x[0],x[1]>seen,kf(x),sg[kf(x)])).join(''):'<div class="pfem">Sin quejas.</div>'
 }
 async function quejasView(){
   const m=document.getElementById('menu');
   m.innerHTML='<div class="in" id="qjw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b style="margin-left:8px">Quejas de clientes</b></div><div id="qjl"></div></div>';
   m.style.display='block';m.scrollTop=0;
-  document.getElementById('qjw').onclick=e=>{if(e.target.closest('a'))return;const c=e.target.closest('[data-qj]');if(c)c.classList.toggle('op')};
+  document.getElementById('qjw').onclick=async e=>{if(e.target.closest('a,textarea'))return;const c=e.target.closest('[data-qj]');if(!c)return;const k=c.dataset.k||'';
+    const b=e.target.closest('[data-qa]');
+    if(!b){c.classList.toggle('op');if(c.classList.contains('op'))QJ.op[k]=1;else delete QJ.op[k];return}
+    if(b.disabled||!QJ.d||!QJ.d.ok)return;const ta=c.querySelector('.qjta'),x=ta?ta.value.trim():'',sg=(QJ.d.seg=QJ.d.seg||{})[k]||{};
+    const p={k:k};if(b.dataset.qa==='com'){if(!x){if(ta)ta.focus();return}p.com=x}else{p.res=!sg.res;if(x)p.com=x}
+    c.querySelectorAll('[data-qa]').forEach(y=>y.disabled=true);let r=null;try{r=await api('quejas_set',p)}catch(err){}
+    if(r&&r.ok&&r.s){QJ.d.seg[k]=r.s;QJ.op[k]=1;qjDraw();if(p.res!==undefined)toast(p.res?'Queja resuelta':'Queja reabierta',1)}
+    else{c.querySelectorAll('[data-qa]').forEach(y=>y.disabled=false);toast('No se pudo guardar. Intenta de nuevo.',1)}};
   const sv=lget(qjSeenK());QJ.seen0=sv===''?1e9:(+sv||0);
   qjDraw();
   let r=null;try{r=await api('quejas_get',{n:80})}catch(e){}
