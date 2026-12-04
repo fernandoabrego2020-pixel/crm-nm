@@ -2287,7 +2287,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v309';
+const APPV='v310';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4103,7 +4103,7 @@ async function mxPush(k){const o=MXD[k];if(!o)return;
     const base={sv:o.sv,u:o.u,vd:o.vd.filter(v=>v.l).map(v=>({id:v.id,l:v.l,t:v.t,del:v.del}))},P=o.ph.filter(p=>!p.c);
     const ack=r=>{if(!r||!r.ok)return;const ids=r.ids||((r.d&&r.d.ph)||[]).filter(x=>x.d||x.u).map(x=>x.id);o.ph.forEach(p=>{if(!p.sy&&isD(p)&&ids.indexOf(p.id)>=0){p.sy=1;ch=true}})};
     const r0=await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:P.map(p=>({id:p.id,t:p.t,del:p.del,u:/^https?:/.test(p.d||'')?p.d:undefined}))})});ack(r0);if(r0&&r0.ok&&o.dy){delete o.dy;ch=true}
-    for(const p of P.filter(p=>!p.del&&!p.sy&&isD(p))){try{ack(await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:[{id:p.id,t:p.t,d:p.d}]})}))}catch(e){}}
+    for(const p of P.filter(p=>!p.del&&!p.sy&&isD(p))){try{ack(await api('moto_set',{k:k,lite:1,d:Object.assign({},base,{ph:[{id:p.id,t:p.t,d:p.d}]})}));if(p.sy)casaEarn('foto')}catch(e){}}
     if(ch)await mxLocal(k);
   }catch(e){}finally{const again=MXPB[k]===2;MXPB[k]=0;if(again)mxPush(k)}}
 function mxMerge(k,r){const o=MXD[k];if(!o||!r||!r.ok||!r.d)return false;const s=r.d;let ch=false;
@@ -5259,7 +5259,7 @@ function masView(){
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
-  m.innerHTML='<div class="in p2">'+h+'<div style="text-align:center;color:#8a99a3;font-size:12px;margin:18px 0 6px">CRM '+APPV+'</div></div>';
+  m.innerHTML='<div class="in p2">'+h+'<div style="text-align:center;color:#8a99a3;font-size:12px;margin:18px 0 6px">CRM '+APPV+'</div><div class="mxg" style="margin-bottom:18px"><button class="mxt" id="casago" style="grid-column:1\x2F-1;height:64px"><span>Trabajar</span></button></div></div>';
   m.style.display='block';try{asDot();asPing()}catch(e){}
 }
 
@@ -5880,7 +5880,51 @@ const MAPM=(function(){
   return {show:show,hide:hide,refresh:refresh,saved:saved,filled:filled,trace:trace,on:()=>shown};
 })();
 boot();
-function chkVer(){try{if(REG.on||document.body.classList.contains('mxon')||document.getElementById('mxup')||document.getElementById('agw')||['tvent','seg','asis'].indexOf(CUR)>=0||document.getElementById('p2chat')||document.getElementById('asc')||sheet)return;{const pm=document.getElementById('pm');if(pm&&pm.style.display==='flex')return}const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const APPV='(v\d+)'/);if(m&&m[1]!==APPV&&!sessionStorage.getItem('crm-rl'+m[1])){sessionStorage.setItem('crm-rl'+m[1],'1');location.replace(location.pathname+'?v='+m[1].slice(1)+location.hash)}}).catch(()=>{})}catch(e){}}
+/* ===== v310: Casa de Ana, juego escondido en el boton Trabajar (hasta abajo de Mas).
+   Las monedas solo se ganan trabajando: conectarse en el dia, abrir el WhatsApp de un prospecto y subir fotos. El saldo vive en el servidor.
+   Invitar deja un aviso que los demas perfiles ven arriba de su CRM. ===== */
+const CASA={s:null,g:null,gs:null,tm:0,day:'',q:0,seen:Number(lget('crm-casainv'))||0};
+(function(){const st=document.createElement('style');st.textContent='#casaw{position:fixed;inset:0;z-index:99990;background:#07080c;display:flex;flex-direction:column}#casaw .casab{flex:none;display:flex;justify-content:space-between;align-items:center;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;background:#07080c}#casaw .casab button{min-height:36px;padding:0 14px;border-radius:99px;border:1px solid rgba(216,185,106,.45);background:none;color:#d8b96a;font:600 14px system-ui,sans-serif}#casaw iframe{flex:1;min-height:0;width:100%;border:0;display:block}#casaw .casal{flex:1;display:grid;place-items:center;color:#f3efe6;opacity:.6;font:14px system-ui,sans-serif}'+
+ '#casainv{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:99980;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-radius:16px;background:#12141a;color:#f3efe6;box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 15px system-ui,sans-serif;max-width:460px;margin:0 auto}#casainv span{flex:1;min-width:0}#casainv button{flex:none;min-height:40px;padding:0 16px;border-radius:99px;border:0;background:#d8b96a;color:#1b1505;font:700 14px system-ui,sans-serif}#casainv button.x{background:none;color:#f3efe6;opacity:.6;padding:0 8px;font-size:18px}';document.head.appendChild(st)})();
+function casaDay(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function casaApply(r){if(!r||!r.ok)return;if(typeof r.saldo==='number')CASA.s=r.saldo;if(r.inv)casaInvShow(r.inv)}
+async function casaGet(){if(!ready||!TOK)return;try{const r=await api('casa_get');if(r&&r.ok)CASA.day=casaDay();casaApply(r)}catch(e){}}
+function casaEarn(k,tel){if(!ready||!TOK||RO)return;api('casa_earn',{k:k,tel:tel||''}).then(r=>{if(r&&r.ok)CASA.day=casaDay();casaApply(r)}).catch(()=>{})}
+async function casaPing(){if(!ready||!TOK||document.hidden)return;if(CASA.day!==casaDay())return casaGet();try{const r=await api('casa_ping');if(r&&r.ok&&r.inv)casaInvShow(r.inv)}catch(e){}}
+function casaInvShow(v){
+  if(!v||!v.t||v.t<=CASA.seen||document.getElementById('casaw'))return;CASA.seen=v.t;lset('crm-casainv',String(v.t));
+  let b=document.getElementById('casainv');if(b)b.remove();b=document.createElement('div');b.id='casainv';
+  const who=String(v.de||'')==='Fer'?'Fer':pname(String(v.de||''))[0];
+  b.innerHTML='<span>'+esc(who)+' te invita a jugar</span><button type="button" data-ci="go">Entrar</button><button type="button" class="x" data-ci="x" aria-label="Cerrar">✕</button>';
+  b.onclick=e=>{const t=e.target.closest&&e.target.closest('[data-ci]');if(!t)return;b.remove();if(t.dataset.ci==='go')casaOpen()};
+  document.body.appendChild(b);setTimeout(()=>{if(b.isConnected)b.remove()},60000);
+}
+function casaPush(){clearTimeout(CASA.tm);if(CASA.gs==null||CASA.g==null)return;const d=CASA.gs-CASA.g;if(!d)return;CASA.g=CASA.gs;api('casa_set',{d:d}).then(r=>{if(r&&r.ok&&typeof r.saldo==='number')CASA.s=r.saldo;else if(!r||!r.ok)CASA.g-=d}).catch(()=>{CASA.g-=d})}
+function casaClose(){casaPush();const w=document.getElementById('casaw');if(w)w.remove()}
+async function casaOpen(){
+  if(document.getElementById('casaw'))return;const iv=document.getElementById('casainv');if(iv)iv.remove();
+  const w=document.createElement('div');w.id='casaw';
+  w.innerHTML='<div class="casab"><button type="button" id="casax">‹ CRM</button><button type="button" id="casai">Invitar</button></div><div class="casal">Abriendo…</div>';
+  document.body.appendChild(w);
+  w.querySelector('#casax').onclick=casaClose;
+  w.querySelector('#casai').onclick=async e=>{const b=e.currentTarget;if(b.disabled)return;b.disabled=true;b.textContent='Invitando…';let r=null;try{r=await api('casa_inv')}catch(x){}b.textContent=r&&r.ok?'Invitación enviada':'No se pudo';setTimeout(()=>{if(b.isConnected){b.disabled=false;b.textContent='Invitar'}},r&&r.ok?8000:2500)};
+  let r=null;try{r=await api('casa_get')}catch(e){}
+  if(!w.isConnected)return;
+  if(!r||!r.ok){w.querySelector('.casal').textContent='Sin conexión';return}
+  CASA.day=casaDay();if(typeof r.saldo==='number')CASA.s=r.saldo;CASA.g=CASA.gs=CASA.s||0;
+  let base='casa/index.html';try{base=new URL('casa/index.html',location.href.split('#')[0].split('?')[0]).href}catch(e){}
+  const f=document.createElement('iframe');f.id='casaf';f.title='Casa de Ana';
+  f.src=base+'?yo='+encodeURIComponent(ME==='Fer'?'Fer':pname(ME)[0])+'&saldo='+(CASA.s||0)+'&v='+APPV.slice(1);
+  w.querySelector('.casal').replaceWith(f);
+}
+window.addEventListener('message',e=>{const f=document.getElementById('casaf');if(!f||e.source!==f.contentWindow)return;const d=e.data;if(!d||d.casa!=='saldo')return;const n=Math.floor(Number(d.saldo));if(!isFinite(n)||n<0)return;CASA.gs=n;clearTimeout(CASA.tm);CASA.tm=setTimeout(casaPush,900)});
+document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target:null;if(!t)return;
+  if(t.closest('#casago')){casaOpen();return}
+  const a=t.closest('a[href]');if(a){const m=String(a.getAttribute('href')||'').match(/wa\.me\/52(\d{10})(?!\d)/);if(m)casaEarn('wa',m[1])}},true);
+(function casaBoot(){if(!ready||!TOK){setTimeout(casaBoot,3000);return}casaGet()})();
+setInterval(()=>{const d=new Date(),h=d.getHours(),hot=h===17||(h===16&&d.getMinutes()>=55);CASA.q++;if(hot||CASA.q%5===0)casaPing()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)casaPush();else setTimeout(casaPing,2000)});
+function chkVer(){try{if(REG.on||document.body.classList.contains('mxon')||document.getElementById('mxup')||document.getElementById('agw')||document.getElementById('casaw')||['tvent','seg','asis'].indexOf(CUR)>=0||document.getElementById('p2chat')||document.getElementById('asc')||sheet)return;{const pm=document.getElementById('pm');if(pm&&pm.style.display==='flex')return}const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const APPV='(v\d+)'/);if(m&&m[1]!==APPV&&!sessionStorage.getItem('crm-rl'+m[1])){sessionStorage.setItem('crm-rl'+m[1],'1');location.replace(location.pathname+'?v='+m[1].slice(1)+location.hash)}}).catch(()=>{})}catch(e){}}
 setTimeout(chkVer,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(chkVer,500)});
 setTimeout(p2LabRun,6000);setInterval(p2LabRun,90e3);
 setInterval(()=>{if(sheet||!ready)return;const a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'))return;render()},60e3);
