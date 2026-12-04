@@ -864,6 +864,7 @@ body.hasnav input,body.hasnav textarea,body.hasnav select{font-size:16px!importa
 .p2g button{min-width:0;overflow:hidden}
 .p2g button span{white-space:normal;line-height:15px}
 .lc .p2st{font-style:normal;color:#e0b070;margin-right:5px;font-size:14px}
+.lc .p2at{font-style:normal;font-weight:800;font-size:16px;line-height:1;margin:-6px 3px -6px -6px;padding:6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #p2b .lc{--g1:#7fb0cc;--g4:#e2988a;--g8:#85bf9f}
 #p2b .lc .p2wq{color:#20754d}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #p2b .lc .p2wq{color:#288d5e}}
@@ -1651,6 +1652,11 @@ const GONE=[],AGA=()=>AG.filter(a=>GONE.indexOf(a)<0);
 const GER=a=>/^Gerente /.test(String(a||''));
 const ACC={Fer:'fer','Lerma Zayuri':'lerma','Lerma Mario':'lerma','Lerma Leo':'lerma','Santiago Katy':'santiago','Santiago Maggy':'santiago','Valle Andrea':'valle','Valle Carlos':'valle','Valle Aodes Karla':'aodes','Valle Aodes Armando':'aodes',Atlacomulco:'atlacomulco','Atlacomulco David':'atlacomulco',Almoloya:'almoloya','Almoloya Armando':'almoloya','Tenancingo Alexis':'tenancingo','Tenancingo Toño':'tenancingo','Santiago Juan Carlos':'santiago','Valle Aodes Alberto':'aodes','Tenancingo Lola':'tenancingo'};
 const REN={'Gerente Alberto':'Valle Aodes Alberto','Gerente Juan Carlos':'Santiago Juan Carlos','Gerente Maria Dolores':'Tenancingo Lola','Gerente Daniel':'Director Ortega',Zayuri:'Lerma Zayuri',Lerma:'Lerma Zayuri',Mario:'Lerma Mario',Santiago:'Santiago Katy',Tenancingo:'Tenancingo Alexis','Valle de Bravo':'Valle Andrea',Aodes:'Valle Aodes Karla',Maggy:'Santiago Maggy'};
+/* v313: entradas que trabajan la misma lista de leads. Carlos entra con su perfil (asistencia, tiempo de uso y monedas siguen siendo suyos),
+   pero ve y edita la lista de Valle, que vive en la cuenta Valle Andrea. La letra de quien atiende cada lead va en l.at (l.atm=1 si se puso a mano). */
+const LOWN={'Valle Carlos':'Valle Andrea'},lown=a=>LOWN[a]||a;
+const ATN={'Valle Andrea':{A:['Andrea','#d0342c'],C:['Carlos','#2a6fdb']}};
+const ATNN=a=>Object.keys(ATN[a]).map(k=>ATN[a][k][0]).join(' y ');
 let SP='',LMODE='enter',LFIRST='',UNDO_ADD=false,FULL=false,FULLS=true;
 const PROT=n=>false;
 const NEEDPIN=new Set(['mv','rm','back']);const FREEA=new Set(['nxw','nxv','locmap']);const free0=f=>f();let LASTAG={};
@@ -1809,7 +1815,7 @@ function locBlock(l){
 function adminBlock(l){
   if(!ADMIN)return '';
   const arm=delArm===l.id;
-  return `<div class="sn"><div class="note">Administrar (solo Fer)</div><div class="sub2"><select id="mvsel">${AGA().map(a=>`<option value="${a}"${a===l.own?' selected':''}>${a}</option>`).join('')}</select><button class="b" data-a="mv">Mover de cuenta</button></div><button class="b dg" data-a="rm">${arm?'¿Seguro? Toca otra vez para eliminar':'Eliminar lead'}</button></div>`;
+  return `<div class="sn"><div class="note">Administrar (solo Fer)</div><div class="sub2"><select id="mvsel">${AGA().filter(a=>!LOWN[a]).map(a=>`<option value="${a}"${a===l.own?' selected':''}>${a}</option>`).join('')}</select><button class="b" data-a="mv">Mover de cuenta</button></div><button class="b dg" data-a="rm">${arm?'¿Seguro? Toca otra vez para eliminar':'Eliminar lead'}</button></div>`;
 }
 function ctxBlock(l){
   const ia='';
@@ -1854,7 +1860,7 @@ const LOGO='<svg class="wm" viewBox="70 30 1080 590" role="img" aria-label="Nova
 const AGG=a=>a==='Fer'?'Fer':a.split(' ')[0];
 const AGP=a=>a==='Fer'?'Fer':a.split(' ').slice(1).join(' ');
 const HUE={Fer:250,Lerma:210,Santiago:150,Valle:30,Atlacomulco:330,Almoloya:280,Tenancingo:180,Director:0};
-function agGroups(x){const gs=[];AGA().filter(a=>a!==x).forEach(a=>{const g=AGG(a);let o=gs.find(y=>y.g===g);if(!o){o={g,m:[]};gs.push(o)}o.m.push(a)});return gs}
+function agGroups(x){const gs=[];AGA().filter(a=>a!==x&&!LOWN[a]).forEach(a=>{const g=AGG(a);let o=gs.find(y=>y.g===g);if(!o){o={g,m:[]};gs.push(o)}o.m.push(a)});return gs}
 function agBar(){
   const gs=agGroups(),cnt=a=>S.leads.filter(l=>l.own===a&&!l.done&&!l.ph).length,cur=AGG(S.ag);
   const top=gs.map(o=>{const n=o.m.reduce((q,a)=>q+cnt(a),0),tg=o.g===cur?S.ag:(LASTAG[o.g]||o.m[0]);return `<button style="--h:${HUE[o.g]||200}" aria-pressed="${o.g===cur}" data-ag="${esc(tg)}">${esc(o.g)}<em>${n}</em></button>`}).join('');
@@ -1875,7 +1881,7 @@ function markSeen(L,gid){const a=newAuto(L,gid);if(!a.length)return;const sm=see
 function welcome(){const pn=phN();return '<div class="wel"><div class="wn">'+esc(pname(String(ME))[0])+'</div>'+(RO||ROLE==='admin'?'':'<div class="qs"><button id="qsb" data-qs="1"'+(QSBUSY?' disabled':'')+'>'+(QSBUSY?'Ubicando\u2026':'\u2316 Guardar ubicaci\u00f3n y llenar despu\u00e9s'+(pn?' \u00b7 '+pn:''))+'</button></div><div class="addl"><div class="ab"><button data-add="ia">IA</button><button data-add="man">Manual</button></div><div class="al">\u2196 Agregar leads \u2197</div></div>')+'</div>'}
 
 const AGL=a=>a==='Fer'?'Lerma Fer':a==='Atlacomulco'?'Atlacomulco Abel':a==='Almoloya'?'Almoloya Jari':GONE.indexOf(a)>=0?a+' (baja)':a;
-const p2Sh=a=>{if(DISP[a])return DISP[a][0];const w=String(AGL(a)).replace(' (baja)','').split(' ');return w[w.length-1]};
+const p2Sh=a=>{if(ATN[a])return ATNN(a);if(DISP[a])return DISP[a][0];const w=String(AGL(a)).replace(' (baja)','').split(' ');return w[w.length-1]};
 const DN=n=>n==='Fer'&&ROLE==='vendedor'?'Lerma Fer':n;
 const P2FAB='<button class="p2fab p2ag" data-p2="agenda" aria-label="Agenda"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></svg></button><button class="p2fab" data-p2="fab" aria-label="Agregar cliente"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Cliente</button>';
 const P2={stay:{},fm:0,q:'',sq:0,f:null,fp:0,cat:'neu',lim:50,act:{},at:{},ed:0,tp:null,eli:0,win:0,tmp:null,sending:0,open:null,tt:0};
@@ -1977,9 +1983,9 @@ function p2Act(){const k=(P2.cat==='imp'&&ADMIN)?'*':S.ag,n=Date.now();if((P2.at
 function p2View(){
   const sv=P2.sv;P2.sv=null;
   if(sv){P2.ed=0}else{P2.cat='neu';P2.lim=50;P2.ed=0;P2.eli=0;P2.stay={};P2.dflt=1}
-  if(ADMIN){const sv=lget('crm-p2ag');if(sv&&AG.includes(sv))S.ag=sv}
+  if(ADMIN){const sv=lget('crm-p2ag');if(sv&&AG.includes(sv))S.ag=lown(sv)}
   const m=document.getElementById('menu');
-  m.innerHTML='<div class="in p2"><div class="p2h">'+(ADMIN?'<div class="p2sw"><span class="p2sv" id="p2sv">'+esc(p2Sh(S.ag))+'</span><i class="cv">\u25be</i><select id="p2ag" aria-label="Cuenta">'+AG.filter(a=>GONE.indexOf(a)<0||a===S.ag||S.leads.some(l=>l.own===a)).map(a=>'<option value="'+esc(a)+'"'+(a===S.ag?' selected':'')+'>'+esc(AGL(a))+'</option>').join('')+(FERDEV()&&swOpts().length?'<option disabled>\u2500\u2500\u2500\u2500\u2500\u2500</option>'+swOpts().map(k=>'<option value="'+k+'">'+esc(SWL[k])+'</option>').join(''):'')+'</select></div>':'<b>Clientes</b>')+p2Btns()+'</div>'+(FERDEV()&&swCur()!=='@vendedor'&&SWL[swCur()]?'<div class="p2r">Est\u00e1s en vista '+esc(SWL[swCur()])+(RO?' (solo lectura). Para agregar o editar cambia a Lerma Fer.':'.')+'</div>':'')+'<div id="p2b"></div>'+P2FAB+'</div>';
+  m.innerHTML='<div class="in p2"><div class="p2h">'+(ADMIN?'<div class="p2sw"><span class="p2sv" id="p2sv">'+esc(p2Sh(S.ag))+'</span><i class="cv">\u25be</i><select id="p2ag" aria-label="Cuenta">'+AG.filter(a=>!LOWN[a]&&(GONE.indexOf(a)<0||a===S.ag||S.leads.some(l=>l.own===a))).map(a=>'<option value="'+esc(a)+'"'+(a===S.ag?' selected':'')+'>'+esc(ATN[a]?AGG(a)+' '+ATNN(a):AGL(a))+'</option>').join('')+(FERDEV()&&swOpts().length?'<option disabled>\u2500\u2500\u2500\u2500\u2500\u2500</option>'+swOpts().map(k=>'<option value="'+k+'">'+esc(SWL[k])+'</option>').join(''):'')+'</select></div>':'<b>Clientes</b>')+p2Btns()+'</div>'+(FERDEV()&&swCur()!=='@vendedor'&&SWL[swCur()]?'<div class="p2r">Est\u00e1s en vista '+esc(SWL[swCur()])+(RO?' (solo lectura). Para agregar o editar cambia a Lerma Fer.':'.')+'</div>':'')+'<div id="p2b"></div>'+P2FAB+'</div>';
   m.style.display='block';p2Render();p2Act();
   if(sv){m.scrollTop=sv.sc;requestAnimationFrame(()=>{m.scrollTop=sv.sc})}
   const sel=document.getElementById('p2ag');if(sel)sel.onchange=()=>{if(sel.value.charAt(0)==='@'){const v=sel.value;sel.value=S.ag;return swTo(v)}S.ag=sel.value;lset('crm-p2ag',S.ag);try{asDot()}catch(e){}const sv=document.getElementById('p2sv');if(sv)sv.textContent=p2Sh(S.ag);P2.lim=50;P2.eli=0;if(!P2.q&&!P2.f){P2.cat='neu';P2.dflt=1;P2.auto=0}p2Render();p2Act()};
@@ -1991,6 +1997,7 @@ function p2Quick(l){
   return '<button class="p2wq" data-p2="wq" data-id="'+l.id+'" aria-label="Abrir WhatsApp"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.9A8 8 0 1 1 21 12z"/></svg></button>'
 }
 const p2Cap=t=>{t=String(t||'');return t?t.charAt(0).toUpperCase()+t.slice(1):t};
+function p2At(l){const T=ATN[l.own];if(!T||!l.at||!T[l.at])return '';return '<i class="p2at" data-p2="at" data-id="'+l.id+'" style="color:'+T[l.at][1]+'" aria-label="Atiende '+esc(T[l.at][0])+'">'+l.at+'</i>'}
 function p2Card(l,c){
   const sm=p2Sum(l),idf=String(l.idf||'').trim();
   const B=(a,t,cl)=>'<button class="p2a '+(cl||'')+'" data-p2="'+a+'" data-id="'+l.id+'">'+t+'</button>';
@@ -2011,7 +2018,7 @@ function p2Card(l,c){
   const mo=P2.mo===l.id;
   const res=op?'<div class="p2rs">'+D('ctx','ls','<span class="p2lb">Resumen:</span> '+esc(p2SumFull(l)))+'</div>':'';
   const more=op&&!RO?'<div class="lx"><button class="p2mo" data-p2="mo" data-id="'+l.id+'">M\u00e1s opciones <i class="cv">'+(mo?'\u25b4':'\u25be')+'</i></button>'+(mo?'<div class="p2mb">'+pn+chip+'</div>':'')+'</div>':'';
-  return '<div class="lc'+(op?' op':'')+(l.pin?' pinned':'')+'" data-id="'+l.id+'" data-c="'+c+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+'><div class="lt"><span class="ln">'+(c==='imp'?'<i class="p2st" aria-label="Importante">\u2605</i>':'')+'<b data-p2="ed" data-fld="idf" data-id="'+l.id+'">'+esc(p2Cap(p2Title(l)))+'</b>'+((P2.q||(P2.f&&P2.cat==='neu'))&&c!=='neu'&&c!=='imp'?'<i class="p2ct">'+(c==='bas'?'Basura':c==='imp'?'Importante':'Eliminado')+'</i>':'')+(p2New(l)?'<i class="p2nw">Nuevo</i>':'')+p2Sg(l)+p2Es(l)+(l.pin?'<svg class="pinic" viewBox="0 0 24 24" role="img" aria-label="Fijado">'+P2I.pin+'</svg>':'')+'</span>'+(op?'<small class="'+p2Age(l)+'">'+esc(p2Dt(p2Last(l)))+' <i class="cv">\u25b4</i></small>':'')+(op?'':p2Quick(l))+'</div>'+(op?'<div class="p2blk">'+res+'<div class="p2id">'+(String(p2real(l)||'').trim()?D('name','p2nm','<span class="p2lb">Nombre:</span> '+esc(p2real(l))):D('name','p2nm p2e','+ Nombre'))+(String(ub||'').trim()?D('ub','p2ub','<span class="p2lb">Lugar:</span> '+esc(ub)):'')+'</div>'+(l.tel&&!l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> '+esc(fmt(l.tel))+'</div>':(l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> sin n\u00famero todav\u00eda</div>':''))+'</div>':'')+(op?'<div class="lr">'+wa+'</div>':'')+(op?'<div class="la">'+mv+'</div>':'')+more+'</div>';
+  return '<div class="lc'+(op?' op':'')+(l.pin?' pinned':'')+'" data-id="'+l.id+'" data-c="'+c+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+'><div class="lt"><span class="ln">'+(c==='imp'?'<i class="p2st" aria-label="Importante">\u2605</i>':'')+p2At(l)+'<b data-p2="ed" data-fld="idf" data-id="'+l.id+'">'+esc(p2Cap(p2Title(l)))+'</b>'+((P2.q||(P2.f&&P2.cat==='neu'))&&c!=='neu'&&c!=='imp'?'<i class="p2ct">'+(c==='bas'?'Basura':c==='imp'?'Importante':'Eliminado')+'</i>':'')+(p2New(l)?'<i class="p2nw">Nuevo</i>':'')+p2Sg(l)+p2Es(l)+(l.pin?'<svg class="pinic" viewBox="0 0 24 24" role="img" aria-label="Fijado">'+P2I.pin+'</svg>':'')+'</span>'+(op?'<small class="'+p2Age(l)+'">'+esc(p2Dt(p2Last(l)))+' <i class="cv">\u25b4</i></small>':'')+(op?'':p2Quick(l))+'</div>'+(op?'<div class="p2blk">'+res+'<div class="p2id">'+(String(p2real(l)||'').trim()?D('name','p2nm','<span class="p2lb">Nombre:</span> '+esc(p2real(l))):D('name','p2nm p2e','+ Nombre'))+(String(ub||'').trim()?D('ub','p2ub','<span class="p2lb">Lugar:</span> '+esc(ub)):'')+'</div>'+(l.tel&&!l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> '+esc(fmt(l.tel))+'</div>':(l.ph?'<div class="p2tel"><span class="p2lb">N\u00famero:</span> sin n\u00famero todav\u00eda</div>':''))+'</div>':'')+(op?'<div class="lr">'+wa+'</div>':'')+(op?'<div class="la">'+mv+'</div>':'')+more+'</div>';
 }
 function p2Render(){try{espLoad()}catch(e){}try{insLoad()}catch(e){}
   const b=document.getElementById('p2b');if(!b)return;
@@ -2287,7 +2294,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v312';
+const APPV='v313';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2521,7 +2528,7 @@ function iaView(){
 document.addEventListener('click',e=>{
   const t=e.target.closest&&e.target.closest('[data-ia]');if(!t)return;
   if(t.dataset.ia==='chip')return iaAsk(t.dataset.q);
-  if(t.dataset.ia==='ref'){const tel=t.dataset.tel,l=S.leads.find(x=>x.tel===tel);if(l)return p2Chat(l);P2.tmp={id:'tmp'+tel,tel:tel,name:t.dataset.nm||'',own:ME,c:0};p2Chat(P2.tmp)}
+  if(t.dataset.ia==='ref'){const tel=t.dataset.tel,l=S.leads.find(x=>x.tel===tel);if(l)return p2Chat(l);P2.tmp={id:'tmp'+tel,tel:tel,name:t.dataset.nm||'',own:lown(ME),c:0};p2Chat(P2.tmp)}
 });
 function p2Close(){p2TlClose();const w=document.getElementById('p2chat');if(w)w.remove();document.body.classList.remove('p2lock')}
 const TL0=[{id:'d1',k:'frase',t:'¿Te queda venir mañana?',x:'¿Te queda venir mañana a la sucursal?'},{id:'d2',k:'frase',t:'Regalo con mi jefe',x:'Hablé con mi jefe y te tenemos un regalo. Puedes venir a la sucursal a verlo, ¿te queda mañana?'},{id:'d3',k:'frase',t:'¿Qué día te queda?',x:'{nombre}, ¿qué día te queda mejor para pasar a la sucursal?'},{id:'d4',k:'frase',t:'Seguimiento',x:'Hola {nombre}, ¿pudiste ver las opciones que te mandé? Quedo atento.'}];
@@ -2561,6 +2568,7 @@ document.addEventListener('click',e=>{
   if(!t){const cd=e.target.closest&&e.target.closest('.lc');if(cd&&!e.target.closest('button,a,.nm'))p2Tog(cd.dataset.id);return}
   const a=t.dataset.p2,id=t.dataset.id,l=id?(S.leads.find(x=>x.id===id)||(P2.tmp&&P2.tmp.id===id?P2.tmp:null)):null;
   if(a==='cat'){P2.dflt=0;P2.auto=0;P2.f=null;P2.stay={};P2.ed=0;P2.open=null;P2.ph=null;P2.fm=0;P2.q='';P2.sq=0;P2.cat=(t.dataset.v===P2.cat&&P2.cat!=='neu')?'neu':t.dataset.v;P2.lim=50;P2.eli=0;p2Render();return p2Act()}
+  if(a==='at'){if(!l||RO)return;const T=ATN[l.own];if(!T)return;const ks=Object.keys(T);l.at=ks[(ks.indexOf(l.at)+1)%ks.length];l.atm=1;save();toast('Atiende '+T[l.at][0],1);return p2Re(l.id)}
   if(a==='elis'){P2.eli=P2.eli?0:1;return p2Render()}
   if(a==='fab')return p2Add();
   if(a==='agenda')return agOpen();
@@ -2603,7 +2611,7 @@ function render(){
   p2Refresh();
   wake();
   document.getElementById('brand').innerHTML=brand();
-  if(!ADMIN&&AG.includes(ME))S.ag=ME;
+  if(!ADMIN&&AG.includes(ME))S.ag=lown(ME);
   document.getElementById('ag').innerHTML=`${ADMIN?agBar():'<div class="tabs"></div>'}<button class="newb mapb" id="mapbtn">Cambaceo</button><button class="newb" id="newbtn">+ Lead</button>`;
   const L=mine();
   document.getElementById('tot').innerHTML=GRID.map(g=>{const n=g.id==='cartera'?L.length:L.filter(l=>inA(l,g.id)).length;
@@ -2798,7 +2806,7 @@ document.addEventListener('click',e=>{
   const key=c.dataset.g+':'+c.dataset.id;
   if(b.classList.contains('row')){open=open===key?null:key;return render()}
   const l=S.leads.find(x=>x.id===c.dataset.id),a=b.dataset.a;
-  if(l&&A[a]){const go=()=>{undo=JSON.stringify(S);UNDO_ADD=false;A[a](l)};if(FREEA.has(a)||(!NEEDPIN.has(a)&&l.own===ME&&(NONIP||l.ph||Date.now()-(l.c||0)<1800000)))go();else{NIPNEXT='hacer ese cambio';needFull(go)}}
+  if(l&&A[a]){const go=()=>{undo=JSON.stringify(S);UNDO_ADD=false;A[a](l)};if(FREEA.has(a)||(!NEEDPIN.has(a)&&l.own===lown(ME)&&(NONIP||l.ph||Date.now()-(l.c||0)<1800000)))go();else{NIPNEXT='hacer ese cambio';needFull(go)}}
 });
 document.addEventListener('input',e=>{
   const t=e.target;if(!sheet)return;
@@ -2926,7 +2934,7 @@ function showLogin(msg){
 function lgDraw(){const pi=document.getElementById('pin'),d=document.getElementById('dots');if(!pi||!d)return;const v=pi.value.length,n=Math.max(4,v);d.innerHTML=Array.from({length:n},(_,i)=>`<i class="${i<v?'f':''}"></i>`).join('')}
 function lgKey(k){const pi=document.getElementById('pin');if(!pi)return;if(k==='go')return doLogin();let v=pi.value;if(k==='del')v=v.slice(0,-1);else if(v.length<8)v+=k;pi.value=v;document.getElementById('le').textContent='';lgDraw();if(k!=='del'){const ex=LMODE==='enter'?(+lget('crm-pl-'+LU)||LPL||0):LMODE==='repeat'?LFIRST.length:0;if(ex&&v.length===ex)doLogin()}}
 document.addEventListener('keydown',ev=>{const L=document.getElementById('login');if(!L||L.style.display==='none'||!document.getElementById('pin'))return;if(/^\d$/.test(ev.key))lgKey(ev.key);else if(ev.key==='Backspace')lgKey('del');else if(ev.key==='Enter')lgKey('go')});
-function finishBoot(){document.getElementById('login').style.display='none';ready=true;pcRender();ROLE=roleOf(ME);LR=ROLE;lset('crm-role',LR);bkpSet();document.body.classList.toggle('ro',RO);if(AG.includes(ME))S.ag=ME;if(ME==='Fer'&&ROLE==='vendedor'){const sv=lget('crm-p2ag');if(sv&&AG.includes(sv))S.ag=sv}if(ROLE==='director'&&S.ag==='Fer')S.ag='Lerma Zayuri';const rp=pdRestore();render();navInit();try{asisFlush()}catch(e){}try{asPing(1)}catch(e){}if(rp&&!RO){toast('Recuperé '+rp+(rp===1?' cambio':' cambios')+' que no se habían enviado; los mando ahora.',1);push()}}
+function finishBoot(){document.getElementById('login').style.display='none';ready=true;pcRender();ROLE=roleOf(ME);LR=ROLE;lset('crm-role',LR);bkpSet();document.body.classList.toggle('ro',RO);if(AG.includes(ME))S.ag=lown(ME);if(ME==='Fer'&&ROLE==='vendedor'){const sv=lget('crm-p2ag');if(sv&&AG.includes(sv))S.ag=sv}if(ROLE==='director'&&S.ag==='Fer')S.ag='Lerma Zayuri';const rp=pdRestore();render();navInit();try{asisFlush()}catch(e){}try{asPing(1)}catch(e){}if(rp&&!RO){toast('Recuperé '+rp+(rp===1?' cambio':' cambios')+' que no se habían enviado; los mando ahora.',1);push()}}
 async function doLogin(){
   const pin=document.getElementById('pin').value.trim(),e=document.getElementById('le');if(document.getElementById('dots')&&document.getElementById('dots').dataset.busy)return;
   if(!LU){return}
