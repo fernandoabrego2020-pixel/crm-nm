@@ -770,15 +770,9 @@ $('rkBtn').addEventListener('click',()=>{const L=[...P].sort((a,b)=>b.coins-a.co
 $('xBtn').addEventListener('click',()=>sheet.classList.remove('open'));
 sheet.addEventListener('click',e=>{if(e.target===sheet)sheet.classList.remove('open')});
 
-/* ---------- horario 5 a 6 pm ---------- */
+/* ---------- siempre abierto (antes solo de 5 a 6 pm) ---------- */
 let forced=false,taps=0;
-function clockTick(){
- const n=new Date(),open=forced||n.getHours()===17;
- if(open){$('left').textContent=forced&&n.getHours()!==17?'':(60-n.getMinutes())+' min'}
- else{const t=new Date(n);t.setHours(17,0,0,0);if(t<=n)t.setDate(t.getDate()+1);const m=Math.ceil((t-n)/60000);$('opens').textContent='Faltan '+(m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'}
- if(!open&&phase!=='bet'&&phase!=='done')return;
- document.body.classList.toggle('shut',!open);
-}
+function clockTick(){$('left').textContent='';document.body.classList.remove('shut')}
 $('sign').addEventListener('click',()=>{if(++taps>=5){forced=true;clockTick()}});
 newShoe();P.forEach(render);applyPresence();renderD();setJack();setCtl('bet');clockTick();setInterval(clockTick,20000);
 }}

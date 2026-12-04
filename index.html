@@ -2287,7 +2287,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v310';
+const APPV='v311';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5248,7 +5248,7 @@ function masView(){
   const ch='<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',ex='<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>';
   const L=(t,h)=>'<a class="mxt" target="_blank" rel="noopener" href="'+h+'"><span>'+t+'</span>'+ex+'</a>';
   const N=(t,v)=>'<button class="mxt" data-nv="'+v+'"><span>'+t+'</span></button>';
-  const TAIL=ME==='Fer'?[]:['<button class="mxt" id="mlo2"><span>Cerrar sesión</span></button>'];
+  const TAIL=(ME==='Fer'?[]:['<button class="mxt" id="mlo2"><span>Cerrar sesión</span></button>']).concat(['<button class="mxt" id="casago"><span>Trabajar</span></button>']);
   const G=a=>'<div class="mxg">'+a.concat(TAIL).join('')+'</div>';
   const ANAT=[N('Ana','ana')],QJT='<button class="mxt" data-nv="quejas"><span>Quejas</span><i class="qjb"'+(QJ.nw?'':' hidden')+'>'+(QJ.nw||'')+'</i></button>';
   try{pfTi()}catch(e){}
@@ -5259,7 +5259,7 @@ function masView(){
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
-  m.innerHTML='<div class="in p2">'+h+'<div style="text-align:center;color:#8a99a3;font-size:12px;margin:18px 0 6px">CRM '+APPV+'</div><div class="mxg" style="margin-bottom:18px"><button class="mxt" id="casago" style="grid-column:1\x2F-1;height:64px"><span>Trabajar</span></button></div></div>';
+  m.innerHTML='<div class="in p2">'+h+'<div style="text-align:center;color:#8a99a3;font-size:12px;margin:18px 0 6px">CRM '+APPV+'</div></div>';
   m.style.display='block';try{asDot();asPing()}catch(e){}
 }
 
@@ -5922,7 +5922,7 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
   if(t.closest('#casago')){casaOpen();return}
   const a=t.closest('a[href]');if(a){const m=String(a.getAttribute('href')||'').match(/wa\.me\/52(\d{10})(?!\d)/);if(m)casaEarn('wa',m[1])}},true);
 (function casaBoot(){if(!ready||!TOK){setTimeout(casaBoot,3000);return}casaGet()})();
-setInterval(()=>{const d=new Date(),h=d.getHours(),hot=h===17||(h===16&&d.getMinutes()>=55);CASA.q++;if(hot||CASA.q%5===0)casaPing()},60000);
+setInterval(()=>{if(Date.now()-lastAct<12e4)casaPing()},120000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)casaPush();else setTimeout(casaPing,2000)});
 function chkVer(){try{if(REG.on||document.body.classList.contains('mxon')||document.getElementById('mxup')||document.getElementById('agw')||document.getElementById('casaw')||['tvent','seg','asis'].indexOf(CUR)>=0||document.getElementById('p2chat')||document.getElementById('asc')||sheet)return;{const pm=document.getElementById('pm');if(pm&&pm.style.display==='flex')return}const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const APPV='(v\d+)'/);if(m&&m[1]!==APPV&&!sessionStorage.getItem('crm-rl'+m[1])){sessionStorage.setItem('crm-rl'+m[1],'1');location.replace(location.pathname+'?v='+m[1].slice(1)+location.hash)}}).catch(()=>{})}catch(e){}}
 setTimeout(chkVer,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(chkVer,500)});
