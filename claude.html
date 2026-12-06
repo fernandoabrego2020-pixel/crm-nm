@@ -44,15 +44,14 @@ code{display:inline-block;margin-top:14px;padding:10px 14px;border-radius:12px;b
 var WA='https://wa.me/527226129286?text='+encodeURIComponent('Listo: Claude ya está instalado en la compu de SICAR.');
 var S=[
  {t:'Usa la compu de SICAR',p:'Windows 10 o más nuevo.'},
- {t:'Descarga Claude',p:'Elige Windows.',a:['Descargar','https://claude.com/download']},
- {t:'Instálalo',p:'Abre el archivo descargado y sigue los pasos.'},
+ {t:'Descarga el instalador',p:'Un solo archivo hace todo.',a:['Descargar','instalar-claude-novamotos.bat']},
+ {t:'Ábrelo',p:'Si Windows avisa:',c:'Más información › Ejecutar de todos modos'},
+ {t:'Pica Sí',p:'Cuando pida permiso de administrador.'},
+ {t:'Espera',p:'Se instala solo y abre SICAR y Claude.'},
  {t:'Inicia sesión',p:'Con la cuenta que te dé Fer.'},
  {t:'Activa el control',p:'En Claude:',c:'Settings › Capabilities › Enable computer use'},
  {t:'¿No aparece?',p:'Búscalo aquí:',c:'Settings › System › This computer'},
- {t:'Abre SICAR',p:'Con sesión iniciada. Déjalo abierto.'},
- {t:'Abre Claude como administrador',p:'Clic derecho en Claude:',c:'Ejecutar como administrador'},
- {t:'Que no se duerma',p:'En Windows:',c:'Energía › Suspender: Nunca'},
- {t:'Listo',p:'Deja Claude y SICAR abiertos siempre.',a:['Avisar a Fer',WA,'wa'],ok:1}
+ {t:'Listo',p:'Desde ahora SICAR y Claude abren solos.',a:['Avisar a Fer',WA,'wa'],ok:1}
 ];
 var i=0;try{i=Math.min(+localStorage.getItem('crm-claude-paso')||0,S.length-1)}catch(e){}
 var st=document.getElementById('st'),dots=document.getElementById('dots'),bk=document.getElementById('bk'),nx=document.getElementById('nx');
@@ -60,7 +59,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(m){return{'&':'&amp;
 function draw(){
   var s=S[i],h='<div class="n'+(s.ok?' ok':'')+'">'+(s.ok?'✓':(i+1))+'</div><h1>'+esc(s.t)+'</h1><p>'+esc(s.p)+'</p>';
   if(s.c)h+='<code>'+esc(s.c)+'</code>';
-  if(s.a)h+='<a class="go'+(s.a[2]?' '+s.a[2]:'')+'" href="'+s.a[1]+'" target="_blank" rel="noopener">'+esc(s.a[0])+'</a>';
+  if(s.a)h+='<a class="go'+(s.a[2]?' '+s.a[2]:'')+'" href="'+s.a[1]+'"'+(s.a[2]?' target="_blank" rel="noopener"':' download')+'>'+esc(s.a[0])+'</a>';
   st.innerHTML=h;
   dots.innerHTML=S.map(function(_,k){return'<i'+(k===i?' class="on"':'')+'></i>'}).join('');
   bk.hidden=i===0;nx.textContent=i===S.length-1?'Inicio':'Siguiente';
