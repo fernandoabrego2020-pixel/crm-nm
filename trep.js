@@ -1448,7 +1448,14 @@ function juntar(el, cfg) {
     if (!Object.keys(S.fechas).length) throw new Error("Ese no es el maestro.");
     S.maestro = { nombre, u8 };
   }
-  async function elegirMaestro(f) { await trabajar("Cargando…", async () => ponerMaestro(new Uint8Array(await f.arrayBuffer()), f.name)); }
+  // lo que se sube aquí se guarda en el CRM: el maestro para la próxima vez y cada Repventas también para Tramitar reporte
+  async function elegirMaestro(f) {
+    await trabajar("Cargando…", async () => {
+      const u8 = new Uint8Array(await f.arrayBuffer()); await ponerMaestro(u8, f.name);
+      S.ocupado = "Guardando maestro…"; pintar();
+      try { await subir("maestro", f.name, u8, "subido"); } catch (e) { throw new Error("No se guardó el maestro. Súbelo otra vez."); }
+    });
+  }
   async function elegirRep(f, para) {
     await trabajar("Cargando…", async () => {
       await cargar("XLSX"); const u8 = new Uint8Array(await f.arrayBuffer()), x = fechaDe(u8);
@@ -1456,6 +1463,8 @@ function juntar(el, cfg) {
       if (para && x.suc && x.suc !== para) throw new Error(`Ese Repventas es de ${SUCS[x.suc] || x.suc}.`);
       const k = para || x.suc; if (!k || !SUCS[k]) throw new Error("No sé de qué sucursal es.");
       S.reps[k] = { nombre: f.name, u8, fecha: x.fecha };
+      S.ocupado = "Guardando " + (SUCS[k] || k) + "…"; pintar();
+      try { await subir(k, f.name, u8, "subido"); } catch (e) { throw new Error(`No se guardó ${SUCS[k] || k}. Súbelo otra vez.`); }
     });
   }
   async function hacer() {
