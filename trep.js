@@ -1166,6 +1166,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM
 const LIBS = {
   XLSX: "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
   JSZip: "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
+  ExcelJS: "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js",
 };
 const PARTE = 1500000;                                   // tamaño de cada envío al servidor (caracteres base64)
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -1639,5 +1640,162 @@ function juntar(el, cfg) {
   arranque();
   return { estado: () => S, subirMaestro: elegirMaestro, subirRep: elegirRep };
 }
-root.TREP = { montar, juntar };
+/* ---------------- Tramitar facturas: fotos de tickets → robot factura → XML/PDF desde el correo → reporte de reembolso ----------------
+ * TREP.facturas(elemento, { api, nombre, fer, quien(n) }) · mismo estilo que Tramitar reporte. */
+function facturas(el, cfg) {
+  if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
+  const S = { t: [], robot: 0, sube: "", err: "", ocupado: false, gasto: null };
+  const yo = {}; el._trp = yo;
+  const fechaTxt = (s) => { if (!s) return ""; const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.getDate() + " " + MESES[d.getMonth()]; };
+  const bajar = (nombre, u8, mime) => { const url = URL.createObjectURL(new Blob([u8], { type: mime || "application/octet-stream" })); const a = h("a", { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+  async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.robot = r.robot || 0; } } catch (e) { /* sin conexión */ } pintar(); }
+  const jpg = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(im.src); ok(c.toDataURL("image/jpeg", 0.8).split(",")[1]); }; im.onerror = no; im.src = URL.createObjectURL(f); });
+  async function subir(fs) {
+    if (!fs.length || S.sube) return; let ok = 0; S.err = "";
+    for (let n = 0; n < fs.length; n++) { S.sube = `Subiendo ${n + 1} de ${fs.length}`; pintar(); try { const r = await cfg.api("tfac_up", { b: await jpg(fs[n]) }); if (r && r.ok) ok++; } catch (e) { /* sigue con las demás */ } }
+    S.sube = ""; if (ok < fs.length) S.err = `${fs.length - ok} no se subieron. Intenta otra vez.`;
+    await cargarLista();
+  }
+  // archivos que ya se tenían: XML/PDF de facturas (se juntan por nombre) o un reporte de reembolso en Excel
+  const leerB64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
+  async function agregarArchivos(fs) {
+    S.err = ""; let n = 0, mal = 0;
+    const base = (f) => f.name.replace(/\.[^.]+$/, "").toLowerCase(), grupos = new Map();
+    for (const f of fs) {
+      if (/\.xlsx?$/i.test(f.name)) { S.sube = "Leyendo " + f.name; pintar(); try { n += await importarExcel(f); } catch (e) { mal++; } continue; }
+      if (!/\.(xml|pdf)$/i.test(f.name)) { mal++; continue; }
+      const g = grupos.get(base(f)) || {}; g[/\.xml$/i.test(f.name) ? "xml" : "pdf"] = f; grupos.set(base(f), g);
+    }
+    let i = 0;
+    for (const g of grupos.values()) {
+      S.sube = `Subiendo ${++i} de ${grupos.size}`; pintar();
+      try {
+        const q = {}; if (g.xml) { q.xml = await leerB64(g.xml); q.nxml = g.xml.name; } if (g.pdf) { q.pdf = await leerB64(g.pdf); q.npdf = g.pdf.name; }
+        if (!g.xml) { const m = prompt("Monto de " + g.pdf.name, ""); if (m === null) continue; q.monto = String(m).replace(/[^\d.]/g, ""); }
+        const r = await cfg.api("tfac_cfdi_up", q); if (r && r.ok) n++; else mal++;
+      } catch (e) { mal++; }
+    }
+    S.sube = ""; if (mal) S.err = `${mal} archivo${mal > 1 ? "s" : ""} no se pudo${mal > 1 ? "eron" : ""} agregar.`;
+    await cargarLista();
+  }
+  // reporte de reembolso (el mismo formato): CON FACTURA -> facturado, SIN FACTURA -> sin factura con su motivo
+  async function importarExcel(f) {
+    const XLSX = await cargar("XLSX"), wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" });   // fechas como número de Excel (sin corrimiento de zona)
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
+    let modo = null, n = 0;
+    for (const r of rows) {
+      const txt = r.map((x) => String(x ?? "")).join(" ").toUpperCase();
+      if (/CON FACTURA/.test(txt) && !/SIN FACTURA:/.test(txt)) { modo = "facturado"; continue; }
+      if (/^\s*SIN FACTURA\s*$/.test(r.filter((x) => x !== null).map(String).join(" ").toUpperCase())) { modo = "no"; continue; }
+      if (!modo || /^\s*(FECHA|TOTAL|TOTALES)\b/i.test(String(r[0] ?? ""))) continue;
+      const monto = r.slice(1, 4).find((x) => typeof x === "number");
+      if (monto === undefined || typeof r[0] !== "number") continue;
+      const fecha = new Date(Math.round((Math.floor(r[0] + 1e-6) - 25569) * 864e5));
+      const nums = r.findIndex((x) => x === monto), txtc = r.slice(nums + 1).map((x) => (x === null ? "" : String(x).trim()));
+      const nota = txtc.find((x) => /^SIN FACTURA:/i.test(x)) || "";
+      const q = { estado: modo, fecha: fecha.toISOString().slice(0, 10), monto, articulo: txtc[0] || "", factura: modo === "facturado" ? txtc[1] || "" : "", emisor: txtc[2] || "", motivo: nota.replace(/^SIN FACTURA:\s*/i, "") };
+      const x = await cfg.api("tfac_add", q).catch(() => null); if (x && x.ok) n++;
+    }
+    if (!n) throw new Error("vacio");
+    return n;
+  }
+  async function guardarGasto(g) {
+    const monto = String(g.monto || "").replace(/[^\d.]/g, "");
+    if (!monto || !(+monto > 0)) { S.err = "Pon el monto."; pintar(); return; }
+    S.ocupado = "Guardando…"; S.err = ""; pintar();
+    const r = await cfg.api("tfac_add", { estado: "no", monto, fecha: g.fecha, articulo: g.articulo, emisor: g.emisor, motivo: g.motivo || "Sin comprobante" }).catch(() => null);
+    S.ocupado = false; if (r && r.ok) { S.gasto = null; await cargarLista(); } else { S.err = "No se guardó. Intenta otra vez."; pintar(); }
+  }
+  async function archivoDe(id, tipo) {
+    try { const r = await cfg.api("tfac_cfdi", { id, tipo }); if (!r || !r.ok) throw 0; bajar(r.nombre, deB64(r.b), r.mime); } catch (e) { S.err = "No se pudo bajar."; pintar(); }
+  }
+  async function quitar(id) { if (!confirm("¿Quitar este ticket?")) return; await cfg.api("tfac_borrar", { id }).catch(() => null); cargarLista(); }
+  async function reporte() {
+    let lista = S.t.filter((x) => !x.reporte && x.estado !== "pendiente" && x.estado !== "reintentar"), marca = true;
+    if (!lista.length) { const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0)); lista = S.t.filter((x) => x.reporte && x.reporte === ult); marca = false; }
+    if (!lista.length) return;
+    S.ocupado = "Armando reporte…"; pintar();
+    try {
+      const X = await cargar("ExcelJS"), wb = new X.Workbook(), ws = wb.addWorksheet("Reembolso", { pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+      ws.columns = [{ width: 11 }, { width: 3 }, { width: 11 }, { width: 22 }, { width: 26 }, { width: 30 }, { width: 70 }];
+      const borde = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } }, mon = "#,##0.00", f9 = { size: 9 };
+      const ord = (a, b) => String(a.fecha).localeCompare(String(b.fecha));
+      const con = lista.filter((x) => x.estado === "facturado").sort(ord), sin = lista.filter((x) => x.estado !== "facturado").sort(ord);
+      const fecha = (s) => { const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d; };
+      let r = 1;
+      const bloque = (titulo, xs, nota) => {
+        ws.getCell(r, 2).value = titulo; ws.getCell(r, 2).font = f9; r++;
+        ["FECHA", "", "MONTO", "ARTICULO", "FACTURA", "EMISOR"].forEach((t, i) => { const c = ws.getCell(r, i + 1); c.value = t; c.font = f9; c.border = { bottom: { style: "thin" } }; }); r++;
+        const ini = r;
+        xs.forEach((x) => {
+          [fecha(x.fecha), "$", x.monto == null ? 0 : Number(x.monto), x.articulo || "", nota ? "NO" : x.factura || "", x.emisor || ""].forEach((v, i) => {
+            const c = ws.getCell(r, i + 1); c.value = v; c.border = borde; c.font = f9;
+            if (i === 0) { c.numFmt = "dd/mm/yy"; c.alignment = { horizontal: "right" }; } if (i === 2) c.numFmt = mon; if (i === 3 || i === 4) c.alignment = { horizontal: "center" };
+          });
+          if (nota) { const c = ws.getCell(r, 7); c.value = "SIN FACTURA: " + String(x.motivo || "").toUpperCase(); c.font = f9; }
+          r++;
+        });
+        if (!xs.length) { for (let i = 1; i <= 6; i++) ws.getCell(r, i).border = borde; r++; }
+        const tot = r; ws.getCell(r, 1).value = "TOTAL"; ws.getCell(r, 2).value = "$";
+        ws.getCell(r, 3).value = { formula: `SUM(C${ini}:C${r - 1})`, result: xs.reduce((s, x) => s + (Number(x.monto) || 0), 0) }; ws.getCell(r, 3).numFmt = mon;
+        [1, 2, 3].forEach((i) => { ws.getCell(r, i).border = borde; ws.getCell(r, i).font = f9; }); r += 3; return tot;
+      };
+      const t1 = bloque("CON FACTURA", con, false), t2 = bloque("SIN FACTURA", sin, true);
+      r -= 1; const tot = con.concat(sin).reduce((s, x) => s + (Number(x.monto) || 0), 0), pesos = '"$"#,##0.00;-"$"#,##0.00;"$ -"';
+      ws.getCell(r, 1).value = "TOTALES"; ws.getCell(r, 2).value = "$"; ws.getCell(r, 3).value = { formula: `C${t1}+C${t2}`, result: tot }; ws.getCell(r, 3).numFmt = mon;
+      ws.getCell(r - 1, 5).value = "FONDO"; ws.getCell(r - 1, 6).value = 0; ws.getCell(r - 1, 6).numFmt = pesos;
+      ws.getCell(r, 5).value = "DISPONIBLE"; ws.getCell(r, 6).value = { formula: `F${r - 1}-C${r}`, result: -tot }; ws.getCell(r, 6).numFmt = pesos;
+      [[r - 1, 5], [r - 1, 6], [r, 5], [r, 6]].forEach(([y, x]) => { const c = ws.getCell(y, x); c.border = borde; c.font = f9; c.alignment = { horizontal: "center" }; });
+      [1, 2, 3].forEach((i) => { ws.getCell(r, i).font = f9; });
+      const hoy = new Date(), buf = await wb.xlsx.writeBuffer();
+      bajar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      if (marca) await cfg.api("tfac_reporte", { ids: lista.map((x) => x.id) }).catch(() => null);
+      S.ocupado = false; await cargarLista();
+    } catch (e) { S.ocupado = false; S.err = "No se pudo armar el reporte."; pintar(); }
+  }
+  function pintar() {
+    if (el._trp !== yo) return;
+    const nuevos = S.t.filter((x) => !x.reporte), listos = nuevos.filter((x) => x.estado !== "pendiente" && x.estado !== "reintentar");
+    const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0));
+    const fi = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (e) => e.target.files.length && subir([...e.target.files]) });
+    const n = nuevos.length;
+    const caja = h("div", { class: "ar" },
+      h("div", { class: "pl" + (n ? " ok" : " no") }, h("span", {}, S.sube || (n ? `Tickets ${n}` : "Tickets")), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.sube ? "…" : n ? "✓" : "+")),
+      h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, onclick: () => { fi.value = ""; fi.click(); } }, "Subir"));
+    const fa = h("input", { type: "file", accept: ".xml,.pdf,.xlsx,.xls", multiple: true, hidden: true, onchange: (e) => e.target.files.length && agregarArchivos([...e.target.files]) });
+    const extras = h("div", { style: "display:flex;justify-content:flex-end;gap:18px;margin-top:-4px" },
+      h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, style: "min-height:36px", onclick: () => { fa.value = ""; fa.click(); } }, "+ archivo"),
+      h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, style: "min-height:36px", onclick: () => { S.gasto = S.gasto ? null : { fecha: new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10) }; pintar(); } }, "+ gasto"));
+    let forma = null;
+    if (S.gasto) {
+      const g = S.gasto, inp = (k, ph, tipo) => h("input", { type: tipo || "text", value: g[k] || "", placeholder: ph, "aria-label": ph, inputmode: k === "monto" ? "decimal" : null, style: "width:100%;font-size:16px;padding:10px;border:1px solid var(--trp-ln);border-radius:10px;background:var(--trp-card);color:inherit", oninput: (e) => { g[k] = e.target.value; } });
+      forma = h("div", { class: "ls", style: "padding:12px;display:flex;flex-direction:column;gap:8px" },
+        inp("monto", "Monto"), inp("articulo", "Qué fue (ej. GASOLINA)"), inp("emisor", "Dónde (ej. FLETERO)"), inp("fecha", "Fecha", "date"), inp("motivo", "Por qué no hay factura"),
+        h("button", { class: "big", type: "button", style: "min-height:46px;margin-top:4px", disabled: !!S.ocupado, onclick: () => guardarGasto(g) }, "Guardar"));
+    }
+    const mini = (txt, on) => h("button", { class: "cb", type: "button", style: "min-height:36px;font-size:13px;padding:0 0 0 8px", onclick: on }, txt);
+    const estado = (x) => x.estado === "facturado"
+      ? (x.pdf || x.xml ? [h("small", { style: "margin:0;color:#1f9d55;font-weight:700" }, "✓"), x.pdf ? mini("PDF", () => archivoDe(x.id, "pdf")) : null, x.xml ? mini("XML", () => archivoDe(x.id, "xml")) : null]
+        : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "✓ En camino")])
+      : x.estado === "no" ? [h("small", { style: "margin:0;color:#c2372b;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
+      : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "En fila")];
+    const conQuitar = (x, partes) => (x.estado === "pendiente" || !x.foto ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Quitar", style: "min-height:36px;font-size:20px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => quitar(x.id) }, "×")]) : partes);
+    const filas = nuevos.map((x) => h("div", { class: "it", style: "min-height:52px;padding:6px 0 6px 4px;cursor:default;gap:6px" },
+      h("span", { class: "tx1", style: x.foto ? "cursor:pointer" : null, onclick: () => x.foto && archivoDe(x.id, "foto") },
+        h("b", { style: "font-weight:500" }, x.emisor || "Ticket"),
+        h("small", { style: "display:block;margin:0;color:var(--trp-mu);white-space:nowrap" }, (fechaTxt(x.fecha) || fechaTxt(new Date(x.subido).toISOString())) + (x.monto != null && !isNaN(x.monto) ? " · $" + Number(x.monto).toFixed(2) : "") + (cfg.fer && cfg.quien && x.por !== "Fer" ? " · " + cfg.quien(x.por) : ""))),
+      ...conQuitar(x, estado(x))));
+    const robot = S.robot ? h("p", { class: "msg", style: "font-size:12px;margin-top:6px" }, "Ana revisó: " + new Date(S.robot).toLocaleString("es-MX", { weekday: "short", hour: "2-digit", minute: "2-digit" })) : null;
+    el.replaceChildren(h("div", { class: "trp centro" },
+      h("p", { class: "msg", style: "margin:0 0 6px;font-size:15px;line-height:1.35" }, "Sube foto de los tickets, Ana los factura y aquí descargas la factura."),
+      caja, fi, extras, fa, forma,
+      filas.length ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
+      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
+      robot));
+  }
+  pintar(); cargarLista();
+  return { estado: () => S };
+}
+root.TREP = { montar, juntar, facturas };
 })(typeof window !== "undefined" ? window : globalThis);
