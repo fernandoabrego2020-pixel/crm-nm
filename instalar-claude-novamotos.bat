@@ -5,7 +5,7 @@ exit /b
 #PS#
 # ===== Novamotos: instala Claude y deja SICAR + Claude abriendo solos =====
 # Hace: 1) pide admin 2) descarga Claude de claude.ai 3) lo instala
-# 4) tarea al iniciar sesion: abre SICAR y luego Claude como administrador
+# 4) tarea al iniciar sesion: abre Claude como administrador y luego SICAR
 # 5) la compu no se duerme 6) abre todo para iniciar sesion
 $ErrorActionPreference = 'Continue'
 function Paso($t){ Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
@@ -83,11 +83,12 @@ $arranque = Join-Path $dir 'arranque.ps1'
 @"
 `$sicar = '$sicar'
 `$claude = '$claude'
-if (`$sicar -and (Test-Path `$sicar)) { Start-Process -FilePath `$sicar; Start-Sleep -Seconds 40 }
-if (-not (Get-Process -Name 'claude' -ErrorAction SilentlyContinue)) { Start-Process -FilePath `$claude }
+# Primero Claude (como admin), luego SICAR
+if (-not (Get-Process -Name 'claude' -ErrorAction SilentlyContinue)) { Start-Process -FilePath `$claude; Start-Sleep -Seconds 25 }
+if (`$sicar -and (Test-Path `$sicar) -and -not (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue)) { Start-Process -FilePath `$sicar }
 "@ | Set-Content -Path $arranque -Encoding UTF8
 
-Paso "Creando el arranque automatico (SICAR y luego Claude como administrador)..."
+Paso "Creando el arranque automatico (Claude como administrador y luego SICAR)..."
 $usuario = "$env:USERDOMAIN\$env:USERNAME"
 $acc = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$arranque`""
 $trg = New-ScheduledTaskTrigger -AtLogOn -User $usuario
@@ -105,14 +106,20 @@ powercfg /change standby-timeout-ac 0
 powercfg /change hibernate-timeout-ac 0
 
 # 6) Abrir todo ya
-Paso "Abriendo SICAR y Claude..."
+Paso "Abriendo Claude y luego SICAR..."
+if (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue) { Write-Host 'SICAR ya esta abierto. Cierralo (guarda lo pendiente) para que abra despues de Claude.' -ForegroundColor Yellow; Read-Host 'Cuando lo cierres, pica Enter' }
 Get-Process -Name 'claude' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Process -FilePath 'schtasks.exe' -ArgumentList '/run /tn "Novamotos - SICAR y Claude"' -WindowStyle Hidden
 
+$correo = 'cq9876sknr@privaterelay.appleid.com'
+try { Set-Clipboard -Value $correo } catch {}
 Write-Host ''
 Write-Host '==========================================' -ForegroundColor Green
 Write-Host ' LISTO. Falta solo:' -ForegroundColor Green
-Write-Host ' 1. Iniciar sesion en Claude (Fer)' -ForegroundColor Green
-Write-Host ' 2. Settings > Capabilities > Enable computer use' -ForegroundColor Green
+Write-Host ' 1. En Claude: "Continuar con correo" y pega (Ctrl+V)' -ForegroundColor Green
+Write-Host "    $correo" -ForegroundColor Green
+Write-Host ' 2. Escribe el codigo que te pase Fer' -ForegroundColor Green
+Write-Host ' 3. Settings > Capabilities > Enable computer use' -ForegroundColor Green
+Write-Host '    (si no sale: Settings > System)' -ForegroundColor Green
 Write-Host '==========================================' -ForegroundColor Green
 Read-Host 'Enter para cerrar'

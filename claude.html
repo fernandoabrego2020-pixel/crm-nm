@@ -43,15 +43,12 @@ code{display:inline-block;margin-top:14px;padding:10px 14px;border-radius:12px;b
    Una cosa por pantalla, maximo ~15 palabras. */
 var WA='https://wa.me/527226129286?text='+encodeURIComponent('Listo: Claude ya está instalado en la compu de SICAR.');
 var S=[
- {t:'Usa la compu de SICAR',p:'Windows 10 o más nuevo.'},
- {t:'Descarga el instalador',p:'Un solo archivo hace todo.',a:['Descargar','instalar-claude-novamotos.bat']},
+ {t:'Descarga el instalador',p:'En la compu de SICAR.',a:['Descargar','instalar-claude-novamotos.bat']},
  {t:'Ábrelo',p:'Si Windows avisa:',c:'Más información › Ejecutar de todos modos'},
- {t:'Pica Sí',p:'Cuando pida permiso de administrador.'},
- {t:'Espera',p:'Se instala solo y abre SICAR y Claude.'},
- {t:'Inicia sesión',p:'Con la cuenta que te dé Fer.'},
- {t:'Activa el control',p:'En Claude:',c:'Settings › Capabilities › Enable computer use'},
- {t:'¿No aparece?',p:'Búscalo aquí:',c:'Settings › System › This computer'},
- {t:'Listo',p:'Desde ahora SICAR y Claude abren solos.',a:['Avisar a Fer',WA,'wa'],ok:1}
+ {t:'Pica Sí',p:'Se instala solo y abre Claude y SICAR.'},
+ {t:'Inicia sesión',p:'"Continuar con correo", pega (Ctrl+V) y pide el código a Fer.'},
+ {t:'Activa el control',p:'En Claude (o en Settings › System):',c:'Settings › Capabilities › Enable computer use'},
+ {t:'Listo',p:'Desde ahora Claude y SICAR abren solos.',a:['Avisar a Fer',WA,'wa'],ok:1}
 ];
 var i=0;try{i=Math.min(+localStorage.getItem('crm-claude-paso')||0,S.length-1)}catch(e){}
 var st=document.getElementById('st'),dots=document.getElementById('dots'),bk=document.getElementById('bk'),nx=document.getElementById('nx');
