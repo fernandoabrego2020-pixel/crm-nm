@@ -444,6 +444,29 @@ const CAT = [["MOTO", /^motos?$/], ["ACCESORIO", /^acc?s?e?s+o?r/], ["REFACCION"
 const categoria = (t) => { const n = norm(t); const c = CAT.find(([, re]) => re.test(n)); return c ? c[0] : null; };
 const ORIGEN_RE = /tienda|facebook|face|referid|recomend|cambac|cambas|visita|instagram|tiktok|llamada|call|whats|mercado|pagina|anuncio|volante|inaugura|evento|ana\b/;
 
+// sucursal a partir de nombres de hoja y de la columna SUC (null si no se reconoce)
+function sucursalDe(txt) {
+  const n = " " + norm(txt).replace(/[^a-z ]/g, " ") + " ";
+  if (/aodes/.test(n)) return "aodes";
+  if (/lerma| tol /.test(n)) return "lerma";
+  if (/santiago|tiangui| san /.test(n)) return "santiago";
+  if (/tenancingo| ten /.test(n)) return "tenancingo";
+  if (/atlacomulco| atl /.test(n)) return "atlacomulco";
+  if (/almoloya|zinacantepec| alm /.test(n)) return "almoloya";
+  if (/valle|bravo/.test(n)) return "valle";
+  return null;
+}
+// ¿el Utilidad es de la misma sucursal que el REPVENTAS? Compara los últimos folios capturados.
+function revisarUtilidad(df, base) {
+  const tk = new Map(df.filter((r) => r.doc === "Tickets").map((r) => [Number(r.folio), r]));
+  const maxU = Math.max(0, ...tk.keys());
+  let comp = 0, ok = 0;
+  for (const u of base.ultimos || []) { const t = tk.get(u.folio); if (!t) continue; comp++; if (norm(t.cliente) === u.cli || Math.abs(t.venta - u.venta) < 1.01) ok++; }
+  if (comp && !ok) return "Ese Utilidad es de otra sucursal.";
+  if (!comp && maxU && maxU < base.maxFolio) return "Ese Utilidad es más viejo que el Repventas.";
+  return null;
+}
+
 /* ---------------- leer el REPVENTAS de la sucursal ---------------- */
 function celda(ws, r, c) { return ws[XLSXref().utils.encode_cell({ r, c })]; }
 let _X = null; const XLSXref = () => _X || root.XLSX || require("xlsx");
@@ -513,18 +536,20 @@ function leerBase(XLSX, buf) {
   const pagoMoto = top(filasP.slice(-500).filter((x) => (+x.valor || +x.cobrado || 0) >= 12000).map((x) => x.tipo).filter((t) => pagos.some((p) => norm(p) === norm(t))), 1)[0] || null;
   const nc = top(filasP.map((x) => x.tipo).filter((t) => /not.*cred/.test(norm(t))), 1)[0] || "NOTA DE CREDITO";
   const normales = filasP.filter((x) => x.tipo && !/traspa|regalo/.test(norm(x.tipo)));
-  const concepto = (moda(normales.slice(-300).map((x) => x.concepto))[0] || ["VENTA FINAL"])[0];
-  const operacion = (moda(normales.slice(-300).map((x) => x.operacion))[0] || ["CONTADO"])[0];
+  const usado = (k, def) => { const ult = normales.slice(-40), llenos = ult.filter((x) => x[k] !== null && x[k] !== undefined && String(x[k]).trim() !== "");
+    return llenos.length >= ult.length / 2 ? (moda(llenos.map((x) => x[k]))[0] || [def])[0] : null; };
+  const concepto = usado("concepto", "VENTA FINAL"), operacion = usado("operacion", "CONTADO");
   const traspasos = rec.filter((x) => categoria(x.tipo) === "TRASPASO");
   const traspasoIgual = traspasos.filter((x) => Math.abs((+x.venta || 0) - (+x.costo || 0)) < 1 && +x.costo > 0).length > traspasos.length / 2;
   const semM = val(hv.ws, V.molde, V.cols.sem);
   const semEstilo = typeof semM === "number" ? "num" : /^sem\s+\d/i.test(String(semM)) ? "SEM n" : /^sem\d/i.test(String(semM)) ? "SEMn" : /^(primera|segunda|tercera|cuarta|quinta)/i.test(String(semM).trim()) ? "palabra" : "SEMn";
-  const historial = filasV.filter((x) => x.art && +x.costo > 0 && !["TRASPASO", "CANCELADO"].includes(categoria(x.tipo))).slice(-1500).map((x) => ({ cod: x.cod === null ? null : String(x.cod).trim(), art: String(x.art).trim(), costo: +x.costo, venta: +x.venta || 0, cat: categoria(x.tipo) }));
+  const historial = filasV.filter((x) => x.art && +x.costo > 0 && !["TRASPASO", "CANCELADO"].includes(categoria(x.tipo))).slice(-1500).map((x) => ({ cod: x.cod === null ? null : typeof x.cod === "number" ? x.cod : String(x.cod).trim(), art: String(x.art).trim(), costo: +x.costo, venta: +x.venta || 0, cat: categoria(x.tipo) }));
   // folio más alto entre lo capturado en los últimos 45 días: hay folios viejos o de otro SICAR mezclados
   const fUlt = filasV.reduce((m, x) => { const f = aFecha(x.fecha); return f && f > m && f.getUTCFullYear() < 2100 ? f : m; }, new Date(0));
   const fMax = filasV.slice(-60).reduce((m, x) => { const f = aFecha(x.fecha); return f && f > m ? f : m; }, new Date(0));
   const recientes = filasV.filter((x) => { const f = aFecha(x.fecha); return f && f >= new Date(Math.min(fUlt, fMax) - 45 * MS); });
   const maxFolio = recientes.reduce((m, x) => Math.max(m, Number(x.folio) || 0), 0);
+  const ultimos = recientes.filter((x) => Number(x.folio) > maxFolio - 8 && x.cli).map((x) => ({ folio: Number(x.folio), cli: norm(x.cli), venta: +x.venta || 0 }));
   const conFolio = filasV.filter((x) => Number(x.folio) === maxFolio);
   // columnas sin título conocido que la sucursal llena siempre igual (p. ej. «De donde viene»): se copian
   const constantes = (ws, hojaInfo) => { const res = {}; const usados = new Set(Object.values(hojaInfo.cols)); const rgx = XLSX.utils.decode_range(ws["!ref"]);
@@ -536,7 +561,7 @@ function leerBase(XLSX, buf) {
   return { V, P, maxFolio, ultFecha: conFolio.length ? aFecha(conFolio[conFolio.length - 1].fecha) : aFecha(filasV[filasV.length - 1].fecha),
     suc: (moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0], forma: V.cols.forma !== undefined ? (moda(rec.slice(-80).map((x) => x.forma))[0] || [null])[0] : null,
     semEstilo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto }, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
-    cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial };
+    cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial, ultimos, sucursal: sucursalDe((moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0]) || sucursalDe(hv.nombre + " " + hp.nombre) };   // la columna SUC manda; las hojas a veces vienen copiadas de otra sucursal
 }
 
 /* ---------------- tickets nuevos de SICAR ---------------- */
@@ -575,13 +600,21 @@ function sugerencias(base, o, cat, texto) {
   }
   cand.sort((x, y) => y.p - x.p || y.a.i - x.a.i);
   const res = [];
-  for (const { a } of cand) { const k = norm(a.art); if (vistos.has(k)) continue; vistos.add(k); res.push(a); if (res.length >= 4) break; }
+  for (const { a, p } of cand) { const k = norm(a.art); if (vistos.has(k)) continue; vistos.add(k); res.push(Object.assign({}, a, { p })); if (res.length >= 4) break; }
   return res;
 }
 // supuestos iniciales de cada ticket (la persona solo corrige)
 function supuestos(base, o, ult) {
   const s = { cat: o.cat, asesor: ult || base.opciones.asesores[0] || null, pago: o.cat === "MOTO" ? base.opciones.pagoMoto : base.opciones.pagos[0] || "EFECTIVO", origen: o.cat === "MOTO" ? base.opciones.origenes[0] || null : null, art: o.art || null, cod: null };
-  if (!s.art && o.preguntas.includes("art")) { const sg = sugerencias(base, o, null, ""); if (sg.length) { s.art = sg[0].art; s.cod = sg[0].cod; } }
+  if (!s.art && o.preguntas.includes("art")) {
+    const sg = sugerencias(base, o, null, ""), seguros = sg.filter((x) => x.p === 3);
+    // solo se llena solo si hay un artículo con el mismo precio y costo; si hay varios, se pregunta
+    if (seguros.length === 1 || (seguros.length === 0 && sg.length === 1 && o.cat !== "MOTO")) { const a = seguros[0] || sg[0]; s.art = a.art; s.cod = a.cod;
+      if (["MOTO", "ACCESORIO", "REFACCION", "SERVICIO"].includes(a.cat) && o.cat !== "GESTORIA") s.cat = a.cat; }
+    // si todas las opciones son del mismo tipo (p. ej. puros servicios), ese es el tipo
+    const cats = new Set((seguros.length ? seguros : sg).map((x) => x.cat));
+    if (!s.art && cats.size === 1 && ["MOTO", "ACCESORIO", "REFACCION", "SERVICIO"].includes([...cats][0]) && o.cat !== "GESTORIA") s.cat = [...cats][0];
+  }
   return s;
 }
 
@@ -709,7 +742,7 @@ async function escribir(JSZip, buf, base, movs, resp) {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
 
-root.TREPM = { leerBase, nuevos, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
+root.TREPM = { leerBase, revisarUtilidad, sucursalDe, nuevos, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -814,7 +847,9 @@ function montar(el, cfg) {
 
   // ---- botón 1: REPVENTAS (el del CRM o uno nuevo) ----
   async function usarRep(u8, nombre, de) {
-    const XLSX = await cargar("XLSX"); S.base = M.leerBase(XLSX, u8); S.rep = u8; S.repNombre = nombre; S.repDe = de;
+    const XLSX = await cargar("XLSX"), b = M.leerBase(XLSX, u8), mia = M.sucursalDe(cfg.nombre || suc);
+    if (b.sucursal && mia && b.sucursal !== mia) throw new Error(`Ese Repventas es de ${bonito(b.sucursal.toUpperCase())}.` + (cfg.sucursales ? " Cambia la sucursal arriba." : ""));
+    S.base = b; S.rep = u8; S.repNombre = nombre; S.repDe = de;
   }
   async function elegirRep(file) {
     await trabajar("Cargando…", async () => {
@@ -842,6 +877,7 @@ function montar(el, cfg) {
     });
   }
   function empezar() {
+    const mal = M.revisarUtilidad(S.df, S.base); if (mal) { S.err = mal; S.df = null; return pintar(); }
     S.movs = M.nuevos(S.df, S.base); S.resp = {}; S.i = 0;
     for (const o of S.movs) S.resp[o.id] = M.supuestos(S.base, o, mem.asesor);
     S.cola = S.movs.filter((o) => o.preguntas.length);
@@ -909,7 +945,7 @@ function montar(el, cfg) {
       if (r.art && !S.abierto[o.id + "art"]) partes.push(h("div", {}, h("div", { class: "lb" }, "Qué"), elegido(r.art, "art")));
       else {
         const caja = h("div", { class: "ch" }), sug = () => M.sugerencias(b, o, S.cat, "");
-        const pinta = (lista) => caja.replaceChildren(...lista.map((x) => h("button", { type: "button", "aria-pressed": String(r.art === x.art), onclick: () => { r.art = x.art; r.cod = x.cod; S.abierto[o.id + "art"] = false; pintar(); } }, x.art)));
+        const pinta = (lista) => caja.replaceChildren(...lista.map((x) => h("button", { type: "button", "aria-pressed": String(r.art === x.art), onclick: () => { r.art = x.art; r.cod = x.cod; if (["MOTO", "ACCESORIO", "REFACCION", "SERVICIO"].includes(x.cat) && o.cat !== "GESTORIA") r.cat = x.cat; S.abierto[o.id + "art"] = false; pintar(); } }, x.art)));
         pinta(sug());
         partes.push(h("div", {}, h("div", { class: "lb" }, "Qué"), caja, h("input", { class: "tx", type: "text", placeholder: "Buscar", "aria-label": "Artículo", style: "margin-top:8px",
           oninput: (e) => { const t = e.target.value.trim(); pinta(t ? M.sugerencias(b, o, S.cat, t).concat(M.sugerencias(b, o, S.cat, t).some((x) => M.norm(x.art) === M.norm(t)) ? [] : [{ art: t.toUpperCase(), cod: null }]) : sug()); } })));
@@ -939,6 +975,8 @@ function montar(el, cfg) {
       try {
         const r = await bajar(); if (!r) return;
         const XLSX = await cargar("XLSX"), b = M.leerBase(XLSX, r.u8);
+        const mia = M.sucursalDe(cfg.nombre || suc);
+        if (b.sucursal && mia && b.sucursal !== mia) return;
         if (!S.base || b.maxFolio >= S.base.maxFolio) await usarRep(r.u8, r.nombre, "crm");
       } catch (e) { /* si no hay, se sube con el botón 1 */ }
     });
