@@ -945,7 +945,7 @@ const CSS = `
 .trp .tb .n{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--trp-soft);font-weight:700}
 .trp .tb.ok{border-color:var(--trp-ac)}.trp .tb.ok .n{background:var(--trp-ac);color:#fff}
 .trp .tb:disabled{opacity:.45;cursor:default}
-.trp .big{width:100%;min-height:54px;border:0;border-radius:12px;background:var(--trp-ac);color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.trp .big{display:block;width:100%;min-height:54px;border:0;text-align:center;padding:0 16px;border-radius:12px;background:var(--trp-ac);color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
 .trp .big:disabled{opacity:.5}
 .trp .card{background:var(--trp-card);border:1px solid var(--trp-ln);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .trp .mt b{display:block;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}.trp .mt span{color:var(--trp-mu);font-size:14px}
@@ -959,7 +959,7 @@ const CSS = `
 .trp .lnk{align-self:center;background:none;border:0;color:var(--trp-mu);text-decoration:underline;font:inherit;font-size:14px;padding:8px;cursor:pointer}
 .trp .msg{color:var(--trp-mu);font-size:14px;margin:0;text-align:center}
 .trp .paso{font-size:13px;font-weight:700;color:var(--trp-ac);letter-spacing:.3px;margin:6px 0 -6px}
-.trp .ar{display:flex;align-items:center;gap:10px}
+.trp .ar{display:flex;align-items:center;gap:10px}.trp .ar .cb{width:78px;text-align:right}
 .trp .pl{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px;border:1.5px solid var(--trp-ln);border-radius:12px;background:var(--trp-card);font-size:17px;font-weight:600}
 .trp .pl.ok{border-color:var(--trp-ac)}.trp .pl.no{border-style:dashed;color:var(--trp-mu);font-weight:500}
 .trp .pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1009,6 +1009,10 @@ const deB64 = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let
 const bonito = (t) => { const s = String(t).trim(); return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
 
 function montar(el, cfg) {
+  if (cfg.sucursales) {   // quien maneja varias sucursales: se queda en la última que eligió
+    let g = null; try { g = localStorage.getItem("trp_suc"); } catch (e) { /* sin almacenamiento */ }
+    if (g && cfg.sucursales[g] && g !== cfg.sucursal) cfg = Object.assign({}, cfg, { sucursal: g, nombre: cfg.sucursales[g] });
+  }
   if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
   const NM = root.NM, M = root.TREPM, suc = cfg.sucursal, K = "trp_" + suc;
   let mem = {}; try { mem = JSON.parse(localStorage.getItem(K) || "{}") || {}; } catch (e) { mem = {}; }
@@ -1060,24 +1064,26 @@ function montar(el, cfg) {
     await trabajar("Cargando…", async () => { if (!(await leerOrdenes(files))) throw new Error("Esa no es una orden de servicio."); });
   }
   // ---- botón 2: archivos de SICAR ----
-  async function elegirSicar(files) {
+  // cada cuadro acepta su reporte; si suben el otro, se acomoda solo en su cuadro
+  async function elegirSicar(files, cual) {
     await trabajar("Cargando…", async () => {
-      const XLSX = await cargar("XLSX"); S.df = null; S.cat = null; S.ing = null;
-      let otro = null;
+      const XLSX = await cargar("XLSX"); const antes = { df: S.df, dfFecha: S.dfFecha, ing: S.ing };
+      if (cual === "ing") S.ing = null; else { S.df = null; S.cat = null; }
+      let otro = null, vino = false;
       const words = files.filter((f) => /\.docx$/i.test(f.name)); if (words.length) await leerOrdenes(words);
       for (const f of files.filter((x) => !/\.docx$/i.test(x.name))) {
         const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" });
         for (const nombre of wb.SheetNames) {
           const r = NM.hoja2d(XLSX, wb.Sheets[nombre]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase();
-          if (/UTILIDADES POR VENTAS/.test(arriba)) { const { df } = NM.leerUtilidad(r); if (df.some((x) => x.doc === "Tickets")) { NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, x) => (x.fecha > m ? x.fecha : m), new Date(0)); } break; }
-          if (/UTILIDADES POR INGRESOS/.test(arriba)) { S.ing = NM.leerIngresos(r); break; }
+          if (/UTILIDADES POR VENTAS/.test(arriba)) { const { df } = NM.leerUtilidad(r); if (df.some((x) => x.doc === "Tickets")) { NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, x) => (x.fecha > m ? x.fecha : m), new Date(0)); vino = true; } break; }
+          if (/UTILIDADES POR INGRESOS/.test(arriba)) { S.ing = NM.leerIngresos(r); vino = true; break; }
           if (/INVENTARIO\/UTILIDAD/.test(arriba)) { otro = "Ese es Inventario. Sube «Utilidades por ventas»."; break; }
           if (String((r[0] || [])[0] ?? "").trim().toUpperCase() === "CLAVE") { S.cat = NM.hojaObjetos(XLSX, wb.Sheets[nombre]).map((a) => ({ cod: String(a["CLAVE"] ?? "").trim(), desc: String(a["DESCRIPCION"] ?? "").trim(), costo: Number(a["PRECIO COMPRA"]) || 0, precio: Number(a["PRECIO 1"]) || 0 })).filter((a) => a.desc); break; }
           if (/REPORTE GENERAL DE COMPRAS|EXISTENCIAS/.test(arriba)) { otro = "Ese no es. Sube «Utilidades por ventas»."; break; }
         }
       }
-      if (!S.df && otro) throw new Error(otro);
-      if (!S.df) throw new Error("Sube «Utilidades por ventas» de SICAR.");
+      if (cual === "ing" && !S.ing && !vino) { S.ing = antes.ing; throw new Error("Ese no es. Sube «Utilidades por ingresos»."); }
+      if (cual !== "ing" && !S.df && !vino) { if (otro) throw new Error(otro); throw new Error("Sube «Utilidades por ventas» de SICAR."); }
     });
   }
   function empezar() {
@@ -1119,16 +1125,18 @@ function montar(el, cfg) {
   P.inicio = () => {
     const f1 = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0]) });
     const f3 = h("input", { type: "file", accept: ".docx", multiple: true, hidden: true, onchange: (e) => e.target.files.length && agregarOrdenes([...e.target.files]) });
-    const f2 = h("input", { type: "file", accept: ".xlsx,.xls,.docx", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files]) });
+    const f2 = h("input", { type: "file", accept: ".xlsx,.xls,.docx", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files], "venta") });
+    const f4 = h("input", { type: "file", accept: ".xlsx,.xls", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files], "ing") });
     const pedirSicar = () => (cfg.elegirSicar ? cfg.elegirSicar() : f2.click());
-    const selector = cfg.sucursales ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })) },
+    const selector = cfg.sucursales ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => { try { localStorage.setItem("trp_suc", e.target.value); } catch (x) { /* sin almacenamiento */ } montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })); } },
       Object.entries(cfg.sucursales).map(([k, n]) => h("option", { value: k, selected: k === suc }, n))) : null;
     const archivo = (listo, texto, vacio, accion) => h("div", { class: "ar" },
       h("div", { class: "pl" + (listo ? " ok" : " no") }, h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
     return [selector,
       archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", "Repventas", () => f1.click()), f1,
-      archivo(!!S.df, S.df ? (S.ing ? "SICAR + pagos " : "Utilidad SICAR ") + fechaCorta(S.dfFecha) : "", "Utilidad SICAR", pedirSicar), f2,
+      archivo(!!S.df, "Utilidad/Venta", "Utilidad/Venta", pedirSicar), f2,
+      archivo(!!S.ing, "Utilidad/Ingreso", "Utilidad/Ingreso", () => f4.click()), f4,
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, style: "align-self:flex-end;min-height:36px;margin-top:-4px", onclick: () => f3.click() }, S.ordenes.length ? `${S.ordenes.length} ${S.ordenes.length === 1 ? "orden" : "órdenes"} ✓` : "+ más"), f3,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", disabled: !(S.base && S.df) || !!S.ocupado, onclick: empezar }, "Generar")];
