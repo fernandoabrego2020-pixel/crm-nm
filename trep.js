@@ -921,6 +921,58 @@ async function escribir(JSZip, buf, base, movs, resp) {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
 
+/* ---------------- adelgazar el maestro ----------------
+ * Algunas hojas traen un millón de renglones vacíos con formato (TEN VTAS: 61 MB de XML para 1,547 renglones con datos).
+ * En el celular eso acaba la memoria y la pantalla se reinicia. Aquí se quitan esos renglones vacíos (los que no tienen
+ * ningún valor ni fórmula); se dejan hasta 300 seguidos de colchón. Ningún renglón con datos o fórmulas se toca ni se mueve.
+ * La hoja se lee por pedazos (stream), nunca completa en memoria. */
+function adelgazarHoja(file) {
+  return new Promise((ok, no) => {
+    const out = [], td = new TextDecoder();
+    let buf = "", fase = "filas", pend = [], quitados = 0, ultR = null;
+    const fila = (R) => {
+      if (/<v>|<f[ >\/]|<is>/.test(R)) { if (pend.length) out.push(pend.join("")); pend = []; out.push(R); ultR = R; }
+      else if (pend.length < 300) pend.push(R); else quitados++;
+    };
+    const procesar = () => {
+      let pos = 0;
+      while (fase === "filas") {
+        const i = buf.indexOf("<row ", pos), j = buf.indexOf("</sheetData>", pos);
+        if (j >= 0 && (i < 0 || j < i)) { out.push(buf.slice(pos, j)); if (pend.length) { out.push(pend.join("")); ultR = pend[pend.length - 1]; } pend = []; pos = j; fase = "cola"; break; }
+        if (i < 0) break;
+        if (i > pos) out.push(buf.slice(pos, i));
+        const gt = buf.indexOf(">", i); if (gt < 0) { pos = i; break; }
+        let fin; if (buf[gt - 1] === "/") fin = gt + 1; else { const e = buf.indexOf("</row>", gt); if (e < 0) { pos = i; break; } fin = e + 6; }
+        fila(buf.slice(i, fin)); pos = fin;
+      }
+      if (fase === "cola") { out.push(buf.slice(pos)); buf = ""; } else buf = buf.slice(pos);
+    };
+    file.internalStream("uint8array")
+      .on("data", (c) => { buf += td.decode(c, { stream: true }); procesar(); })
+      .on("error", no)
+      .on("end", () => {
+        buf += td.decode(); procesar(); if (buf) out.push(buf);
+        if (!quitados) return ok(null);
+        let xml = out.join("");
+        const n = ultR && (ultR.match(/\br="(\d+)"/) || [])[1];
+        if (n) xml = xml.replace(/(<dimension ref="[A-Z]+\d+:[A-Z]+)\d+("\s*\/>)/, `$1${n}$2`);
+        ok(xml);
+      })
+      .resume();
+  });
+}
+async function adelgazar(JSZip, u8, limite) {
+  const LIM = limite || 4000000, zip = await JSZip.loadAsync(u8);
+  let cambio = false;
+  for (const n of Object.keys(zip.files).filter((x) => /^xl\/worksheets\/sheet\d+\.xml$/.test(x))) {
+    const tam = zip.files[n]._data && zip.files[n]._data.uncompressedSize;
+    if (!(tam >= LIM)) continue;
+    const xml = await adelgazarHoja(zip.file(n));
+    if (xml) { zip.file(n, xml); cambio = true; }
+  }
+  if (!cambio) return { u8, cambio: false };
+  return { u8: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }), cambio: true };
+}
 /* ---------------- juntar: REPVENTAS de cada sucursal → libro maestro ---------------- */
 // El maestro pesa mucho (hojas con un millón de renglones vacíos): se lee con XML directo, sin SheetJS.
 const HOJAS_MAESTRO = { tenancingo: /^ten\b/i, lerma: /^ler\b/i, atlacomulco: /^atl\b/i, santiago: /^san\b/i, almoloya: /^alm\b/i, valle: /^vbr\b/i, aodes: /off ?road/i };
@@ -1101,7 +1153,7 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
   return { u8: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }), resumen };
 }
 
-root.TREPM = { juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
+root.TREPM = { adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -1431,9 +1483,12 @@ function juntar(el, cfg) {
   const M = root.TREPM, SUCS = cfg.sucursales || { tenancingo: "Tenancingo", lerma: "Lerma", atlacomulco: "Atlacomulco", santiago: "Santiago", almoloya: "Almoloya", valle: "Valle de Bravo", aodes: "Aodes" };
   const S = { paso: "inicio", maestro: null, fechas: {}, reps: {}, ocupado: false, err: "", salida: null, resumen: [], para: null, carga: {}, guarda: {}, falla: {} };
   const pend = {}, ver = {};   // descargas en curso y versión local de cada archivo (para no pisar lo que se acaba de subir)
+  // por pedazos: cada parte se convierte a texto solo cuando se manda (no se arma un texto de 20 MB) y van de 3 en 3
   const subirUna = async (suc, nombre, u8, tipo) => {
-    const b = aB64(u8), id = Date.now().toString(36), n = Math.ceil(b.length / PARTE), fids = [];
-    for (let i = 0; i < n; i++) { const r = await cfg.api("trep_parte", { suc, id, i, n, parte: b.slice(i * PARTE, (i + 1) * PARTE) }); if (!r || r.ok === false) throw new Error((r && (r.error || r.err)) || "parte"); fids.push(r.fid || null); }
+    const BYT = PARTE / 4 * 3, id = Date.now().toString(36), n = Math.ceil(u8.length / BYT), fids = new Array(n).fill(null);
+    let sig = 0;
+    const obrero = async () => { while (sig < n) { const i = sig++; const r = await cfg.api("trep_parte", { suc, id, i, n, parte: aB64(u8.subarray(i * BYT, (i + 1) * BYT)) }); if (!r || r.ok === false) throw new Error((r && (r.error || r.err)) || "parte"); fids[i] = r.fid || null; } };
+    await Promise.all([obrero(), obrero(), obrero()]);
     const r = await cfg.api("trep_guardar", { suc, id, n, nombre, tipo, fids: fids.every(Boolean) ? fids : undefined }); if (!r || r.ok === false) throw new Error((r && (r.error || r.err)) || "guardar"); return r;
   };
   const subir = async (suc, nombre, u8, tipo) => { try { return await subirUna(suc, nombre, u8, tipo); } catch (e) { await new Promise((ok) => setTimeout(ok, 2500)); return subirUna(suc, nombre, u8, tipo); } };
@@ -1483,7 +1538,10 @@ function juntar(el, cfg) {
   async function trabajar(texto, fn) { S.ocupado = texto; S.err = ""; pintar(); try { await fn(); } catch (e) { S.err = e && e.message ? e.message : String(e); } S.ocupado = false; pintar(); }
   async function elegirMaestro(f) {
     await trabajar("Cargando…", async () => {
-      const u8 = new Uint8Array(await f.arrayBuffer()); await ponerMaestro(u8, f.name);
+      let u8 = new Uint8Array(await f.arrayBuffer());
+      S.ocupado = "Preparando maestro…"; pintar();
+      u8 = (await M.adelgazar(await cargar("JSZip"), u8)).u8;   // quita el millón de renglones vacíos: si no, el cel se queda sin memoria
+      await ponerMaestro(u8, f.name);
       ver.maestro = (ver.maestro || 0) + 1; guardar("maestro", f.name, u8);
     });
   }
