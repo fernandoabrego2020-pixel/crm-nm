@@ -3082,7 +3082,7 @@ function trepView(){
   m.innerHTML='<div class="in" id="trw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="trpb">En periodo de pruebas</div><div id="trpa" style="--sf2:var(--soft)"><p class="note" style="text-align:center">Cargando…</p></div></div>';m.style.display='block';m.scrollTop=0;
   const go=()=>{const el=document.getElementById('trpa');if(!el||!window.TREP)return;const s=ACC[ME];const cfg={api:(op,p)=>api(op,p)};if(TREPS[s]){cfg.sucursal=s;cfg.nombre=TREPS[s]}else{cfg.sucursal='lerma';cfg.nombre='Lerma';cfg.sucursales=TREPS}TREP.montar(el,cfg)};
   if(window.TREP){go();return}
-  const sc=document.createElement('script');sc.src='trep.js?v=5';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
+  const sc=document.createElement('script');sc.src='trep.js?v=6';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
 }
 function segView(){
   const m=document.getElementById('menu');

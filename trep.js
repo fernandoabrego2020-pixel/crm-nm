@@ -84,18 +84,38 @@ const celda = (r, i) => { const v = r[i]; return v === undefined || v === "" ? n
 /* ============================== lectores ============================== */
 // rows = hoja como arreglo de arreglos, empezando en A1 (la fila 1 de Excel es rows[0])
 function leerUtilidad(rows) {
-  const out = []; let tot = {};
+  // columnas por encabezado: «Detalle = No» y «Detalle = Sí» las acomodan distinto
+  const C = { fecha: 3, folio: 4, cliente: 6, ff: 12, ven: 15, com: 20, uti: 24 };
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const r = rows[i] || []; if (celda(r, 0) !== "Documento") continue;
+    const en = (t) => r.findIndex((v) => typeof v === "string" && v.trim().toLowerCase() === t);
+    const m = { fecha: en("fecha"), folio: en("folio"), cliente: en("cliente"), ff: en("folio f."), ven: en("total ven."), com: en("total com."), uti: en("utilidad") };
+    for (const k in m) if (m[k] >= 0) C[k] = m[k];
+    break;
+  }
+  const out = []; let tot = {}, ult = null;
   for (let i = 5; i < rows.length; i++) {            // el reporte arranca en el renglón 6
     const r = rows[i] || [];
     const A = celda(r, 0);
-    if (["Tickets", "Notas de Crédito", "Remisiones", "Factura CFDI"].includes(A) && celda(r, 15) !== null) {
-      const fecha = toDate(celda(r, 3));
-      if (fecha) out.push({ doc: A, fecha, folio: celda(r, 4), cliente: celda(r, 6), folio_f: celda(r, 12),
-                            venta: money(celda(r, 15)), costo: money(celda(r, 20)), utilidad: money(celda(r, 24)) });
+    if (["Tickets", "Notas de Crédito", "Remisiones", "Factura CFDI"].includes(A) && celda(r, C.ven) !== null) {
+      const fecha = toDate(celda(r, C.fecha));
+      ult = null;
+      if (fecha) { ult = { doc: A, fecha, folio: celda(r, C.folio), cliente: celda(r, C.cliente), folio_f: celda(r, C.ff),
+                            venta: money(celda(r, C.ven)), costo: money(celda(r, C.com)), utilidad: money(celda(r, C.uti)), items: [] }; out.push(ult); }
+      continue;
     }
-    if (celda(r, 11) === "TOTALES") {
-      const n = rows[i + 2] || [];
-      tot = { venta: money(celda(n, 11)), costo: money(celda(n, 18)), utilidad: money(celda(n, 22)) };
+    // renglón de detalle: cantidad, clave y descripción del artículo del documento de arriba
+    if (ult && A === null && celda(r, C.ven) !== null) {
+      const antes = []; for (let c = 1; c < C.ven; c++) { const v = celda(r, c); if (v !== null) antes.push(v); }
+      const q = antes.find((v) => typeof v === "number"), txt = antes.filter((v) => v !== q).map((v) => String(v).trim()).filter(Boolean);
+      if (txt.some((t) => /^total/i.test(t))) { ult = null; continue; }
+      if (txt.length) ult.items.push({ cant: q ?? 1, cod: txt.length > 1 ? txt[0] : null, desc: txt[txt.length - 1], venta: money(celda(r, C.ven)), costo: money(celda(r, C.com)) });
+      continue;
+    }
+    if (A !== null) ult = null;
+    if (r.some((v) => v === "TOTALES")) {
+      const n = (rows[i + 2] || []).filter((v) => v !== null && v !== undefined && v !== "").map(money).filter((x) => x !== null && !isNaN(x));
+      if (n.length >= 3) tot = { venta: n[0], costo: n[1], utilidad: n[2] };
     }
   }
   out.forEach((r, k) => (r._k = k));
@@ -242,7 +262,7 @@ function construir(ExcelJS, df, tot, inv, cobros, banco, anio) {
     ["Sistema Novamotos v1 — sucursal Lerma", BOLD],
     ["Entra: exportes de SICAR. Sale: cada movimiento explicado, estado de resultados, cobros por ticket, banco e inventario.", BASE], ["", BASE],
     ["INPUT", BOLD],
-    ["1. Utilidad (Reportes > Utilidades por ventas, periodo desde 2023-01-01, Detalle = No).", BASE],
+    ["1. Utilidad (Reportes > Utilidades por ventas, periodo desde 2023-01-01, Detalle = Sí).", BASE],
     ["2. articulosExportados (Procesos > Exportar, con y sin existencias).", BASE],
     ["3. Provisional: cobros y banco salen de las hojas LER Pagos y LER BAZ del libro PROYECTO NOVAMOTOS hasta tener el exporte de Tickets (F. Pago) y el estado de cuenta.", BASE], ["", BASE],
     ["REGLAS (una sola vez, al inicio del código de la página)", BOLD],
@@ -551,6 +571,11 @@ function leerBase(XLSX, buf) {
   const maxFolio = recientes.reduce((m, x) => Math.max(m, Number(x.folio) || 0), 0);
   const ultimos = recientes.filter((x) => Number(x.folio) > maxFolio - 8 && x.cli).map((x) => ({ folio: Number(x.folio), cli: norm(x.cli), venta: +x.venta || 0 }));
   const conFolio = filasV.filter((x) => Number(x.folio) === maxFolio);
+  // factura de tickets sin factura de SICAR: si la sucursal escribe «T-» + folio, se pone sola
+  const pres = rec.slice(-200).map((x) => { const m = String(x.fact ?? "").trim().match(/^([A-Za-z]{1,5}\s*-?\s*)0*(\d+)$/); return m && Number(m[2]) === Number(x.folio) ? m[1] : null; }).filter(Boolean);
+  const factPre = pres.length >= 5 ? moda(pres)[0][0] : null;
+  const gen = rec.slice(-150).map((x) => String(x.cli ?? "").trim()).filter((c) => /^(venta )?publico( en)? general$|^venta publico$/.test(norm(c).replace(/\s+/g, " ")));
+  const publico = gen.length >= 3 ? moda(gen)[0][0] : null;
   // columnas sin título conocido que la sucursal llena siempre igual (p. ej. «De donde viene»): se copian
   const constantes = (ws, hojaInfo) => { const res = {}; const usados = new Set(Object.values(hojaInfo.cols)); const rgx = XLSX.utils.decode_range(ws["!ref"]);
     for (let c = 0; c <= Math.min(rgx.e.c, 45); c++) { if (usados.has(c)) continue; const m = celda(ws, hojaInfo.molde, c); if (m && m.f) continue;
@@ -561,7 +586,7 @@ function leerBase(XLSX, buf) {
   return { V, P, maxFolio, ultFecha: conFolio.length ? aFecha(conFolio[conFolio.length - 1].fecha) : aFecha(filasV[filasV.length - 1].fecha),
     suc: (moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0], forma: V.cols.forma !== undefined ? (moda(rec.slice(-80).map((x) => x.forma))[0] || [null])[0] : null,
     semEstilo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto }, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
-    cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial, ultimos, factT: rec.slice(-300).filter((x) => String(x.fact ?? "").trim().toUpperCase() === "T-" + Number(x.folio)).length >= 3, sucursal: sucursalDe((moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0]) || sucursalDe(hv.nombre + " " + hp.nombre) };   // la columna SUC manda; las hojas a veces vienen copiadas de otra sucursal
+    cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial, ultimos, factPre, publico, sucursal: sucursalDe((moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0]) || sucursalDe(hv.nombre + " " + hp.nombre) };   // la columna SUC manda; las hojas a veces vienen copiadas de otra sucursal
 }
 
 /* ---------------- tickets nuevos de SICAR ---------------- */
@@ -571,6 +596,7 @@ function nuevos(df, base) {
   const ncs = df.filter((r) => r.doc === "Notas de Crédito");
   const tk = df.filter((r) => r.doc === "Tickets" && Number(r.folio) > base.maxFolio).sort((a, b) => Number(a.folio) - Number(b.folio));
   const out = []; let ant = base.maxFolio;
+  const red = (x) => (Math.abs(x - Math.round(x)) <= 0.011 ? Math.round(x) : x);   // SICAR deja centavos sueltos (650.01); las sucursales capturan 650
   for (const t of tk) {
     const f = Number(t.folio);
     if (base.cancelados) for (let g = ant + 1; g < f; g++) out.push({ id: "C" + g, folio: g, fecha: dia(t.fecha), cat: "CANCELADO", cliente: "CANCELADO", venta: 0, costo: 0, bruto: 0, nc: 0, fact: null, preguntas: [] });
@@ -578,15 +604,56 @@ function nuevos(df, base) {
     const nc = ncs.filter((n) => String(n.nc_ticket) === String(t.folio));
     const ncV = nc.reduce((s, n) => s + n.venta, 0), ncC = nc.reduce((s, n) => s + n.costo, 0);
     // la nota de crédito baja la venta; el costo se queda completo, como lo capturan las sucursales
-    const red = (x) => (Math.abs(x - Math.round(x)) <= 0.011 ? Math.round(x) : x);   // SICAR deja centavos sueltos (650.01); las sucursales capturan 650
-    const o = { id: "T" + f, folio: f, fecha: dia(t.fecha), cliente: String(t.cliente ?? "").trim(), fact: t.folio_f || null, bruto: red(t.venta), nc: ncV, venta: red(t.venta - ncV), costo: red(t.costo), costoSicar: t.costo };
+    const o = { id: "T" + f, folio: f, fecha: dia(t.fecha), cliente: String(t.cliente ?? "").trim(), fact: t.folio_f || (base.factPre ? base.factPre + f : null), bruto: red(t.venta), nc: ncV, venta: red(t.venta - ncV), costo: red(t.costo), costoSicar: t.costo };
     if (t.clase === R.TRASPASO) Object.assign(o, { cat: "TRASPASO", venta: base.traspasoIgual ? t.costo : 0, preguntas: ["art"] });
     else if (t.clase === R.REGALO) Object.assign(o, { cat: "REGALO", venta: 0, preguntas: ["art", "asesor"] });
     else if (t.clase === R.GESTORIA) Object.assign(o, { cat: "GESTORIA", art: "GESTORIA DE PLACAS", preguntas: ["asesor", "pago"] });
     else Object.assign(o, { cat: t.venta >= 12000 ? "MOTO" : "ACCESORIO", preguntas: ["art", "asesor", "pago"].concat(t.venta >= 12000 && base.opciones.origenes.length ? ["origen"] : []) });
+    // con «Detalle = Sí» SICAR trae el artículo: ya no se pregunta
+    const its = (t.items || []).filter((x) => x.desc);
+    if (its.length && !["CANCELADO"].includes(o.cat)) {
+      const pz = its.map((x) => { const cod = x.cod === null ? null : /^\d{1,15}$/.test(String(x.cod).trim()) ? Number(String(x.cod).trim()) : String(x.cod).trim();
+        return { art: x.desc, cod, venta: red(x.venta), costo: red(x.costo), cat: catDe(base, cod, x.desc) }; });
+      const mayor = pz.reduce((m, x) => (x.venta > m.venta ? x : m), pz[0]);
+      o.art = mayor.art; o.cod = mayor.cod;
+      if (mayor.cat && !["TRASPASO", "REGALO", "GESTORIA"].includes(o.cat)) o.cat = mayor.cat;
+      if (pz.length > 1 && o.cat !== "MOTO" && !["TRASPASO", "REGALO", "GESTORIA"].includes(o.cat)) o.piezas = pz;   // la sucursal captura un renglón por artículo
+      o.preguntas = o.preguntas.filter((q) => q !== "art");
+    }
+    if (base.publico && /^publico (en )?general$/.test(norm(o.cliente))) o.cliente = base.publico;
     out.push(o);
   }
   return out;
+}
+// tipo de un artículo de SICAR: el que tuvo esa clave en el REPVENTAS; si no, por la descripción
+function catDe(base, cod, desc) {
+  const k = (c) => String(c ?? "").trim().replace(/^0+/, "").toUpperCase();
+  if (cod !== null && cod !== undefined) { const h = (base.historial || []).filter((a) => a.cod !== null && k(a.cod) === k(cod)).map((a) => a.cat).filter(Boolean); if (h.length) return moda(h)[0][0]; }
+  const n = norm(desc);
+  return /servicio|afinacion|mano de obra/.test(n) ? "SERVICIO" : null;
+}
+// artículos del historial de la sucursal con el mismo costo (y del catálogo de SICAR si se subió)
+function sugerencias(base, o, cat, texto) {
+  const q = norm(texto), vistos = new Set(), cand = [];
+  const fuente = (base.historial || []).map((a, i) => Object.assign({ i }, a)).concat((cat || []).map((a) => ({ i: -1, cod: a.cod, art: a.desc, costo: a.costo * 1.16, venta: a.precio || 0, cat: null })));
+  const cerca = (a, b) => b > 0 && Math.abs(a - b) <= Math.max(0.6, b * 0.01);
+  for (const a of fuente) {
+    let p = 0;
+    if (q) { if (norm(a.art).includes(q) || norm(a.cod).includes(q)) p = 1; }
+    else { const v = cerca(a.venta, o.bruto), c = cerca(a.costo, o.costoSicar); p = v && c ? 3 : v ? 2 : c ? 1 : 0; }
+    if (p) cand.push({ a, p });
+  }
+  cand.sort((x, y) => y.p - x.p || y.a.i - x.a.i);
+  const res = [];
+  for (const { a, p } of cand) { const k = norm(a.art); if (vistos.has(k)) continue; vistos.add(k); res.push(Object.assign({}, a, { p })); if (res.length >= 4) break; }
+  return res;
+}
+// tipo de un artículo de SICAR: el que tuvo esa clave en el REPVENTAS; si no, por la descripción
+function catDe(base, cod, desc) {
+  const k = (c) => String(c ?? "").trim().replace(/^0+/, "").toUpperCase();
+  if (cod !== null && cod !== undefined) { const h = (base.historial || []).filter((a) => a.cod !== null && k(a.cod) === k(cod)).map((a) => a.cat).filter(Boolean); if (h.length) return moda(h)[0][0]; }
+  const n = norm(desc);
+  return /servicio|afinacion|mano de obra/.test(n) ? "SERVICIO" : null;
 }
 // artículos del historial de la sucursal con el mismo costo (y del catálogo de SICAR si se subió)
 function sugerencias(base, o, cat, texto) {
@@ -606,7 +673,7 @@ function sugerencias(base, o, cat, texto) {
 }
 // supuestos iniciales de cada ticket (la persona solo corrige)
 function supuestos(base, o, ult) {
-  const s = { cat: o.cat, asesor: ult || base.opciones.asesores[0] || null, pago: o.cat === "MOTO" ? base.opciones.pagoMoto : base.opciones.pagos[0] || "EFECTIVO", origen: o.cat === "MOTO" ? base.opciones.origenes[0] || null : null, art: o.art || null, cod: null };
+  const s = { cat: o.cat, asesor: ult || base.opciones.asesores[0] || null, pago: o.cat === "MOTO" ? base.opciones.pagoMoto : base.opciones.pagos[0] || "EFECTIVO", origen: o.cat === "MOTO" ? base.opciones.origenes[0] || null : null, art: o.art || null, cod: o.cod ?? null };
   if (!s.art && o.preguntas.includes("art")) {
     const sg = sugerencias(base, o, null, ""), seguros = sg.filter((x) => x.p === 3);
     // solo se llena solo si hay un artículo con el mismo precio y costo; si hay varios, se pregunta
@@ -623,12 +690,22 @@ function supuestos(base, o, ult) {
 function semana(base, d) { const n = Math.min(5, Math.ceil(d.getUTCDate() / 7)); return base.semEstilo === "num" ? n : base.semEstilo === "SEM n" ? "SEM " + n : base.semEstilo === "palabra" ? ["PRIMERA", "SEGUNDA", "TERCERA", "CUARTA", "QUINTA"][n - 1] : "SEM" + n; }
 // renglones (col → valor) que agrega cada ticket; r = respuestas confirmadas
 function renglones(base, o, r) {
-  const V = base.V.cols, P = base.P.cols, tipo = base.tipos[r.cat] || r.cat, d = o.fecha;
   const lleno = (x) => x !== undefined && x !== null && String(x).trim() !== "";
+  // ticket con varios artículos (Detalle = Sí): un renglón de Ventas por artículo, como lo captura la sucursal
+  if (o.piezas && o.piezas.length > 1) {
+    const ncT = lleno(r.nc) && Number.isFinite(+r.nc) ? +r.nc : o.nc, pg = Array.isArray(r.pagos) ? r.pagos.filter((x) => lleno(x.tipo)) : [];
+    const simple = pg.length <= 1 && !(pg[0] && pg[0].editado);   // un solo pago sin monto escrito: se reparte por artículo
+    const xs = o.piezas.map((pz, k) => renglones(base, Object.assign({}, o, { piezas: null, bruto: pz.venta, venta: pz.venta, costo: pz.costo, nc: 0 }),
+      Object.assign({}, r, { art: pz.art, cod: pz.cod, cat: pz.cat && pz.cat !== "MOTO" ? pz.cat : r.cat, nc: k === 0 ? ncT : 0,
+        pagos: simple && pg.length ? [{ tipo: pg[0].tipo, monto: pz.venta - (k === 0 ? ncT : 0) }] : [{ tipo: "", monto: "" }], pago: simple ? r.pago : null })));
+    const p = simple ? [].concat(...xs.map((x) => x.p)) : renglones(base, Object.assign({}, o, { piezas: null }), r).p;
+    return { v: xs[0].v, vs: xs.map((x) => x.v), p };
+  }
+  const V = base.V.cols, P = base.P.cols, tipo = base.tipos[r.cat] || r.cat, d = o.fecha;
   const cli = lleno(r.cliente) ? String(r.cliente).trim() : o.cliente;
   const nc = r.cat === "TRASPASO" || r.cat === "REGALO" || r.cat === "CANCELADO" ? 0 : lleno(r.nc) && Number.isFinite(+r.nc) ? +r.nc : o.nc;
   const venta = r.cat === "TRASPASO" || r.cat === "REGALO" || r.cat === "CANCELADO" ? o.venta : o.bruto - nc;
-  const fact = o.fact || (base.factT && r.cat !== "CANCELADO" ? "T-" + o.folio : null);
+  const fact = o.fact;
   if (lleno(r.serie)) r = Object.assign({}, r, { cod: String(r.serie).trim() });
   const v = Object.assign({}, base.V.fijas || {}); const pon = (m, c, x) => { if (c !== undefined) m[c] = x; };
   pon(v, V.asesor, r.asesor); pon(v, V.mes, serial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)))); pon(v, V.sem, semana(base, d)); pon(v, V.fecha, serial(d));
@@ -734,7 +811,7 @@ async function escribir(JSZip, buf, base, movs, resp) {
   const ruta = (nombre) => { const m = new RegExp(`<sheet\\b[^>]*\\bname="${esc(nombre).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*>`).exec(wbXml); const id = attr(m[0], "r:id"); const t = attr(new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*>`).exec(rels)[0], "Target"); return t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, ""); };
   const escV = {}; for (const [k, c] of Object.entries(base.V.cols)) escV[c] = k;
   const filasV = [], filasP = [];
-  for (const o of movs) { const r = Object.assign({ cat: o.cat }, resp[o.id] || {}); const x = renglones(base, o, r); filasV.push({ v: x.v, esc: escV }); x.p.forEach((p) => filasP.push({ v: p, esc: {} })); }
+  for (const o of movs) { const r = Object.assign({ cat: o.cat }, resp[o.id] || {}); const x = renglones(base, o, r); (x.vs || [x.v]).forEach((v) => filasV.push({ v, esc: escV })); x.p.forEach((p) => filasP.push({ v: p, esc: {} })); }
   for (const [hoja, filas] of [[base.V, filasV], [base.P, filasP]]) {
     if (!filas.length) continue;
     const p = ruta(hoja.nombre), xml = await zip.file(p).async("string");
@@ -985,7 +1062,7 @@ function montar(el, cfg) {
           r.art = v ? v.toUpperCase() === v ? v : v.toUpperCase() : ""; r.cod = a ? a.cod : null;
           if (a && ["MOTO", "ACCESORIO", "REFACCION", "SERVICIO"].includes(a.cat) && o.cat !== "GESTORIA") r.cat = a.cat;
         }), lista(dl, [...new Set(sug.concat(arts))]));
-      } else celArt = fijo(o.art || (o.cat === "TRASPASO" ? "Traspaso" : o.cat === "REGALO" ? "Regalo" : ""));
+      } else celArt = fijo((o.art || (o.cat === "TRASPASO" ? "Traspaso" : o.cat === "REGALO" ? "Regalo" : "")) + (o.piezas ? " +" + (o.piezas.length - 1) : ""));
       // pagos: uno o varios (anticipo, financiera con ID, etc.)
       const pg = h("div", { class: "pg" });
       const pintaPagos = () => { pg.replaceChildren(...(r.pagos || []).map((x, i) => {
@@ -1008,7 +1085,7 @@ function montar(el, cfg) {
         b.opciones.asesores.length && o.preguntas.includes("asesor") ? td(caja(o, "asesor", { list: "trp-v", placeholder: esMoto(o) ? "Vendedor" : "", style: "width:120px" })) : fijo(""),
         cobra(o) ? td(pg) : fijo("—"), nc,
         esMoto(o) && b.opciones.origenes.length ? td(caja(o, "origen", { list: "trp-o", placeholder: "Cómo llegó", style: "width:130px" })) : fijo(""),
-        esMoto(o) ? td(caja(o, "serie", { placeholder: "Serie", style: "width:150px" }, (v) => { r.serie = v.toUpperCase(); })) : fijo(""));
+        esMoto(o) && !o.cod ? td(caja(o, "serie", { placeholder: "Serie", style: "width:150px" }, (v) => { r.serie = v.toUpperCase(); })) : fijo(esMoto(o) ? String(o.cod) : ""));
     });
     const tabla = h("div", { class: "tw" }, h("table", { class: "tg" },
       h("thead", {}, h("tr", {}, ["Folio", "Venta", "Cliente", "Artículo", "Vendedor", "Pago", "Nota créd.", "Cómo llegó", "Serie"].map((t) => h("th", {}, t)))),
