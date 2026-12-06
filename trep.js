@@ -793,11 +793,14 @@ function montar(el, cfg) {
   const S = { paso: "inicio", rep: null, repNombre: null, repDe: null, base: null, df: null, cat: null, movs: [], resp: {}, i: 0, err: "", msg: "", ocupado: false };
 
   // ---- servidor: guardar y traer el REPVENTAS por partes ----
-  async function subir(nombre, u8, tipo) {
-    const b = aB64(u8), id = Date.now().toString(36), n = Math.ceil(b.length / PARTE);
-    for (let i = 0; i < n; i++) await cfg.api("trep_parte", { suc, id, i, n, parte: b.slice(i * PARTE, (i + 1) * PARTE) });
-    return cfg.api("trep_guardar", { suc, id, n, nombre, tipo });
+  async function subirUnaVez(nombre, u8, tipo) {
+    const b = aB64(u8), id = Date.now().toString(36), n = Math.ceil(b.length / PARTE), fids = [];
+    for (let i = 0; i < n; i++) { const r = await cfg.api("trep_parte", { suc, id, i, n, parte: b.slice(i * PARTE, (i + 1) * PARTE) }); if (!r || r.ok === false) throw new Error((r && r.error) || "parte"); fids.push(r.fid || null); }
+    const r = await cfg.api("trep_guardar", { suc, id, n, nombre, tipo, fids: fids.every(Boolean) ? fids : undefined });
+    if (!r || r.ok === false) throw new Error((r && r.error) || "guardar");
+    return r;
   }
+  async function subir(nombre, u8, tipo) { try { return await subirUnaVez(nombre, u8, tipo); } catch (e) { await new Promise((ok) => setTimeout(ok, 2500)); return subirUnaVez(nombre, u8, tipo); } }
   async function bajar() {
     const p0 = await cfg.api("trep_bajar", { suc, i: 0 }); if (!p0 || !p0.n) return null;
     let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc, i })).parte;
@@ -851,8 +854,13 @@ function montar(el, cfg) {
       const JSZip = await cargar("JSZip"), out = await M.escribir(JSZip, S.rep, S.base, S.movs, S.resp);
       const u = S.movs[S.movs.length - 1].fecha, nombre = `REPVENTAS ${String(cfg.nombre || suc).toUpperCase()} ${u.getUTCDate()} ${MESES[u.getUTCMonth()].toUpperCase()} ${u.getUTCFullYear()}.xlsx`;
       S.salida = { nombre, u8: out, fecha: u }; descargar(nombre, out);
-      try { await subir(nombre, out, "generado"); S.msg = ""; } catch (e) { S.err = "No se guardó en el CRM."; }
+      await usarRep(out, nombre, "generado");
+      await guardarSalida();
     });
+  }
+  async function guardarSalida() {
+    S.guardado = false;
+    try { await subir(S.salida.nombre, S.salida.u8, "generado"); S.guardado = true; S.err = ""; } catch (e) { S.err = ""; }
   }
   async function trabajar(texto, fn) {
     S.ocupado = texto; S.err = ""; pintar();
@@ -920,6 +928,7 @@ function montar(el, cfg) {
       S.salida ? h("button", { class: "pl ok", type: "button", "aria-label": "Descargar " + S.salida.nombre, onclick: () => descargar(S.salida.nombre, S.salida.u8) },
         h("span", {}, "Repventas " + fechaCorta(S.salida.fecha)), h("span", { class: "dl", "aria-hidden": "true" }, "↓")) : null,
     !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
+    !S.ocupado && S.salida && !S.guardado ? h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => trabajar("Guardando…", guardarSalida) }, "No se guardó · Reintentar") : null,
     S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
     h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
 
@@ -927,7 +936,11 @@ function montar(el, cfg) {
   async function arranque() {
     pintar();
     await trabajar("Cargando…", async () => {
-      try { const r = await bajar(); if (r) await usarRep(r.u8, r.nombre, "crm"); } catch (e) { /* si no hay, se sube con el botón 1 */ }
+      try {
+        const r = await bajar(); if (!r) return;
+        const XLSX = await cargar("XLSX"), b = M.leerBase(XLSX, r.u8);
+        if (!S.base || b.maxFolio >= S.base.maxFolio) await usarRep(r.u8, r.nombre, "crm");
+      } catch (e) { /* si no hay, se sube con el botón 1 */ }
     });
   }
   arranque();
