@@ -749,12 +749,12 @@ const CSS = `
 .trp .msg{color:var(--trp-mu);font-size:14px;margin:0;text-align:center}
 .trp .paso{font-size:13px;font-weight:700;color:var(--trp-ac);letter-spacing:.3px;margin:6px 0 -6px}
 .trp .ar{display:flex;align-items:center;gap:10px}
-.trp .pl{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border:1.5px solid var(--trp-ln);border-radius:12px;background:var(--trp-card);font-size:17px;font-weight:600}
+.trp .pl{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px;border:1.5px solid var(--trp-ln);border-radius:12px;background:var(--trp-card);font-size:17px;font-weight:600}
 .trp .pl.ok{border-color:var(--trp-ac)}.trp .pl.no{border-style:dashed;color:var(--trp-mu);font-weight:500}
 .trp .pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trp .pl i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;background:var(--trp-soft);color:var(--trp-mu)}
 .trp .pl.ok i{background:var(--trp-ac);color:#fff}
-.trp .cb{flex:none;min-width:84px;min-height:56px;border:0;background:none;font:inherit;font-size:16px;font-weight:600;color:var(--trp-ac);cursor:pointer}
+.trp .cb{flex:none;min-width:0;padding:0 2px 0 6px;min-height:56px;border:0;background:none;font:inherit;font-size:16px;font-weight:600;color:var(--trp-ac);cursor:pointer}
 .trp .ls{display:flex;flex-direction:column;background:var(--trp-card);border:1px solid var(--trp-ln);border-radius:14px;overflow:hidden}
 .trp .it{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;padding:10px 14px;border:0;border-top:1px solid var(--trp-ln);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .trp .it:first-child{border-top:0}
@@ -823,12 +823,19 @@ function montar(el, cfg) {
   async function elegirSicar(files) {
     await trabajar("Cargando…", async () => {
       const XLSX = await cargar("XLSX"); S.df = null; S.cat = null;
+      let otro = null;
       for (const f of files) {
-        const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" }), r = NM.hoja2d(XLSX, wb.Sheets[wb.SheetNames[0]]), a1 = String((r[0] || [])[0] ?? "").toUpperCase();
-        if (a1.startsWith("REPORTE DE UTILIDADES POR VENTAS")) { const { df } = NM.leerUtilidad(r); NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, x) => (x.fecha > m ? x.fecha : m), new Date(0)); }
-        else if (String((r[0] || [])[0] ?? "").trim().toUpperCase() === "CLAVE") S.cat = NM.hojaObjetos(XLSX, wb.Sheets[wb.SheetNames[0]]).map((a) => ({ cod: String(a["CLAVE"] ?? "").trim(), desc: String(a["DESCRIPCION"] ?? "").trim(), costo: Number(a["PRECIO COMPRA"]) || 0, precio: Number(a["PRECIO 1"]) || 0 })).filter((a) => a.desc);
+        const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" });
+        for (const nombre of wb.SheetNames) {
+          const r = NM.hoja2d(XLSX, wb.Sheets[nombre]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase();
+          if (/UTILIDADES POR VENTAS/.test(arriba)) { const { df } = NM.leerUtilidad(r); if (df.some((x) => x.doc === "Tickets")) { NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, x) => (x.fecha > m ? x.fecha : m), new Date(0)); } break; }
+          if (/INVENTARIO\/UTILIDAD/.test(arriba)) { otro = "Ese es Inventario. Sube «Utilidades por ventas»."; break; }
+          if (String((r[0] || [])[0] ?? "").trim().toUpperCase() === "CLAVE") { S.cat = NM.hojaObjetos(XLSX, wb.Sheets[nombre]).map((a) => ({ cod: String(a["CLAVE"] ?? "").trim(), desc: String(a["DESCRIPCION"] ?? "").trim(), costo: Number(a["PRECIO COMPRA"]) || 0, precio: Number(a["PRECIO 1"]) || 0 })).filter((a) => a.desc); break; }
+          if (/REPORTE GENERAL DE COMPRAS|EXISTENCIAS/.test(arriba)) { otro = "Ese no es. Sube «Utilidades por ventas»."; break; }
+        }
       }
-      if (!S.df) throw new Error("Ese no es el reporte Utilidades por ventas.");
+      if (!S.df && otro) throw new Error(otro);
+      if (!S.df) throw new Error("Sube «Utilidades por ventas» de SICAR.");
     });
   }
   function empezar() {
