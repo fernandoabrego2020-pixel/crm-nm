@@ -140,6 +140,61 @@ function ligarNC(df) {
   return df;
 }
 
+// «Utilidades por Ingresos»: cómo se cobró cada ticket (EF efectivo, TA tarjeta, TR transferencia, CH financiera, VA vale/nota de crédito).
+// Regresa Map folio → [{ fp, monto }] ya neto de cancelaciones (VENX).
+function leerIngresos(rows) {
+  const C = { monto: 0, fp: 4, mov: 6, doc: 14, folio: 15 };
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const r = rows[i] || []; if (celda(r, 0) !== "Entrada") continue;
+    const en = (t) => r.findIndex((v) => typeof v === "string" && v.trim().toLowerCase() === t);
+    const m = { fp: en("fp"), mov: en("mov"), doc: en("doc ori"), folio: en("folio") };
+    for (const k in m) if (m[k] >= 0) C[k] = m[k];
+    break;
+  }
+  const res = new Map();
+  for (const r of rows) {
+    if (!r) continue;
+    const mov = celda(r, C.mov), doc = celda(r, C.doc), fp = celda(r, C.fp), folio = celda(r, C.folio);
+    if (!/^VENX?$/.test(String(mov)) || doc !== "TIC" || !fp || folio === null) continue;
+    const monto = money(celda(r, C.monto)); if (!Number.isFinite(monto)) continue;
+    const k = String(folio).trim(); if (!res.has(k)) res.set(k, []);
+    const l = res.get(k), e = l.find((x) => x.fp === fp); if (e) e.monto += monto; else l.push({ fp: String(fp).trim(), monto });
+  }
+  for (const [k, l] of res) { const v = l.filter((x) => Math.abs(x.monto) > 0.5).map((x) => ({ fp: x.fp, monto: Math.round(x.monto * 100) / 100 })); if (v.length) res.set(k, v); else res.delete(k); }
+  return res;
+}
+
+// Orden de servicio (Word): texto de cada celda de las tablas de word/document.xml
+function leerOrden(xml) {
+  const des = (t) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  const celdas = (xml.match(/<w:tc>[\s\S]*?<\/w:tc>/g) || []).map((tc) => des((tc.match(/<w:t(?:\s[^>]*)?>[^<]*<\/w:t>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join("")).replace(/\s+/g, " ").trim());
+  const campo = (et) => { const c = celdas.find((x) => new RegExp("^" + et + "\\s*:", "i").test(x)); return c ? c.replace(/^[^:]*:\s*/, "").trim() : ""; };
+  const fecha = (t) => { const m = String(t).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (!m) return null; const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return new Date(Date.UTC(y, +m[2] - 1, +m[1])); };
+  const trabajos = []; const i0 = celdas.findIndex((x) => /^importe$/i.test(x));
+  if (i0 >= 0) for (let i = i0 + 1; i + 3 < celdas.length; i += 4) { const [q, d, , imp] = celdas.slice(i, i + 4); if (/^total$/i.test(d) || /^total$/i.test(celdas[i + 2])) break; if (d) trabajos.push({ cant: Number(q) || 1, desc: d.replace(/\b(\d)D0\b/gi, "$1DO").trim(), importe: money(imp) }); }
+  const ti = celdas.findIndex((x) => /^total$/i.test(x));
+  const tel = campo("tel[eé]fono").replace(/\D/g, "");
+  return { nombre: campo("nombre").toUpperCase(), tel: tel.length >= 10 ? tel.slice(-10) : "", modelo: campo("modelo"), color: campo("color"), km: campo("kilometraje"),
+    serie: celdas.find((x) => /^\d{3,4}[A-Z][A-Z0-9 .-]+$/i.test(x)) || "", ingreso: fecha(campo("ingreso")), salida: fecha(campo("salida")),
+    trabajos, total: ti >= 0 ? money(celdas[ti + 1]) : NaN };
+}
+
+// Liga cada NC a su ticket: mismo cliente, ticket de hasta 90 días antes (o 7 después), venta >= NC.
+function ligarNC(df) {
+  const tk = df.filter((r) => r.doc === "Tickets");
+  const key = (x) => String(x ?? "nan").toUpperCase().trim();
+  for (const n of df.filter((r) => r.doc === "Notas de Crédito")) {
+    const c = tk.filter((t) => key(t.cliente) === key(n.cliente) && t.fecha <= n.fecha.getTime() + 7 * MS_DIA
+                              && t.fecha >= n.fecha.getTime() - 90 * MS_DIA && t.venta >= n.venta - .5);
+    if (c.length) {
+      let k = c[0], mejor = Math.abs(c[0].fecha - n.fecha);
+      for (const t of c) { const d = Math.abs(t.fecha - n.fecha); if (d < mejor) { mejor = d; k = t; } }
+      n.nc_ticket = toNum(k.folio); k.nc_aplicada += n.venta;
+    }
+  }
+  return df;
+}
+
 // rows = arreglo de objetos con los encabezados del catálogo (articulosExportados)
 function leerCatalogo(rows) {
   const s = (v) => (v === null || v === undefined ? "" : String(v));
@@ -434,7 +489,7 @@ function hoja2d(XLSX, ws, maxCols) {
 }
 function hojaObjetos(XLSX, ws) { return XLSX.utils.sheet_to_json(ws, { raw: true, defval: null }); }
 
-root.NM = { fin, fmt0, p2, MS_DIA, hoja2d, hojaObjetos, leerUtilidad, ligarNC, leerCatalogo, leerCobros, leerBanco, construir, calcular, clasificar, clasificarBanco, toDate, fmtDia,
+root.NM = { fin, fmt0, p2, MS_DIA, hoja2d, hojaObjetos, leerUtilidad, leerIngresos, leerOrden, ligarNC, leerCatalogo, leerCobros, leerBanco, construir, calcular, clasificar, clasificarBanco, toDate, fmtDia,
             reglas: { TRASPASO, REGALO, NCRED, GESTORIA, VENTA, REVISAR_COSTO, REVISAR_CERO, DERECHOS_GESTORIA } };
 if (typeof module !== "undefined" && module.exports) module.exports = root.NM;
 })(typeof window !== "undefined" ? window : globalThis);
@@ -555,6 +610,14 @@ function leerBase(XLSX, buf) {
   const origenes = origen !== null ? sinParecidos(top(rec.map((x) => x.origen).filter((o) => typeof o === "string" && ORIGEN_RE.test(norm(o)) && String(o).length <= 25), 10, 2), grupoOrigen).slice(0, 4) : [];
   const pagoMoto = top(filasP.slice(-500).filter((x) => (+x.valor || +x.cobrado || 0) >= 12000).map((x) => x.tipo).filter((t) => pagos.some((p) => norm(p) === norm(t))), 1)[0] || null;
   const nc = top(filasP.slice(-200).map((x) => x.tipo).filter((t) => /not.*cred/.test(norm(t))), 1)[0] || top(filasP.map((x) => x.tipo).filter((t) => /not.*cred/.test(norm(t))), 1)[0] || "NOTA DE CREDITO";   // como la escribe la sucursal hoy
+  // financieras como las escribe la sucursal («MAXI ID 2891927» → «MAXI»)
+  const FIN = [/maxi|max id/, /galgo|galdo/, /atrato/, /kueski|credilike/];
+  const financieras = FIN.map((re) => { const vs = filasP.slice(-800).map((x) => x.tipo).filter((t) => t && re.test(norm(t)) && !/not.*cred/.test(norm(t)));
+      return vs.length >= 2 ? { n: vs.length, pre: moda(vs.slice(-40).map((t) => String(t).trim().toUpperCase().replace(/\s*\bID\b.*$/, "").replace(/[\s\d]+$/, "").trim()).filter(Boolean))[0][0] } : null; })
+    .filter(Boolean).sort((a, b) => b.n - a.n).map((x) => x.pre);
+  const etiqueta = (re, def) => pagos.find((p) => re.test(norm(p))) || top(filasP.map((x) => x.tipo).filter((t) => t && re.test(norm(t))), 1)[0] || def;
+  const fpEtq = { EF: etiqueta(/efect/, "EFECTIVO"), TA: etiqueta(/tarj/, "TARJETA"), TR: etiqueta(/transf/, "TRANSFERENCIA") };
+  const anticipo = top(filasP.map((x) => x.concepto).filter((t) => t && /^anticipo$/.test(norm(t))), 1)[0] || null;
   const normales = filasP.filter((x) => x.tipo && !/traspa|regalo/.test(norm(x.tipo)));
   const usado = (k, def) => { const ult = normales.slice(-40), llenos = ult.filter((x) => x[k] !== null && x[k] !== undefined && String(x[k]).trim() !== "");
     return llenos.length >= ult.length / 2 ? (moda(llenos.map((x) => x[k]))[0] || [def])[0] : null; };
@@ -585,13 +648,13 @@ function leerBase(XLSX, buf) {
   V.fijas = constantes(hv.ws, V); P.fijas = constantes(hp.ws, P);
   return { V, P, maxFolio, ultFecha: conFolio.length ? aFecha(conFolio[conFolio.length - 1].fecha) : aFecha(filasV[filasV.length - 1].fecha),
     suc: (moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0], forma: V.cols.forma !== undefined ? (moda(rec.slice(-80).map((x) => x.forma))[0] || [null])[0] : null,
-    semEstilo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto }, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
+    semEstilo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto, financieras }, fpEtq, anticipo, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
     cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial, ultimos, factPre, publico, sucursal: sucursalDe((moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0]) || sucursalDe(hv.nombre + " " + hp.nombre) };   // la columna SUC manda; las hojas a veces vienen copiadas de otra sucursal
 }
 
 /* ---------------- tickets nuevos de SICAR ---------------- */
 // df = NM.leerUtilidad(...).df con NM.ligarNC(df) ya aplicado
-function nuevos(df, base) {
+function nuevos(df, base, ing) {
   const dia = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const ncs = df.filter((r) => r.doc === "Notas de Crédito");
   const tk = df.filter((r) => r.doc === "Tickets" && Number(r.folio) > base.maxFolio).sort((a, b) => Number(a.folio) - Number(b.folio));
@@ -621,6 +684,16 @@ function nuevos(df, base) {
       o.preguntas = o.preguntas.filter((q) => q !== "art");
     }
     if (base.publico && /^publico (en )?general$/.test(norm(o.cliente))) o.cliente = base.publico;
+    // con «Utilidades por Ingresos» los pagos salen de SICAR; solo se pregunta qué financiera fue
+    const pg = ing && ing.get(String(f));
+    if (pg && !["TRASPASO", "REGALO", "CANCELADO"].includes(o.cat)) {
+      const lista = pg.filter((x) => x.fp !== "VA" && x.monto > 0.5);
+      if (lista.length) {
+        o.pagosSicar = lista.map((x) => ({ fp: x.fp, monto: x.monto, fin: x.fp === "CH" || (x.fp === "TR" && o.cat === "MOTO") }));
+        o.preguntas = o.preguntas.filter((q) => q !== "pago");
+        if (o.pagosSicar.some((x) => x.fin)) o.preguntas.push("fin");
+      }
+    }
     out.push(o);
   }
   return out;
@@ -632,28 +705,29 @@ function catDe(base, cod, desc) {
   const n = norm(desc);
   return /servicio|afinacion|mano de obra/.test(n) ? "SERVICIO" : null;
 }
-// artículos del historial de la sucursal con el mismo costo (y del catálogo de SICAR si se subió)
-function sugerencias(base, o, cat, texto) {
-  const q = norm(texto), vistos = new Set(), cand = [];
-  const fuente = (base.historial || []).map((a, i) => Object.assign({ i }, a)).concat((cat || []).map((a) => ({ i: -1, cod: a.cod, art: a.desc, costo: a.costo * 1.16, venta: a.precio || 0, cat: null })));
-  const cerca = (a, b) => b > 0 && Math.abs(a - b) <= Math.max(0.6, b * 0.01);
-  for (const a of fuente) {
-    let p = 0;
-    if (q) { if (norm(a.art).includes(q) || norm(a.cod).includes(q)) p = 1; }
-    else { const v = cerca(a.venta, o.bruto), c = cerca(a.costo, o.costoSicar); p = v && c ? 3 : v ? 2 : c ? 1 : 0; }
-    if (p) cand.push({ a, p });
+// órdenes de servicio → ticket de servicio del mismo día (o ±1), mismo cilindraje o monto
+function ligarOrdenes(movs, ordenes) {
+  const cc = (t) => (String(t || "").match(/\b(50|110|125|150|200|250|300|400|500)\b/) || [])[1] || null;
+  const libres = movs.filter((o) => o.cat === "SERVICIO");
+  let n = 0;
+  for (const od of ordenes || []) {
+    let mejor = null, pts = 0;
+    for (const o of libres) {
+      if (o.orden) continue;
+      const dias = od.salida ? Math.abs(o.fecha - od.salida) / 86400000 : 9;
+      let p = dias < 1 ? 3 : dias <= 1.5 ? 1 : 0;
+      if (cc(od.trabajos.map((x) => x.desc).join(" ") + " " + od.serie) && cc(od.trabajos.map((x) => x.desc).join(" ") + " " + od.serie) === cc(o.art + " " + o.cod)) p += 2;
+      if (Math.abs((od.total || 0) - o.bruto) < 1) p += 2;
+      if (od.nombre && norm(od.nombre) === norm(o.cliente)) p += 4;
+      if (p > pts) { pts = p; mejor = o; }
+    }
+    if (mejor && pts >= 3) { const o = mejor; o.orden = od; n++;
+      if (od.nombre) o.cliente = od.nombre;
+      if (od.tel) o.tel = od.tel;
+      if (od.trabajos.length) o.art = od.trabajos.map((x) => x.desc).join(" + ");
+      o.preguntas = o.preguntas.filter((q) => q !== "art"); }
   }
-  cand.sort((x, y) => y.p - x.p || y.a.i - x.a.i);
-  const res = [];
-  for (const { a, p } of cand) { const k = norm(a.art); if (vistos.has(k)) continue; vistos.add(k); res.push(Object.assign({}, a, { p })); if (res.length >= 4) break; }
-  return res;
-}
-// tipo de un artículo de SICAR: el que tuvo esa clave en el REPVENTAS; si no, por la descripción
-function catDe(base, cod, desc) {
-  const k = (c) => String(c ?? "").trim().replace(/^0+/, "").toUpperCase();
-  if (cod !== null && cod !== undefined) { const h = (base.historial || []).filter((a) => a.cod !== null && k(a.cod) === k(cod)).map((a) => a.cat).filter(Boolean); if (h.length) return moda(h)[0][0]; }
-  const n = norm(desc);
-  return /servicio|afinacion|mano de obra/.test(n) ? "SERVICIO" : null;
+  return n;
 }
 // artículos del historial de la sucursal con el mismo costo (y del catálogo de SICAR si se subió)
 function sugerencias(base, o, cat, texto) {
@@ -683,6 +757,17 @@ function supuestos(base, o, ult) {
     const cats = new Set((seguros.length ? seguros : sg).map((x) => x.cat));
     if (!s.art && cats.size === 1 && ["MOTO", "ACCESORIO", "REFACCION", "SERVICIO"].includes([...cats][0]) && o.cat !== "GESTORIA") s.cat = [...cats][0];
   }
+  if (o.pagosSicar) { const may = o.pagosSicar.filter((x) => !x.fin).sort((a, b) => b.monto - a.monto)[0]; s.pago = may ? base.fpEtq[may.fp] || may.fp : null;
+    s.fin = o.pagosSicar.some((x) => x.fin) ? base.opciones.financieras[0] || base.fpEtq.TR : null; s.finId = ""; }
+  if (!s.art && o.preguntas.includes("art")) {
+    const sg = sugerencias(base, o, null, ""), seguros = sg.filter((x) => x.p === 3);
+    // solo se llena solo si hay un artículo con el mismo precio y costo; si hay varios, se pregunta
+    if (seguros.length === 1 || (seguros.length === 0 && sg.length === 1 && o.cat !== "MOTO")) { const a = seguros[0] || sg[0]; s.art = a.art; s.cod = a.cod;
+      if (["MOTO", "ACCESORIO", "REFACCION", "SERVICIO"].includes(a.cat) && o.cat !== "GESTORIA") s.cat = a.cat; }
+    // si todas las opciones son del mismo tipo (p. ej. puros servicios), ese es el tipo
+    const cats = new Set((seguros.length ? seguros : sg).map((x) => x.cat));
+    if (!s.art && cats.size === 1 && ["MOTO", "ACCESORIO", "REFACCION", "SERVICIO"].includes([...cats][0]) && o.cat !== "GESTORIA") s.cat = [...cats][0];
+  }
   return s;
 }
 
@@ -694,7 +779,7 @@ function renglones(base, o, r) {
   // ticket con varios artículos (Detalle = Sí): un renglón de Ventas por artículo, como lo captura la sucursal
   if (o.piezas && o.piezas.length > 1) {
     const ncT = lleno(r.nc) && Number.isFinite(+r.nc) ? +r.nc : o.nc, pg = Array.isArray(r.pagos) ? r.pagos.filter((x) => lleno(x.tipo)) : [];
-    const simple = pg.length <= 1 && !(pg[0] && pg[0].editado);   // un solo pago sin monto escrito: se reparte por artículo
+    const simple = !o.pagosSicar && pg.length <= 1 && !(pg[0] && pg[0].editado);   // un solo pago sin monto escrito: se reparte por artículo
     const xs = o.piezas.map((pz, k) => renglones(base, Object.assign({}, o, { piezas: null, bruto: pz.venta, venta: pz.venta, costo: pz.costo, nc: 0 }),
       Object.assign({}, r, { art: pz.art, cod: pz.cod, cat: pz.cat && pz.cat !== "MOTO" ? pz.cat : r.cat, nc: k === 0 ? ncT : 0,
         pagos: simple && pg.length ? [{ tipo: pg[0].tipo, monto: pz.venta - (k === 0 ? ncT : 0) }] : [{ tipo: "", monto: "" }], pago: simple ? r.pago : null })));
@@ -713,10 +798,18 @@ function renglones(base, o, r) {
   pon(v, V.suc, base.suc); pon(v, V.forma, base.forma); pon(v, V.fact, fact); pon(v, V.venta, venta); pon(v, V.costo, o.costo); pon(v, V.ventaSI, venta / 1.16); pon(v, V.costoSI, o.costo / 1.16); pon(v, V.origen, r.origen);
   if (r.cat === "CANCELADO") return { v, p: [] };
   const fila = (cobrado, tp, concepto, oper, valor) => { const m = Object.assign({}, base.P.fijas || {}); pon(m, P.fecha, serial(d)); pon(m, P.cobrado, cobrado); pon(m, P.tipo, tp); pon(m, P.concepto, concepto); pon(m, P.operacion, oper);
-    pon(m, P.opventa, o.folio); pon(m, P.unidad, r.art); pon(m, P.serie, r.cod); pon(m, P.nombre, cli); pon(m, P.valor, valor); pon(m, P.fact, fact); return m; };
+    pon(m, P.opventa, o.folio); pon(m, P.unidad, r.art); pon(m, P.serie, r.cod); pon(m, P.nombre, cli); pon(m, P.valor, valor); pon(m, P.fact, fact); pon(m, P.tel, o.tel); return m; };
   if (r.cat === "TRASPASO") return { v, p: [fila(0, "TRASPASO", "TRASPASO", "TRASPASO", o.costo)] };
   if (r.cat === "REGALO") return { v, p: [fila(0, "REGALO", base.concepto, "REGALO", 0)] };
   const con = (tp) => (base.conceptoEsPago ? tp : base.concepto);
+  if (o.pagosSicar) {   // «Utilidades por Ingresos»: los pagos salen de SICAR; solo se escribe la financiera
+    const finEtq = r.fin ? (r.finId && norm(r.fin) !== norm(base.fpEtq.TR) ? r.fin + " ID " + String(r.finId).trim() : r.fin) : base.fpEtq.TR;
+    const conFin = o.pagosSicar.some((x) => x.fin) && r.fin && norm(r.fin) !== norm(base.fpEtq.TR);
+    const propios = o.pagosSicar.filter((x) => !x.fin).map((x) => { const tp = base.fpEtq[x.fp] || x.fp; return fila(x.monto, tp, conFin && base.anticipo ? base.anticipo : con(tp), base.operacion, o.bruto); });
+    const fins = o.pagosSicar.filter((x) => x.fin).map((x) => fila(x.monto, finEtq, con(finEtq), base.operacion, o.bruto));
+    const ncs = nc > 0.5 ? [fila(nc, base.nc, con(base.nc), base.operacion, o.bruto)] : [];
+    return { v, p: propios.concat(ncs, fins) };
+  }
   const pagos = Array.isArray(r.pagos) ? r.pagos.filter((x) => lleno(x.tipo)) : [];
   const p = (pagos.length ? pagos : [{ tipo: r.pago, monto: venta }]).map((x) => fila(lleno(x.monto) && Number.isFinite(+x.monto) ? +x.monto : venta, x.tipo, con(x.tipo), base.operacion, o.bruto));
   if (nc > 0.5) p.splice(1, 0, fila(nc, base.nc, con(base.nc), base.operacion, o.bruto));
@@ -827,7 +920,7 @@ async function escribir(JSZip, buf, base, movs, resp) {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
 
-root.TREPM = { leerBase, revisarUtilidad, sucursalDe, nuevos, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
+root.TREPM = { leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -896,7 +989,7 @@ const CSS = `
 .trp .tg th:first-child,.trp .tg td:first-child{position:sticky;left:0;z-index:1;background:var(--trp-card)}.trp .tg th:first-child{z-index:3;background:var(--trp-soft)}
 .trp .tg input{height:38px;border:1.5px solid var(--trp-ln);border-radius:8px;padding:0 8px;font:inherit;font-size:16px;background:var(--trp-card);color:inherit;box-sizing:border-box}
 .trp .tg input.falta{background:#fff6dc;border-color:#f0c36a}
-.trp .tg .pl1{display:flex;gap:4px;align-items:center;margin-bottom:4px}
+.trp .tg .pl1{display:flex;gap:4px;align-items:center;margin-bottom:4px}.trp .tg .fxp{color:var(--trp-mu);white-space:nowrap;padding:4px 2px}
 .trp .tg .mas,.trp .tg .x{border:0;background:none;color:var(--trp-ac);font:inherit;font-size:13px;font-weight:600;padding:2px 4px;cursor:pointer}.trp .tg .x{color:var(--trp-mu);font-size:18px}`;
 
 function cargar(nombre) {
@@ -920,7 +1013,7 @@ function montar(el, cfg) {
   const NM = root.NM, M = root.TREPM, suc = cfg.sucursal, K = "trp_" + suc;
   let mem = {}; try { mem = JSON.parse(localStorage.getItem(K) || "{}") || {}; } catch (e) { mem = {}; }
   const recordar = () => { try { localStorage.setItem(K, JSON.stringify(mem)); } catch (e) { /* sin almacenamiento */ } };
-  const S = { paso: "inicio", rep: null, repNombre: null, repDe: null, base: null, df: null, cat: null, movs: [], resp: {}, i: 0, err: "", msg: "", ocupado: false };
+  const S = { ordenes: [], paso: "inicio", rep: null, repNombre: null, repDe: null, base: null, df: null, cat: null, movs: [], resp: {}, i: 0, err: "", msg: "", ocupado: false };
 
   // ---- servidor: guardar y traer el REPVENTAS por partes ----
   async function subirUnaVez(nombre, u8, tipo) {
@@ -954,16 +1047,30 @@ function montar(el, cfg) {
       subir(file.name, u8, "subido").catch(() => { /* se vuelve a guardar al terminar */ });
     });
   }
+  // ---- opcional: órdenes de servicio (Word) ----
+  async function leerOrdenes(files) {
+    const JSZip = await cargar("JSZip"); let n = 0;
+    for (const f of files) {
+      try { const z = await JSZip.loadAsync(await f.arrayBuffer()), d = z.file("word/document.xml"); if (!d) continue;
+        const od = NM.leerOrden(await d.async("string")); if (od.nombre || od.trabajos.length) { S.ordenes.push(od); n++; } } catch (e) { /* no es Word */ }
+    }
+    return n;
+  }
+  async function agregarOrdenes(files) {
+    await trabajar("Cargando…", async () => { if (!(await leerOrdenes(files))) throw new Error("Esa no es una orden de servicio."); });
+  }
   // ---- botón 2: archivos de SICAR ----
   async function elegirSicar(files) {
     await trabajar("Cargando…", async () => {
-      const XLSX = await cargar("XLSX"); S.df = null; S.cat = null;
+      const XLSX = await cargar("XLSX"); S.df = null; S.cat = null; S.ing = null;
       let otro = null;
-      for (const f of files) {
+      const words = files.filter((f) => /\.docx$/i.test(f.name)); if (words.length) await leerOrdenes(words);
+      for (const f of files.filter((x) => !/\.docx$/i.test(x.name))) {
         const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" });
         for (const nombre of wb.SheetNames) {
           const r = NM.hoja2d(XLSX, wb.Sheets[nombre]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase();
           if (/UTILIDADES POR VENTAS/.test(arriba)) { const { df } = NM.leerUtilidad(r); if (df.some((x) => x.doc === "Tickets")) { NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, x) => (x.fecha > m ? x.fecha : m), new Date(0)); } break; }
+          if (/UTILIDADES POR INGRESOS/.test(arriba)) { S.ing = NM.leerIngresos(r); break; }
           if (/INVENTARIO\/UTILIDAD/.test(arriba)) { otro = "Ese es Inventario. Sube «Utilidades por ventas»."; break; }
           if (String((r[0] || [])[0] ?? "").trim().toUpperCase() === "CLAVE") { S.cat = NM.hojaObjetos(XLSX, wb.Sheets[nombre]).map((a) => ({ cod: String(a["CLAVE"] ?? "").trim(), desc: String(a["DESCRIPCION"] ?? "").trim(), costo: Number(a["PRECIO COMPRA"]) || 0, precio: Number(a["PRECIO 1"]) || 0 })).filter((a) => a.desc); break; }
           if (/REPORTE GENERAL DE COMPRAS|EXISTENCIAS/.test(arriba)) { otro = "Ese no es. Sube «Utilidades por ventas»."; break; }
@@ -975,13 +1082,13 @@ function montar(el, cfg) {
   }
   function empezar() {
     const mal = M.revisarUtilidad(S.df, S.base); if (mal) { S.err = mal; S.df = null; return pintar(); }
-    S.movs = M.nuevos(S.df, S.base); S.resp = {}; S.i = 0;
+    S.movs = M.nuevos(S.df, S.base, S.ing); if (S.ordenes.length) M.ligarOrdenes(S.movs, S.ordenes); S.resp = {}; S.i = 0;
     // Tabla: solo se llena lo seguro (SICAR y un artículo con el mismo precio y costo). Lo demás queda vacío y en amarillo.
     for (const o of S.movs) {
       const s = M.supuestos(S.base, o, null), cobra = !["TRASPASO", "REGALO", "CANCELADO"].includes(o.cat);
       S.resp[o.id] = { cat: s.cat, art: s.art, cod: s.cod, asesor: null, origen: null, pago: null,
         cliente: /p[uú]blico en general/i.test(o.cliente) ? "" : o.cliente, nc: o.nc > 0.5 ? o.nc : "",
-        pagos: cobra ? [{ tipo: "", monto: o.venta }] : [] };
+        pagos: cobra && !o.pagosSicar ? [{ tipo: "", monto: o.venta }] : [], fin: "", finId: "" };
     }
     S.cola = S.movs.filter((o) => o.preguntas.length);
     if (!S.movs.length) { S.err = `No hay ventas nuevas después del folio ${S.base.maxFolio}.`; return pintar(); }
@@ -1011,7 +1118,8 @@ function montar(el, cfg) {
   const P = {};
   P.inicio = () => {
     const f1 = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0]) });
-    const f2 = h("input", { type: "file", accept: ".xlsx,.xls", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files]) });
+    const f3 = h("input", { type: "file", accept: ".docx", multiple: true, hidden: true, onchange: (e) => e.target.files.length && agregarOrdenes([...e.target.files]) });
+    const f2 = h("input", { type: "file", accept: ".xlsx,.xls,.docx", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files]) });
     const pedirSicar = () => (cfg.elegirSicar ? cfg.elegirSicar() : f2.click());
     const selector = cfg.sucursales ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })) },
       Object.entries(cfg.sucursales).map(([k, n]) => h("option", { value: k, selected: k === suc }, n))) : null;
@@ -1020,7 +1128,8 @@ function montar(el, cfg) {
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
     return [selector,
       archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", "Repventas", () => f1.click()), f1,
-      archivo(!!S.df, S.df ? "Utilidad SICAR " + fechaCorta(S.dfFecha) : "", "Utilidad SICAR", pedirSicar), f2,
+      archivo(!!S.df, S.df ? (S.ing ? "SICAR + pagos " : "Utilidad SICAR ") + fechaCorta(S.dfFecha) : "", "Utilidad SICAR", pedirSicar), f2,
+      h("button", { class: "cb", type: "button", disabled: !!S.ocupado, style: "align-self:flex-end;min-height:36px;margin-top:-4px", onclick: () => f3.click() }, S.ordenes.length ? `${S.ordenes.length} ${S.ordenes.length === 1 ? "orden" : "órdenes"} ✓` : "+ más"), f3,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", disabled: !(S.base && S.df) || !!S.ocupado, onclick: empezar }, "Generar")];
   };
@@ -1034,7 +1143,8 @@ function montar(el, cfg) {
     if (cobra(o) && o.cat !== "GESTORIA" && !lleno(r.cliente)) f.push("cliente");
     if (o.preguntas.includes("art") && !lleno(r.art)) f.push("art");
     if (esMoto(o) && b.opciones.asesores.length && !lleno(r.asesor)) f.push("asesor");
-    if (cobra(o) && !(r.pagos || []).some((x) => lleno(x.tipo))) f.push("pago");
+    if (cobra(o) && !o.pagosSicar && !(r.pagos || []).some((x) => lleno(x.tipo))) f.push("pago");
+    if (o.preguntas.includes("fin") && !lleno(r.fin)) f.push("fin");
     if (esMoto(o) && b.opciones.origenes.length && !lleno(r.origen)) f.push("origen");
     return f; };
   const totalFaltan = () => S.cola.reduce((n, o) => n + faltan(o).length, 0);
@@ -1042,7 +1152,7 @@ function montar(el, cfg) {
     const b = S.base;
     const arts = [...new Set((b.historial || []).slice().reverse().map((a) => a.art))].slice(0, 400);
     const lista = (id, vals) => h("datalist", { id }, vals.map((v) => h("option", { value: v })));
-    const listas = [lista("trp-v", b.opciones.asesores), lista("trp-p", b.opciones.pagos), lista("trp-o", b.opciones.origenes)];
+    const listas = [lista("trp-v", b.opciones.asesores), lista("trp-p", b.opciones.pagos), lista("trp-o", b.opciones.origenes), lista("trp-f", (b.opciones.financieras || []).concat(b.fpEtq ? [b.fpEtq.TR] : []))];
     const boton = h("button", { class: "big", type: "button" });
     const revisar = () => { const n = totalFaltan(); boton.disabled = n > 0; boton.textContent = n ? `Faltan ${n}` : "Generar"; };
     boton.onclick = () => { if (!totalFaltan()) terminar(); };
@@ -1074,7 +1184,13 @@ function montar(el, cfg) {
           const quitar = i ? h("button", { type: "button", class: "x", "aria-label": "Quitar pago", onclick: () => { r.pagos.splice(i, 1); pintaPagos(); revisar(); } }, "×") : null;
           return h("div", { class: "pl1" }, t, m, quitar); }),
         h("button", { type: "button", class: "mas", onclick: () => { r.pagos.push({ tipo: "", monto: "" }); pintaPagos(); } }, "+ pago")); };
-      if (cobra(o)) pintaPagos();
+      if (o.pagosSicar) {   // pagos que vienen de SICAR: fijos; si hubo financiera, se escribe cuál y su ID
+        pg.append(...o.pagosSicar.map((x) => h("div", { class: "pl1 fxp" }, (x.fin ? "Financiera" : bonito(b.fpEtq[x.fp] || x.fp)) + " " + dinero(x.monto))));
+        if (o.preguntas.includes("fin")) {
+          const idc = caja(o, "finId", { inputmode: "numeric", placeholder: "ID", style: "width:110px" }, (v) => { r.finId = v.replace(/\D/g, ""); });
+          pg.append(h("div", { class: "pl1" }, caja(o, "fin", { list: "trp-f", placeholder: "Financiera", style: "width:130px" }), idc));
+        }
+      } else if (cobra(o)) pintaPagos();
       const venta = h("td", { class: "fx" }, dinero(netaDe(o)));
       const nc = cobra(o) ? td(h("input", { type: "number", inputmode: "decimal", value: r.nc, placeholder: "0", "aria-label": "Nota de crédito folio " + o.folio, style: "width:84px",
         oninput: (e) => { r.nc = e.target.value; venta.textContent = dinero(netaDe(o)); const p0 = (r.pagos || [])[0]; if (p0 && !p0.editado && r.pagos.length === 1) { p0.monto = netaDe(o); pintaPagos(); } } })) : fijo("");
@@ -1099,7 +1215,7 @@ function montar(el, cfg) {
     !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
     !S.ocupado && S.salida && !S.guardado ? h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => trabajar("Guardando…", guardarSalida) }, "No se guardó · Reintentar") : null,
     S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
-    h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
+    h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, ing: null, ordenes: [], movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
 
   function pintar() { el.replaceChildren(h("div", { class: "trp" + (S.paso === "inicio" || S.paso === "fin" ? " centro" : S.paso === "tabla" ? " ancho" : "") }, P[S.paso]())); }
   async function arranque() {
