@@ -1424,36 +1424,67 @@ function montar(el, cfg) {
 }
 /* ---------------- Juntar archivos: último REPVENTAS de cada sucursal → libro maestro ----------------
  * TREP.juntar(elemento, { api, sucursales: { lerma: "Lerma", ... }, descargar? })
- * El maestro y los REPVENTAS se traen del CRM (trep_bajar); el maestro nuevo se guarda con suc = "maestro". */
+ * Todo se trae y se guarda en segundo plano: la pantalla nunca se traba.
+ * Cada archivo se queda también en el aparato (IndexedDB); del CRM solo se baja si hay uno más nuevo (trep_info). */
 function juntar(el, cfg) {
   if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
   const M = root.TREPM, SUCS = cfg.sucursales || { tenancingo: "Tenancingo", lerma: "Lerma", atlacomulco: "Atlacomulco", santiago: "Santiago", almoloya: "Almoloya", valle: "Valle de Bravo", aodes: "Aodes" };
-  const S = { paso: "inicio", maestro: null, fechas: {}, reps: {}, ocupado: false, err: "", salida: null, guardado: false, resumen: [], para: null };
+  const S = { paso: "inicio", maestro: null, fechas: {}, reps: {}, ocupado: false, err: "", salida: null, resumen: [], para: null, carga: {}, guarda: {}, falla: {} };
+  const pend = {}, ver = {};   // descargas en curso y versión local de cada archivo (para no pisar lo que se acaba de subir)
   const subirUna = async (suc, nombre, u8, tipo) => {
     const b = aB64(u8), id = Date.now().toString(36), n = Math.ceil(b.length / PARTE), fids = [];
-    for (let i = 0; i < n; i++) { const r = await cfg.api("trep_parte", { suc, id, i, n, parte: b.slice(i * PARTE, (i + 1) * PARTE) }); if (!r || r.ok === false) throw new Error((r && r.error) || "parte"); fids.push(r.fid || null); }
-    const r = await cfg.api("trep_guardar", { suc, id, n, nombre, tipo, fids: fids.every(Boolean) ? fids : undefined }); if (!r || r.ok === false) throw new Error((r && r.error) || "guardar"); return r;
+    for (let i = 0; i < n; i++) { const r = await cfg.api("trep_parte", { suc, id, i, n, parte: b.slice(i * PARTE, (i + 1) * PARTE) }); if (!r || r.ok === false) throw new Error((r && (r.error || r.err)) || "parte"); fids.push(r.fid || null); }
+    const r = await cfg.api("trep_guardar", { suc, id, n, nombre, tipo, fids: fids.every(Boolean) ? fids : undefined }); if (!r || r.ok === false) throw new Error((r && (r.error || r.err)) || "guardar"); return r;
   };
   const subir = async (suc, nombre, u8, tipo) => { try { return await subirUna(suc, nombre, u8, tipo); } catch (e) { await new Promise((ok) => setTimeout(ok, 2500)); return subirUna(suc, nombre, u8, tipo); } };
-  const bajar = async (suc) => { const tam = suc === "maestro" ? 6000000 : undefined; const p0 = await cfg.api("trep_bajar", { suc, i: 0, tam }); if (!p0 || !p0.n) return null; let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc, i, tam })).parte; return { nombre: p0.nombre, fecha: new Date(p0.fecha), u8: deB64(b) }; };
+  const bajar = async (suc) => { const tam = suc === "maestro" ? 6000000 : undefined; const p0 = await cfg.api("trep_bajar", { suc, i: 0, tam }); if (!p0 || !p0.n) return null; let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc, i, tam })).parte; return { nombre: p0.nombre, u8: deB64(b) }; };
   const descargar = (nombre, u8) => { const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }); if (cfg.descargar) return cfg.descargar(nombre, blob);
     const a = h("a", { href: URL.createObjectURL(blob), download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
-  async function trabajar(texto, fn) { S.ocupado = texto; S.err = ""; pintar(); try { await fn(); } catch (e) { S.err = e && e.message ? e.message : String(e); } S.ocupado = false; pintar(); }
+  // ---- copia en el aparato ----
+  const db = () => new Promise((ok, no) => { try { const q = indexedDB.open("trp_juntar", 1); q.onupgradeneeded = () => q.result.createObjectStore("arch"); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } });
+  const dbGet = async (k) => { try { const d = await db(); return await new Promise((ok) => { const q = d.transaction("arch").objectStore("arch").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e) { return null; } };
+  const dbPut = async (k, v) => { try { const d = await db(); await new Promise((ok) => { const t = d.transaction("arch", "readwrite"); t.objectStore("arch").put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch (e) { /* sin copia local */ } };
   const fechaDe = (u8) => { try { const b = M.leerBase(root.XLSX, u8); return { fecha: b.ultFila > b.ultFecha ? b.ultFila : b.ultFecha, suc: b.sucursal }; } catch (e) { return null; } };
   const fc = (d) => (d ? fechaCorta(d) : "—");
   const nuevo = (k) => S.reps[k] && (!S.fechas[k] || S.reps[k].fecha > S.fechas[k]);
   async function ponerMaestro(u8, nombre) {
     const JSZip = await cargar("JSZip");
-    S.fechas = await M.fechasMaestro(JSZip, u8);
-    if (!Object.keys(S.fechas).length) throw new Error("Ese no es el maestro.");
-    S.maestro = { nombre, u8 };
+    const f = await M.fechasMaestro(JSZip, u8);
+    if (!Object.keys(f).length) throw new Error("Ese no es el maestro.");
+    S.fechas = f; S.maestro = { nombre, u8 };
   }
-  // lo que se sube aquí se guarda en el CRM: el maestro para la próxima vez y cada Repventas también para Tramitar reporte
+  async function aplicar(k, u8, nombre) {
+    if (k === "maestro") return ponerMaestro(u8, nombre);
+    await cargar("XLSX"); const x = fechaDe(u8);
+    if (x && (!x.suc || x.suc === k)) S.reps[k] = { nombre, u8, fecha: x.fecha };
+  }
+  // ---- guardar en segundo plano ----
+  function guardar(k, nombre, u8, tipo) {
+    S.guarda[k] = true; delete S.falla[k]; pintar();
+    subir(k, nombre, u8, tipo || "subido")
+      .then((r) => { dbPut(k, { id: (r && r.id) || "local" + Date.now(), nombre, u8 }); })
+      .catch(() => { S.falla[k] = { nombre, u8, tipo }; })
+      .finally(() => { delete S.guarda[k]; pintar(); });
+  }
+  // ---- traer en segundo plano: primero la copia del aparato; del CRM solo si hay otra más nueva ----
+  function traer(k, info) {
+    const v0 = ver[k] || 0;
+    pend[k] = (async () => {
+      const c = await dbGet(k);
+      if (c && c.u8 && (ver[k] || 0) === v0) { try { await aplicar(k, c.u8, c.nombre); } catch (e) { /* copia dañada */ } pintar(); }
+      if (info === null || (info && c && c.id === info.id)) return;   // el CRM no tiene otra
+      S.carga[k] = true; pintar();
+      try {
+        const r = await bajar(k);
+        if (r && (ver[k] || 0) === v0) { await aplicar(k, r.u8, r.nombre); dbPut(k, { id: info ? info.id : "x", nombre: r.nombre, u8: r.u8 }); }
+      } catch (e) { /* esa sucursal no tiene archivo */ }
+    })().finally(() => { delete S.carga[k]; delete pend[k]; pintar(); });
+  }
+  async function trabajar(texto, fn) { S.ocupado = texto; S.err = ""; pintar(); try { await fn(); } catch (e) { S.err = e && e.message ? e.message : String(e); } S.ocupado = false; pintar(); }
   async function elegirMaestro(f) {
     await trabajar("Cargando…", async () => {
       const u8 = new Uint8Array(await f.arrayBuffer()); await ponerMaestro(u8, f.name);
-      S.ocupado = "Guardando maestro…"; pintar();
-      try { await subir("maestro", f.name, u8, "subido"); } catch (e) { throw new Error("No se guardó el maestro. Súbelo otra vez."); }
+      ver.maestro = (ver.maestro || 0) + 1; guardar("maestro", f.name, u8);
     });
   }
   async function elegirRep(f, para) {
@@ -1462,42 +1493,52 @@ function juntar(el, cfg) {
       if (!x) throw new Error("Ese no es un Repventas.");
       if (para && x.suc && x.suc !== para) throw new Error(`Ese Repventas es de ${SUCS[x.suc] || x.suc}.`);
       const k = para || x.suc; if (!k || !SUCS[k]) throw new Error("No sé de qué sucursal es.");
-      S.reps[k] = { nombre: f.name, u8, fecha: x.fecha };
-      S.ocupado = "Guardando " + (SUCS[k] || k) + "…"; pintar();
-      try { await subir(k, f.name, u8, "subido"); } catch (e) { throw new Error(`No se guardó ${SUCS[k] || k}. Súbelo otra vez.`); }
+      S.reps[k] = { nombre: f.name, u8, fecha: x.fecha }; ver[k] = (ver[k] || 0) + 1;
+      guardar(k, f.name, u8);   // también lo usa Tramitar reporte de esa sucursal
     });
   }
   async function hacer() {
     await trabajar("Juntando…", async () => {
+      if (Object.keys(pend).length) { S.ocupado = "Terminando de traer archivos…"; pintar(); await Promise.allSettled(Object.values(pend)); }
+      if (!S.maestro) throw new Error("Falta el maestro.");
       const XLSX = await cargar("XLSX"), JSZip = await cargar("JSZip");
       const arch = Object.keys(S.reps).map((k) => ({ buf: S.reps[k].u8, nombre: S.reps[k].nombre }));
+      if (!arch.length) throw new Error("Sube al menos un Repventas.");
       const r = await M.juntar(JSZip, XLSX, S.maestro.u8, arch, (s) => { S.ocupado = s === "guardando" ? "Generando…" : "Juntando " + (SUCS[s] || s) + "…"; pintar(); });
       const hoy = new Date(), nombre = `PROYECTO NOVAMOTOS ${hoy.getFullYear()} ${hoy.getDate()} ${MESES[hoy.getMonth()].toUpperCase()}.xlsx`;
       S.salida = { nombre, u8: r.u8, fecha: new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) }; S.resumen = r.resumen; S.paso = "fin";
       descargar(nombre, r.u8);
-      S.ocupado = "Guardando…"; pintar();
-      try { await subir("maestro", nombre, r.u8, "maestro"); S.guardado = true; } catch (e) { S.guardado = false; }
       try { await ponerMaestro(r.u8, nombre); } catch (e) { /* ya se descargó */ }
+      ver.maestro = (ver.maestro || 0) + 1; guardar("maestro", nombre, r.u8, "maestro");
     });
   }
+  const estado = () => {   // una línea chica abajo: qué se está guardando o trayendo, sin trabar nada
+    const g = Object.keys(S.guarda), c = Object.keys(S.carga), f = Object.keys(S.falla);
+    const nom = (k) => (k === "maestro" ? "maestro" : SUCS[k] || k);
+    if (f.length) return h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => { for (const k of f) { const x = S.falla[k]; guardar(k, x.nombre, x.u8, x.tipo); } } }, `No se guardó ${f.map(nom).join(", ")} · Reintentar`);
+    if (g.length) return h("p", { class: "msg", style: "font-size:13px" }, "Guardando " + g.map(nom).join(", ") + "…");
+    if (c.length) return h("p", { class: "msg", style: "font-size:13px" }, "Trayendo " + c.map(nom).join(", ") + "…");
+    return null;
+  };
   const P = {};
   P.inicio = () => {
     const fM = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirMaestro(e.target.files[0]) });
     const fR = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0], S.para) });
     const filas = Object.entries(SUCS).map(([k, n]) => {
-      const r = S.reps[k], txt = r ? fc(r.fecha) : "—";   // solo la fecha del Repventas subido (azul si trae algo nuevo)
+      const r = S.reps[k], txt = r ? fc(r.fecha) : S.carga[k] ? "…" : "—";   // solo la fecha del Repventas (azul si trae algo nuevo)
       return h("div", { class: "it", style: "min-height:46px;padding:4px 0 4px 4px;cursor:default;gap:6px" },
         h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, n)),
         h("small", { style: "margin:0;flex:none;color:" + (nuevo(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }, txt),
         h("button", { class: "cb", type: "button", style: "min-height:40px;font-size:14px;padding:0 0 0 8px", disabled: !!S.ocupado, onclick: () => { S.para = k; fR.value = ""; fR.click(); } }, r ? "Cambiar" : "Subir"));
     });
-    const hay = Object.keys(S.reps).length > 0;
+    const hay = Object.keys(S.reps).length > 0 || Object.keys(S.carga).length > 0;
+    const listoM = !!S.maestro || !!S.carga.maestro;
     return [h("div", { class: "ar" },
-        h("div", { class: "pl" + (S.maestro ? " ok" : " no") }, h("span", {}, "Maestro"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.maestro ? "✓" : "+")),
-        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => fM.click() }, S.maestro ? "Cambiar" : "Subir")), fM,
+        h("div", { class: "pl" + (S.maestro ? " ok" : " no") }, h("span", {}, "Maestro"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.maestro ? "✓" : S.carga.maestro ? "…" : "+")),
+        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => { fM.value = ""; fM.click(); } }, S.maestro ? "Cambiar" : "Subir")), fM,
       h("div", { class: "ls", style: "padding:2px 12px" }, filas), fR,
-      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
-      h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:48px", disabled: !(S.maestro && hay) || !!S.ocupado, onclick: hacer }, "Juntar")];
+      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : estado(), S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:40px", disabled: !(listoM && hay) || !!S.ocupado, onclick: hacer }, "Juntar")];
   };
   P.fin = () => {
     const con = S.resumen.filter((x) => x.ventas || x.pagos || x.error);
@@ -1508,23 +1549,18 @@ function juntar(el, cfg) {
         h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, SUCS[x.suc] || x.archivo)),
         h("small", { style: "margin:0;color:" + (x.error || x.raros ? "#c2372b" : "inherit") }, x.error || `+${x.ventas} ventas` + (x.raros ? ` · ${x.raros} con falta` : ""))))) : h("p", { class: "msg" }, "Ya estaba al día."),
       con.length ? h("p", { class: "msg" }, "Lo nuevo va en amarillo.") : null,
-      !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:48px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
-      !S.ocupado && S.salida && !S.guardado ? h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => trabajar("Guardando…", async () => { await subir("maestro", S.salida.nombre, S.salida.u8, "maestro"); S.guardado = true; }) }, "No se guardó · Reintentar") : null,
-      S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:40px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
+      S.ocupado ? null : estado(), S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       !S.ocupado ? h("button", { class: "lnk", type: "button", onclick: () => { S.paso = "inicio"; S.salida = null; pintar(); } }, "Volver") : null];
   };
-  function pintar() { el.replaceChildren(h("div", { class: "trp centro" }, P[S.paso]())); }
+  function pintar() { if (!el.isConnected && S.paso) { /* la pantalla se cerró: lo de fondo sigue */ } el.replaceChildren(h("div", { class: "trp centro" }, P[S.paso]())); }
   async function arranque() {
     pintar();
-    await trabajar("Cargando…", async () => {
-      await cargar("XLSX");
-      S.ocupado = "Cargando maestro…"; pintar();
-      try { const m = await bajar("maestro"); if (m) await ponerMaestro(m.u8, m.nombre); } catch (e) { /* se sube con Subir */ }
-      for (const k of Object.keys(SUCS)) {
-        S.ocupado = "Cargando " + SUCS[k] + "…"; pintar();
-        try { const r = await bajar(k); if (!r) continue; const x = fechaDe(r.u8); if (x && (!x.suc || x.suc === k)) S.reps[k] = { nombre: r.nombre, u8: r.u8, fecha: x.fecha }; } catch (e) { /* esa sucursal no tiene archivo */ }
-      }
-    });
+    cargar("XLSX").catch(() => {}); cargar("JSZip").catch(() => {});
+    const claves = ["maestro"].concat(Object.keys(SUCS));
+    let info = null;
+    try { const r = await cfg.api("trep_info", { sucs: claves }); if (r && r.ok && r.info) info = r.info; } catch (e) { info = null; }
+    for (const k of claves) traer(k, info ? (info[k] || null) : undefined);   // sin trep_info: se baja todo, también en segundo plano
   }
   arranque();
   return { estado: () => S, subirMaestro: elegirMaestro, subirRep: elegirRep };
