@@ -1,0 +1,930 @@
+/* Tramitar reporte Novamotos · un solo archivo: core (lectura de SICAR) + motor (REPVENTAS) + pantalla. Sin datos de clientes. */
+/* Sistema Novamotos v1 — motor (sucursal Lerma).
+ * De los exportes de SICAR a: movimientos explicados, estado de resultados, cobros por ticket, banco e inventario.
+ * Corre en el navegador (window.NM) y en Node (module.exports) para poder probarlo.
+ * Todas las reglas están en la sección REGLAS: si cambia una regla, se cambia solo ahí. */
+(function (root) {
+"use strict";
+
+/* ============================== REGLAS (una sola vez, aquí) ============================== */
+const TRASPASO = "Traspaso a sucursal", REGALO = "Regalo / obsequio", NCRED = "Nota de crédito";
+const GESTORIA = "Gestoría de placas", VENTA = "Venta";
+const REVISAR_COSTO = "Venta a costo (revisar)", REVISAR_CERO = "Ticket en cero (revisar)";
+const GESTORIA_PARES = [[500, 200], [250, 100]];            // (venta, costo) que SICAR registra en gestoría
+const NO_COBRABLES = new Set([TRASPASO, REGALO]);
+const TIPOS_NO_COBRO = new Set(["NOTA DE CREDITO", "REGALO", "TRASPASO", "CANCELADO"]); // renglones de Pagos que no son dinero
+const DERECHOS_GESTORIA = 1361;   // lo que se paga al gobierno por el trámite de placas; no es venta ni costo
+
+const WB = "(?![\\p{L}\\p{N}_])", WBS = "(?<![\\p{L}\\p{N}_])";   // \b que entiende acentos
+const BANCO_REGLAS = [   // [regex sobre el concepto, clase, rubros capturados que se consideran de acuerdo]
+  [/DEPOSITO (EN|DE) EFECTIVO/u, "Ingreso · venta en efectivo", ["VENTA"]],
+  [/LIQUIDACION AFILIACION/u, "Ingreso · venta con tarjeta", ["VENTA"]],
+  [/ABONO APLICACI|ABONO IVA DE TASA/u, "Reverso de comisión", ["COMISION", "OTROS", "VENTA"]],
+  [/COBRO (POR )?APLICACI[OÓ]N (DE )?TASA|COBRO IVA DE TASA/u, "Gasto · comisión de terminal", ["COMISION"]],
+  [new RegExp("CARGO DEVOLUCIONES|^DEV" + WB + "|DEVOLUCION", "u"), "Devolución", ["DEVOLUCION"]],
+  [/^PROPIAS|^TRASPASO \d{10,}/u, "Retiro del dueño / traspaso propio", ["PROPIAS"]],
+  [/TRANSPORTE|FLETE/u, "Gasto · transporte", ["TRANSPORTES"]],
+  [/^MECANICO/u, "Gasto · mecánico", ["MECANICO"]],
+  [/^SISTEMAS/u, "Gasto · sistemas", ["SISTEMAS"]],
+  [/EVENTO/u, "Gasto · eventos", ["EVENTO", "PUBLICIDAD"]],
+  [/REMODEL/u, "Gasto · remodelación", ["REMODELACION"]],
+  [new RegExp(WBS + "PED" + WB + "|PEDIDO|REFAC|REAFCC", "u"), "Compra de mercancía / refacciones", ["COMPRA", "COMPRAS"]],
+  [/^GASTO/u, "Gasto · operación", ["GASTOS", "OTROS"]],
+  [/TRANSFERENCIA INTERBANCARIA/u, "Ingreso · transferencia de cliente", ["VENTA"]],
+  [new RegExp("^(MOTO|TRAMITES MOTO|ENGANCHE|PAGO|ANTICIPO)" + WB, "u"), "Ingreso · cobro de cliente (concepto capturado)", ["VENTA"]],
+];
+
+function clasificar(r) {
+  const cli = String(r.cliente ?? "nan").toUpperCase();
+  if (r.doc === "Notas de Crédito") return [NCRED, "Documento NC de SICAR: resta de ventas y de costo."];
+  if (cli.startsWith("NOVAMOTOS")) return [TRASPASO, "Venta a otra sucursal con utilidad 0: sale del estado de resultados, solo mueve inventario."];
+  if (cli.includes("REGALO") || cli.includes("OBSEQUIO")) return [REGALO, "Salida de inventario sin venta: el costo es gasto de promoción."];
+  if (GESTORIA_PARES.some(([v, c]) => Math.abs(r.venta - v) < .5 && Math.abs(r.costo - c) < .5))
+    return [GESTORIA, "Trámite de placas: ingreso 500 / costo 200 (los 1,361 del gobierno no pasan por ventas)."];
+  if (r.venta <= 0) return [REVISAR_CERO, "Ticket sin venta: confirmar si fue cancelación o captura."];
+  if (Math.abs(r.utilidad) < .01) return [REVISAR_COSTO, "Venta a costo y sin ser traspaso ni regalo: revisar (posible error o robo)."];
+  return [VENTA, "Venta registrada en SICAR."];
+}
+
+function clasificarBanco(concepto, importe) {
+  const c = String(concepto ?? "None").toUpperCase().trim();
+  for (const [rx, clase, ok] of BANCO_REGLAS) if (rx.test(c)) return [clase, ok];
+  if (/^\d{20,}$/.test(c) && [1361, 822, 941].includes(Math.round(Math.abs(importe)))) return ["Gasto · gestoría (pago al gobierno)", ["GESTORIA"]];
+  return [importe > 0 ? "Ingreso por clasificar" : "Egreso por clasificar", null];
+}
+
+/* ============================== utilidades ============================== */
+const MS_DIA = 86400000;
+function money(s) {
+  if (typeof s === "number") return s;
+  const t = String(s ?? "").replace(/\$/g, "").replace(/,/g, "").trim();
+  return t === "" ? NaN : Number(t);
+}
+function toNum(v) { return typeof v === "number" ? v : (v === null || v === undefined || String(v).trim() === "" ? NaN : Number(String(v).trim())); }
+// Las fechas son "ingenuas" (sin zona horaria): se guardan como Date en UTC y se leen siempre con getUTC*.
+function serialADate(n) { return new Date(Math.round((n - 25569) * 86400) * 1000); }
+function toDate(v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  if (typeof v === "number") return v > 20000 && v < 100000 ? serialADate(v) : null;
+  const t = String(v).trim(); let m;
+  if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/)))
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
+  if ((m = t.match(/^(\d{2})[-/](\d{2})[-/](\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/)))   // El libro mezcla 'AAAA-MM-DD' y 'DD-MM-AAAA' como texto
+    return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
+  return null;
+}
+const p2 = (n) => String(n).padStart(2, "0");
+const fmtDia = (d) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;
+const fmtMes = (d) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}`;
+const fmt0 = (x) => Math.round(x).toLocaleString("en-US");
+const fin = (x) => (Number.isFinite(x) ? x : 0);
+const celda = (r, i) => { const v = r[i]; return v === undefined || v === "" ? null : v; };
+
+/* ============================== lectores ============================== */
+// rows = hoja como arreglo de arreglos, empezando en A1 (la fila 1 de Excel es rows[0])
+function leerUtilidad(rows) {
+  const out = []; let tot = {};
+  for (let i = 5; i < rows.length; i++) {            // el reporte arranca en el renglón 6
+    const r = rows[i] || [];
+    const A = celda(r, 0);
+    if (["Tickets", "Notas de Crédito", "Remisiones", "Factura CFDI"].includes(A) && celda(r, 15) !== null) {
+      const fecha = toDate(celda(r, 3));
+      if (fecha) out.push({ doc: A, fecha, folio: celda(r, 4), cliente: celda(r, 6), folio_f: celda(r, 12),
+                            venta: money(celda(r, 15)), costo: money(celda(r, 20)), utilidad: money(celda(r, 24)) });
+    }
+    if (celda(r, 11) === "TOTALES") {
+      const n = rows[i + 2] || [];
+      tot = { venta: money(celda(n, 11)), costo: money(celda(n, 18)), utilidad: money(celda(n, 22)) };
+    }
+  }
+  out.forEach((r, k) => (r._k = k));
+  out.sort((a, b) => a.fecha - b.fecha || a._k - b._k);     // orden estable por fecha
+  for (const r of out) { [r.clase, r.explicacion] = clasificar(r); r.mes = fmtMes(r.fecha); r.nc_ticket = null; r.nc_aplicada = 0; }
+  return { df: out, tot };
+}
+
+// Liga cada NC a su ticket: mismo cliente, ticket de hasta 90 días antes (o 7 después), venta >= NC.
+function ligarNC(df) {
+  const tk = df.filter((r) => r.doc === "Tickets");
+  const key = (x) => String(x ?? "nan").toUpperCase().trim();
+  for (const n of df.filter((r) => r.doc === "Notas de Crédito")) {
+    const c = tk.filter((t) => key(t.cliente) === key(n.cliente) && t.fecha <= n.fecha.getTime() + 7 * MS_DIA
+                              && t.fecha >= n.fecha.getTime() - 90 * MS_DIA && t.venta >= n.venta - .5);
+    if (c.length) {
+      let k = c[0], mejor = Math.abs(c[0].fecha - n.fecha);
+      for (const t of c) { const d = Math.abs(t.fecha - n.fecha); if (d < mejor) { mejor = d; k = t; } }
+      n.nc_ticket = toNum(k.folio); k.nc_aplicada += n.venta;
+    }
+  }
+  return df;
+}
+
+// rows = arreglo de objetos con los encabezados del catálogo (articulosExportados)
+function leerCatalogo(rows) {
+  const s = (v) => (v === null || v === undefined ? "" : String(v));
+  const inv = [];
+  for (const a of rows) {
+    const ex = fin(toNum(a["EXIST."])), pc = fin(toNum(a["PRECIO COMPRA"]));
+    if (!(ex > 0)) continue;
+    const dep = s(a["DEPARTAMENTO"]), cat = s(a["CATEGORIA"]);
+    let alerta = "";
+    if (dep.toUpperCase() === "SERVICIOS") alerta = "Servicio con existencia: no es inventario";
+    else if (dep.toUpperCase() === "SIN DEFINIR" || cat.toUpperCase() === "SIN DEFINIR") alerta = "Sin clasificar";
+    inv.push({ CLAVE: s(a["CLAVE"]), DESCRIPCION: s(a["DESCRIPCION"]), DEPARTAMENTO: dep, CATEGORIA: cat, EXIST: ex, PRECIO: pc, alerta });
+  }
+  return inv;
+}
+
+// LER Pagos: renglón 12 en adelante; folio = col G, cobrado = col C, tipo = col D
+function leerCobros(rows) {
+  const out = [];
+  for (let i = 11; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const folio = toNum(r[6]), cob = toNum(r[2]);
+    if (Number.isFinite(folio) && Number.isFinite(cob)) out.push({ folio: Math.trunc(folio), cobrado: cob, tipo: String(r[3] ?? "None").trim().toUpperCase(), fecha: toDate(r[0]) });
+  }
+  return out;
+}
+
+// LER BAZ: renglón 6 en adelante; op = B, rubro = D, fecha = E, concepto = G, importe = I
+function leerBanco(rows, anio) {
+  const out = [];
+  for (let i = 5; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const f = toDate(r[4]), imp = toNum(r[8]);
+    if (f && (anio === null || f.getUTCFullYear() === anio) && Number.isFinite(imp)) {
+      const [clase, ok] = clasificarBanco(r[6], imp);
+      const rubro = String(r[3] ?? "None").trim().toUpperCase();
+      out.push({ op: r[1], fecha: f, concepto: r[6], importe: imp, clase, rubro, coincide: ok === null ? "—" : (ok.includes(rubro) ? "Sí" : "No") });
+    }
+  }
+  return out;
+}
+
+/* ============================== cálculo (lo que luego se escribe como fórmula) ============================== */
+function calcular(df, tot, inv, cobros, banco, anio) {
+  const conLibro = cobros !== null && banco !== null;
+  cobros = cobros || []; banco = banco || [];
+  const tickets = df.filter((r) => r.doc === "Tickets");
+  const ty = tickets.filter((r) => r.fecha.getUTCFullYear() === anio);
+  // cobros por folio
+  const cob = cobros.filter((c) => !TIPOS_NO_COBRO.has(c.tipo));
+  const porFolio = new Map(), bonoFolio = new Map(), medios = new Map();
+  for (const c of cob) {
+    porFolio.set(c.folio, (porFolio.get(c.folio) || 0) + c.cobrado);
+    if (c.tipo.startsWith("BONO")) bonoFolio.set(c.folio, (bonoFolio.get(c.folio) || 0) + c.cobrado);
+    if (!medios.has(c.folio)) medios.set(c.folio, new Map());
+    const m = medios.get(c.folio); m.set(c.tipo, (m.get(c.tipo) || 0) + c.cobrado);
+  }
+  // Un BONO (p. ej. de Maxikash) es dinero cobrado; salvo cuando es la propia nota de crédito del ticket (mismo monto):
+  // ahí el libro lo anota como "BONO" y SICAR como NC, y contarlo dos veces inflaría el cobro.
+  const cobradoDe = (f, nc) => (porFolio.get(f) || 0) - Math.min(bonoFolio.get(f) || 0, nc);
+  const textoMedios = (f) => medios.has(f) ? [...medios.get(f).entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([t, v]) => `${t} ${fmt0(v)}`).join(" + ") : "";
+  const filasCobro = !conLibro ? [] : ty.map((r) => {
+    const f = Math.trunc(toNum(r.folio)), neta = r.venta - r.nc_aplicada, h = cobradoDe(f, r.nc_aplicada);
+    const gob = (r.clase === GESTORIA && Math.abs(neta - h + DERECHOS_GESTORIA) < 1.5) ? DERECHOS_GESTORIA : 0;
+    const dif = neta - h + gob;
+    const estado = NO_COBRABLES.has(r.clase) ? "No requiere cobro"
+      : Math.abs(dif) <= 1 ? (gob > 0 ? "Cuadra (incluye derechos del gobierno)" : "Cuadra") : (dif > 0 ? "Saldo por cobrar" : "Cobrado de más");
+    return { r, f, neta, h, gob, dif, estado, medios: textoMedios(f) };
+  });
+  // excepciones
+  const ex = [];
+  const todosFolios = new Set(tickets.map((t) => toNum(t.folio)).filter(Number.isFinite).map(Math.trunc));
+  const folAnio = ty.map((t) => toNum(t.folio)).filter(Number.isFinite);
+  if (folAnio.length) {
+    const mn = Math.trunc(Math.min(...folAnio)), mx = Math.trunc(Math.max(...folAnio));
+    for (let f = mn; f <= mx; f++) if (!todosFolios.has(f))
+      ex.push(["Folio sin ticket en SICAR (cancelado)", `Folio ${f}`, "El libro debe explicarlo como cancelación; confirmar con el CFDI si hubo factura.", null]);
+  }
+  for (const r of df) if ((r.clase === REVISAR_COSTO || r.clase === REVISAR_CERO) && r.fecha.getUTCFullYear() === anio)
+    ex.push([r.clase, `Folio ${r.folio}`, `${r.cliente} — ${fmtDia(r.fecha)}`, r.venta]);
+  for (const r of df) if (r.doc === "Notas de Crédito" && r.nc_ticket === null)
+    ex.push(["NC sin ticket ligado", String(r.folio_f ?? ""), `${r.cliente} — ${fmtDia(r.fecha)}: no se halló ticket del mismo cliente en 90 días`, r.venta]);
+  for (const r of inv) if (r.alerta) ex.push(["Inventario: " + r.alerta.toLowerCase(), r.CLAVE.slice(0, 22), r.DESCRIPCION, r.EXIST * r.PRECIO]);
+  for (const x of filasCobro) {
+    if (NO_COBRABLES.has(x.r.clase) || Math.abs(x.dif) <= 1) continue;
+    ex.push(["Cobro: " + (x.dif > 0 ? "saldo por cobrar" : "cobrado de más"), `Folio ${x.f}`,
+             `${x.r.cliente} — ${x.r.clase} — venta neta ${fmt0(x.neta)}, cobrado ${fmt0(x.h)}; ${x.medios || "sin cobros capturados"}`, x.dif]);
+  }
+  for (const b of banco) if (b.clase.includes("por clasificar")) ex.push(["Banco por clasificar", `Op ${b.op}`, `${fmtDia(b.fecha)} ${b.concepto}`, b.importe]);
+  return { filasCobro, ex };
+}
+
+/* ============================== libro de salida (ExcelJS) ============================== */
+const MONEY = "#,##0.00;(#,##0.00);-", PCT = "0.0%;(0.0%);-";
+const colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+
+function construir(ExcelJS, df, tot, inv, cobros, banco, anio) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Sistema Novamotos v1"; wb.calcProperties = { fullCalcOnLoad: true };
+  const A = (o) => ({ name: "Arial", size: 10, ...o });
+  const BASE = A({}), BLUE = A({ color: { argb: "FF0000FF" } }), BOLD = A({ bold: true }), SMALL = A({ size: 9, italic: true });
+  const HF = A({ bold: true, color: { argb: "FFFFFFFF" } });
+  const put = (ws, r, c, v, o = {}) => {
+    const cell = ws.getCell(r, c);
+    if (o.f) cell.value = { formula: o.f, result: v };
+    else if (v !== null && v !== undefined && !(typeof v === "number" && Number.isNaN(v))) cell.value = v;
+    cell.font = o.font || BASE; if (o.fmt) cell.numFmt = o.fmt; return cell;
+  };
+  const encabezado = (ws, fila, titulos, anchos) => {
+    titulos.forEach((t, j) => { const c = ws.getCell(fila, j + 1); c.value = t; c.font = HF; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F3864" } }; c.alignment = { wrapText: true, vertical: "middle" }; });
+    if (anchos) anchos.forEach((w, j) => (ws.getColumn(j + 1).width = w));
+    ws.views = [{ state: "frozen", ySplit: fila }];
+  };
+  const conLibro = cobros !== null && banco !== null;
+  const { filasCobro, ex } = calcular(df, tot, inv, cobros, banco, anio);
+
+  // ---- LEEME
+  let ws = wb.addWorksheet("LEEME");
+  const texto = [
+    ["Sistema Novamotos v1 — sucursal Lerma", BOLD],
+    ["Entra: exportes de SICAR. Sale: cada movimiento explicado, estado de resultados, cobros por ticket, banco e inventario.", BASE], ["", BASE],
+    ["INPUT", BOLD],
+    ["1. Utilidad (Reportes > Utilidades por ventas, periodo desde 2023-01-01, Detalle = No).", BASE],
+    ["2. articulosExportados (Procesos > Exportar, con y sin existencias).", BASE],
+    ["3. Provisional: cobros y banco salen de las hojas LER Pagos y LER BAZ del libro PROYECTO NOVAMOTOS hasta tener el exporte de Tickets (F. Pago) y el estado de cuenta.", BASE], ["", BASE],
+    ["REGLAS (una sola vez, al inicio del código de la página)", BOLD],
+    ["Folio: cada ticket de SICAR existe una vez; los huecos de folio son tickets cancelados y salen en Excepciones.", BASE],
+    ["Nota de crédito: documento de SICAR; resta de ventas y costo y se liga al ticket por cliente, fecha y monto.", BASE],
+    ["Traspaso: cliente 'NOVAMOTOS <sucursal>' con utilidad 0 → fuera del estado de resultados (solo inventario).", BASE],
+    ["Regalo/obsequio: cliente 'REGALO OBSEQUIO' → venta 0 y su costo es gasto de promoción.", BASE],
+    ["Gestoría: tickets de 500/200 (250/100) → ingreso 500, costo 200; los 1,361 del gobierno no son venta ni costo.", BASE],
+    ["Cobros: lo cobrado en cada ticket debe igualar venta menos NC (en gestoría se descuentan los $1,361 del gobierno; un BONO cuenta como cobro, salvo que sea la propia NC); diferencias de $1 o menos se toman como redondeo; si no, queda 'Saldo por cobrar' o 'Cobrado de más'.", BASE],
+    ["Banco: el concepto del movimiento decide su clase (depósito, liquidación de tarjeta, comisión, devolución, propias, gasto).", BASE], ["", BASE],
+    ["LÍMITES DE ESTA VERSIÓN", BOLD],
+    ["Solo Lerma. Sin Detalle = Sí en el Utilidad no se separa moto / accesorio / servicio. Los medios de pago finos (Maxikash, Atrato…) siguen viniendo del libro.", BASE],
+    ["Celdas en azul = dato capturado del reporte de SICAR; en negro = fórmula.", BASE],
+  ];
+  texto.forEach(([t, f], i) => put(ws, i + 1, 1, t, { font: f }));
+  ws.getColumn(1).width = 140;
+
+  // ---- Movimientos
+  ws = wb.addWorksheet("Movimientos");
+  encabezado(ws, 1, ["Documento", "Fecha", "Mes", "Folio", "Cliente", "Folio factura", "Venta c/IVA (SICAR)", "Costo (SICAR)", "Utilidad (SICAR)", "Clase",
+                     "Venta para ER", "Costo para ER", "Gasto promoción", "Traspaso al costo", "NC aplicada al ticket", "Explicación"],
+             [16, 17, 9, 9, 34, 12, 15, 15, 15, 24, 15, 15, 14, 14, 12, 70]);
+  const mov = df.map((r, i) => {
+    const x = i + 2, fuera = r.clase === TRASPASO || r.clase === REGALO, nc = r.doc === "Notas de Crédito";
+    const K = fuera ? 0 : (nc ? -fin(r.venta) : fin(r.venta)), L = fuera ? 0 : (nc ? -fin(r.costo) : fin(r.costo));
+    const M = r.clase === REGALO ? fin(r.costo) : 0, N = r.clase === TRASPASO ? fin(r.costo) : 0;
+    [r.doc, r.fecha, r.mes, r.folio, r.cliente, r.folio_f].forEach((v, j) => put(ws, x, j + 1, v));
+    ws.getCell(x, 2).numFmt = "yyyy-mm-dd hh:mm";
+    put(ws, x, 7, r.venta, { font: BLUE, fmt: MONEY }); put(ws, x, 8, r.costo, { font: BLUE, fmt: MONEY }); put(ws, x, 9, r.utilidad, { font: BLUE, fmt: MONEY });
+    put(ws, x, 10, r.clase);
+    put(ws, x, 11, K, { f: `IF(OR(J${x}="${TRASPASO}",J${x}="${REGALO}"),0,IF(A${x}="Notas de Crédito",-G${x},G${x}))`, fmt: MONEY });
+    put(ws, x, 12, L, { f: `IF(OR(J${x}="${TRASPASO}",J${x}="${REGALO}"),0,IF(A${x}="Notas de Crédito",-H${x},H${x}))`, fmt: MONEY });
+    put(ws, x, 13, M, { f: `IF(J${x}="${REGALO}",H${x},0)`, fmt: MONEY });
+    put(ws, x, 14, N, { f: `IF(J${x}="${TRASPASO}",H${x},0)`, fmt: MONEY });
+    if (r.nc_ticket !== null) put(ws, x, 15, Math.trunc(r.nc_ticket));
+    put(ws, x, 16, r.explicacion);
+    return { r, K, L, M, N, nc };
+  });
+  const last = df.length + 1, rng = (c) => `Movimientos!$${c}$2:$${c}$${last}`;
+
+  // ---- ER mensual
+  ws = wb.addWorksheet("ER_mensual");
+  put(ws, 1, 1, "Estado de resultados mensual — Lerma (de SICAR)", { font: BOLD });
+  encabezado(ws, 3, ["Mes", "Ventas brutas", "Notas de crédito", "Ventas netas", "Costo de venta", "Utilidad bruta", "Margen", "Regalos (gasto promoción)", "Utilidad tras regalos", "Traspasos salientes (memo, al costo)"],
+             [10, 16, 16, 16, 16, 16, 9, 18, 18, 20]);
+  const meses = [...new Set(df.map((r) => r.mes))].sort(), r0 = 4;
+  const T = { B: 0, C: 0, D: 0, E: 0, F: 0, H: 0, I: 0, J: 0 }, er = [];
+  meses.forEach((m, k) => {
+    const x = r0 + k, mm = mov.filter((o) => o.r.mes === m);
+    const B = mm.filter((o) => !o.nc).reduce((s, o) => s + o.K, 0), C = mm.filter((o) => o.nc).reduce((s, o) => s + o.K, 0);
+    const E = mm.reduce((s, o) => s + o.L, 0), H = mm.reduce((s, o) => s + o.M, 0), J = mm.reduce((s, o) => s + o.N, 0);
+    const D = B + C, F = D - E, G = D === 0 ? 0 : F / D, I = F - H;
+    put(ws, x, 1, m);
+    put(ws, x, 2, B, { f: `SUMIFS(${rng("K")},${rng("C")},$A${x},${rng("A")},"<>Notas de Crédito")`, fmt: MONEY });
+    put(ws, x, 3, C, { f: `SUMIFS(${rng("K")},${rng("C")},$A${x},${rng("A")},"Notas de Crédito")`, fmt: MONEY });
+    put(ws, x, 4, D, { f: `B${x}+C${x}`, fmt: MONEY });
+    put(ws, x, 5, E, { f: `SUMIFS(${rng("L")},${rng("C")},$A${x})`, fmt: MONEY });
+    put(ws, x, 6, F, { f: `D${x}-E${x}`, fmt: MONEY });
+    put(ws, x, 7, G, { f: `IF(D${x}=0,0,F${x}/D${x})`, fmt: PCT });
+    put(ws, x, 8, H, { f: `SUMIFS(${rng("M")},${rng("C")},$A${x})`, fmt: MONEY });
+    put(ws, x, 9, I, { f: `F${x}-H${x}`, fmt: MONEY });
+    put(ws, x, 10, J, { f: `SUMIFS(${rng("N")},${rng("C")},$A${x})`, fmt: MONEY });
+    T.B += B; T.C += C; T.D += D; T.E += E; T.F += F; T.H += H; T.I += I; T.J += J; er.push({ mes: m, B, C, D, E, F, H, I, J });
+  });
+  const rl = r0 + meses.length - 1, rt = rl + 1;
+  put(ws, rt, 1, "TOTAL", { font: BOLD });
+  [[2, "B"], [3, "C"], [4, "D"], [5, "E"], [6, "F"], [8, "H"], [9, "I"], [10, "J"]].forEach(([j, k]) => put(ws, rt, j, T[k], { f: `SUM(${colL(j)}${r0}:${colL(j)}${rl})`, font: BOLD, fmt: MONEY }));
+  put(ws, rt, 7, T.D === 0 ? 0 : T.F / T.D, { f: `IF(D${rt}=0,0,F${rt}/D${rt})`, font: BOLD, fmt: PCT });
+  const c0 = rt + 3;
+  put(ws, c0 - 1, 1, "Cuadre contra los TOTALES del reporte de SICAR", { font: BOLD });
+  ["", "Reconstruido", "Reporte SICAR", "Diferencia"].forEach((t, j) => put(ws, c0, j + 1, t, { font: BOLD }));
+  const sumG = (col, nc) => df.filter((r) => (r.doc === "Notas de Crédito") === nc).reduce((s, r) => s + fin(r[col]), 0);
+  const recV = sumG("venta", false) - sumG("venta", true), recC = sumG("costo", false) - sumG("costo", true), recU = recV - recC;
+  const cuadre = [["Ventas", `SUMIFS(${rng("G")},${rng("A")},"<>Notas de Crédito")-SUMIFS(${rng("G")},${rng("A")},"Notas de Crédito")`, recV, tot.venta],
+                  ["Costo", `SUMIFS(${rng("H")},${rng("A")},"<>Notas de Crédito")-SUMIFS(${rng("H")},${rng("A")},"Notas de Crédito")`, recC, tot.costo],
+                  ["Utilidad", `B${c0 + 1}-B${c0 + 2}`, recU, tot.utilidad]];
+  const cuadreRes = [];
+  cuadre.forEach(([t, f, rec, sic], k) => {
+    const x = c0 + 1 + k; put(ws, x, 1, t); put(ws, x, 2, rec, { f, fmt: MONEY }); put(ws, x, 3, sic, { font: BLUE, fmt: MONEY });
+    put(ws, x, 4, rec - sic, { f: `B${x}-C${x}`, fmt: MONEY }); cuadreRes.push({ concepto: t, reconstruido: rec, sicar: sic, diferencia: rec - sic });
+  });
+  put(ws, c0 + 5, 1, "Fuente del reporte SICAR: renglón TOTALES del archivo Utilidad.", { font: SMALL });
+
+  // ---- Cobros (solo si hay libro)
+  let cobrosRes = null, bancoRes = null;
+  if (conLibro) {
+  ws = wb.addWorksheet(`Cobros_${anio}`);
+  put(ws, 1, 1, `Cobros por ticket ${anio} — cobrado (libro, provisional) contra venta de SICAR menos NC`, { font: BOLD });
+  encabezado(ws, 3, ["Folio", "Fecha", "Cliente", "Clase", "Venta SICAR", "NC aplicada", "Venta neta", "Cobrado", "Por cuenta del gobierno", "Diferencia", "Estado", "Medios de pago (libro)"],
+             [8, 12, 34, 24, 14, 12, 14, 14, 14, 14, 24, 60]);
+  filasCobro.forEach((o, k) => {
+    const x = 4 + k, r = o.r;
+    put(ws, x, 1, o.f); put(ws, x, 2, r.fecha, { fmt: "yyyy-mm-dd" }); put(ws, x, 3, r.cliente); put(ws, x, 4, r.clase);
+    put(ws, x, 5, r.venta, { font: BLUE, fmt: MONEY }); put(ws, x, 6, r.nc_aplicada, { font: BLUE, fmt: MONEY });
+    put(ws, x, 7, o.neta, { f: `E${x}-F${x}`, fmt: MONEY }); put(ws, x, 8, o.h, { font: BLUE, fmt: MONEY });
+    put(ws, x, 9, o.gob, { f: `IF(AND(D${x}="${GESTORIA}",ABS(G${x}-H${x}+$O$12)<1.5),$O$12,0)`, fmt: MONEY });
+    put(ws, x, 10, o.dif, { f: `G${x}-H${x}+I${x}`, fmt: MONEY });
+    put(ws, x, 11, o.estado, { f: `IF(OR(D${x}="${TRASPASO}",D${x}="${REGALO}"),"No requiere cobro",IF(ABS(J${x})<=1,IF(I${x}>0,"Cuadra (incluye derechos del gobierno)","Cuadra"),IF(J${x}>0,"Saldo por cobrar","Cobrado de más")))` });
+    put(ws, x, 12, o.medios);
+  });
+  const fc = 3 + filasCobro.length, estados = ["Cuadra", "Cuadra (incluye derechos del gobierno)", "Saldo por cobrar", "Cobrado de más", "No requiere cobro"];
+  put(ws, 3, 14, "Resumen", { font: BOLD });
+  cobrosRes = {};
+  estados.forEach((e, k) => { const n = filasCobro.filter((o) => o.estado === e).length; cobrosRes[e] = n; put(ws, 4 + k, 14, e); put(ws, 4 + k, 15, n, { f: `COUNTIF($K$4:$K$${fc},N${4 + k})` }); });
+  const sumEstado = (e) => filasCobro.filter((o) => o.estado === e).reduce((s, o) => s + o.dif, 0);
+  cobrosRes.saldoPorCobrar = sumEstado("Saldo por cobrar"); cobrosRes.cobradoDeMas = sumEstado("Cobrado de más");
+  put(ws, 9, 14, "Saldo por cobrar ($)"); put(ws, 9, 15, cobrosRes.saldoPorCobrar, { f: `SUMIFS($J$4:$J$${fc},$K$4:$K$${fc},"Saldo por cobrar")`, fmt: MONEY });
+  put(ws, 10, 14, "Cobrado de más ($)"); put(ws, 10, 15, cobrosRes.cobradoDeMas, { f: `SUMIFS($J$4:$J$${fc},$K$4:$K$${fc},"Cobrado de más")`, fmt: MONEY });
+  put(ws, 12, 14, "Derechos de gestoría al gobierno ($)"); put(ws, 12, 15, DERECHOS_GESTORIA, { font: BLUE, fmt: MONEY });
+  put(ws, 13, 14, "Dato de Fer (29-nov-2026): de cada $1,861 cobrado, $1,361 es del gobierno.", { font: SMALL });
+  ws.getColumn(14).width = 38; ws.getColumn(15).width = 16;
+
+  // ---- Banco
+  ws = wb.addWorksheet(`Banco_${anio}`);
+  put(ws, 1, 1, `Banco ${anio} — clase por regla contra rubro capturado a mano (provisional, del libro)`, { font: BOLD });
+  encabezado(ws, 3, ["Operación", "Fecha", "Concepto", "Importe", "Clase (regla)", "Rubro capturado", "¿Coincide?"], [10, 12, 52, 14, 34, 16, 11]);
+  banco.forEach((b, k) => {
+    const x = 4 + k; put(ws, x, 1, b.op); put(ws, x, 2, b.fecha, { fmt: "yyyy-mm-dd" }); put(ws, x, 3, b.concepto);
+    put(ws, x, 4, b.importe, { font: BLUE, fmt: MONEY }); put(ws, x, 5, b.clase); put(ws, x, 6, b.rubro); put(ws, x, 7, b.coincide);
+  });
+  const fb = 3 + banco.length, si = banco.filter((b) => b.coincide === "Sí").length, no = banco.filter((b) => b.coincide === "No").length, sin = banco.filter((b) => b.coincide === "—").length;
+  put(ws, 3, 9, "Resumen", { font: BOLD });
+  put(ws, 4, 9, "Movimientos con regla"); put(ws, 4, 10, si + no, { f: `COUNTIF($G$4:$G$${fb},"Sí")+COUNTIF($G$4:$G$${fb},"No")` });
+  put(ws, 5, 9, "Coinciden con el rubro capturado"); put(ws, 5, 10, si, { f: `COUNTIF($G$4:$G$${fb},"Sí")` });
+  put(ws, 6, 9, "% de acuerdo"); put(ws, 6, 10, si + no === 0 ? 0 : si / (si + no), { f: "IF(J4=0,0,J5/J4)", fmt: PCT });
+  put(ws, 7, 9, "Por clasificar (a mano)"); put(ws, 7, 10, sin, { f: `COUNTIF($G$4:$G$${fb},"—")` });
+  ws.getColumn(9).width = 32;
+  bancoRes = { filas: banco.length, conRegla: si + no, coinciden: si, pct: si + no === 0 ? 0 : si / (si + no), porClasificar: sin };
+
+  }
+  // ---- Inventario
+  ws = wb.addWorksheet("Inventario");
+  put(ws, 1, 1, "Inventario a costo (existencia × precio de compra sin IVA), de articulosExportados", { font: BOLD });
+  encabezado(ws, 3, ["Clave", "Descripción", "Departamento", "Categoría", "Existencia", "Costo unitario", "Valor", "Alerta"], [26, 36, 16, 16, 11, 14, 15, 40]);
+  const invOrd = inv.map((r, i) => ({ r, i })).sort((a, b) => (a.r.DEPARTAMENTO < b.r.DEPARTAMENTO ? -1 : a.r.DEPARTAMENTO > b.r.DEPARTAMENTO ? 1 : a.i - b.i)).map((o) => o.r);
+  invOrd.forEach((r, k) => {
+    const x = 4 + k; put(ws, x, 1, r.CLAVE); put(ws, x, 2, r.DESCRIPCION); put(ws, x, 3, r.DEPARTAMENTO); put(ws, x, 4, r.CATEGORIA);
+    put(ws, x, 5, r.EXIST, { font: BLUE }); put(ws, x, 6, r.PRECIO, { font: BLUE, fmt: MONEY });
+    put(ws, x, 7, r.EXIST * r.PRECIO, { f: `E${x}*F${x}`, fmt: MONEY }); put(ws, x, 8, r.alerta);
+  });
+  const fi = 3 + inv.length, deps = [...new Set(inv.map((r) => r.DEPARTAMENTO).filter((d) => d !== ""))].sort();
+  put(ws, 3, 10, "Departamento", { font: BOLD }); put(ws, 3, 11, "Valor", { font: BOLD });
+  const valDep = (d) => inv.filter((r) => r.DEPARTAMENTO === d).reduce((s, r) => s + r.EXIST * r.PRECIO, 0);
+  deps.forEach((d, k) => { put(ws, 4 + k, 10, d); put(ws, 4 + k, 11, valDep(d), { f: `SUMIFS($G$4:$G$${fi},$C$4:$C$${fi},J${4 + k})`, fmt: MONEY }); });
+  const kt = 4 + deps.length, invTotal = inv.reduce((s, r) => s + r.EXIST * r.PRECIO, 0), invServ = valDep("SERVICIOS");
+  put(ws, kt, 10, "TOTAL", { font: BOLD }); put(ws, kt, 11, invTotal, { f: `SUM($G$4:$G$${fi})`, fmt: MONEY });
+  put(ws, kt + 1, 10, "Sin servicios"); put(ws, kt + 1, 11, invTotal - invServ, { f: `K${kt}-SUMIFS($G$4:$G$${fi},$C$4:$C$${fi},"SERVICIOS")`, fmt: MONEY });
+  ws.getColumn(10).width = 18; ws.getColumn(11).width = 16;
+
+  // ---- Excepciones
+  ws = wb.addWorksheet("Excepciones");
+  encabezado(ws, 1, ["Tipo", "Referencia", "Detalle", "Monto"], [34, 22, 90, 16]);
+  ex.forEach((e, k) => { e.forEach((v, j) => put(ws, 2 + k, j + 1, v)); ws.getCell(2 + k, 4).numFmt = MONEY; });
+
+  const clases = {}; df.forEach((r) => (clases[r.clase] = (clases[r.clase] || 0) + 1));
+  const excTipos = {}; ex.forEach((e) => (excTipos[e[0]] = (excTipos[e[0]] || 0) + 1));
+  return { wb, resumen: { movimientos: df.length, ncLigadas: df.filter((r) => r.nc_ticket !== null).length, ncTotal: df.filter((r) => r.doc === "Notas de Crédito").length,
+                          clases, er, erTotal: T, cuadre: cuadreRes, cobros: cobrosRes, banco: bancoRes,
+                          inventario: { total: invTotal, sinServicios: invTotal - invServ }, excepciones: ex.length, excTipos } };
+}
+
+/* ============================== lectura de hojas (SheetJS) ============================== */
+// Convierte una hoja en arreglo de arreglos que empieza en A1, sin importar dónde arranque su rango.
+function hoja2d(XLSX, ws, maxCols) {
+  const rg = XLSX.utils.decode_range(ws["!ref"] || "A1");
+  rg.s.r = 0; rg.s.c = 0; if (maxCols) rg.e.c = Math.min(rg.e.c, maxCols - 1);
+  ws["!ref"] = XLSX.utils.encode_range(rg);
+  return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
+}
+function hojaObjetos(XLSX, ws) { return XLSX.utils.sheet_to_json(ws, { raw: true, defval: null }); }
+
+root.NM = { fin, fmt0, p2, MS_DIA, hoja2d, hojaObjetos, leerUtilidad, ligarNC, leerCatalogo, leerCobros, leerBanco, construir, calcular, clasificar, clasificarBanco, toDate, fmtDia,
+            reglas: { TRASPASO, REGALO, NCRED, GESTORIA, VENTA, REVISAR_COSTO, REVISAR_CERO, DERECHOS_GESTORIA } };
+if (typeof module !== "undefined" && module.exports) module.exports = root.NM;
+})(typeof window !== "undefined" ? window : globalThis);
+
+/* Tramitar reporte · motor
+ * Agrega al REPVENTAS de una sucursal los tickets nuevos del reporte «Utilidades por ventas» de SICAR.
+ * No reconstruye el Excel: inserta renglones dentro del mismo archivo copiando el formato y las fórmulas
+ * del último renglón de esa sucursal, así se conservan logos, notas, ligas y columnas propias.
+ * Necesita: core.js (window.NM), SheetJS (XLSX) para leer y JSZip para escribir. */
+(function (root) {
+"use strict";
+const NM = root.NM || require("./core.js");
+const R = NM.reglas, MS = 86400000;
+
+/* ---------------- utilidades ---------------- */
+const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const serial = (d) => Math.round(d.getTime() / MS + 25569);
+const deSerial = (n) => new Date(Math.round((n - 25569) * MS));
+const aFecha = (v) => (v instanceof Date ? v : typeof v === "number" && v > 30000 && v < 80000 ? deSerial(v) : NM.toDate(v));
+const colNum = (L) => [...L].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+const colLet = (n) => { let s = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const moda = (arr) => { const m = new Map(); for (const v of arr) if (v !== null && v !== undefined && String(v).trim() !== "") m.set(v, (m.get(v) || 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+
+// Categorías de TIPO; cada sucursal las escribe a su manera y se respeta su forma.
+const CAT = [["MOTO", /^motos?$/], ["ACCESORIO", /^acc?s?e?s+o?r/], ["REFACCION", /^refac/], ["SERVICIO", /^serv/], ["GESTORIA", /^gestor/], ["TRASPASO", /^traspa/], ["REGALO", /^regalo|obsequio/], ["CANCELADO", /^cancel|^anula/]];
+const categoria = (t) => { const n = norm(t); const c = CAT.find(([, re]) => re.test(n)); return c ? c[0] : null; };
+const ORIGEN_RE = /tienda|facebook|face|referid|recomend|cambac|cambas|visita|instagram|tiktok|llamada|call|whats|mercado|pagina|anuncio|volante|inaugura|evento|ana\b/;
+
+/* ---------------- leer el REPVENTAS de la sucursal ---------------- */
+function celda(ws, r, c) { return ws[XLSXref().utils.encode_cell({ r, c })]; }
+let _X = null; const XLSXref = () => _X || root.XLSX || require("xlsx");
+
+function buscarHoja(wb, requeridos) {
+  for (const nombre of wb.SheetNames) {
+    const ws = wb.Sheets[nombre]; if (!ws || !ws["!ref"]) continue;
+    for (let r = 0; r < 20; r++) {
+      const fila = []; for (let c = 0; c < 60; c++) { const x = celda(ws, r, c); fila.push(x ? norm(x.v) : ""); }
+      if (requeridos.every((q) => fila.some((v) => (q instanceof RegExp ? q.test(v) : v === q)))) return { nombre, ws, hdr: r, enc: fila };
+    }
+  }
+  return null;
+}
+function mapa(enc, defs) {
+  const cols = {}, usados = new Set();
+  for (const [k, prueba, n] of defs) {
+    let vistos = 0;
+    for (let c = 0; c < enc.length; c++) { if (!prueba(enc[c])) continue; vistos++; if (vistos === (n || 1) && !usados.has(c)) { cols[k] = c; usados.add(c); break; } }
+  }
+  return cols;
+}
+const DEF_V = [["mes", (v) => v === "mes"], ["sem", (v) => /^sem/.test(v)], ["fecha", (v) => v === "fecha"], ["folio", (v) => v === "folio"], ["tipo", (v) => v === "tipo"],
+  ["cod", (v) => v === "codigo"], ["art", (v) => v === "articulo"], ["cli", (v) => v === "cliente"], ["suc", (v) => v === "suc" || v === "sucursal"], ["fact", (v) => v === "fact"],
+  ["forma", (v) => v === "forma"], ["venta", (v) => v === "con iva", 1], ["costo", (v) => v === "con iva", 2], ["ventaSI", (v) => v === "sin iva", 1], ["costoSI", (v) => v === "sin iva", 2], ["asesor", (v) => /^(responsable|vendedor|asesor)/.test(v)]];
+const DEF_P = [["fecha", (v) => v === "fecha pago"], ["cobrado", (v) => v === "cobrado"], ["tipo", (v) => v === "tipo pago"], ["concepto", (v) => v === "concepto"], ["operacion", (v) => v === "operacion"],
+  ["opventa", (v) => v === "operacion de venta"], ["unidad", (v) => v === "unidad vendida"], ["serie", (v) => v === "serie"], ["nombre", (v) => v === "nombre"], ["valor", (v) => v === "valor de venta"], ["fact", (v) => v === "fact"], ["tel", (v) => v === "telefono"]];
+
+function leerBase(XLSX, buf) {
+  _X = XLSX;
+  const wb = XLSX.read(buf, { type: buf instanceof ArrayBuffer || buf instanceof Uint8Array ? "array" : "buffer", cellFormula: true, cellStyles: false, cellNF: false, cellHTML: false });
+  const hv = buscarHoja(wb, ["folio", "con iva", "fecha"]), hp = buscarHoja(wb, ["fecha pago", "cobrado"]);
+  if (!hv || !hp) throw new Error("Ese archivo no parece un REPVENTAS.");
+  const V = { nombre: hv.nombre, hdr: hv.hdr, cols: mapa(hv.enc, DEF_V) }, P = { nombre: hp.nombre, hdr: hp.hdr, cols: mapa(hp.enc, DEF_P) };
+  if (V.cols.asesor === undefined) V.cols.asesor = 1;                       // columna B sin título
+  const val = (ws, r, c) => { if (c === undefined) return null; const x = celda(ws, r, c); return x ? x.v : null; };
+  const ultimoRenglon = (ws, hdr, cF, cX) => { const rg = XLSX.utils.decode_range(ws["!ref"]); for (let r = rg.e.r; r > hdr; r--) { const f = aFecha(val(ws, r, cF)); if (f && f.getUTCFullYear() > 2000 && (val(ws, r, cX) !== null && String(val(ws, r, cX)).trim() !== "")) return r; } return hdr; };
+  V.molde = ultimoRenglon(hv.ws, V.hdr, V.cols.fecha, V.cols.art);
+  P.molde = ultimoRenglon(hp.ws, P.hdr, P.cols.fecha, P.cols.nombre ?? P.cols.unidad);
+  // renglones recientes para aprender cómo captura esta sucursal
+  const filasV = [], filasP = [];
+  for (let r = V.hdr + 1; r <= V.molde; r++) { const x = {}; for (const [k, c] of Object.entries(V.cols)) x[k] = val(hv.ws, r, c); if (aFecha(x.fecha)) filasV.push(x); }
+  for (let r = Math.max(P.hdr + 1, P.molde - 1500); r <= P.molde; r++) { const x = {}; for (const [k, c] of Object.entries(P.cols)) x[k] = val(hp.ws, r, c); if (x.tipo || x.cobrado) filasP.push(x); }
+  const rec = filasV.slice(-600);
+  // columna de «cómo llegó»: la que no es fórmula después de U con más valores tipo origen
+  let origen = null, mejor = 2;
+  const rg = XLSX.utils.decode_range(hv.ws["!ref"]);
+  for (let c = 21; c <= Math.min(rg.e.c, 40); c++) {
+    if (Object.values(V.cols).includes(c)) continue;
+    const m = celda(hv.ws, V.molde, c); if (m && m.f) continue;
+    let hits = 0; for (let r = Math.max(V.hdr + 1, V.molde - 400); r <= V.molde; r++) { const x = celda(hv.ws, r, c); if (x && typeof x.v === "string" && ORIGEN_RE.test(norm(x.v))) hits++; }
+    if (hits > mejor) { mejor = hits; origen = c; }
+  }
+  if (origen !== null) V.cols.origen = origen;
+  if (origen !== null) rec.forEach((x, i) => { x.origen = val(hv.ws, V.molde - (rec.length - 1 - i), origen); });
+  // opciones de cada pregunta, sacadas del propio historial de la sucursal
+  const top = (vals, n, min) => { const g = new Map(); for (const v of vals) { const k = norm(v); if (!k) continue; const e = g.get(k) || { n: 0, raw: new Map() }; e.n++; e.raw.set(String(v).trim(), (e.raw.get(String(v).trim()) || 0) + 1); g.set(k, e); }
+    return [...g.values()].filter((e) => e.n >= (min || 1)).sort((a, b) => b.n - a.n).slice(0, n).map((e) => [...e.raw.entries()].sort((a, b) => b[1] - a[1])[0][0]); };
+  const dist = (a, b) => { a = norm(a); b = norm(b); const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+  const sinParecidos = (lista, grupo) => { const res = []; for (const x of lista) { const g = grupo ? grupo(x) : null; if (!res.some((y) => (g && g === (grupo ? grupo(y) : null)) || dist(x, y) <= 2 || norm(x).replace(/\bde\b/g, "").replace(/\s+/g, " ") === norm(y).replace(/\bde\b/g, "").replace(/\s+/g, " "))) res.push(x); } return res; };
+  const grupoOrigen = (o) => { const n = norm(o); return /tienda|visita|acudio/.test(n) ? "tienda" : /face/.test(n) ? "fb" : /recomend|referid/.test(n) ? "ref" : /cambac|cambas/.test(n) ? "camb" : /whats/.test(n) ? "wa" : n; };
+  const tiposRaw = {}; for (const [cat] of CAT) { const vs = rec.map((x) => x.tipo).filter((t) => categoria(t) === cat); tiposRaw[cat] = vs.length ? top(vs, 1)[0] : cat; }
+  const pagos = sinParecidos(top(filasP.slice(-500).map((x) => x.tipo).filter((t) => t && !/not.*cred|regalo|traspa|bono|cancel|pendiente|devoluc|complemento|vale|enganche|anticipo/.test(norm(t)) && !/\d{4}/.test(String(t))), 10, 2)).slice(0, 6);
+  const asesores = sinParecidos(top(rec.slice(-250).map((x) => x.asesor).filter((a) => typeof a === "string" && !/^s\/?d$/.test(norm(a)) && !categoria(a) && !/cancel|traspa|regalo|off road|^n\.? /.test(norm(a))), 10, 3)).slice(0, 6);
+  const origenes = origen !== null ? sinParecidos(top(rec.map((x) => x.origen).filter((o) => typeof o === "string" && ORIGEN_RE.test(norm(o)) && String(o).length <= 25), 10, 2), grupoOrigen).slice(0, 4) : [];
+  const pagoMoto = top(filasP.slice(-500).filter((x) => (+x.valor || +x.cobrado || 0) >= 12000).map((x) => x.tipo).filter((t) => pagos.some((p) => norm(p) === norm(t))), 1)[0] || null;
+  const nc = top(filasP.map((x) => x.tipo).filter((t) => /not.*cred/.test(norm(t))), 1)[0] || "NOTA DE CREDITO";
+  const normales = filasP.filter((x) => x.tipo && !/traspa|regalo/.test(norm(x.tipo)));
+  const concepto = (moda(normales.slice(-300).map((x) => x.concepto))[0] || ["VENTA FINAL"])[0];
+  const operacion = (moda(normales.slice(-300).map((x) => x.operacion))[0] || ["CONTADO"])[0];
+  const traspasos = rec.filter((x) => categoria(x.tipo) === "TRASPASO");
+  const traspasoIgual = traspasos.filter((x) => Math.abs((+x.venta || 0) - (+x.costo || 0)) < 1 && +x.costo > 0).length > traspasos.length / 2;
+  const semM = val(hv.ws, V.molde, V.cols.sem);
+  const semEstilo = typeof semM === "number" ? "num" : /^sem\s+\d/i.test(String(semM)) ? "SEM n" : /^sem\d/i.test(String(semM)) ? "SEMn" : /^(primera|segunda|tercera|cuarta|quinta)/i.test(String(semM).trim()) ? "palabra" : "SEMn";
+  const historial = filasV.filter((x) => x.art && +x.costo > 0 && !["TRASPASO", "CANCELADO"].includes(categoria(x.tipo))).slice(-1500).map((x) => ({ cod: x.cod === null ? null : String(x.cod).trim(), art: String(x.art).trim(), costo: +x.costo, venta: +x.venta || 0, cat: categoria(x.tipo) }));
+  // folio más alto entre lo capturado en los últimos 45 días: hay folios viejos o de otro SICAR mezclados
+  const fUlt = filasV.reduce((m, x) => { const f = aFecha(x.fecha); return f && f > m && f.getUTCFullYear() < 2100 ? f : m; }, new Date(0));
+  const fMax = filasV.slice(-60).reduce((m, x) => { const f = aFecha(x.fecha); return f && f > m ? f : m; }, new Date(0));
+  const recientes = filasV.filter((x) => { const f = aFecha(x.fecha); return f && f >= new Date(Math.min(fUlt, fMax) - 45 * MS); });
+  const maxFolio = recientes.reduce((m, x) => Math.max(m, Number(x.folio) || 0), 0);
+  const conFolio = filasV.filter((x) => Number(x.folio) === maxFolio);
+  // columnas sin título conocido que la sucursal llena siempre igual (p. ej. «De donde viene»): se copian
+  const constantes = (ws, hojaInfo) => { const res = {}; const usados = new Set(Object.values(hojaInfo.cols)); const rgx = XLSX.utils.decode_range(ws["!ref"]);
+    for (let c = 0; c <= Math.min(rgx.e.c, 45); c++) { if (usados.has(c)) continue; const m = celda(ws, hojaInfo.molde, c); if (m && m.f) continue;
+      const vs = []; for (let r = Math.max(hojaInfo.hdr + 1, hojaInfo.molde - 29); r <= hojaInfo.molde; r++) { const x = celda(ws, r, c); vs.push(x && x.v !== undefined && !x.f ? x.v : null); }
+      const [top1] = moda(vs); if (top1 && top1[1] >= vs.length * 0.8 && typeof top1[0] === "string") res[c] = top1[0]; }
+    return res; };
+  V.fijas = constantes(hv.ws, V); P.fijas = constantes(hp.ws, P);
+  return { V, P, maxFolio, ultFecha: conFolio.length ? aFecha(conFolio[conFolio.length - 1].fecha) : aFecha(filasV[filasV.length - 1].fecha),
+    suc: (moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0], forma: V.cols.forma !== undefined ? (moda(rec.slice(-80).map((x) => x.forma))[0] || [null])[0] : null,
+    semEstilo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto }, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
+    cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial };
+}
+
+/* ---------------- tickets nuevos de SICAR ---------------- */
+// df = NM.leerUtilidad(...).df con NM.ligarNC(df) ya aplicado
+function nuevos(df, base) {
+  const dia = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const ncs = df.filter((r) => r.doc === "Notas de Crédito");
+  const tk = df.filter((r) => r.doc === "Tickets" && Number(r.folio) > base.maxFolio).sort((a, b) => Number(a.folio) - Number(b.folio));
+  const out = []; let ant = base.maxFolio;
+  for (const t of tk) {
+    const f = Number(t.folio);
+    if (base.cancelados) for (let g = ant + 1; g < f; g++) out.push({ id: "C" + g, folio: g, fecha: dia(t.fecha), cat: "CANCELADO", cliente: "CANCELADO", venta: 0, costo: 0, bruto: 0, nc: 0, fact: null, preguntas: [] });
+    ant = f;
+    const nc = ncs.filter((n) => String(n.nc_ticket) === String(t.folio));
+    const ncV = nc.reduce((s, n) => s + n.venta, 0), ncC = nc.reduce((s, n) => s + n.costo, 0);
+    // la nota de crédito baja la venta; el costo se queda completo, como lo capturan las sucursales
+    const o = { id: "T" + f, folio: f, fecha: dia(t.fecha), cliente: String(t.cliente ?? "").trim(), fact: t.folio_f || null, bruto: t.venta, nc: ncV, venta: t.venta - ncV, costo: t.costo, costoSicar: t.costo };
+    if (t.clase === R.TRASPASO) Object.assign(o, { cat: "TRASPASO", venta: base.traspasoIgual ? t.costo : 0, preguntas: ["art"] });
+    else if (t.clase === R.REGALO) Object.assign(o, { cat: "REGALO", venta: 0, preguntas: ["art", "asesor"] });
+    else if (t.clase === R.GESTORIA) Object.assign(o, { cat: "GESTORIA", art: "GESTORIA DE PLACAS", preguntas: ["asesor", "pago"] });
+    else Object.assign(o, { cat: t.venta >= 12000 ? "MOTO" : "ACCESORIO", preguntas: ["art", "asesor", "pago"].concat(t.venta >= 12000 && base.opciones.origenes.length ? ["origen"] : []) });
+    out.push(o);
+  }
+  return out;
+}
+// artículos del historial de la sucursal con el mismo costo (y del catálogo de SICAR si se subió)
+function sugerencias(base, o, cat, texto) {
+  const q = norm(texto), vistos = new Set(), cand = [];
+  const fuente = (base.historial || []).map((a, i) => Object.assign({ i }, a)).concat((cat || []).map((a) => ({ i: -1, cod: a.cod, art: a.desc, costo: a.costo * 1.16, venta: a.precio || 0, cat: null })));
+  const cerca = (a, b) => b > 0 && Math.abs(a - b) <= Math.max(0.6, b * 0.01);
+  for (const a of fuente) {
+    let p = 0;
+    if (q) { if (norm(a.art).includes(q) || norm(a.cod).includes(q)) p = 1; }
+    else { const v = cerca(a.venta, o.bruto), c = cerca(a.costo, o.costoSicar); p = v && c ? 3 : v ? 2 : c ? 1 : 0; }
+    if (p) cand.push({ a, p });
+  }
+  cand.sort((x, y) => y.p - x.p || y.a.i - x.a.i);
+  const res = [];
+  for (const { a } of cand) { const k = norm(a.art); if (vistos.has(k)) continue; vistos.add(k); res.push(a); if (res.length >= 4) break; }
+  return res;
+}
+// supuestos iniciales de cada ticket (la persona solo corrige)
+function supuestos(base, o, ult) {
+  const s = { cat: o.cat, asesor: ult || base.opciones.asesores[0] || null, pago: o.cat === "MOTO" ? base.opciones.pagoMoto : base.opciones.pagos[0] || "EFECTIVO", origen: o.cat === "MOTO" ? base.opciones.origenes[0] || null : null, art: o.art || null, cod: null };
+  if (!s.art && o.preguntas.includes("art")) { const sg = sugerencias(base, o, null, ""); if (sg.length) { s.art = sg[0].art; s.cod = sg[0].cod; } }
+  return s;
+}
+
+/* ---------------- escribir dentro del mismo Excel ---------------- */
+function semana(base, d) { const n = Math.min(5, Math.ceil(d.getUTCDate() / 7)); return base.semEstilo === "num" ? n : base.semEstilo === "SEM n" ? "SEM " + n : base.semEstilo === "palabra" ? ["PRIMERA", "SEGUNDA", "TERCERA", "CUARTA", "QUINTA"][n - 1] : "SEM" + n; }
+// renglones (col → valor) que agrega cada ticket; r = respuestas confirmadas
+function renglones(base, o, r) {
+  const V = base.V.cols, P = base.P.cols, tipo = base.tipos[r.cat] || r.cat, d = o.fecha;
+  const v = Object.assign({}, base.V.fijas || {}); const pon = (m, c, x) => { if (c !== undefined) m[c] = x; };
+  pon(v, V.asesor, r.asesor); pon(v, V.mes, serial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)))); pon(v, V.sem, semana(base, d)); pon(v, V.fecha, serial(d));
+  pon(v, V.folio, o.folio); pon(v, V.tipo, tipo); pon(v, V.cod, r.cat === "CANCELADO" ? "CANCELADO" : r.cod); pon(v, V.art, r.art); pon(v, V.cli, o.cliente);
+  pon(v, V.suc, base.suc); pon(v, V.forma, base.forma); pon(v, V.fact, o.fact); pon(v, V.venta, o.venta); pon(v, V.costo, o.costo); pon(v, V.ventaSI, o.venta / 1.16); pon(v, V.costoSI, o.costo / 1.16); pon(v, V.origen, r.origen);
+  if (r.cat === "CANCELADO") return { v, p: [] };
+  const fila = (cobrado, tp, concepto, oper, valor) => { const m = Object.assign({}, base.P.fijas || {}); pon(m, P.fecha, serial(d)); pon(m, P.cobrado, cobrado); pon(m, P.tipo, tp); pon(m, P.concepto, concepto); pon(m, P.operacion, oper);
+    pon(m, P.opventa, o.folio); pon(m, P.unidad, r.art); pon(m, P.serie, r.cod); pon(m, P.nombre, o.cliente); pon(m, P.valor, valor); pon(m, P.fact, o.fact); return m; };
+  if (r.cat === "TRASPASO") return { v, p: [fila(0, "TRASPASO", "TRASPASO", "TRASPASO", o.costo)] };
+  if (r.cat === "REGALO") return { v, p: [fila(0, "REGALO", base.concepto, "REGALO", 0)] };
+  const con = (tp) => (base.conceptoEsPago ? tp : base.concepto);
+  const p = [fila(o.venta, r.pago, con(r.pago), base.operacion, o.bruto)];
+  if (o.nc > 0.5) p.push(fila(o.nc, base.nc, con(base.nc), base.operacion, o.bruto));
+  return { v, p };
+}
+
+// mueve las referencias relativas de una fórmula: como cuando en Excel copias la celda hacia abajo
+function moverFormula(f, delta) {
+  let out = "", i = 0;
+  const re = /(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])/g;
+  // no tocar lo que está entre comillas
+  const partes = f.split(/("(?:[^"]|"")*")/);
+  return partes.map((p, k) => (k % 2 ? p : p.replace(re, (m, a, L, b, n, pos, s) => { const prev = s[pos - 1]; if (prev && /[A-Za-z0-9_.]/.test(prev)) return m; return b ? m : a + L + b + (Number(n) + delta); }))).join("");
+}
+function celdasDe(xmlFila) {
+  const res = []; const re = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g; let m;
+  while ((m = re.exec(xmlFila))) { const at = m[1], rr = /\br="([A-Z]+)(\d+)"/.exec(at); if (!rr) continue; res.push({ col: colNum(rr[1]), attrs: at, inner: m[2] || "" }); }
+  return res;
+}
+const attr = (s, n) => { const m = new RegExp("\\b" + n + '="([^"]*)"').exec(s); return m ? m[1] : null; };
+function maestrosCompartidos(xml, cols) {
+  const res = {}; const re = /<f\b[^>]*\bt="shared"[^>]*>([^<]+)<\/f>/g; let m;
+  while ((m = re.exec(xml))) {
+    const tag = /<f\b[^>]*>/.exec(m[0])[0], si = attr(tag, "si"); if (si === null || res[si]) continue;
+    const ini = xml.lastIndexOf("<c ", m.index), rr = /\br="([A-Z]+)(\d+)"/.exec(xml.slice(ini, m.index));
+    if (rr) res[si] = { f: m[1], fila: Number(rr[2]), col: colNum(rr[1]) };
+  }
+  return res;
+}
+function filaXml(n, moldeAttrs, moldeCeldas, valores, maestros, moldeRow, xmlEsc) {
+  const porCol = new Map(moldeCeldas.map((c) => [c.col, c]));
+  const cols = new Set([...porCol.keys(), ...Object.keys(valores).map((k) => Number(k) + 1)]);
+  const partes = [];
+  for (const col of [...cols].sort((a, b) => a - b)) {
+    const mc = porCol.get(col), s = mc ? attr(mc.attrs, "s") : null, ref = colLet(col) + n, S = s !== null ? ` s="${s}"` : "";
+    const fTag = mc && /<f\b/.test(mc.inner) ? /<f\b[^>]*?(?:\/>|>([\s\S]*?)<\/f>)/.exec(mc.inner) : null;
+    const k = col - 1, tiene = Object.prototype.hasOwnProperty.call(valores, k);
+    const esFormulaVal = fTag && (!tiene || ["mes", "sem", "ventaSI", "costoSI"].includes(xmlEsc[k]));   // si la sucursal usa fórmula ahí, se respeta
+    if (fTag && esFormulaVal) {
+      let f = fTag[1], si = attr(fTag[0], "si");
+      if ((f === undefined || f === "") && si !== null && maestros[si]) f = moverFormula(decodeXml(maestros[si].f), moldeRow - maestros[si].fila);
+      else f = f === undefined ? "" : decodeXml(f);
+      if (f) { partes.push(`<c r="${ref}"${S}><f>${esc(moverFormula(f, n - moldeRow))}</f></c>`); continue; }
+    }
+    const v = tiene ? valores[k] : null;
+    if (v === null || v === undefined || v === "") partes.push(`<c r="${ref}"${S}/>`);
+    else if (typeof v === "number" && Number.isFinite(v)) partes.push(`<c r="${ref}"${S}><v>${Math.round(v * 1e6) / 1e6}</v></c>`);
+    else partes.push(`<c r="${ref}"${S} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`);
+  }
+  const a = moldeAttrs.replace(/\br="\d+"/, `r="${n}"`).replace(/\bspans="[^"]*"/, "");
+  return `<row${a}>${partes.join("")}</row>`;
+}
+const decodeXml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+
+// pone las filas nuevas en el XML de la hoja (reemplaza filas vacías de plantilla si ya existían)
+function insertarFilas(xml, moldeRow, filas, hdr) {
+  const iniM = xml.indexOf(`<row r="${moldeRow}"`); if (iniM < 0) throw new Error("No encontré el último renglón en el Excel.");
+  const finTag = xml.indexOf(">", iniM), auto = xml[finTag - 1] === "/";
+  const finM = auto ? finTag + 1 : xml.indexOf("</row>", iniM) + 6;
+  const tagM = xml.slice(iniM, finTag + 1), moldeAttrs = tagM.slice(4, auto ? -2 : -1), moldeCeldas = celdasDe(xml.slice(iniM, finM));
+  const maestros = maestrosCompartidos(xml);
+  const piezas = [xml.slice(0, finM)]; let cur = finM;
+  const numFila = (pos) => Number(/<row\b[^>]*?\br="(\d+)"/.exec(xml.slice(pos, pos + 200))[1]);
+  filas.forEach((valores, i) => {
+    const n = moldeRow + 1 + i, nuevo = filaXml(n, moldeAttrs, moldeCeldas, valores.v, maestros, moldeRow, valores.esc);
+    let pos = xml.indexOf("<row ", cur);
+    while (pos >= 0 && numFila(pos) < n) { pos = xml.indexOf("<row ", pos + 5); }
+    if (pos >= 0 && numFila(pos) === n) {
+      const ft = xml.indexOf(">", pos), fin = xml[ft - 1] === "/" ? ft + 1 : xml.indexOf("</row>", pos) + 6;
+      piezas.push(xml.slice(cur, pos), nuevo); cur = fin;
+    } else {
+      const corte = pos >= 0 ? pos : xml.indexOf("</sheetData>", cur);
+      piezas.push(xml.slice(cur, corte), nuevo); cur = corte;
+    }
+  });
+  piezas.push(xml.slice(cur));
+  let out = piezas.join("");
+  const ultima = moldeRow + filas.length;
+  // totales de arriba (SUBTOTAL de toda la columna) y dimensión de la hoja
+  out = out.replace(/<dimension ref="([A-Z]+\d+):([A-Z]+)(\d+)"\/>/, (m, a, L, n) => `<dimension ref="${a}:${L}${Math.max(Number(n), ultima)}"/>`);
+  const iniDatos = out.indexOf(`<row r="${hdr + 2}"`);
+  if (iniDatos > 0) {
+    const arriba = out.slice(0, iniDatos).replace(/<f\b([^>]*)>([^<]*)<\/f>(<v>[^<]*<\/v>)?/g, (m, at, f) => `<f${at}>${f.replace(/(\$?[A-Z]{1,3}\$?)(\d+):(\$?[A-Z]{1,3}\$?)(\d+)/g, (mm, a, r1, b, r2) => (Number(r2) >= moldeRow && Number(r2) < ultima ? `${a}${r1}:${b}${ultima}` : mm))}</f>`);
+    out = arriba + out.slice(iniDatos);
+  }
+  return out;
+}
+
+async function escribir(JSZip, buf, base, movs, resp) {
+  const zip = await JSZip.loadAsync(buf);
+  const wbXml = await zip.file("xl/workbook.xml").async("string"), rels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  const ruta = (nombre) => { const m = new RegExp(`<sheet\\b[^>]*\\bname="${esc(nombre).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*>`).exec(wbXml); const id = attr(m[0], "r:id"); const t = attr(new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*>`).exec(rels)[0], "Target"); return t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, ""); };
+  const escV = {}; for (const [k, c] of Object.entries(base.V.cols)) escV[c] = k;
+  const filasV = [], filasP = [];
+  for (const o of movs) { const r = Object.assign({ cat: o.cat }, resp[o.id] || {}); const x = renglones(base, o, r); filasV.push({ v: x.v, esc: escV }); x.p.forEach((p) => filasP.push({ v: p, esc: {} })); }
+  for (const [hoja, filas] of [[base.V, filasV], [base.P, filasP]]) {
+    if (!filas.length) continue;
+    const p = ruta(hoja.nombre), xml = await zip.file(p).async("string");
+    zip.file(p, insertarFilas(xml, hoja.molde + 1, filas, hoja.hdr));
+  }
+  // que Excel recalcule al abrir y rehaga su cadena de cálculo
+  if (zip.file("xl/calcChain.xml")) {
+    zip.remove("xl/calcChain.xml");
+    zip.file("xl/_rels/workbook.xml.rels", rels.replace(/<Relationship\b[^>]*calcChain[^>]*\/>/, ""));
+    const ct = await zip.file("[Content_Types].xml").async("string"); zip.file("[Content_Types].xml", ct.replace(/<Override\b[^>]*calcChain[^>]*\/>/, ""));
+  }
+  zip.file("xl/workbook.xml", /<calcPr\b/.test(wbXml) ? wbXml.replace(/<calcPr\b(?![^>]*fullCalcOnLoad)/, '<calcPr fullCalcOnLoad="1"') : wbXml.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>'));
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+}
+
+root.TREPM = { leerBase, nuevos, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
+if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
+})(typeof window !== "undefined" ? window : globalThis);
+
+/* Tramitar reporte · pantalla
+ * TREP.montar(elemento, { sucursal: "LER", nombre: "Lerma", api: (op, datos) => Promise, sucursales?: { LER: "Lerma", ... } })
+ * Con «sucursales» aparece un selector arriba (para quien maneja varias); sin él, la sucursal es la del perfil.
+ * Dos botones (REPVENTAS y archivos de SICAR) y luego una tarjeta por ticket con opciones ya marcadas. */
+(function (root) {
+"use strict";
+const LIBS = {
+  XLSX: "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+  JSZip: "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
+};
+const PARTE = 1500000;                                   // tamaño de cada envío al servidor (caracteres base64)
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const CSS = `
+.trp{--trp-tx:var(--tx,#111);--trp-mu:var(--mu,#6e6e73);--trp-ln:var(--ln,#dce0e1);--trp-card:var(--card,#fff);--trp-ac:var(--accent,#1b9dda);--trp-soft:var(--sf2,#eff3f4);
+  max-width:460px;margin:0 auto;padding:14px 32px 28px;display:flex;flex-direction:column;gap:12px;color:var(--trp-tx);font-size:16px}
+.trp h2{font-size:22px;margin:4px 0 2px}
+.trp .tb{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;border:1.5px solid var(--trp-ln);border-radius:14px;background:var(--trp-card);font:inherit;color:inherit;text-align:left;cursor:pointer}
+.trp .tb b{display:block;font-size:17px}.trp .tb small{display:block;color:var(--trp-mu);font-size:13px;margin-top:2px}
+.trp .tb .n{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--trp-soft);font-weight:700}
+.trp .tb.ok{border-color:var(--trp-ac)}.trp .tb.ok .n{background:var(--trp-ac);color:#fff}
+.trp .tb:disabled{opacity:.45;cursor:default}
+.trp .big{width:100%;min-height:54px;border:0;border-radius:12px;background:var(--trp-ac);color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.trp .big:disabled{opacity:.5}
+.trp .card{background:var(--trp-card);border:1px solid var(--trp-ln);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.trp .mt b{display:block;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}.trp .mt span{color:var(--trp-mu);font-size:14px}
+.trp .lb{font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--trp-mu);text-transform:uppercase;margin-bottom:6px}
+.trp .ch{display:flex;flex-wrap:wrap;gap:8px}
+.trp .ch button{min-height:42px;padding:0 14px;border:1.5px solid var(--trp-ln);border-radius:999px;background:var(--trp-card);font:inherit;font-size:15px;color:inherit;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trp .ch button[aria-pressed=true]{background:var(--trp-ac);border-color:var(--trp-ac);color:#fff}
+.trp .tx{width:100%;height:46px;border:1.5px solid var(--trp-ln);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;background:var(--trp-soft);color:inherit;box-sizing:border-box}
+.trp .bar{height:5px;background:var(--trp-ln);border-radius:4px;overflow:hidden}.trp .bar i{display:block;height:100%;background:var(--trp-ac)}
+.trp .err{color:#c2372b;font-weight:600;font-size:14px;margin:0;min-height:0}
+.trp .lnk{align-self:center;background:none;border:0;color:var(--trp-mu);text-decoration:underline;font:inherit;font-size:14px;padding:8px;cursor:pointer}
+.trp .msg{color:var(--trp-mu);font-size:14px;margin:0;text-align:center}
+.trp .paso{font-size:13px;font-weight:700;color:var(--trp-ac);letter-spacing:.3px;margin:6px 0 -6px}
+.trp .ar{display:flex;align-items:center;gap:10px}
+.trp .pl{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border:1.5px solid var(--trp-ln);border-radius:12px;background:var(--trp-card);font-size:17px;font-weight:600}
+.trp .pl.ok{border-color:var(--trp-ac)}.trp .pl.no{border-style:dashed;color:var(--trp-mu);font-weight:500}
+.trp .pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trp .pl i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;background:var(--trp-soft);color:var(--trp-mu)}
+.trp .pl.ok i{background:var(--trp-ac);color:#fff}
+.trp .cb{flex:none;min-width:84px;min-height:56px;border:0;background:none;font:inherit;font-size:16px;font-weight:600;color:var(--trp-ac);cursor:pointer}
+.trp .ls{display:flex;flex-direction:column;background:var(--trp-card);border:1px solid var(--trp-ln);border-radius:14px;overflow:hidden}
+.trp .it{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;padding:10px 14px;border:0;border-top:1px solid var(--trp-ln);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.trp .it:first-child{border-top:0}
+.trp .it .tx1{flex:1;min-width:0}.trp .it b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trp .it small{display:block;color:var(--trp-mu);font-size:13px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trp .it .fa{flex:none;font-size:12px;font-weight:700;color:#b45309;background:#fdf1dc;border-radius:999px;padding:4px 10px}
+.trp .it .ed{flex:none;color:var(--trp-mu);font-size:20px}
+.trp .pie{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(to top,var(--bg,#f3f5f6) 75%,transparent)}
+.trp .ch button.cb{border:0;background:none;color:var(--trp-ac);font-weight:600;padding:0 6px}
+.trp.centro{min-height:calc(100vh - 40px);min-height:calc(100dvh - 40px);justify-content:center;box-sizing:border-box}
+.trp button.pl{flex:none;min-height:64px;width:100%;font:inherit;font-size:17px;font-weight:600;color:inherit;cursor:pointer;text-align:left}
+.trp .pl .dl{margin-left:auto;flex:none;color:var(--trp-ac);font-size:22px;font-weight:700}
+.trp button:focus-visible,.trp input:focus-visible{outline:2px solid var(--trp-ac);outline-offset:2px}`;
+
+function cargar(nombre) {
+  if (root[nombre]) return Promise.resolve(root[nombre]);
+  return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = LIBS[nombre]; s.onload = () => (root[nombre] ? ok(root[nombre]) : mal(new Error("No cargó " + nombre))); s.onerror = () => mal(new Error("Sin conexión")); document.head.append(s); });
+}
+function h(tag, at, ...hijos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(at || {})) { if (v === null || v === undefined || v === false) continue; if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); }
+  for (const x of hijos.flat()) if (x !== null && x !== undefined && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x)));
+  return e;
+}
+const dinero = (x) => "$" + Math.round(x).toLocaleString("en-US");
+const fechaCorta = (d) => `${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
+const aB64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const deB64 = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+const bonito = (t) => { const s = String(t).trim(); return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
+
+function montar(el, cfg) {
+  if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
+  const NM = root.NM, M = root.TREPM, suc = cfg.sucursal, K = "trp_" + suc;
+  let mem = {}; try { mem = JSON.parse(localStorage.getItem(K) || "{}") || {}; } catch (e) { mem = {}; }
+  const recordar = () => { try { localStorage.setItem(K, JSON.stringify(mem)); } catch (e) { /* sin almacenamiento */ } };
+  const S = { paso: "inicio", rep: null, repNombre: null, repDe: null, base: null, df: null, cat: null, movs: [], resp: {}, i: 0, err: "", msg: "", ocupado: false };
+
+  // ---- servidor: guardar y traer el REPVENTAS por partes ----
+  async function subir(nombre, u8, tipo) {
+    const b = aB64(u8), id = Date.now().toString(36), n = Math.ceil(b.length / PARTE);
+    for (let i = 0; i < n; i++) await cfg.api("trep_parte", { suc, id, i, n, parte: b.slice(i * PARTE, (i + 1) * PARTE) });
+    return cfg.api("trep_guardar", { suc, id, n, nombre, tipo });
+  }
+  async function bajar() {
+    const p0 = await cfg.api("trep_bajar", { suc, i: 0 }); if (!p0 || !p0.n) return null;
+    let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc, i })).parte;
+    return { nombre: p0.nombre, fecha: p0.fecha, u8: deB64(b) };
+  }
+  function descargar(nombre, u8) {
+    if (cfg.descargar) return cfg.descargar(nombre, new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  // ---- botón 1: REPVENTAS (el del CRM o uno nuevo) ----
+  async function usarRep(u8, nombre, de) {
+    const XLSX = await cargar("XLSX"); S.base = M.leerBase(XLSX, u8); S.rep = u8; S.repNombre = nombre; S.repDe = de;
+  }
+  async function elegirRep(file) {
+    await trabajar("Cargando…", async () => {
+      const u8 = new Uint8Array(await file.arrayBuffer()); await usarRep(u8, file.name, "subido");
+      subir(file.name, u8, "subido").catch(() => { /* se vuelve a guardar al terminar */ });
+    });
+  }
+  // ---- botón 2: archivos de SICAR ----
+  async function elegirSicar(files) {
+    await trabajar("Cargando…", async () => {
+      const XLSX = await cargar("XLSX"); S.df = null; S.cat = null;
+      for (const f of files) {
+        const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array" }), r = NM.hoja2d(XLSX, wb.Sheets[wb.SheetNames[0]]), a1 = String((r[0] || [])[0] ?? "").toUpperCase();
+        if (a1.startsWith("REPORTE DE UTILIDADES POR VENTAS")) { const { df } = NM.leerUtilidad(r); NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, x) => (x.fecha > m ? x.fecha : m), new Date(0)); }
+        else if (String((r[0] || [])[0] ?? "").trim().toUpperCase() === "CLAVE") S.cat = NM.hojaObjetos(XLSX, wb.Sheets[wb.SheetNames[0]]).map((a) => ({ cod: String(a["CLAVE"] ?? "").trim(), desc: String(a["DESCRIPCION"] ?? "").trim(), costo: Number(a["PRECIO COMPRA"]) || 0, precio: Number(a["PRECIO 1"]) || 0 })).filter((a) => a.desc);
+      }
+      if (!S.df) throw new Error("Ese no es el reporte Utilidades por ventas.");
+    });
+  }
+  function empezar() {
+    S.movs = M.nuevos(S.df, S.base); S.resp = {}; S.i = 0;
+    for (const o of S.movs) S.resp[o.id] = M.supuestos(S.base, o, mem.asesor);
+    S.cola = S.movs.filter((o) => o.preguntas.length);
+    if (!S.movs.length) { S.err = `No hay ventas nuevas después del folio ${S.base.maxFolio}.`; return pintar(); }
+    S.paso = S.cola.length ? "lista" : "fin"; pintar(); if (!S.cola.length) terminar();
+  }
+  async function terminar() {
+    S.paso = "fin"; pintar();
+    await trabajar("Generando…", async () => {
+      const JSZip = await cargar("JSZip"), out = await M.escribir(JSZip, S.rep, S.base, S.movs, S.resp);
+      const u = S.movs[S.movs.length - 1].fecha, nombre = `REPVENTAS ${String(cfg.nombre || suc).toUpperCase()} ${u.getUTCDate()} ${MESES[u.getUTCMonth()].toUpperCase()} ${u.getUTCFullYear()}.xlsx`;
+      S.salida = { nombre, u8: out, fecha: u }; descargar(nombre, out);
+      try { await subir(nombre, out, "generado"); S.msg = ""; } catch (e) { S.err = "No se guardó en el CRM."; }
+    });
+  }
+  async function trabajar(texto, fn) {
+    S.ocupado = texto; S.err = ""; pintar();
+    try { await fn(); } catch (e) { S.err = e && e.message ? e.message : String(e); }
+    S.ocupado = false; pintar();
+  }
+
+  // ---- pantallas ----
+  const P = {};
+  P.inicio = () => {
+    const f1 = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0]) });
+    const f2 = h("input", { type: "file", accept: ".xlsx,.xls", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files]) });
+    const pedirSicar = () => (cfg.elegirSicar ? cfg.elegirSicar() : f2.click());
+    const selector = cfg.sucursales ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })) },
+      Object.entries(cfg.sucursales).map(([k, n]) => h("option", { value: k, selected: k === suc }, n))) : null;
+    const archivo = (listo, texto, vacio, accion) => h("div", { class: "ar" },
+      h("div", { class: "pl" + (listo ? " ok" : " no") }, h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
+      h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
+    return [selector,
+      archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", "Repventas", () => f1.click()), f1,
+      archivo(!!S.df, S.df ? "Utilidad SICAR " + fechaCorta(S.dfFecha) : "", "Utilidad SICAR", pedirSicar), f2,
+      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", disabled: !(S.base && S.df) || !!S.ocupado, onclick: empezar }, "Generar")];
+  };
+  const falta = (o) => { const r = S.resp[o.id]; return o.preguntas.includes("art") && !r.art ? "Falta modelo" : o.preguntas.includes("pago") && !r.pago ? "Falta pago" : o.preguntas.includes("asesor") && !r.asesor && S.base.opciones.asesores.length ? "Falta quién" : null; };
+  P.lista = () => {
+    const orden = S.cola.slice().sort((a, b) => (falta(b) ? 1 : 0) - (falta(a) ? 1 : 0));
+    const n = S.cola.filter(falta).length;
+    return [h("div", { class: "ls" }, orden.map((o) => { const r = S.resp[o.id], f = falta(o);
+        const titulo = (o.cat === "TRASPASO" ? "Traspaso" : o.cat === "REGALO" ? "Regalo" : dinero(o.venta)) + (r.art ? " · " + r.art : "");
+        const q = (k) => o.preguntas.includes(k) && r[k] ? bonito(r[k]) : null, sub = [q("asesor"), q("pago")].filter(Boolean).join(" · ");
+        return h("button", { class: "it", type: "button", onclick: () => { S.i = S.cola.indexOf(o); S.paso = "ticket"; pintar(); } },
+          h("span", { class: "tx1" }, h("b", {}, titulo), h("small", {}, sub)), f ? h("span", { class: "fa" }, f) : h("span", { class: "ed", "aria-hidden": "true" }, "›")); })),
+      h("div", { class: "pie" }, h("button", { class: "big", type: "button", onclick: () => terminar() }, "Todo bien"))];
+  };
+  P.ticket = () => {
+    const o = S.cola[S.i], r = S.resp[o.id], b = S.base;
+    S.abierto = S.abierto || {};
+    const cambiar = (campo) => h("button", { class: "cb", type: "button", style: "min-height:42px;min-width:0;padding:0 6px", onclick: () => { S.abierto[o.id + campo] = true; pintar(); } }, "Cambiar");
+    const elegido = (txt, campo) => h("div", { class: "ch" }, h("button", { type: "button", "aria-pressed": "true", onclick: () => { S.abierto[o.id + campo] = true; pintar(); } }, txt), cambiar(campo));
+    const fila = (titulo, campo, opciones) => h("div", {}, h("div", { class: "lb" }, titulo),
+      r[campo] && !S.abierto[o.id + campo] ? elegido(bonito(r[campo]), campo) :
+      h("div", { class: "ch", role: "group", "aria-label": titulo }, opciones.map((x) => h("button", { type: "button", "aria-pressed": String(r[campo] === x), onclick: () => { r[campo] = x; S.abierto[o.id + campo] = false; pintar(); } }, bonito(x)))));
+    const partes = [];
+    if (o.preguntas.includes("art")) {
+      if (r.art && !S.abierto[o.id + "art"]) partes.push(h("div", {}, h("div", { class: "lb" }, "Qué"), elegido(r.art, "art")));
+      else {
+        const caja = h("div", { class: "ch" }), sug = () => M.sugerencias(b, o, S.cat, "");
+        const pinta = (lista) => caja.replaceChildren(...lista.map((x) => h("button", { type: "button", "aria-pressed": String(r.art === x.art), onclick: () => { r.art = x.art; r.cod = x.cod; S.abierto[o.id + "art"] = false; pintar(); } }, x.art)));
+        pinta(sug());
+        partes.push(h("div", {}, h("div", { class: "lb" }, "Qué"), caja, h("input", { class: "tx", type: "text", placeholder: "Buscar", "aria-label": "Artículo", style: "margin-top:8px",
+          oninput: (e) => { const t = e.target.value.trim(); pinta(t ? M.sugerencias(b, o, S.cat, t).concat(M.sugerencias(b, o, S.cat, t).some((x) => M.norm(x.art) === M.norm(t)) ? [] : [{ art: t.toUpperCase(), cod: null }]) : sug()); } })));
+      }
+    }
+    if (o.preguntas.includes("asesor") && b.opciones.asesores.length) partes.push(fila("Quién", "asesor", b.opciones.asesores));
+    if (o.preguntas.includes("pago")) partes.push(fila("Pago", "pago", b.opciones.pagos));
+    if (o.preguntas.includes("origen")) partes.push(fila("Cómo llegó", "origen", b.opciones.origenes));
+    const sig = () => { if (r.asesor) { mem.asesor = r.asesor; recordar(); } S.paso = "lista"; pintar(); };
+    const nombre = String(o.cliente || "").length > 22 ? String(o.cliente).slice(0, 21) + "…" : String(o.cliente || "");
+    return [h("div", { class: "card" },
+        h("div", { class: "mt" }, h("b", {}, o.cat === "TRASPASO" ? "Traspaso" : o.cat === "REGALO" ? "Regalo" : dinero(o.venta)), h("span", {}, `${fechaCorta(o.fecha)} · ${bonito(nombre)}`)),
+        partes, h("button", { class: "big", type: "button", onclick: sig }, "Listo"))];
+  };
+  P.fin = () => [S.ocupado ? h("p", { class: "msg" }, S.ocupado) :
+      S.salida ? h("button", { class: "pl ok", type: "button", "aria-label": "Descargar " + S.salida.nombre, onclick: () => descargar(S.salida.nombre, S.salida.u8) },
+        h("span", {}, "Repventas " + fechaCorta(S.salida.fecha)), h("span", { class: "dl", "aria-hidden": "true" }, "↓")) : null,
+    !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
+    S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+    h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
+
+  function pintar() { el.replaceChildren(h("div", { class: "trp" + (S.paso === "inicio" || S.paso === "fin" ? " centro" : "") }, P[S.paso]())); }
+  async function arranque() {
+    pintar();
+    await trabajar("Cargando…", async () => {
+      try { const r = await bajar(); if (r) await usarRep(r.u8, r.nombre, "crm"); } catch (e) { /* si no hay, se sube con el botón 1 */ }
+    });
+  }
+  arranque();
+  return { estado: () => S, subirRep: elegirRep, subirSicar: elegirSicar };
+}
+root.TREP = { montar };
+})(typeof window !== "undefined" ? window : globalThis);
