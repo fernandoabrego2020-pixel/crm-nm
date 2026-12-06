@@ -646,7 +646,8 @@ function leerBase(XLSX, buf) {
       const [top1] = moda(vs); if (top1 && top1[1] >= vs.length * 0.8 && typeof top1[0] === "string") res[c] = top1[0]; }
     return res; };
   V.fijas = constantes(hv.ws, V); P.fijas = constantes(hp.ws, P);
-  return { V, P, maxFolio, ultFecha: conFolio.length ? aFecha(conFolio[conFolio.length - 1].fecha) : aFecha(filasV[filasV.length - 1].fecha),
+  const ultFila = filasV.slice(-30).reduce((mx, x) => { const f = aFecha(x.fecha); return f && f > mx && f.getUTCFullYear() < 2100 ? f : mx; }, new Date(0));
+  return { V, P, maxFolio, ultFila, ultFecha: conFolio.length ? aFecha(conFolio[conFolio.length - 1].fecha) : aFecha(filasV[filasV.length - 1].fecha),
     suc: (moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0], forma: V.cols.forma !== undefined ? (moda(rec.slice(-80).map((x) => x.forma))[0] || [null])[0] : null,
     semEstilo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto, financieras }, fpEtq, anticipo, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
     cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial, ultimos, factPre, publico, sucursal: sucursalDe((moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0]) || sucursalDe(hv.nombre + " " + hp.nombre) };   // la columna SUC manda; las hojas a veces vienen copiadas de otra sucursal
@@ -920,7 +921,187 @@ async function escribir(JSZip, buf, base, movs, resp) {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
 
-root.TREPM = { leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
+/* ---------------- juntar: REPVENTAS de cada sucursal → libro maestro ---------------- */
+// El maestro pesa mucho (hojas con un millón de renglones vacíos): se lee con XML directo, sin SheetJS.
+const HOJAS_MAESTRO = { tenancingo: /^ten\b/i, lerma: /^ler\b/i, atlacomulco: /^atl\b/i, santiago: /^san\b/i, almoloya: /^alm\b/i, valle: /^vbr\b/i, aodes: /off ?road/i };
+function textosCompartidos(xml) {
+  return (xml.match(/<si>[\s\S]*?<\/si>/g) || []).map((si) => decodeXml((si.match(/<t(?:\s[^>]*)?>[^<]*<\/t>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join("")));
+}
+function valorCelda(c, ss) {
+  const t = attr(c.attrs, "t"), f = /<f\b[^>]*?(?:\/>|>([\s\S]*?)<\/f>)/.exec(c.inner), v = /<v>([^<]*)<\/v>/.exec(c.inner);
+  let val = null;
+  if (t === "s" && v) val = ss[Number(v[1])] ?? null;
+  else if (t === "inlineStr") val = decodeXml(((c.inner.match(/<t(?:\s[^>]*)?>[^<]*<\/t>/g) || []).map((x) => x.replace(/<[^>]+>/g, "")).join("")));
+  else if (t === "str" || t === "e") val = v ? decodeXml(v[1]) : null;
+  else if (t === "b") val = v ? v[1] === "1" : null;
+  else if (v) val = Number(v[1]);
+  return { v: val, f: !!f };
+}
+// renglón del XML → Map(col 0-based → {v, f})
+function leerFilaXml(xmlFila, ss) { const m = new Map(); for (const c of celdasDe(xmlFila)) { const x = valorCelda(c, ss); if (x.v !== null && x.v !== "" || x.f) m.set(c.col - 1, x); } return m; }
+function infoHojaXml(xml, ss, requeridos) {
+  // encabezado: entre los primeros 20 renglones
+  let pos = 0, hdr = null, enc = null;
+  for (let k = 0; k < 25; k++) {
+    const i = xml.indexOf("<row ", pos); if (i < 0) break; const ft = xml.indexOf(">", i), fin = xml[ft - 1] === "/" ? ft + 1 : xml.indexOf("</row>", i) + 6;
+    const n = Number(/\br="(\d+)"/.exec(xml.slice(i, ft))[1]), cel = leerFilaXml(xml.slice(i, fin), ss);
+    const fila = []; for (const [c, x] of cel) fila[c] = norm(x.v); for (let c = 0; c < fila.length; c++) if (fila[c] === undefined) fila[c] = "";
+    if (requeridos.every((q) => fila.some((v) => v === q))) { hdr = n; enc = fila; break; }
+    pos = fin;
+  }
+  return { hdr, enc };
+}
+// último renglón con fecha y algo escrito, buscando desde abajo
+function ultimoXml(xml, ss, hdr, cF, cX) {
+  let fin = xml.lastIndexOf("</sheetData>");
+  while (fin > 0) {
+    const i = xml.lastIndexOf("<row ", fin - 1); if (i < 0) break;
+    const ft = xml.indexOf(">", i), n = Number(/\br="(\d+)"/.exec(xml.slice(i, ft))[1]); if (n <= hdr) break;
+    if (xml[ft - 1] !== "/") {
+      const fila = leerFilaXml(xml.slice(i, xml.indexOf("</row>", i) + 6), ss), fe = fila.get(cF), x = fila.get(cX);
+      const f = fe && typeof fe.v === "number" ? aFecha(fe.v) : null;
+      if (f && f.getUTCFullYear() > 2000 && x && x.v !== null && String(x.v).trim() !== "") return { n, fila };
+    }
+    fin = i;
+  }
+  return { n: hdr, fila: new Map() };
+}
+// columnas de la sucursal → columnas del maestro: por campo conocido, luego por título, luego misma posición
+function emparejar(encS, encM, defs) {
+  const cS = mapa(encS, defs), cM = mapa(encM, defs), par = new Map(), usadosM = new Set();
+  for (const k of Object.keys(cS)) if (cM[k] !== undefined && !usadosM.has(cM[k])) { par.set(cS[k], cM[k]); usadosM.add(cM[k]); }
+  const n = Math.max(encS.length, encM.length);
+  for (let c = 0; c < n; c++) { if (par.has(c) || !encS[c]) continue; const j = encM.findIndex((t, i) => t === encS[c] && !usadosM.has(i)); if (j >= 0) { par.set(c, j); usadosM.add(j); } }
+  for (let c = 0; c < Math.max(encS.length, 40); c++) { if (par.has(c) || usadosM.has(c)) continue; par.set(c, c); usadosM.add(c); }
+  return par;
+}
+// estilo «revisar»: copia de cada estilo usado con relleno amarillo (se agrega una vez al styles.xml)
+async function estiloRevisar(zip) {
+  const p = "xl/styles.xml"; let xml = await zip.file(p).async("string");
+  const mF = /<fills count="(\d+)">([\s\S]*?)<\/fills>/.exec(xml); if (!mF) return null;
+  const fillId = (mF[2].match(/<fill>|<fill\b[^>]*>/g) || []).length;
+  xml = xml.replace(mF[0], `<fills count="${fillId + 1}">${mF[2]}<fill><patternFill patternType="solid"><fgColor rgb="FFFFE97A"/><bgColor indexed="64"/></patternFill></fill></fills>`);
+  const mX = /<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/.exec(xml); if (!mX) return null;
+  const xfs = mX[2].match(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g) || [];
+  const nuevos = [], mapa = new Map();
+  const de = (s) => { const k = s === null ? 0 : Number(s); if (mapa.has(k)) return mapa.get(k);
+    let x = xfs[k] || xfs[0] || '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
+    x = x.replace(/\bfillId="\d+"/, `fillId="${fillId}"`); if (!/\bfillId=/.test(x)) x = x.replace("<xf", `<xf fillId="${fillId}"`);
+    x = /\bapplyFill=/.test(x) ? x.replace(/\bapplyFill="\d"/, 'applyFill="1"') : x.replace("<xf", '<xf applyFill="1"');
+    const id = xfs.length + nuevos.length; nuevos.push(x); mapa.set(k, id); return id; };
+  const cerrar = () => { if (!nuevos.length) return; zip.file(p, xml.replace(mX[0], `<cellXfs count="${xfs.length + nuevos.length}">${mX[2]}${nuevos.join("")}</cellXfs>`)); };
+  return { de, cerrar };
+}
+// pinta de amarillo los renglones r (números de fila del XML)
+function pintarFilas(xml, filas, est) {
+  for (const n of filas) {
+    const i = xml.indexOf(`<row r="${n}"`); if (i < 0) continue; const ft = xml.indexOf(">", i); if (xml[ft - 1] === "/") continue; const fin = xml.indexOf("</row>", i);
+    const fila = xml.slice(ft + 1, fin).replace(/<c\b([^>]*?)(\/?)>/g, (mm, at, cierre) => { const s = attr(at, "s"), ns = est.de(s); return `<c${s === null ? at + ` s="${ns}"` : at.replace(/\bs="\d+"/, `s="${ns}"`)}${cierre}>`; });
+    xml = xml.slice(0, ft + 1) + fila + xml.slice(fin);
+  }
+  return xml;
+}
+const mismo = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 0.01 : norm(a) === norm(b));
+// hasta qué día tiene el maestro cada sucursal (fecha del último renglón de su hoja VTAS)
+async function fechasMaestro(JSZip, maestroBuf) {
+  const zip = await JSZip.loadAsync(maestroBuf);
+  const wbXml = await zip.file("xl/workbook.xml").async("string"), rels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  const ss = zip.file("xl/sharedStrings.xml") ? textosCompartidos(await zip.file("xl/sharedStrings.xml").async("string")) : [];
+  const hojas = [...wbXml.matchAll(/<sheet\b[^>]*>/g)].map((m) => ({ nombre: decodeXml(attr(m[0], "name")), id: attr(m[0], "r:id") }));
+  const res = {};
+  for (const [suc, re] of Object.entries(HOJAS_MAESTRO)) {
+    const h = hojas.find((x) => re.test(x.nombre.trim()) && /vta/i.test(x.nombre)); if (!h) continue;
+    const t = attr(new RegExp(`<Relationship\\b[^>]*\\bId="${h.id}"[^>]*>`).exec(rels)[0], "Target"), p = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\.\//, "");
+    const xml = await zip.file(p).async("string"), iM = infoHojaXml(xml, ss, ["folio", "con iva"]); if (!iM.hdr) continue;
+    const cM = mapa(iM.enc, DEF_V), u = ultimoXml(xml, ss, iM.hdr, cM.fecha ?? 4, cM.art ?? 8), fe = u.fila.get(cM.fecha ?? 4);
+    if (fe && typeof fe.v === "number") res[suc] = aFecha(fe.v);
+  }
+  return res;
+}
+async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
+  _X = XLSX; const aviso = avisar || (() => {});
+  const zip = await JSZip.loadAsync(maestroBuf);
+  const wbXml = await zip.file("xl/workbook.xml").async("string"), rels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  const ss = zip.file("xl/sharedStrings.xml") ? textosCompartidos(await zip.file("xl/sharedStrings.xml").async("string")) : [];
+  const hojas = [...wbXml.matchAll(/<sheet\b[^>]*>/g)].map((m) => ({ nombre: decodeXml(attr(m[0], "name")), id: attr(m[0], "r:id") }));
+  const ruta = (h) => { const t = attr(new RegExp(`<Relationship\\b[^>]*\\bId="${h.id}"[^>]*>`).exec(rels)[0], "Target"); return t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\.\//, ""); };
+  const resumen = [], est = await estiloRevisar(zip);
+  for (const a of archivos) {
+    const base = leerBase(XLSX, a.buf), suc = base.sucursal, re = HOJAS_MAESTRO[suc];
+    const r0 = { suc, archivo: a.nombre, ventas: 0, pagos: 0, raros: 0, hasta: base.ultFecha, error: null };
+    resumen.push(r0);
+    if (!re) { r0.error = "No sé de qué sucursal es."; continue; }
+    const hV = hojas.find((h) => re.test(h.nombre.trim()) && /vta/i.test(h.nombre)), hP = hojas.find((h) => re.test(h.nombre.trim()) && /pago/i.test(h.nombre));
+    if (!hV || !hP) { r0.error = "No encontré su hoja en el maestro."; continue; }
+    aviso(suc);
+    const wb = XLSX.read(a.buf, { type: a.buf instanceof Uint8Array || a.buf instanceof ArrayBuffer ? "array" : "buffer", cellFormula: true });
+    for (const [tipo, hM, hS, defs, req, kF, kX] of [
+      ["ventas", hV, base.V, DEF_V, ["folio", "con iva"], "fecha", "art"],
+      ["pagos", hP, base.P, DEF_P, ["cobrado", "tipo pago"], "fecha", "nombre"]]) {
+      const p = ruta(hM); let xml = await zip.file(p).async("string");
+      const iM = infoHojaXml(xml, ss, req); if (!iM.hdr) { r0.error = "El maestro no tiene encabezado en " + hM.nombre; continue; }
+      const cM = mapa(iM.enc, defs); if (cM.fecha === undefined) cM.fecha = 1;
+      const ult = ultimoXml(xml, ss, iM.hdr, cM.fecha, cM[kX] ?? cM.nombre ?? cM.unidad);
+      // renglones de la sucursal después del último que ya tiene el maestro
+      const ws = wb.Sheets[hS.nombre], encS = buscarHoja({ SheetNames: [hS.nombre], Sheets: { [hS.nombre]: ws } }, req.map((q) => q)).enc;
+      const cS = hS.cols, val = (r, c) => { const x = c === undefined ? null : celda(ws, r, c); return x ? x.v : null; };
+      const g = (fila, k) => { const c = cM[k]; const x = c === undefined ? null : fila.get(c); return x ? x.v : null; };
+      const claves = tipo === "ventas" ? ["folio", "fecha", "venta"] : ["opventa", "cobrado", "fecha"];
+      const esa = (r) => claves.every((k) => { const a1 = g(ult.fila, k), b1 = val(r, cS[k]); return a1 === null || a1 === undefined || (b1 !== null && mismo(a1, b1)); });
+      let desde = -1;
+      for (let r = hS.molde; r > hS.hdr; r--) if (esa(r)) { desde = r + 1; break; }
+      if (desde < 0) { // sin coincidencia exacta: por fecha
+        const fU = aFecha(g(ult.fila, "fecha")); desde = hS.molde + 1;
+        for (let r = hS.hdr + 1; r <= hS.molde; r++) { const f = aFecha(val(r, cS.fecha)); if (f && fU && f > fU) { desde = r; break; } }
+      }
+      if (desde > hS.molde) continue;
+      // fórmulas del último renglón del maestro: esas columnas se quedan con su fórmula
+      const formM = new Set([...ult.fila].filter(([, x]) => x.f).map(([c]) => c));
+      const par = emparejar(encS, iM.enc, defs), filas = [];
+      for (let r = desde; r <= hS.molde; r++) {
+        const v = {}; let algo = 0; const soloFecha = new Set([cS.fecha, cS.mes, cS.sem]);
+        for (const [cs, cm] of par) { if (formM.has(cm)) continue; const x = celda(ws, r, cs); if (!x || x.v === undefined || x.v === null || x.v === "") continue; if (typeof x.v === "string" && !x.v.trim()) continue; v[cm] = x.v instanceof Date ? serial(x.v) : x.v; if (!soloFecha.has(cs)) algo++; }
+        if (algo >= 2) filas.push({ v, esc: {} });
+      }
+      if (!filas.length) continue;
+      // señas para revisar: sin folio, sin monto, repetido
+      const libreA = !iM.enc[0] && !ult.fila.has(0) && !filas.some((f) => f.v[0] !== undefined);
+      const hueco = (x) => x === undefined || x === null || String(x).trim() === "";
+      const anterior = new Map(); for (const [c, x] of ult.fila) if (!x.f) anterior.set(c, x.v);
+      let previo = JSON.stringify(Object.fromEntries([...anterior].filter(([c]) => !formM.has(c)).map(([c, v]) => [c, typeof v === "number" ? Math.round(v * 100) / 100 : v])));
+      const marcar = [];
+      filas.forEach((f, i) => {
+        const v = f.v, motivos = [];
+        const clave = JSON.stringify(Object.fromEntries(Object.entries(v).map(([c, x]) => [c, typeof x === "number" ? Math.round(x * 100) / 100 : x])));
+        if (tipo === "ventas") {
+          if (hueco(v[cM.folio])) motivos.push("sin folio");
+          if (/moto/i.test(String(v[cM.tipo] ?? "")) && !(Number(v[cM.venta]) > 0)) motivos.push("moto sin venta");
+        } else {
+          if (hueco(v[cM.opventa])) motivos.push("sin folio");
+          if (hueco(v[cM.cobrado])) motivos.push("sin monto");
+        }
+        if (clave === previo) motivos.push("repetido");
+        previo = clave;
+        // todo lo que se suma en esta vuelta va marcado para revisar; si además tiene algo raro, se dice qué
+        marcar.push(ult.n + 1 + i); if (libreA) v[0] = motivos.length ? "REVISAR: " + motivos.join(", ") : "REVISAR";
+      });
+      xml = insertarFilas(xml, ult.n, filas, iM.hdr - 1);
+      if (marcar.length && est) xml = pintarFilas(xml, marcar, est);
+      zip.file(p, xml); r0[tipo] = filas.length; r0.raros = (r0.raros || 0) + filas.filter((f) => String(f.v[0] || "").includes(":")).length;
+    }
+  }
+  if (est) est.cerrar();
+  if (zip.file("xl/calcChain.xml")) {
+    zip.remove("xl/calcChain.xml");
+    zip.file("xl/_rels/workbook.xml.rels", rels.replace(/<Relationship\b[^>]*calcChain[^>]*\/>/, ""));
+    const ct = await zip.file("[Content_Types].xml").async("string"); zip.file("[Content_Types].xml", ct.replace(/<Override\b[^>]*calcChain[^>]*\/>/, ""));
+  }
+  zip.file("xl/workbook.xml", /<calcPr\b/.test(wbXml) ? wbXml.replace(/<calcPr\b(?![^>]*fullCalcOnLoad)/, '<calcPr fullCalcOnLoad="1"') : wbXml.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>'));
+  aviso("guardando");
+  return { u8: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }), resumen };
+}
+
+root.TREPM = { juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -1241,5 +1422,103 @@ function montar(el, cfg) {
   arranque();
   return { estado: () => S, subirRep: elegirRep, subirSicar: elegirSicar };
 }
-root.TREP = { montar };
+/* ---------------- Juntar archivos: último REPVENTAS de cada sucursal → libro maestro ----------------
+ * TREP.juntar(elemento, { api, sucursales: { lerma: "Lerma", ... }, descargar? })
+ * El maestro y los REPVENTAS se traen del CRM (trep_bajar); el maestro nuevo se guarda con suc = "maestro". */
+function juntar(el, cfg) {
+  if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
+  const M = root.TREPM, SUCS = cfg.sucursales || { tenancingo: "Tenancingo", lerma: "Lerma", atlacomulco: "Atlacomulco", santiago: "Santiago", almoloya: "Almoloya", valle: "Valle de Bravo", aodes: "Aodes" };
+  const S = { paso: "inicio", maestro: null, fechas: {}, reps: {}, ocupado: false, err: "", salida: null, guardado: false, resumen: [], para: null };
+  const subirUna = async (suc, nombre, u8, tipo) => {
+    const b = aB64(u8), id = Date.now().toString(36), n = Math.ceil(b.length / PARTE), fids = [];
+    for (let i = 0; i < n; i++) { const r = await cfg.api("trep_parte", { suc, id, i, n, parte: b.slice(i * PARTE, (i + 1) * PARTE) }); if (!r || r.ok === false) throw new Error((r && r.error) || "parte"); fids.push(r.fid || null); }
+    const r = await cfg.api("trep_guardar", { suc, id, n, nombre, tipo, fids: fids.every(Boolean) ? fids : undefined }); if (!r || r.ok === false) throw new Error((r && r.error) || "guardar"); return r;
+  };
+  const subir = async (suc, nombre, u8, tipo) => { try { return await subirUna(suc, nombre, u8, tipo); } catch (e) { await new Promise((ok) => setTimeout(ok, 2500)); return subirUna(suc, nombre, u8, tipo); } };
+  const bajar = async (suc) => { const tam = suc === "maestro" ? 6000000 : undefined; const p0 = await cfg.api("trep_bajar", { suc, i: 0, tam }); if (!p0 || !p0.n) return null; let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc, i, tam })).parte; return { nombre: p0.nombre, fecha: new Date(p0.fecha), u8: deB64(b) }; };
+  const descargar = (nombre, u8) => { const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }); if (cfg.descargar) return cfg.descargar(nombre, blob);
+    const a = h("a", { href: URL.createObjectURL(blob), download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  async function trabajar(texto, fn) { S.ocupado = texto; S.err = ""; pintar(); try { await fn(); } catch (e) { S.err = e && e.message ? e.message : String(e); } S.ocupado = false; pintar(); }
+  const fechaDe = (u8) => { try { const b = M.leerBase(root.XLSX, u8); return { fecha: b.ultFila > b.ultFecha ? b.ultFila : b.ultFecha, suc: b.sucursal }; } catch (e) { return null; } };
+  const fc = (d) => (d ? fechaCorta(d) : "—");
+  const nuevo = (k) => S.reps[k] && (!S.fechas[k] || S.reps[k].fecha > S.fechas[k]);
+  async function ponerMaestro(u8, nombre) {
+    const JSZip = await cargar("JSZip");
+    S.fechas = await M.fechasMaestro(JSZip, u8);
+    if (!Object.keys(S.fechas).length) throw new Error("Ese no es el maestro.");
+    S.maestro = { nombre, u8 };
+  }
+  async function elegirMaestro(f) { await trabajar("Cargando…", async () => ponerMaestro(new Uint8Array(await f.arrayBuffer()), f.name)); }
+  async function elegirRep(f, para) {
+    await trabajar("Cargando…", async () => {
+      await cargar("XLSX"); const u8 = new Uint8Array(await f.arrayBuffer()), x = fechaDe(u8);
+      if (!x) throw new Error("Ese no es un Repventas.");
+      if (para && x.suc && x.suc !== para) throw new Error(`Ese Repventas es de ${SUCS[x.suc] || x.suc}.`);
+      const k = para || x.suc; if (!k || !SUCS[k]) throw new Error("No sé de qué sucursal es.");
+      S.reps[k] = { nombre: f.name, u8, fecha: x.fecha };
+    });
+  }
+  async function hacer() {
+    await trabajar("Juntando…", async () => {
+      const XLSX = await cargar("XLSX"), JSZip = await cargar("JSZip");
+      const arch = Object.keys(S.reps).map((k) => ({ buf: S.reps[k].u8, nombre: S.reps[k].nombre }));
+      const r = await M.juntar(JSZip, XLSX, S.maestro.u8, arch, (s) => { S.ocupado = s === "guardando" ? "Generando…" : "Juntando " + (SUCS[s] || s) + "…"; pintar(); });
+      const hoy = new Date(), nombre = `PROYECTO NOVAMOTOS ${hoy.getFullYear()} ${hoy.getDate()} ${MESES[hoy.getMonth()].toUpperCase()}.xlsx`;
+      S.salida = { nombre, u8: r.u8, fecha: new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) }; S.resumen = r.resumen; S.paso = "fin";
+      descargar(nombre, r.u8);
+      S.ocupado = "Guardando…"; pintar();
+      try { await subir("maestro", nombre, r.u8, "maestro"); S.guardado = true; } catch (e) { S.guardado = false; }
+      try { await ponerMaestro(r.u8, nombre); } catch (e) { /* ya se descargó */ }
+    });
+  }
+  const P = {};
+  P.inicio = () => {
+    const fM = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirMaestro(e.target.files[0]) });
+    const fR = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0], S.para) });
+    const filas = Object.entries(SUCS).map(([k, n]) => {
+      const r = S.reps[k], txt = r ? fc(r.fecha) : "—";   // solo la fecha del Repventas subido (azul si trae algo nuevo)
+      return h("div", { class: "it", style: "min-height:46px;padding:4px 0 4px 4px;cursor:default;gap:6px" },
+        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, n)),
+        h("small", { style: "margin:0;flex:none;color:" + (nuevo(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }, txt),
+        h("button", { class: "cb", type: "button", style: "min-height:40px;font-size:14px;padding:0 0 0 8px", disabled: !!S.ocupado, onclick: () => { S.para = k; fR.value = ""; fR.click(); } }, r ? "Cambiar" : "Subir"));
+    });
+    const hay = Object.keys(S.reps).length > 0;
+    return [h("div", { class: "ar" },
+        h("div", { class: "pl" + (S.maestro ? " ok" : " no") }, h("span", {}, "Maestro"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.maestro ? "✓" : "+")),
+        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => fM.click() }, S.maestro ? "Cambiar" : "Subir")), fM,
+      h("div", { class: "ls", style: "padding:2px 12px" }, filas), fR,
+      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:48px", disabled: !(S.maestro && hay) || !!S.ocupado, onclick: hacer }, "Juntar")];
+  };
+  P.fin = () => {
+    const con = S.resumen.filter((x) => x.ventas || x.pagos || x.error);
+    return [S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null,
+      S.salida ? h("button", { class: "pl ok", type: "button", "aria-label": "Descargar " + S.salida.nombre, onclick: () => descargar(S.salida.nombre, S.salida.u8) },
+        h("span", {}, "Maestro " + fechaCorta(S.salida.fecha)), h("span", { class: "dl", "aria-hidden": "true" }, "↓")) : null,
+      con.length ? h("div", { class: "ls", style: "padding:2px 12px" }, con.map((x) => h("div", { class: "it", style: "min-height:40px;padding:6px 4px;cursor:default" },
+        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, SUCS[x.suc] || x.archivo)),
+        h("small", { style: "margin:0;color:" + (x.error || x.raros ? "#c2372b" : "inherit") }, x.error || `+${x.ventas} ventas` + (x.raros ? ` · ${x.raros} con falta` : ""))))) : h("p", { class: "msg" }, "Ya estaba al día."),
+      con.length ? h("p", { class: "msg" }, "Lo nuevo va en amarillo.") : null,
+      !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:48px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
+      !S.ocupado && S.salida && !S.guardado ? h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => trabajar("Guardando…", async () => { await subir("maestro", S.salida.nombre, S.salida.u8, "maestro"); S.guardado = true; }) }, "No se guardó · Reintentar") : null,
+      S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      !S.ocupado ? h("button", { class: "lnk", type: "button", onclick: () => { S.paso = "inicio"; S.salida = null; pintar(); } }, "Volver") : null];
+  };
+  function pintar() { el.replaceChildren(h("div", { class: "trp centro" }, P[S.paso]())); }
+  async function arranque() {
+    pintar();
+    await trabajar("Cargando…", async () => {
+      await cargar("XLSX");
+      S.ocupado = "Cargando maestro…"; pintar();
+      try { const m = await bajar("maestro"); if (m) await ponerMaestro(m.u8, m.nombre); } catch (e) { /* se sube con Subir */ }
+      for (const k of Object.keys(SUCS)) {
+        S.ocupado = "Cargando " + SUCS[k] + "…"; pintar();
+        try { const r = await bajar(k); if (!r) continue; const x = fechaDe(r.u8); if (x && (!x.suc || x.suc === k)) S.reps[k] = { nombre: r.nombre, u8: r.u8, fecha: x.fecha }; } catch (e) { /* esa sucursal no tiene archivo */ }
+      }
+    });
+  }
+  arranque();
+  return { estado: () => S, subirMaestro: elegirMaestro, subirRep: elegirRep };
+}
+root.TREP = { montar, juntar };
 })(typeof window !== "undefined" ? window : globalThis);
