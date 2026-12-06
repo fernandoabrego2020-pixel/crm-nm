@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="icon-192.png?v=3">
+<title>Instalar Claude · Novamotos</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:#f2f4f3;color:#1f2a33;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,a{font:inherit;-webkit-tap-highlight-color:transparent}
+.w{display:flex;flex-direction:column;min-height:100%;max-width:520px;margin:0 auto;padding:0 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.top{display:flex;align-items:center;justify-content:center;margin:0 -18px;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 12px;background:#000}
+.top img{display:block;height:24px;width:auto}
+.dots{display:flex;gap:6px;justify-content:center;margin:18px 0 0}
+.dots i{width:7px;height:7px;border-radius:50%;background:#d3dad7;transition:.2s}
+.dots i.on{background:#2c7a94;width:20px;border-radius:4px}
+.st{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px 0}
+.n{width:64px;height:64px;border-radius:50%;background:#2c7a94;color:#fff;font:800 28px/64px system-ui,sans-serif;margin-bottom:22px}
+.n.ok{background:#36946b}
+h1{font-size:26px;line-height:1.2;margin:0 0 10px;font-weight:800}
+p{margin:0;color:#65737e;font-size:17px}
+code{display:inline-block;margin-top:14px;padding:10px 14px;border-radius:12px;background:#fff;border:1px solid #e0e5e3;color:#1f2a33;font:600 15px/1.4 system-ui,sans-serif}
+.go{display:inline-block;margin-top:22px;padding:14px 26px;border-radius:14px;background:#2c7a94;color:#fff;text-decoration:none;font-weight:700}
+.go.wa{background:#2fa062}
+.nav{display:flex;gap:10px}
+.nav button{flex:1;padding:15px;border:0;border-radius:14px;font-weight:700;cursor:pointer}
+#bk{background:#ebeeed;color:#1f2a33}#nx{background:#1f2a33;color:#fff}
+#bk[hidden]{display:none}
+</style>
+</head>
+<body>
+<div class="w">
+  <div class="top"><img src="logo-novamotos.webp?v=1" alt="Novamotos" width="640" height="83"></div>
+  <div class="dots" id="dots"></div>
+  <div class="st" id="st"></div>
+  <div class="nav"><button id="bk">Atrás</button><button id="nx">Siguiente</button></div>
+</div>
+<script>
+/* Instructivo: instalar Claude en la compu de SICAR para que Fer la controle a distancia.
+   Una cosa por pantalla, maximo ~15 palabras. */
+var WA='https://wa.me/527226129286?text='+encodeURIComponent('Listo: Claude ya está instalado en la compu de SICAR.');
+var S=[
+ {t:'Usa la compu de SICAR',p:'Windows 10 o más nuevo.'},
+ {t:'Descarga Claude',p:'Elige Windows.',a:['Descargar','https://claude.com/download']},
+ {t:'Instálalo',p:'Abre el archivo descargado y sigue los pasos.'},
+ {t:'Inicia sesión',p:'Con la cuenta que te dé Fer.'},
+ {t:'Activa el control',p:'En Claude:',c:'Settings › Capabilities › Enable computer use'},
+ {t:'¿No aparece?',p:'Búscalo aquí:',c:'Settings › System › This computer'},
+ {t:'Abre SICAR',p:'Con sesión iniciada. Déjalo abierto.'},
+ {t:'Abre Claude como administrador',p:'Clic derecho en Claude:',c:'Ejecutar como administrador'},
+ {t:'Que no se duerma',p:'En Windows:',c:'Energía › Suspender: Nunca'},
+ {t:'Listo',p:'Deja Claude y SICAR abiertos siempre.',a:['Avisar a Fer',WA,'wa'],ok:1}
+];
+var i=0;try{i=Math.min(+localStorage.getItem('crm-claude-paso')||0,S.length-1)}catch(e){}
+var st=document.getElementById('st'),dots=document.getElementById('dots'),bk=document.getElementById('bk'),nx=document.getElementById('nx');
+function esc(s){return String(s).replace(/[&<>"]/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
+function draw(){
+  var s=S[i],h='<div class="n'+(s.ok?' ok':'')+'">'+(s.ok?'✓':(i+1))+'</div><h1>'+esc(s.t)+'</h1><p>'+esc(s.p)+'</p>';
+  if(s.c)h+='<code>'+esc(s.c)+'</code>';
+  if(s.a)h+='<a class="go'+(s.a[2]?' '+s.a[2]:'')+'" href="'+s.a[1]+'" target="_blank" rel="noopener">'+esc(s.a[0])+'</a>';
+  st.innerHTML=h;
+  dots.innerHTML=S.map(function(_,k){return'<i'+(k===i?' class="on"':'')+'></i>'}).join('');
+  bk.hidden=i===0;nx.textContent=i===S.length-1?'Inicio':'Siguiente';
+  try{localStorage.setItem('crm-claude-paso',i)}catch(e){}
+}
+nx.onclick=function(){i=i===S.length-1?0:i+1;draw()};
+bk.onclick=function(){if(i>0){i--;draw()}};
+var x0=null;document.addEventListener('touchstart',function(e){x0=e.touches[0].clientX},{passive:true});
+document.addEventListener('touchend',function(e){if(x0===null)return;var d=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(d)<60)return;if(d<0&&i<S.length-1){i++;draw()}else if(d>0&&i>0){i--;draw()}},{passive:true});
+document.addEventListener('keydown',function(e){if(e.key==='ArrowRight'&&i<S.length-1){i++;draw()}else if(e.key==='ArrowLeft'&&i>0){i--;draw()}});
+draw();
+</script>
+</body>
+</html>
