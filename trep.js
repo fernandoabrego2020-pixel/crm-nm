@@ -1594,15 +1594,17 @@ function juntar(el, cfg) {
   const ejDb = () => new Promise((ok, no) => { try { const q = indexedDB.open(EJ_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("k"); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } });
   const ejGet = async () => { try { const d = await ejDb(); return await new Promise((ok) => { const q = d.transaction("k").objectStore("k").get("key"); q.onsuccess = () => { d.close(); ok(q.result || null); }; q.onerror = () => { d.close(); ok(null); }; }); } catch (e) { return null; } };
   const ejPut = async (v) => { try { const d = await ejDb(); await new Promise((ok) => { const t = d.transaction("k", "readwrite"); t.objectStore("k").put(v, "key"); t.oncomplete = t.onerror = () => { d.close(); ok(); }; }); } catch (e) { /* sin almacenamiento */ } };
-  const ejCargar = () => (root.EJEC ? Promise.resolve(root.EJEC) : new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "ejecutivo.js?v=1"; sc.onload = () => (root.EJEC ? ok(root.EJEC) : mal(new Error("ejecutivo.js"))); sc.onerror = () => mal(new Error("Sin conexión")); document.head.append(sc); }));
+  const ejCargar = () => (root.EJEC ? Promise.resolve(root.EJEC) : new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "ejecutivo.js?v=2"; sc.onload = () => (root.EJEC ? ok(root.EJEC) : mal(new Error("ejecutivo.js"))); sc.onerror = () => mal(new Error("Sin conexión")); document.head.append(sc); }));
   const ejActual = async () => new Uint8Array(await (await fetch("conciliacion/data.enc?t=" + Date.now(), { cache: "no-store" })).arrayBuffer());
   async function ejecutivo(u8) {
     S.ej = { u8, msg: "Actualizando Ejecutivo…" }; pintar();
     try {
-      const E = await ejCargar(), k = await ejGet();
+      const E = await ejCargar(), JSZip = await cargar("JSZip"), g = await E.generar(JSZip, u8);
+      try { const rk = E.ranking && E.ranking(g.app); if (rk) await cfg.api("doc", { op: "doc_set", path: "torre/ranking", data: rk }); } catch (e) { /* el ranking no detiene al Ejecutivo */ }
+      const k = await ejGet();
       if (!k) { S.ej = { u8, pide: true }; pintar(); return; }
-      const JSZip = await cargar("JSZip"), plantilla = await (await fetch("conciliacion/plantilla.html?t=" + Date.now(), { cache: "no-store" })).text();
-      const g = await E.generar(JSZip, u8), enc = await E.cifrar(k.key, k.salt, E.armar(plantilla, g.app, g.sheets));
+      const plantilla = await (await fetch("conciliacion/plantilla.html?t=" + Date.now(), { cache: "no-store" })).text();
+      const enc = await E.cifrar(k.key, k.salt, E.armar(plantilla, g.app, g.sheets));
       await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
       S.ej = { ok: true };
     } catch (e) { S.ej = { u8, err: "No se actualizó el Ejecutivo." }; }

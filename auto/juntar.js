@@ -42,6 +42,8 @@ async function subir(suc, nombre, u8, tipo) {
   return api("trep_guardar", { suc, id, n, nombre, tipo, fids });
 }
 async function ejecutivo(maestro) {
+  const g = await E.generar(JSZip, maestro);
+  try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
   let act = null;
@@ -50,7 +52,7 @@ async function ejecutivo(maestro) {
   const salt = act.slice(0, 16), key = await E.llave(pw, salt);
   try { await E.descifrar(key, act); } catch (e) { return "la contraseña del Ejecutivo no coincide"; }
   const plantilla = fs.readFileSync(path.join(__dirname, "..", "conciliacion", "plantilla.html"), "utf8");
-  const g = await E.generar(JSZip, maestro), enc = await E.cifrar(key, salt, E.armar(plantilla, g.app, g.sheets));
+  const enc = await E.cifrar(key, salt, E.armar(plantilla, g.app, g.sheets));
   await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
   return "al día";
 }

@@ -2304,7 +2304,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v333';
+const APPV='v334';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3090,7 +3090,7 @@ function trepView(){
 }
 function trepLoad(go){
   if(window.TREP){go();return}
-  const sc=document.createElement('script');sc.src='trep.js?v=17';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
+  const sc=document.createElement('script');sc.src='trep.js?v=18';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
 }
 /* Juntar archivos: REPVENTAS de cada sucursal -> libro maestro. Pide contraseña una vez por aparato. */
 const JUNS={tenancingo:'Tenancingo',lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',almoloya:'Almoloya',valle:'Valle de Bravo',aodes:'Aodes'};
@@ -3569,7 +3569,7 @@ function evFlush(){
 setInterval(evFlush,180000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)evFlush()});
 const EVLAB={'nv:p2':'Pestaña Prospectos','nv:moto':'Pestaña Info','nv:mapa':'Pestaña Cambaceo','nv:mas':'Pestaña Más','nv:conv':'Pestaña Chats','nv:quien':'Pestaña Escribieron','nv:onoff':'Pestaña Anas','nv:uso':'Pestaña Uso','nv:vip':'Invitación al cliente','nv:ana':'Ana','nv:tvent':'Tramitar venta','nv:seg':'Tramitar seguro','nv:ine10':'Tramitar INE','nv:ubic':'Ubicación','p2:fab':'+ Cliente','p2:cat':'Cambiar pestaña (Basura/Neutros/Importantes)','p2:ph':'Siguiente paso','p2:setph':'Elegir siguiente paso','p2:chat':'WhatsApp del lead','p2:pin':'Fijar lead','p2:ed':'Editar un campo','p2:num':'Agregar número','p2:neu':'Pasar a Neutro','p2:bas':'Pasar a Basura','p2:imp':'Pasar a Importante','p2:eli':'Eliminar','p2:ia':'Preguntar a la IA','p2:mo':'Más opciones','rg:save':'Guardar leads (registro)','rg:add':'Escribir a mano','rg:pick':'Leer fotos con IA','rg:read':'Leer fotos','rg:keepdup':'Guardar igual (repetido)','rg:opendup':'Abrir el existente','rg:rmr':'Quitar fila','rg:x':'Cerrar registro','id:mlo':'Cerrar sesión','id:undo':'Deshacer','nip:make':'Crear NIP','off:try':'Reintentar (sin conexión)','off:retry':'Reintentar (sin conexión)','ay:yes':'Confirmar invitación'};
-Object.assign(EVLAB,{'nv:asis':'Checar asistencia','nv:asrep':'Revisar asistencia','nv:catd':'Cat\u00e1logo','nv:analisis':'An\u00e1lisis','nv:trep':'Tramitar reporte','nv:tfac':'Tramitar facturas','nv:junt':'Juntar archivos','nv:venta':'Registrar una venta','nv:make':'Gasto de Ana','mxs:x':'Visor: tache (regresar)','mxs:ft':'Visor: ficha t\u00e9cnica','mxs:up':'Visor: me gusta','mxs:dn':'Visor: no me gusta','mxs:copy':'Visor: mandar por WhatsApp','p2:fotos':'Mandar fotos (prospecto)','pfpk:x':'Mandar fotos: cancelar','mxs:add':'Visor: agregar foto o video','mxs:del':'Visor: quitar','as:mk':'Asistencia: checar','as:retry':'Asistencia: reintentar c\u00e1mara','as:go':'Bot\u00f3n Checar asistencia','as:pick':'Asistencia: cambiar qui\u00e9n checa','as:who':'Asistencia: elegir persona','as:undo':'Asistencia: me equivoqu\u00e9','as:shot':'Asistencia: tomar foto','as:x':'Asistencia: cerrar','pfvv:__def':'Info: vista normal','pfvv:__all':'Info: cat\u00e1logo completo','id:asgo':'Bot\u00f3n Checar asistencia'});
+Object.assign(EVLAB,{'nv:asis':'Checar asistencia','nv:asrep':'Revisar asistencia','nv:catd':'Cat\u00e1logo','nv:rank':'Ranking','nv:analisis':'An\u00e1lisis','nv:trep':'Tramitar reporte','nv:tfac':'Tramitar facturas','nv:junt':'Juntar archivos','nv:venta':'Registrar una venta','nv:make':'Gasto de Ana','mxs:x':'Visor: tache (regresar)','mxs:ft':'Visor: ficha t\u00e9cnica','mxs:up':'Visor: me gusta','mxs:dn':'Visor: no me gusta','mxs:copy':'Visor: mandar por WhatsApp','p2:fotos':'Mandar fotos (prospecto)','pfpk:x':'Mandar fotos: cancelar','mxs:add':'Visor: agregar foto o video','mxs:del':'Visor: quitar','as:mk':'Asistencia: checar','as:retry':'Asistencia: reintentar c\u00e1mara','as:go':'Bot\u00f3n Checar asistencia','as:pick':'Asistencia: cambiar qui\u00e9n checa','as:who':'Asistencia: elegir persona','as:undo':'Asistencia: me equivoqu\u00e9','as:shot':'Asistencia: tomar foto','as:x':'Asistencia: cerrar','pfvv:__def':'Info: vista normal','pfvv:__all':'Info: cat\u00e1logo completo','id:asgo':'Bot\u00f3n Checar asistencia'});
 const evLab=k=>EVLAB[k]||(k.indexOf('pf:')===0?'Moto: '+k.slice(3):k.indexOf('pfvv:')===0?'Info: vista '+k.slice(5):k);
 const SCRLAB={asis:'Asistencia',asrep:'Revisar asistencia',catd:'Cat\u00e1logo',analisis:'An\u00e1lisis',p2:'Prospectos',moto:'Info',mapa:'Cambaceo',mas:'Más',conv:'Chats',quien:'Escribieron',onoff:'Anas',uso:'Uso',registro:'Registro de leads',nip:'Pantalla de NIP',hoja:'Hoja',invitacion:'Invitación al cliente',confirmar:'Confirmación',ana:'Ana',vendedor:'Inicio vendedor',tecnico:'Inicio Fer'};
 const scrLab=s=>SCRLAB[s]||s;
@@ -4087,6 +4087,36 @@ function catdRows(){
   const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return (i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});
   const ck='<span class="cdk"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
   w.innerHTML='<div class="cdn"><b>'+n+'</b> de '+d.m.length+' motos con existencia en '+esc(MSUC[si][1])+'</div>'+ks.map(g=>'<div class="cdg">'+esc(PFG[g]||g)+'</div>'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>'<button type="button" class="cdr'+(m.e&&m.e[si]?' on':'')+'" data-cd="'+pfSlug(m.n)+'"><span>'+esc(m.n)+(m.p?'<small>'+esc(mxn(m.p))+'</small>':'')+'</span>'+ck+'</button>').join('')).join('')
+}
+/* ---------- v334: Ranking de agencias (venta real del mes; lo guarda el Ejecutivo al juntar archivos) ---------- */
+const RK={d:null};
+function rkRows(d){
+  const NM={institucional:'Santiago',santiago:'Santiago','valle de bravo off road':'Aodes','valle de bravo':'Valle de Bravo'},T={};
+  (d&&d.rows||[]).forEach(x=>{const l=String(x.n||'').toLowerCase().trim();if(!l)return;const k=NM[l]||l.replace(/(^|\s)\S/g,c=>c.toUpperCase());
+    const o=T[k]=T[k]||{n:k,p:0,teo:0,r:0,up:0,ur:0};['p','teo','r','up','ur'].forEach(f=>o[f]+=Number(x[f])||0)});
+  return Object.values(T).sort((a,b)=>b.r-a.r||b.ur-a.ur||a.n.localeCompare(b.n));
+}
+function rkPaint(){
+  const w=document.getElementById('rkw');if(!w)return;const d=RK.d;
+  if(!d||!d.rows){w.innerHTML='<p class="note" style="text-align:center;margin-top:30px">'+(RK.err?'Sin conexión':'Cargando…')+'</p>';return}
+  const L=rkRows(d),mx=v=>'$'+Math.round(v).toLocaleString('es-MX'),mil=v=>v>=1000?Math.round(v/1000)+' mil':mx(v);
+  const hoy=d.hab?Math.min(100,d.trans/d.hab*100):0,f=new Date((d.fecha||'')+'T12:00:00');
+  const fe=isNaN(f)?'':f.getDate()+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][f.getMonth()];
+  const top=L.length?L[0].r:0,MED=['#d9a400','#9aa6b0','#c27c3e'];
+  const bar=x=>{if(!x.p)return '';const v=Math.min(100,x.r/x.p*100),ok=x.r>=x.teo;return '<div class="rkb"><i style="width:'+v.toFixed(1)+'%;background:'+(ok?'var(--g8)':'var(--late)')+'"></i><u style="left:'+hoy.toFixed(1)+'%"></u></div>'};
+  const row=(x,i)=>'<div class="rkr"><i class="rkn" style="'+(i<3?'background:'+MED[i]+';color:#fff':'')+'">'+(i+1)+'</i><div class="rkm"><div class="rkt"><b>'+esc(x.n)+'</b><span>'+mx(x.r)+'</span></div>'+bar(x)+'<div class="rks"><span>'+x.ur+(x.ur===1?' moto':' motos')+'</span><span>'+(i&&top>x.r?'−'+mil(top-x.r):i?'':'Líder')+'</span></div></div></div>';
+  const t=L.reduce((a,x)=>{['p','teo','r','ur'].forEach(k=>a[k]+=x[k]);return a},{n:'Total',p:0,teo:0,r:0,ur:0});
+  w.innerHTML='<div class="rkh">'+fe+(d.hab?' · día '+d.trans+' de '+d.hab:'')+'</div><div class="rkg"><span><i></i>Meta del mes</span><span><u></u>Hoy</span></div>'+L.map(row).join('')
+    +'<div class="rkr rkto"><i class="rkn"></i><div class="rkm"><div class="rkt"><b>Total</b><span>'+mx(t.r)+'</span></div>'+bar(t)+'<div class="rks"><span>'+t.ur+' motos</span><span></span></div></div></div>';
+}
+function rkView(){
+  const m=document.getElementById('menu');
+  if(!document.getElementById('rkcss')){const st=document.createElement('style');st.id='rkcss';st.textContent='.rkh{color:var(--mu);font-size:13px;margin:2px 2px 8px}.rkg{display:flex;gap:16px;font-size:12px;color:var(--mu);margin:0 2px 10px}.rkg span{display:flex;align-items:center;gap:6px}.rkg i{width:22px;height:8px;border-radius:4px;background:var(--g8)}.rkg u{width:2px;height:14px;background:var(--tx)}.rkr{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;margin-bottom:8px}.rkn{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:15px;background:var(--soft);color:var(--mu)}.rkm{flex:1;min-width:0}.rkt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.rkt b{font-size:16px}.rkt span{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}.rkb{position:relative;height:8px;border-radius:4px;background:var(--soft);margin:8px 0 6px}.rkb i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}.rkb u{position:absolute;top:-4px;width:2px;height:16px;background:var(--tx);margin-left:-1px}.rks{display:flex;justify-content:space-between;font-size:12px;color:var(--mu)}.rkto{background:var(--soft);border-style:dashed}.rkto .rkn{background:none}';document.head.appendChild(st)}
+  m.innerHTML='<div class="in"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b style="margin-left:8px">Ranking</b></div><div id="rkw"></div></div>';
+  m.style.display='block';m.scrollTop=0;RK.err=0;
+  if(!RK.d)try{RK.d=JSON.parse(localStorage.getItem('crm-rank')||'null')}catch(e){}
+  rkPaint();
+  api('doc',{op:'doc_get',path:'torre/ranking'}).then(r=>{if(r&&r.ok&&r.exists&&r.data){RK.d=r.data;try{localStorage.setItem('crm-rank',JSON.stringify(r.data))}catch(e){}}else if(!RK.d)RK.err=1;rkPaint()}).catch(()=>{RK.err=1;rkPaint()});
 }
 function catdView(){
   const m=document.getElementById('menu');
@@ -5335,7 +5365,7 @@ function masView(){
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs((ASI.length?[['Asistencia',ASI]]:[]).concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),L('SICAR aut\u00f3nomo','claude.html')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt')]]])));
+  if(role==='vendedor')h=Gs([['Asistencia',ASI.concat([N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),L('SICAR aut\u00f3nomo','claude.html')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt')]]])));
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('Juntar archivos','junt')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
@@ -5567,6 +5597,7 @@ function navGo0(id){
   if(id==='anam'){anaMenuView();return}
   if(id==='ubic'){ubicView();return}
   if(id==='catd'){catdView();return}
+  if(id==='rank'){rkView();return}
   if(id==='quejas'){quejasView();return}
   if(id==='asrep'){asRepView();return}
   if(id==='vtod'){vtodView();return}
