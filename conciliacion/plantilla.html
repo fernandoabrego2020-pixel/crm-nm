@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Proyecto Novamotos 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Idea: un filtro arriba (sucursal y mes) para todo. Cada pestaña = un número grande + una sola gráfica. Barra = real, raya negra = presupuesto. Solo modo claro. */
+:root {
+  --bg: #f4f6f4;
+  --card: #ffffff;
+  --line: #e1e5e2;
+  --ink: #17201a;
+  --muted: #66716a;
+  --accent: #1d6b43;
+  --accent-soft: #e6f2eb;
+  --track: #e9edea;
+  --good: #1e8a4c;
+  --warn: #b97300;
+  --bad: #c2372b;
+  --font-num: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  --font-body: "Public Sans", "Segoe UI", Arial, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+button, select, input { font: inherit; color: var(--ink); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+
+/* barra superior: filtros */
+.top { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+.filters { flex: 1; min-width: 0; display: flex; gap: 8px; }
+.sel, .search { appearance: none; -webkit-appearance: none; min-width: 0; height: 42px; border: 1px solid var(--line); border-radius: 10px; background-color: var(--bg); font-size: 16px; font-weight: 600; padding: 0 30px 0 12px; }
+.sel { flex: 1; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2366716a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+.search { flex: 1.2; font-weight: 500; padding-right: 12px; }
+.xl { flex: none; height: 42px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 0 12px; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.xl svg { width: 16px; height: 16px; stroke: var(--accent); fill: none; stroke-width: 2; }
+.xl[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.xl[aria-pressed="true"] svg { stroke: #fff; }
+
+.main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.view { display: none; padding: 12px 12px 20px; max-width: 640px; margin: 0 auto; }
+.view.on { display: flex; flex-direction: column; gap: 10px; }
+.view.full { max-width: none; padding: 0; height: 100%; }
+.view.full.on { gap: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+
+/* número grande */
+.hero { padding: 14px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+.hero .big { font-family: var(--font-num); font-size: 50px; font-weight: 700; line-height: 1; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.hero .l1 { font-size: 19px; font-weight: 600; }
+.hero .l1 span { color: var(--muted); font-weight: 500; font-size: 15px; }
+.hero .l2 { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #fdf1dc; color: var(--warn); white-space: nowrap; }
+.pill.gray { background: #eceeed; color: var(--muted); }
+
+/* barra: relleno = real, raya = presupuesto */
+.bar { position: relative; display: block; height: 10px; background: var(--track); border-radius: 6px; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--accent); }
+.bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.bar i.bg-good { background: var(--good); } .bar i.bg-warn { background: var(--warn); } .bar i.bg-bad { background: var(--bad); }
+
+/* selector de una sola gráfica */
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #e4e9e5; border-radius: 11px; padding: 3px; }
+.seg button { border: 0; background: none; padding: 0 4px; height: 38px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+
+/* filas con barra */
+.rk { display: grid; grid-template-columns: minmax(96px, 34%) 1fr auto; gap: 10px; align-items: center; width: 100%; min-height: 46px; padding: 6px 16px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.rk:first-child { border-top: 0; }
+div.rk { cursor: default; }
+.rk.on { background: var(--accent-soft); }
+.rk .nm { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk .nm small { color: var(--muted); font-size: 11px; margin-left: 5px; font-weight: 500; }
+.rk .vl { font-family: var(--font-num); font-size: 18px; font-weight: 700; text-align: right; min-width: 48px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.rk .vl small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.empty { color: var(--muted); padding: 22px 16px; }
+
+/* resultados: concepto | real | ppto + barra */
+.hd { display: grid; grid-template-columns: 1fr 72px 64px; gap: 8px; padding: 10px 16px 6px; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--muted); text-align: right; }
+.hd span:first-child { text-align: left; }
+.cs { display: grid; grid-template-columns: 1fr 72px 64px; gap: 6px 8px; align-items: baseline; width: 100%; padding: 10px 16px 12px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
+button.cs { cursor: pointer; }
+.cs .lb { font-size: 14px; }
+.cs .rv { font-size: 18px; font-weight: 600; text-align: right; }
+.cs .pv { font-size: 15px; color: var(--muted); text-align: right; }
+.cs .bar { grid-column: 1 / -1; height: 8px; }
+.cs.key .lb { font-weight: 700; } .cs.key .rv { font-weight: 700; }
+.cs.hi { background: var(--accent-soft); }
+.cs.det { padding: 7px 16px 7px 30px; border-top: 0; }
+.cs.det .lb { font-size: 12px; color: var(--muted); } .cs.det .rv, .cs.det .pv { font-size: 14px; font-weight: 500; }
+button.cs .lb::before { content: "▸"; display: inline-block; width: 14px; color: var(--muted); }
+button.cs.open .lb::before { content: "▾"; }
+
+/* tendencia */
+.chart { padding: 12px 8px 8px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { font-family: var(--font-body); font-size: 10px; fill: var(--muted); }
+.legend { display: flex; gap: 16px; justify-content: center; font-size: 12px; color: var(--muted); padding: 8px 0 4px; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; background: var(--accent); }
+.legend i.ln { height: 2px; vertical-align: 3px; background: var(--ink); border-radius: 0; }
+.legend i.ds { height: 0; vertical-align: 3px; background: none; border-top: 2px dashed #9aa39d; border-radius: 0; }
+
+/* precios */
+.phd, .pr { display: grid; grid-template-columns: 1fr 78px 70px; gap: 4px 8px; align-items: center; padding: 0 16px; }
+.phd { padding-top: 10px; padding-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--muted); text-align: right; }
+.phd span:first-child { text-align: left; }
+.pr { width: 100%; min-height: 52px; padding-top: 8px; padding-bottom: 8px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.pr.off { opacity: .5; }
+.pr .nm b { display: block; font-size: 14px; font-weight: 600; }
+.pr .nm small { font-size: 11px; color: var(--muted); }
+.pr .c { font-size: 18px; font-weight: 700; text-align: right; }
+.pr .p { font-size: 15px; color: var(--muted); text-align: right; }
+.pr .ex { grid-column: 1 / -1; display: flex; gap: 18px; padding: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.pr .ex b { font-family: var(--font-num); font-size: 16px; color: var(--ink); margin-left: 4px; }
+.pr.open { background: var(--accent-soft); }
+
+/* barra inferior */
+.nav { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.nav button { border: 0; background: none; padding: 9px 2px 10px; font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.nav button svg { width: 23px; height: 23px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav button[aria-current="page"] { color: var(--accent); }
+
+/* hojas originales */
+.fbar { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); background: var(--card); font-size: 13px; min-height: 30px; flex: none; }
+.fbar .ref { width: 64px; flex: none; padding: 6px 8px; border-right: 1px solid var(--line); color: var(--muted); }
+.fbar .fx { flex: none; width: 30px; text-align: center; padding: 6px 0; color: var(--muted); font-style: italic; border-right: 1px solid var(--line); }
+.fbar .val { flex: 1; min-width: 0; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gridwrap { flex: 1; min-height: 0; overflow: auto; background: #fff; }
+.view.full.on { display: flex; flex-direction: column; }
+.grid { border-collapse: separate; border-spacing: 0; font-family: Calibri, Aptos, Arial, sans-serif; font-size: 12px; table-layout: fixed; color: #1f1f1f; }
+.grid td, .grid th { border-right: 1px solid #dadada; border-bottom: 1px solid #dadada; padding: 0 5px; height: 21px; line-height: 20px; white-space: nowrap; overflow: hidden; }
+.grid th { position: sticky; top: 0; z-index: 2; background: #f1f1f1; color: #666; font-weight: 500; text-align: center; font-size: 11px; }
+.grid td.rn { position: sticky; left: 0; z-index: 1; background: #f1f1f1; color: #666; text-align: center; font-size: 11px; padding: 0; }
+.grid th.corner { left: 0; z-index: 3; }
+.grid td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.grid td.b { font-weight: 700; }
+.grid td.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+</style>
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ejecutivo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+</head>
+<body>
+<header class="top">
+  <div class="filters" id="f-main">
+    <select class="sel" id="sel-suc" aria-label="Sucursal"></select>
+    <select class="sel" id="sel-per" aria-label="Periodo"></select>
+  </div>
+  <div class="filters" id="f-pre" hidden>
+    <input class="search" id="pr-q" type="search" placeholder="Buscar" aria-label="Buscar modelo" autocomplete="off">
+    <select class="sel" id="sel-tipo" aria-label="Tipo de moto"></select>
+  </div>
+  <div class="filters" id="f-xl" hidden>
+    <select class="sel" id="sel-sheet" aria-label="Hoja"></select>
+  </div>
+  <button type="button" class="xl" id="btn-xl" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg><span id="xl-txt">Excel</span></button>
+</header>
+
+<div class="main" id="main">
+  <section class="view" id="v-avance" aria-label="Avance">
+    <div class="card hero" id="av-hero"></div>
+    <div class="card" id="av-list"></div>
+  </section>
+
+  <section class="view" id="v-ventas" aria-label="Ventas">
+    <div class="card hero" id="vt-hero"></div>
+    <div class="seg" id="vt-seg"><button type="button" data-v="ven">Vendedor</button><button type="button" data-v="mod">Modelo</button><button type="button" data-v="tipo">Tipo</button><button type="button" data-v="pago">Pago</button></div>
+    <div class="card" id="vt-list"></div>
+  </section>
+
+  <section class="view" id="v-resultados" aria-label="Estado de resultados">
+    <div class="card hero" id="rs-hero"></div>
+    <div class="seg" id="rs-seg"><button type="button" data-v="res">Resumen</button><button type="button" data-v="gas">Gastos</button><button type="button" data-v="suc">Sucursales</button></div>
+    <div class="card" id="rs-list"></div>
+  </section>
+
+  <section class="view" id="v-tendencia" aria-label="Tendencia">
+    <div class="card hero" id="td-hero"></div>
+    <div class="card chart" id="td-chart"></div>
+  </section>
+
+  <section class="view" id="v-precios" aria-label="Precios">
+    <div class="card" id="pr-list"></div>
+  </section>
+
+  <section class="view full" id="v-hojas" aria-label="Hojas originales">
+    <div class="fbar"><div class="ref" id="hj-ref">A1</div><div class="fx">fx</div><div class="val" id="hj-val"></div></div>
+    <div class="gridwrap" id="hj-grid"></div>
+  </section>
+</div>
+
+<nav class="nav" id="nav" aria-label="Secciones">
+  <button type="button" data-v="avance"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4"/></svg>Avance</button>
+  <button type="button" data-v="ventas"><svg viewBox="0 0 24 24"><path d="M5 7h14l-1.5 11h-11z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>Ventas</button>
+  <button type="button" data-v="resultados"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Resultados</button>
+  <button type="button" data-v="tendencia"><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M6 15l4-4 3 3 5-6"/></svg>Tendencia</button>
+  <button type="button" data-v="precios"><svg viewBox="0 0 24 24"><path d="M3 12l9-9h8v8l-9 9z"/><circle cx="16" cy="8" r="1.5"/></svg>Precios</button>
+</nav>
+
+<script id="app-data" type="application/json">__APP__</script>
+<script id="sheet-data" type="application/json">__SHEETS__</script>
+<script>
+(function () {
+  var A = JSON.parse(document.getElementById("app-data").textContent);
+  var SH = JSON.parse(document.getElementById("sheet-data").textContent);
+  var PL = A.pl, T = A.tend, LAST = A.last;
+  var MESES = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+  var MESES_L = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+  var KEYS = ["ten","ler","atl","san","alm","val","off","ins"];
+  var NAMES = { all: "Todas", ten: "Tenancingo", ler: "Lerma", atl: "Atlacomulco", san: "Santiago", alm: "Almoloya", val: "Valle de Bravo", off: "Off Road", ins: "Institucional" };
+  var SHORT = { ten: "TEN", ler: "LER", atl: "ATL", san: "SAN", alm: "ALM", val: "VAL", off: "OFF" };
+  var S = { view: "avance", suc: "all", per: LAST, vt: "ven", rs: "res", open: {}, tipo: "", q: "", pOpen: -1, sheet: null };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function money(v) {
+    var a = Math.abs(v), s = v < 0 ? "-$" : "$";
+    if (a >= 1e6) return s + (a / 1e6).toFixed(2) + "M";
+    if (a >= 1e3) return s + Math.round(a / 1e3) + "k";
+    return s + Math.round(a);
+  }
+  function full(v) { return (v < 0 ? "-$" : "$") + Math.round(Math.abs(v)).toLocaleString("es-MX"); }
+  function pct(v) { return isFinite(v) ? Math.round(v * 100) + "%" : "—"; }
+  function units(v) { return Math.round(v).toLocaleString("es-MX"); }
+  function sum(arr, per) { if (per === "acu") { var t = 0; for (var i = 0; i <= LAST; i++) t += arr[i]; return t; } return arr[per]; }
+  function L(line, per) { return { p: sum(line.p, per), r: sum(line.r, per) }; }
+  function cls(ratio) { return !isFinite(ratio) ? "" : ratio >= 1 ? "good" : ratio >= .85 ? "warn" : "bad"; }
+  function tk() { return S.suc === "all" ? "total" : S.suc; }
+  function inPer(m) { return S.per === "acu" ? m <= LAST : m === S.per; }
+  function bar(ratio, st, tick, color) {
+    var w = isFinite(ratio) ? Math.max(0, Math.min(ratio, 1)) * 100 : 0;
+    return '<span class="bar"><i' + (st ? ' class="bg-' + st + '"' : "") + ' style="width:' + w + "%" + (color ? ";background:" + color : "") + '"></i>' +
+      (tick != null && isFinite(tick) ? '<b style="left:' + Math.max(0, Math.min(tick, 1)) * 100 + '%"></b>' : "") + "</span>";
+  }
+  function seg(el, cur, onPick) {
+    el.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === cur ? "true" : "false"); });
+    el.onclick = function (e) { var b = e.target.closest("button"); if (b) onPick(b.dataset.v); };
+  }
+  function rows(items, o) {
+    o = o || {};
+    if (!items.length) return '<div class="empty">Sin datos</div>';
+    var max = 0; items.forEach(function (x) { if (x.v > max) max = x.v; });
+    return items.map(function (x) {
+      var tag = x.k ? "button" : "div";
+      return "<" + tag + (x.k ? ' type="button" data-k="' + x.k + '"' : "") + ' class="rk' + (x.on ? " on" : "") + '"><span class="nm">' + esc(x.n) + (x.tag ? "<small>" + esc(x.tag) + "</small>" : "") + "</span>" +
+        bar(max ? x.v / max : 0) + '<span class="vl">' + x.main + (x.sub ? "<small>" + x.sub + "</small>" : "") + "</span></" + tag + ">";
+    }).join("");
+  }
+  function pickSuc(k) { S.suc = S.suc === k ? "all" : k; sync(); render(); }
+
+  /* ---------- AVANCE: real contra presupuesto ---------- */
+  function renderAvance() {
+    var av = A.avance, live = S.per === LAST && av.habiles > 0, teo = live ? av.trans / av.habiles : 1;
+    function of(k) { var t = T[k]; return { p: sum(t.pi, S.per), r: sum(t.ri, S.per), pu: sum(t.pu, S.per), ru: sum(t.ru, S.per) }; }
+    var t = of(tk()), ratio = t.p ? t.r / t.p : NaN, st = cls(ratio / teo);
+    $("av-hero").innerHTML =
+      '<div class="big ' + st + '">' + pct(ratio) + "</div>" + bar(ratio, st, live ? teo : null) +
+      '<div class="l1 num">' + full(t.r) + " <span>de</span> " + full(t.p) + "</div>" +
+      '<div class="l2"><span>' + units(t.ru) + " de " + units(t.pu) + " motos</span>" + (live ? "<span>Día " + av.trans + " de " + av.habiles + "</span>" : "") + "</div>";
+    var list = KEYS.map(function (k) { var x = of(k); x.k = k; x.ratio = x.p ? x.r / x.p : NaN; return x; })
+      .filter(function (x) { return x.p || x.r; })
+      .sort(function (a, b) { return (isFinite(b.ratio) ? b.ratio : -1) - (isFinite(a.ratio) ? a.ratio : -1); });
+    $("av-list").innerHTML = list.length ? list.map(function (x) {
+      var s = cls(x.ratio / teo);
+      return '<button type="button" class="rk' + (x.k === S.suc ? " on" : "") + '" data-k="' + x.k + '"><span class="nm">' + NAMES[x.k] + "</span>" + bar(x.ratio, s, live ? teo : null) + '<span class="vl ' + s + '">' + pct(x.ratio) + "</span></button>";
+    }).join("") : '<div class="empty">Sin datos</div>';
+    $("av-list").onclick = function (e) { var b = e.target.closest(".rk"); if (b) pickSuc(b.dataset.k); };
+  }
+
+  /* ---------- VENTAS: qué se vendió ---------- */
+  var CATS = ["Motos", "Accesorios", "Servicio", "Seguros y gestoría", "Otros"];
+  function renderVentas() {
+    var sk = S.suc === "ins" ? "san" : S.suc, all = sk === "all";
+    var tot = 0, motos = 0, motosV = 0, cat = [0, 0, 0, 0, 0], ven = {}, mod = {};
+    A.ventas.forEach(function (x) {
+      if ((!all && x[0] !== sk) || !inPer(x[2])) return;
+      tot += x[5]; cat[x[3]] += x[5];
+      if (x[3] === 0 && x[5] > 0) {
+        motos++; motosV += x[5];
+        var vk = x[1] + "|" + (all ? x[0] : "");
+        if (!ven[vk]) ven[vk] = { n: x[1], tag: all ? SHORT[x[0]] : "", m: 0, v: 0 };
+        ven[vk].m++; ven[vk].v += x[5];
+        if (x[4]) { if (!mod[x[4]]) mod[x[4]] = { n: x[4], m: 0, v: 0 }; mod[x[4]].m++; mod[x[4]].v += x[5]; }
+      }
+    });
+    $("vt-hero").innerHTML = '<div class="big">' + full(tot) + "</div>" +
+      '<div class="l2"><span>' + units(motos) + " motos</span><span>" + (motos ? full(tot / motos) + " por moto" : "") + "</span></div>" +
+      (sk === "san" ? '<div><span class="pill gray">Santiago + Institucional</span></div>' : "");
+    seg($("vt-seg"), S.vt, function (v) { S.vt = v; renderVentas(); });
+    var items;
+    if (S.vt === "ven" || S.vt === "mod") {
+      var src = S.vt === "ven" ? ven : mod;
+      items = Object.keys(src).map(function (k) { return src[k]; }).sort(function (a, b) { return b.m - a.m || b.v - a.v; })
+        .slice(0, S.vt === "mod" ? 10 : 99).map(function (x) { return { n: x.n, tag: x.tag, v: x.m, main: x.m, sub: money(x.v) }; });
+    } else if (S.vt === "tipo") {
+      items = cat.map(function (v, i) { return { n: CATS[i], v: v, main: money(v), sub: tot ? pct(v / tot) : "" }; }).filter(function (x) { return x.v > 0; });
+    } else {
+      var pg = {}, pt = 0;
+      A.pagos.forEach(function (x) { if ((all || x[0] === sk) && inPer(x[1])) { pg[x[2]] = (pg[x[2]] || 0) + x[3]; pt += x[3]; } });
+      items = Object.keys(pg).map(function (k) { return { n: k, v: pg[k], main: money(pg[k]), sub: pt ? pct(pg[k] / pt) : "" }; }).sort(function (a, b) { return b.v - a.v; });
+    }
+    $("vt-list").innerHTML = rows(items);
+  }
+
+  /* ---------- RESULTADOS: cuánto quedó ---------- */
+  function cs(label, x, scale, o) {
+    o = o || {}; var tag = o.btn ? "button" : "div";
+    return "<" + tag + (o.btn ? ' type="button" data-g="' + o.btn + '"' : "") + ' class="cs ' + (o.cls || "") + '"><span class="lb">' + label + '</span><span class="rv num' + (x.r < 0 ? " bad" : "") + '">' + (x.r || x.p ? money(x.r) : "—") + '</span><span class="pv num">' + (x.p ? money(x.p) : "—") + "</span>" +
+      (scale ? bar(x.r / scale, null, x.p ? x.p / scale : null, o.color) : "") + "</" + tag + ">";
+  }
+  function renderResultados() {
+    var d = PL[tk()], per = S.per;
+    var u = L(d.u, per), v = L(d.v, per), c = L(d.c, per), ub = L(d.ub, per), g = L(d.g, per), ua = L(d.ua, per);
+    var gWarn = g.p > 0 && g.r < g.p * 0.25;
+    $("rs-hero").innerHTML = '<div class="big' + (ua.r < 0 ? " bad" : "") + '">' + full(ua.r) + "</div>" +
+      '<div class="l2"><span>Utilidad · ' + (v.r ? pct(ua.r / v.r) : "—") + " de la venta</span>" + (gWarn ? '<span class="pill">Faltan gastos</span>' : "") + "</div>";
+    seg($("rs-seg"), S.rs, function (x) { S.rs = x; renderResultados(); });
+    var el = $("rs-list"), HD = '<div class="hd"><span></span><span>REAL</span><span>PPTO</span></div>', GRAY = "#9aa39d";
+    if (S.rs === "res") {
+      var sc = Math.max(v.p, v.r, 1), tp = sum(T[tk()].pi, per), old = tp && v.p && Math.abs(tp / v.p - 1) > 0.05;
+      el.innerHTML = HD +
+        cs("Venta" + (old ? ' <span class="pill gray">Ppto anterior</span>' : ""), v, sc, { cls: "key" }) +
+        cs("Costo", c, sc, { color: GRAY }) +
+        cs("Utilidad bruta · " + (v.r ? pct(ub.r / v.r) : "—"), ub, sc, { cls: "key" }) +
+        cs("Gastos", g, sc, { color: GRAY }) +
+        cs("Utilidad", ua, sc, { cls: "key hi" });
+      el.onclick = null;
+    } else if (S.rs === "gas") {
+      var gs = d.groups.map(function (gr) { var x = L(gr, per); x.gr = gr; return x; }).filter(function (x) { return x.p || x.r; });
+      var gsc = 1; gs.forEach(function (x) { gsc = Math.max(gsc, x.p, x.r); });
+      el.innerHTML = gs.length ? HD + gs.map(function (x) {
+        var open = !!S.open[x.gr.k];
+        return cs(esc(x.gr.n), x, gsc, { btn: x.gr.k, cls: open ? "open" : "", color: GRAY }) +
+          (open ? x.gr.d.map(function (dd) { var y = L(dd, per); return y.p || y.r ? cs(esc(dd.n), y, 0, { cls: "det" }) : ""; }).join("") : "");
+      }).join("") + cs("Total gastos", g, 0, { cls: "key hi" }) : '<div class="empty">Sin datos</div>';
+      el.onclick = function (e) { var b = e.target.closest("button.cs"); if (!b) return; S.open[b.dataset.g] = !S.open[b.dataset.g]; renderResultados(); };
+    } else {
+      var list = KEYS.map(function (k) { var vv = L(PL[k].v, per), bb = L(PL[k].ub, per); return { k: k, n: NAMES[k], on: k === S.suc, v: bb.r, main: money(bb.r), sub: vv.r ? pct(bb.r / vv.r) : "" }; })
+        .filter(function (x) { return x.v; }).sort(function (a, b) { return b.v - a.v; });
+      el.innerHTML = '<div class="hd" style="grid-template-columns:1fr auto"><span>UTILIDAD BRUTA</span><span>MARGEN</span></div>' + rows(list);
+      el.onclick = function (e) { var b = e.target.closest(".rk"); if (b) pickSuc(b.dataset.k); };
+    }
+  }
+
+  /* ---------- TENDENCIA: 2026, presupuesto y 2025 ---------- */
+  function renderTendencia() {
+    var t = T[tk()], P = t.pi, R = t.ri, Y = t.ai, i;
+    var r = sum(R, S.per), y = sum(Y, S.per), vy = y ? r / y - 1 : NaN;
+    $("td-hero").innerHTML = '<div class="big ' + (isFinite(vy) ? (vy >= 0 ? "good" : "bad") : "") + '">' + (isFinite(vy) ? (vy >= 0 ? "+" : "") + Math.round(vy * 100) + "%" : "—") + "</div>" +
+      '<div class="l1 num">' + full(r) + " <span>vs</span> " + (y ? full(y) : "—") + "</div>" +
+      '<div class="l2"><span>2026 contra 2025</span></div>';
+    var W = 360, H = 230, l = 40, rr = 6, tp = 10, bt = 22, cw = (W - l - rr) / 12, max = 1;
+    [P, R, Y].forEach(function (a) { a.forEach(function (x) { if (x > max) max = x; }); });
+    var step = Math.pow(10, Math.floor(Math.log10(max / 3)));
+    var nice = [1, 2, 2.5, 5, 10].map(function (k) { return k * step; }).filter(function (k) { return max / k <= 4; })[0] || step * 10;
+    var top = Math.ceil(max / nice) * nice;
+    function yy(x) { return tp + (H - tp - bt) * (1 - x / top); }
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Venta por mes">';
+    for (var g = 0; g <= top + 1e-9; g += nice) s += '<line x1="' + l + '" x2="' + (W - rr) + '" y1="' + yy(g) + '" y2="' + yy(g) + '" stroke="#e6eae7"/><text x="' + (l - 5) + '" y="' + (yy(g) + 3) + '" text-anchor="end">' + money(g) + "</text>";
+    for (i = 0; i < 12; i++) {
+      var x = l + i * cw, on = S.per === "acu" ? i <= LAST : i === S.per;
+      if (i <= LAST && R[i] > 0) s += '<rect x="' + (x + cw * .18) + '" y="' + yy(R[i]) + '" width="' + cw * .64 + '" height="' + (yy(0) - yy(R[i])) + '" rx="2" fill="' + (on ? "#1d6b43" : "#a9cdb8") + '"/>';
+      s += '<text x="' + (x + cw / 2) + '" y="' + (H - 6) + '" text-anchor="middle"' + (on ? ' style="fill:#17201a;font-weight:700"' : "") + ">" + MESES[i].charAt(0) + "</text>";
+      if (i <= LAST) s += '<rect data-m="' + i + '" x="' + x + '" y="0" width="' + cw + '" height="' + H + '" fill="transparent" style="cursor:pointer"/>';
+    }
+    function path(a) { var d = ""; for (var i = 0; i < 12; i++) { if (!a[i]) continue; d += (d ? "L" : "M") + (l + i * cw + cw / 2).toFixed(1) + "," + yy(a[i]).toFixed(1); } return d; }
+    s += '<path d="' + path(Y) + '" fill="none" stroke="#9aa39d" stroke-width="2" stroke-dasharray="3 3" pointer-events="none"/>';
+    s += '<path d="' + path(P) + '" fill="none" stroke="#17201a" stroke-width="2" pointer-events="none"/></svg>';
+    var el = $("td-chart");
+    el.innerHTML = s + '<div class="legend"><span><i></i>2026</span><span><i class="ln"></i>Ppto</span><span><i class="ds"></i>2025</span></div>';
+    el.onclick = function (e) { var m = e.target.getAttribute && e.target.getAttribute("data-m"); if (m !== null && m !== "") { S.per = +m; sync(); render(); } };
+  }
+
+  /* ---------- PRECIOS ---------- */
+  var TIPO_FIX = { "ELECTRICAS": "ELECTRICA", "MOTOTAXI": "MOTO TAXI" };
+  A.precios.forEach(function (p, i) { p.t = TIPO_FIX[p.t] || p.t || "OTRAS"; p.i = i; });
+  function cap(s) { return s.charAt(0) + s.slice(1).toLowerCase(); }
+  function renderPrecios() {
+    var q = S.q.trim().toLowerCase();
+    var list = A.precios.filter(function (p) { return (!S.tipo || p.t === S.tipo) && (!q || p.m.toLowerCase().indexOf(q) > -1); })
+      .sort(function (a, b) { return (a.s === "NO ACTIVO") - (b.s === "NO ACTIVO") || a.m.localeCompare(b.m); });
+    var el = $("pr-list");
+    el.innerHTML = list.length ? '<div class="phd"><span>MODELO</span><span>CONTADO</span><span>PÚBLICO</span></div>' + list.map(function (p) {
+      var off = p.s === "NO ACTIVO", open = S.pOpen === p.i;
+      return '<button type="button" class="pr' + (off ? " off" : "") + (open ? " open" : "") + '" data-i="' + p.i + '" aria-expanded="' + open + '"><span class="nm"><b>' + esc(p.m) + "</b><small>" + esc(cap(p.t)) + (off ? " · no activa" : "") + '</small></span><span class="c num">' + (p.cont ? full(p.cont) : "—") + '</span><span class="p num">' + (p.pub ? full(p.pub) : "—") + "</span>" +
+        (open ? '<span class="ex"><span>Costo<b>' + (p.costo ? full(p.costo) : "—") + "</b></span><span>Bono<b>" + (p.bono ? full(p.bono) : "—") + "</b></span><span>Margen<b>" + (p.mc ? pct(p.mc) : "—") + "</b></span></span>" : "") + "</button>";
+    }).join("") : '<div class="empty">Sin modelos</div>';
+    el.onclick = function (e) { var b = e.target.closest(".pr"); if (!b) return; var i = +b.dataset.i; S.pOpen = S.pOpen === i ? -1 : i; renderPrecios(); };
+  }
+
+  /* ---------- HOJAS ORIGINALES ---------- */
+  var MES3 = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  function colLetter(i) { var s = ""; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function decs(fmt) { var m = fmt.match(/\.(0+)/); return m ? m[1].length : 0; }
+  function nfmt(v, d) { return v.toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function cellText(v, fmt) {
+    if (typeof v === "string") {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { var p = v.split("-"); return /mmm/.test(fmt) ? (+p[2]) + "-" + MES3[+p[1] - 1] + "-" + p[0].slice(2) : p[2] + "/" + p[1] + "/" + p[0]; }
+      return v;
+    }
+    if (typeof v !== "number") return String(v);
+    var d = decs(fmt);
+    if (fmt.indexOf("%") > -1) return nfmt(v * 100, d) + "%";
+    if (fmt.indexOf("$") > -1) return Math.abs(v) < Math.pow(10, -d) / 2 ? "$ -" : (v < 0 ? "-$ " : "$ ") + nfmt(Math.abs(v), d);
+    if (fmt.indexOf("#,##0") > -1) return Math.abs(v) < Math.pow(10, -d) / 2 ? "-" : nfmt(v, d);
+    if (/^0(\.0+)?$/.test(fmt)) return nfmt(v, d);
+    return Number.isInteger(v) ? String(v) : nfmt(v, 2);
+  }
+  var DARK = { "FF002060": 1, "FF0070C0": 1, "FFFF0000": 1, "FF00B050": 1 };
+  function buildGrid(name) {
+    var rows = SH[name], n = 1, i, j, covered = {};
+    rows.forEach(function (r) { if (r.length > n) n = r.length; });
+    var disp = rows.map(function (r) { var o = []; for (var j = 0; j < n; j++) o.push(r[j] ? cellText(r[j][0], r[j][1]) : null); return o; });
+    var w = []; for (j = 0; j < n; j++) w.push(0);
+    for (i = 0; i < rows.length; i++) for (j = 0; j < n; j++) {
+      var c = rows[i][j]; if (!c) continue;
+      var len = disp[i][j].length, spill = typeof c[0] === "string" && !rows[i][j + 1];
+      if (spill && len > 14) continue; if (len > w[j]) w[j] = len;
+    }
+    var h = '<table class="grid"><colgroup><col style="width:40px">' + w.map(function (x) { return '<col style="width:' + Math.min(Math.max(x * 7 + 14, 58), 230) + 'px">'; }).join("") + '</colgroup><thead><tr><th class="corner"></th>';
+    for (j = 0; j < n; j++) h += "<th>" + colLetter(j) + "</th>";
+    h += "</tr></thead><tbody>";
+    for (i = 0; i < rows.length; i++) {
+      h += '<tr data-r="' + i + '"><td class="rn">' + (i + 1) + "</td>";
+      for (j = 0; j < n; j++) {
+        var c2 = rows[i][j];
+        if (!c2) { if (!covered[i + "," + j]) h += '<td data-c="' + j + '"></td>'; continue; }
+        var isN = typeof c2[0] === "number", span = 1, st = "";
+        if (c2[3]) st = ' style="background:#' + c2[3].slice(2) + ";color:" + (DARK[c2[3]] ? "#fff" : "#1a1a1a") + '"';
+        if (!isN && disp[i][j]) { var k = j + 1; while (k < n && !rows[i][k]) { span++; k++; } for (var q = j + 1; q < j + span; q++) covered[i + "," + q] = 1; }
+        h += '<td data-c="' + j + '" class="' + (isN ? "n " : "") + (c2[2] ? "b" : "") + '"' + (span > 1 ? ' colspan="' + span + '"' : "") + st + ">" + esc(disp[i][j]) + "</td>";
+      }
+      h += "</tr>";
+    }
+    return h + "</tbody></table>";
+  }
+  function renderHojas() {
+    var names = Object.keys(SH); if (!S.sheet) S.sheet = names[0];
+    $("sel-sheet").value = S.sheet;
+    var g = $("hj-grid"); g.innerHTML = buildGrid(S.sheet); g.scrollTop = 0; g.scrollLeft = 0;
+    $("hj-ref").textContent = "A1"; $("hj-val").textContent = "";
+    g.onclick = function (e) {
+      var td = e.target.closest("td"); if (!td || td.classList.contains("rn")) return;
+      var old = g.querySelector(".sel"); if (old) old.classList.remove("sel"); td.classList.add("sel");
+      var r = +td.parentNode.dataset.r, c = +td.dataset.c, cell = SH[S.sheet][r][c];
+      $("hj-ref").textContent = colLetter(c) + (r + 1); $("hj-val").textContent = cell ? String(cell[0]) : "";
+    };
+  }
+
+  
+
+  /* ---------- FILTROS Y NAVEGACIÓN ---------- */
+  function opt(v, t) { return '<option value="' + esc(v) + '">' + esc(t) + "</option>"; }
+  $("sel-suc").innerHTML = opt("all", "Todas") + KEYS.map(function (k) { return opt(k, NAMES[k]); }).join("");
+  var po = ""; for (var m = LAST; m >= 0; m--) po += opt(m, MESES_L[m]);
+  $("sel-per").innerHTML = opt("acu", "Año") + po;
+  var tipos = {}; A.precios.forEach(function (p) { tipos[p.t] = (tipos[p.t] || 0) + 1; });
+  $("sel-tipo").innerHTML = opt("", "Todos") + Object.keys(tipos).sort(function (a, b) { return tipos[b] - tipos[a]; }).map(function (t) { return opt(t, cap(t)); }).join("");
+  $("sel-sheet").innerHTML = Object.keys(SH).map(function (n) { return opt(n, n); }).join("");
+  function sync() { $("sel-suc").value = S.suc; $("sel-per").value = String(S.per); }
+  $("sel-suc").onchange = function () { S.suc = this.value; render(); };
+  $("sel-per").onchange = function () { S.per = this.value === "acu" ? "acu" : +this.value; render(); };
+  $("sel-tipo").onchange = function () { S.tipo = this.value; S.pOpen = -1; renderPrecios(); };
+  $("sel-sheet").onchange = function () { S.sheet = this.value; renderHojas(); };
+  $("pr-q").addEventListener("input", function () { S.q = this.value; S.pOpen = -1; renderPrecios(); });
+
+  var R = { avance: renderAvance, ventas: renderVentas, resultados: renderResultados, tendencia: renderTendencia, precios: renderPrecios, hojas: renderHojas };
+  var hojasDone = false, prev = "avance";
+  function render() { if (S.view !== "hojas") R[S.view](); }
+  function go(v, fromHash) {
+    if (!R[v]) v = "avance";
+    S.view = v;
+    document.querySelectorAll(".view").forEach(function (s) { s.classList.toggle("on", s.id === "v-" + v); });
+    document.querySelectorAll("#nav button").forEach(function (b) { if (b.dataset.v === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    $("f-main").hidden = v === "precios" || v === "hojas"; $("f-pre").hidden = v !== "precios"; $("f-xl").hidden = v !== "hojas";
+    $("btn-xl").setAttribute("aria-pressed", v === "hojas" ? "true" : "false"); $("xl-txt").textContent = v === "hojas" ? "Volver" : "Excel";
+    if (v === "hojas") { if (!hojasDone) { renderHojas(); hojasDone = true; } } else R[v]();
+    $("main").scrollTop = 0;
+    if (!fromHash) { try { history.replaceState(null, "", "#" + v); } catch (e) {} }
+  }
+  $("nav").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) go(b.dataset.v); });
+  $("btn-xl").addEventListener("click", function () { if (S.view === "hojas") go(prev); else { prev = S.view; go("hojas"); } });
+  window.addEventListener("hashchange", function () { var v = location.hash.slice(1); if (v !== S.view) go(v, true); });
+  sync();
+  go(location.hash.slice(1) || "avance", true);
+})();
+</script>
+<script>(function(){var h=document.querySelector('.top');if(!h)return;var b=document.createElement('button');b.type='button';b.className='xl';b.style.padding='0 10px';b.setAttribute('aria-label','Cerrar en este dispositivo');b.innerHTML='<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';b.onclick=function(){if(!confirm('\u00bfCerrar en este dispositivo? Pedir\u00e1 la contrase\u00f1a otra vez.'))return;var go=function(){location.reload()};try{var r=indexedDB.deleteDatabase('nm-ejec');r.onsuccess=r.onerror=r.onblocked=go}catch(e){go()}};h.appendChild(b)})();</script>
+</body>
+</html>

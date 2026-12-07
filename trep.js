@@ -1585,8 +1585,51 @@ function juntar(el, cfg) {
       descargar(nombre, r.u8);
       try { await ponerMaestro(r.u8, nombre); } catch (e) { /* ya se descargó */ }
       ver.maestro = (ver.maestro || 0) + 1; guardar("maestro", nombre, r.u8, "maestro");
+      ejecutivo(r.u8);
     });
   }
+  // ---- tablero Ejecutivo (conciliacion/): se arma con el maestro nuevo, se cifra con su contraseña y se guarda en el CRM ----
+  // La contraseña se pide una sola vez en este aparato; se guarda la llave (no la contraseña).
+  const EJ_DB = "trp_ejec";
+  const ejDb = () => new Promise((ok, no) => { try { const q = indexedDB.open(EJ_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("k"); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } });
+  const ejGet = async () => { try { const d = await ejDb(); return await new Promise((ok) => { const q = d.transaction("k").objectStore("k").get("key"); q.onsuccess = () => { d.close(); ok(q.result || null); }; q.onerror = () => { d.close(); ok(null); }; }); } catch (e) { return null; } };
+  const ejPut = async (v) => { try { const d = await ejDb(); await new Promise((ok) => { const t = d.transaction("k", "readwrite"); t.objectStore("k").put(v, "key"); t.oncomplete = t.onerror = () => { d.close(); ok(); }; }); } catch (e) { /* sin almacenamiento */ } };
+  const ejCargar = () => (root.EJEC ? Promise.resolve(root.EJEC) : new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "ejecutivo.js?v=1"; sc.onload = () => (root.EJEC ? ok(root.EJEC) : mal(new Error("ejecutivo.js"))); sc.onerror = () => mal(new Error("Sin conexión")); document.head.append(sc); }));
+  const ejActual = async () => new Uint8Array(await (await fetch("conciliacion/data.enc?t=" + Date.now(), { cache: "no-store" })).arrayBuffer());
+  async function ejecutivo(u8) {
+    S.ej = { u8, msg: "Actualizando Ejecutivo…" }; pintar();
+    try {
+      const E = await ejCargar(), k = await ejGet();
+      if (!k) { S.ej = { u8, pide: true }; pintar(); return; }
+      const JSZip = await cargar("JSZip"), plantilla = await (await fetch("conciliacion/plantilla.html?t=" + Date.now(), { cache: "no-store" })).text();
+      const g = await E.generar(JSZip, u8), enc = await E.cifrar(k.key, k.salt, E.armar(plantilla, g.app, g.sheets));
+      await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
+      S.ej = { ok: true };
+    } catch (e) { S.ej = { u8, err: "No se actualizó el Ejecutivo." }; }
+    pintar();
+  }
+  async function ejClave(pw) {
+    S.ej = Object.assign({}, S.ej, { msg: "Revisando…", mal: false }); pintar();
+    try {
+      const E = await ejCargar(), act = await ejActual(), salt = act.slice(0, 16), key = await E.llave(pw, salt);
+      try { await E.descifrar(key, act); } catch (e) { S.ej = Object.assign({}, S.ej, { msg: null, mal: true }); pintar(); return; }
+      await ejPut({ key, salt });
+      return ejecutivo(S.ej.u8);
+    } catch (e) { S.ej = Object.assign({}, S.ej, { msg: null, err: "Sin conexión." }); pintar(); }
+  }
+  const ejLinea = () => {
+    const x = S.ej; if (!x || S.ocupado) return null;
+    if (x.ok) return h("p", { class: "msg", style: "font-size:13px" }, "Ejecutivo al día ✓");
+    if (x.msg) return h("p", { class: "msg", style: "font-size:13px" }, x.msg);
+    if (x.pide) {
+      const inp = h("input", { class: "tx", type: "password", placeholder: "Contraseña del Ejecutivo", "aria-label": "Contraseña del Ejecutivo", autocomplete: "current-password", style: "margin-top:4px" });
+      return h("form", { style: "display:flex;flex-direction:column;gap:8px;align-self:stretch", onsubmit: (e) => { e.preventDefault(); if (inp.value.trim()) ejClave(inp.value); } },
+        inp, x.mal ? h("p", { class: "err", role: "alert", style: "margin:0" }, "Contraseña incorrecta") : null,
+        h("button", { class: "cb", type: "submit", style: "align-self:center" }, "Actualizar Ejecutivo"));
+    }
+    if (x.err) return h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => ejecutivo(x.u8) }, x.err + " · Reintentar");
+    return null;
+  };
   const estado = () => {   // una línea chica abajo: qué se está guardando o trayendo, sin trabar nada
     const g = Object.keys(S.guarda), c = Object.keys(S.carga), f = Object.keys(S.falla);
     const nom = (k) => (k === "maestro" ? "maestro" : SUCS[k] || k);
@@ -1625,7 +1668,7 @@ function juntar(el, cfg) {
         h("small", { style: "margin:0;color:" + (x.error || x.raros ? "#c2372b" : "inherit") }, x.error || `+${x.ventas} ventas` + (x.raros ? ` · ${x.raros} con falta` : ""))))) : h("p", { class: "msg" }, "Ya estaba al día."),
       con.length ? h("p", { class: "msg" }, "Lo nuevo va en amarillo.") : null,
       !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:40px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
-      S.ocupado ? null : estado(), S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      S.ocupado ? null : estado(), ejLinea(), S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       !S.ocupado ? h("button", { class: "lnk", type: "button", onclick: () => { S.paso = "inicio"; S.salida = null; pintar(); } }, "Volver") : null];
   };
   function pintar() { if (!el.isConnected && S.paso) { /* la pantalla se cerró: lo de fondo sigue */ } el.replaceChildren(h("div", { class: "trp centro" }, P[S.paso]())); }

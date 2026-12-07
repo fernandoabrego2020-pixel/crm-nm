@@ -43,7 +43,13 @@ button:disabled{opacity:.6}
   function kget(){return db().then(function(d){return new Promise(function(r){var q=d.transaction('k').objectStore('k').get('key');q.onsuccess=function(){d.close();r(q.result||null)};q.onerror=function(){d.close();r(null)}})}).catch(function(){return null})}
   function kput(k){return db().then(function(d){return new Promise(function(r){var t=d.transaction('k','readwrite');t.objectStore('k').put(k,'key');t.oncomplete=function(){d.close();r()};t.onerror=function(){d.close();r()}})}).catch(function(){})}
   function kdel(){return new Promise(function(r){try{var q=indexedDB.deleteDatabase(DB);q.onsuccess=q.onerror=q.onblocked=function(){r()}}catch(e){r()}})}
-  function data(){if(DATA)return Promise.resolve(DATA);return fetch('data.enc?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('red');return r.arrayBuffer()}).then(function(b){DATA=b;return b})}
+  // El tablero más nuevo lo guarda «Juntar archivos» en el CRM (ya cifrado); si no hay, se usa data.enc de aquí.
+  var EX='https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec';
+  function crm(i){return fetch(EX,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({crm:1,req:{op:'ejec_bajar',i:i}})}).then(function(r){return r.text()}).then(function(t){var j=JSON.parse(t);if(!j||!j.n||!j.parte)throw new Error('sin');return j})}
+  function desdeCrm(){var to=new Promise(function(_,no){setTimeout(function(){no(new Error('lento'))},12000)});return Promise.race([to,crm(0).then(function(p){var ps=[Promise.resolve(p)];for(var i=1;i<p.n;i++)ps.push(crm(i));return Promise.all(ps)}).then(function(ps){var s=atob(ps.map(function(p){return p.parte}).join('')),b=new Uint8Array(s.length);for(var i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b.buffer})])}
+  function local(){return fetch('data.enc?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('red');return r.arrayBuffer()})}
+  function data(){if(DATA)return Promise.resolve(DATA);return desdeCrm().catch(local).then(function(b){DATA=b;return b})}
+  function respaldo(){DATA=null;return local().then(function(b){DATA=b;return b})}
   function derive(pw,salt){return crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']).then(function(base){return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt'])})}
   function dec(key,buf){
     return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(buf,16,12)},key,new Uint8Array(buf,28)).then(function(pt){
@@ -56,11 +62,11 @@ button:disabled{opacity:.6}
   F.onsubmit=function(ev){
     ev.preventDefault();var pw=String(P.value||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(!pw)return;
     B.disabled=true;B.textContent='Abriendo…';E.textContent='';
-    data().then(function(buf){return derive(pw,new Uint8Array(buf,0,16)).then(function(key){return dec(key,buf).then(function(html){return kput(key).then(function(){render(html)})},function(){ask('Contraseña incorrecta')})})}).catch(function(){ask('Sin conexión. Intenta de nuevo.')})
+    data().then(function(buf){return derive(pw,new Uint8Array(buf,0,16)).then(function(key){return dec(key,buf).then(function(html){return kput(key).then(function(){render(html)})},function(){return respaldo().then(function(b2){return derive(pw,new Uint8Array(b2,0,16)).then(function(k2){return dec(k2,b2).then(function(html){return kput(k2).then(function(){render(html)})})})}).catch(function(){ask('Contraseña incorrecta')})})})}).catch(function(){ask('Sin conexión. Intenta de nuevo.')})
   };
   kget().then(function(key){
     if(!key)return ask('');
-    return data().then(function(buf){return dec(key,buf).then(render,function(){return kdel().then(function(){ask('')})})},function(){W.textContent='Sin conexión. Vuelve a abrir.'})
+    return data().then(function(buf){return dec(key,buf).then(render,function(){return respaldo().then(function(b2){return dec(key,b2).then(render)}).catch(function(){return kdel().then(function(){ask('')})})})},function(){W.textContent='Sin conexión. Vuelve a abrir.'})
   })
 })();
 </script>

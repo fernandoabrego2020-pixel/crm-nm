@@ -1,0 +1,259 @@
+/* Ejecutivo Novamotos: arma los datos del tablero (conciliacion/) desde el libro maestro.
+ * EJEC.generar(JSZip, maestroU8)  -> { app, sheets }   (mismo formato que usa conciliacion/plantilla.html)
+ * EJEC.armar(plantilla, app, sheets) -> html
+ * EJEC.llave(pw, salt) / EJEC.cifrar(llave, salt, html) -> Uint8Array (formato de data.enc: salt|iv|AES-GCM(gzip(html)))
+ * El maestro pesa ~20 MB (una hoja tiene un millón de renglones vacíos): se lee el XML directo, sin SheetJS.
+ * Meses cerrados: se toman los números escritos en cada estado de resultados.
+ * Mes abierto (celda con fórmula, o en cero con ventas): se calcula desde las hojas VTAS, como hace EDO RES. */
+(function (root) {
+  "use strict";
+
+  /* ---------------- lector ligero de xlsx ---------------- */
+  const decodeXml = (s) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" }[e.toLowerCase()] || (e[1] === "x" || e[1] === "X" ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(+e.slice(1)))));
+  const attr = (s, n) => { const m = new RegExp("(?:^|\\s)" + n + '="([^"]*)"').exec(s); return m ? decodeXml(m[1]) : null; };
+  const colNum = (L) => { let n = 0; for (const ch of L) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  const textos = (frag) => decodeXml((frag.match(/<t(?:\s[^>]*)?>[^<]*<\/t>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join(""));
+  const BUILTIN = { 0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00", 12: "# ?/?", 13: "# ??/??", 14: "mm-dd-yy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "m/d/yy h:mm", 37: "#,##0 ;(#,##0)", 38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)", 41: '_(* #,##0_);_(* \\(#,##0\\);_(* "-"_);_(@_)', 42: '_("$"* #,##0_);_("$"* \\(#,##0\\);_("$"* "-"_);_(@_)', 43: '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)', 44: '_("$"* #,##0.00_)_("$"* \\(#,##0.00\\)_("$"* "-"??_)_(@_)', 45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@" };
+  const esFecha = (code) => { if (!code || code === "General" || code === "@") return false; const s = code.replace(/"[^"]*"/g, "").replace(/\[[^\]]*\]/g, "").replace(/\\./g, ""); return /[dmyhs]/i.test(s); };
+  const serial2iso = (n) => { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n * 86400000)); return d.toISOString().slice(0, 10); };
+
+  async function abrir(JSZip, u8) {
+    const zip = await JSZip.loadAsync(u8);
+    const wb = await zip.file("xl/workbook.xml").async("string"), rels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+    const ss = zip.file("xl/sharedStrings.xml") ? ((await zip.file("xl/sharedStrings.xml").async("string")).match(/<si>[\s\S]*?<\/si>/g) || []).map(textos) : [];
+    const hojas = {};
+    for (const m of wb.matchAll(/<sheet\b[^>]*>/g)) {
+      const id = attr(m[0], "r:id"), t = attr(new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*>`).exec(rels)[0], "Target");
+      hojas[attr(m[0], "name")] = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\.\//, "");
+    }
+    // estilos: formato de número, negrita y relleno de cada estilo de celda
+    const st = zip.file("xl/styles.xml") ? await zip.file("xl/styles.xml").async("string") : "";
+    const fmts = {}; for (const m of st.matchAll(/<numFmt\b[^>]*>/g)) fmts[attr(m[0], "numFmtId")] = attr(m[0], "formatCode");
+    const bloque = (n) => { const m = new RegExp(`<${n}\\b[^>]*>([\\s\\S]*?)</${n}>`).exec(st); return m ? m[1] : ""; };
+    const fonts = (bloque("fonts").match(/<font\b[\s\S]*?<\/font>|<font\b[^>]*\/>/g) || []).map((f) => /<b\/>|<b\s+val="(1|true)"\s*\/>/.test(f));
+    const fills = (bloque("fills").match(/<fill\b[\s\S]*?<\/fill>|<fill\b[^>]*\/>/g) || []).map((f) => { if (!/patternType="solid"/.test(f)) return null; const c = /<fgColor\b[^>]*\brgb="([^"]+)"/.exec(f); return c ? c[1] : null; });
+    const xfs = (bloque("cellXfs").match(/<xf\b[^>]*\/?>/g) || []).map((x) => { const nf = attr(x, "numFmtId") || "0"; return { fmt: fmts[nf] || BUILTIN[nf] || "General", b: fonts[+(attr(x, "fontId") || 0)] ? 1 : 0, fill: fills[+(attr(x, "fillId") || 0)] || null }; });
+    const cache = {};
+    // renglones de una hoja: [ [ {v, f, s} ... ] ... ] con índice 0 = renglón 1
+    async function hoja(nombre, maxR, maxC) {
+      const k = nombre + "|" + maxR + "|" + maxC; if (cache[k]) return cache[k];
+      const p = hojas[nombre]; if (!p) return (cache[k] = []);
+      const xml = await zip.file(p).async("string");
+      const out = []; const re = /<row\b([^>]*?)(\/>|>([\s\S]*?)<\/row>)/g; let m;
+      while ((m = re.exec(xml))) {
+        const r = +attr(m[1], "r"); if (r > maxR) break;
+        if (!m[3]) continue;
+        const fila = []; const rc = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g; let c;
+        while ((c = rc.exec(m[3]))) {
+          const ref = attr(c[1], "r"), col = colNum(/^[A-Z]+/.exec(ref)[0]); if (col >= maxC) continue;
+          const t = attr(c[1], "t"), s = +(attr(c[1], "s") || 0), inner = c[2] || "", v = /<v>([^<]*)<\/v>/.exec(inner);
+          let val = null;
+          if (t === "s") val = v ? ss[+v[1]] ?? null : null;
+          else if (t === "inlineStr") val = textos(inner);
+          else if (t === "str" || t === "e") val = v ? decodeXml(v[1]) : null;
+          else if (t === "b") val = v ? v[1] === "1" : null;
+          else if (v) val = +v[1];
+          fila[col] = { v: val, f: /<f\b/.test(inner), s };
+        }
+        out[r - 1] = fila;
+      }
+      return (cache[k] = out);
+    }
+    return { hoja, xfs, hojas };
+  }
+
+  /* ---------------- reglas del tablero (mismas que el tablero original) ---------------- */
+  const SUC = [["TOTAL 2026", "total", "Total"], ["1 VTATEN", "ten", "Tenancingo"], ["2 VTALER", "ler", "Lerma"], ["3 VTAATL", "atl", "Atlacomulco"], ["4 VENTSAN", "san", "Santiago"], ["Institucional", "ins", "Institucional"], ["5 VENTAALM", "alm", "Almoloya"], ["6 VTAVALLE", "val", "Valle de Bravo"], ["Off Road", "off", "Off Road"]];
+  const rango = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
+  const GROUPS = [["personal", "Personal", 29, rango(13, 29)], ["fletes", "Fletes", 34, [32, 33]], ["fin", "Financieros", 41, [37, 38, 39, 40]], ["renta", "Renta", 46, [44]], ["serv", "Servicios y otros", 72, rango(49, 72)], ["sag", "Corporativo (SAG)", 79, [75, 76, 77, 78]]];
+  const VTAS = [["TEN VTAS", "ten"], ["LER VTAS", "ler"], ["ATL VTAS", "atl"], ["SAN VTAS", "san"], ["Alm VTAS", "alm"], ["VBR VTAS", "val"], ["VALOff RoadVTA", "off"]];
+  const PAGOS = [["TEN Pagos", "ten"], ["LER Pagos", "ler"], ["ATL Pagos", "atl"], ["SAN Pagos", "san"], ["ALM Pagos", "alm"], ["VBR Pagos ", "val"], ["Off RoadPAGOS", "off"]];
+  const HOJAS_XL = ["REPORTEVENTA", "TOTAL 2026", "EDO RES", "GRAFICA 2026", "Concentrado", "Institucional", "MAXICASH", "PRECIOS (3)"];
+  const INSTITUCIONAL = /^magy$/i;   // en SAN VTAS, lo que vende Magy es Institucional (así cuadra EDO RES)
+  const num = (x) => (x && typeof x.v === "number" && isFinite(x.v) ? x.v : 0);
+  const txt = (x) => (x && x.v !== null && x.v !== undefined ? String(x.v).split(/\s+/).filter(Boolean).join(" ") : "");
+  const titulo = (s) => s.toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+  const capital = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const mesDe = (x) => { if (!x || typeof x.v !== "number" || x.v < 30000) return null; const d = new Date(Date.UTC(1899, 11, 30) + Math.round(x.v) * 86400000); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d }; };
+  const ANIO = 2026;
+
+  function catDe(t) {
+    if (t.startsWith("MOTO")) return 0;
+    if (t.includes("ACCES") || t.includes("ACCSES") || t.includes("COMPLEMENTO")) return 1;
+    if (t.includes("SERVIC") || t.includes("REFACC")) return 2;
+    if (t.includes("SEGURO") || t.includes("GESTOR")) return 3;
+    return 4;
+  }
+  const FIX = { Yaztin: "Yatzin", Ytazin: "Yatzin", "Armando Avila": "Armando" };
+  const NOP = new Set(["Alm", "Alm-", "Regalo", "Traspaso", "Cancelada", "Cancelado", "Complemento", "S/D", "S", "", "N. Off Road"]);
+  const COL = /\b(ROJO|ROJA|AZUL|NEGRO|NEGRA|GRIS|BLANCO|BLANCA|VERDE|AMARILLO|AMARILLA|NARANJA|MORADO|MORADA|DORADO|DORADA|PLATA|CAFE|ROSA|ARENA|AQUA|TURQUESA|VINO|BEIGE|CAMUFLAJE|MATE|OXFORD|MARRON|MARRÓN|CHOCOLATE|CROMO|BRONCE|LIMA|CELESTE|GUINDA|TITANIO)\b.*$/;
+  function formaPago(t) {
+    t = String(t || "").toUpperCase().split(/\s+/).filter(Boolean).join(" ");
+    if (!t) return "Otro";
+    if (t.includes("EFECT") || t.includes("FEECT")) return "Efectivo";
+    if (t.includes("GALGO")) return "Galgo";
+    if (t.includes("NOTA") || t.includes("VALE") || t.includes("BONO") || t.includes("CUPON") || t.includes("REGALO")) return "Nota o vale";
+    if (t.includes("MERCADO")) return "Tarjeta";
+    if (t === "BAZ") return "Transferencia";
+    if (t.includes("TRANSF") || t.includes("DEPOS") || t.includes("SPEI")) return "Transferencia";
+    if (t.includes("MAXI")) return "Maxikash";
+    if (t.includes("ATRATO")) return "Atrato";
+    if (t.includes("TDC") || t.includes("TARJ") || t.includes("DEBITO") || t.includes("TDD") || t.includes("TERMINAL") || t === "MP") return "Tarjeta";
+    return "Otro";
+  }
+  // días de Lunes a Sábado (así cuenta REPORTEVENTA), sin 1 ene, 1 may, 16 sep y 25 dic
+  const FESTIVOS = new Set(["0-1", "4-1", "8-16", "11-25"]);
+  function habiles(y, m, hasta) { let n = 0; const fin = hasta || new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); for (let d = 1; d <= fin; d++) { const w = new Date(Date.UTC(y, m, d)).getUTCDay(); if (w !== 0 && !FESTIVOS.has(m + "-" + d)) n++; } return n; }
+
+  async function generar(JSZip, u8, hoy) {
+    hoy = hoy || new Date();
+    const L = await abrir(JSZip, u8);
+
+    /* --- ventas renglón por renglón (VTAS) --- */
+    const crudo = [], real = {};   // real[suc][mes] = { u, v, c } calculado desde VTAS
+    for (const [sh, k] of VTAS) {
+      const rows = await L.hoja(sh, 6000, 34);
+      for (let i = 6; i < rows.length; i++) {
+        const r = rows[i]; if (!r) continue;
+        const mes = mesDe(r[2]); if (!mes || mes.y !== ANIO) continue;
+        const v = num(r[13]), c = num(r[16]); if (!v && !txt(r[8])) continue;
+        const asesor = titulo(txt(r[1])), tipo = txt(r[6]).toUpperCase();
+        crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c)]);
+        const kk = k === "san" && INSTITUCIONAL.test(txt(r[1])) ? "ins" : k;
+        const a = ((real[kk] = real[kk] || {})[mes.m] = real[kk][mes.m] || { u: 0, v: 0, c: 0 });
+        a.v += v; a.c += c; if (tipo.startsWith("MOTO") && v > 0) a.u++;
+      }
+    }
+    const M = Math.max(...crudo.filter((x) => x[5] || x[6]).map((x) => x[2]));   // mes abierto: el último con ventas
+    const ventas = crudo.map(([k, a, m, t, art, v, c]) => {
+      a = FIX[a] || a; if (NOP.has(a)) a = "Sin asesor";
+      const ct = catDe(t), mod = ct === 0 ? art.toUpperCase().replace(COL, "").replace(/\s+/g, " ").trim() : "";
+      return [k, a, m, ct, mod, v, c];
+    });
+
+    /* --- cobros (Pagos) --- */
+    const pagos = [];
+    for (const [sh, k] of PAGOS) {
+      const rows = await L.hoja(sh, 6000, 30); let H = null;
+      for (const r of rows) {
+        if (!r) continue;
+        if (!H) {
+          const low = []; for (let j = 0; j < 30; j++) low[j] = r[j] && r[j].v !== null ? String(r[j].v).trim().toLowerCase() : "";
+          if (low.includes("cobrado") && low.includes("tipo pago")) H = { f: low.indexOf("cobrado") - 2, c: low.indexOf("cobrado"), t: low.indexOf("tipo pago"), cp: low.indexOf("concepto") };
+          continue;
+        }
+        const f = mesDe(r[H.f]), c = r[H.c]; if (!f || f.y !== ANIO || !c || typeof c.v !== "number" || !c.v) continue;
+        const cp = txt(r[H.cp]).toUpperCase(); if (cp.includes("TRASPASO") || txt(r[H.t]).toUpperCase().includes("TRASPASO")) continue;
+        pagos.push([k, f.m, formaPago(r[H.t] && r[H.t].v), r2(c.v)]);
+      }
+    }
+
+    /* --- estados de resultados (presupuesto y real por mes) --- */
+    const pl = {}, abiertos = {};
+    for (const [sh, key, name] of SUC) {
+      const rows = await L.hoja(sh, 90, 30), R = (r) => rows[r - 1] || [];
+      const line = (r) => ({ p: rango(2, 14).map((c) => num(R(r)[c])), r: rango(17, 29).map((c) => num(R(r)[c])) });
+      const lab = (r) => { const s = txt(R(r)[1]); return s ? capital(s) : "Sin nombre"; };
+      const d = { name, u: line(6), v: line(7), c: line(8), ub: line(9), g: line(83), ua: line(85), groups: [] };
+      for (const [gk, gn, sub, det] of GROUPS) {
+        const dets = []; for (const r of det) { const x = line(r); if (x.p.some(Boolean) || x.r.some(Boolean)) dets.push({ n: lab(r), ...x }); }
+        d.groups.push({ k: gk, n: gn, ...line(sub), d: dets });
+      }
+      // mes abierto: la celda real es fórmula (EDO RES) o está en cero aunque ya hay ventas
+      if (key !== "total") {
+        abiertos[key] = [];
+        let cerrado = -1; for (let m = 0; m < 12; m++) { const cel = R(7)[17 + m]; if (cel && !cel.f && num(cel)) cerrado = m; }   // último mes ya cerrado a mano
+        for (let m = 0; m <= M; m++) {
+          const cel = R(7)[17 + m], calc = (real[key] || {})[m];
+          if ((cel && cel.f) || (m > cerrado && !num(cel) && calc && calc.v)) {
+            const x = calc || { u: 0, v: 0, c: 0 };
+            d.u.r[m] = x.u; d.v.r[m] = r2(x.v); d.c.r[m] = r2(x.c); d.ub.r[m] = r2(x.v - x.c); d.ua.r[m] = r2(x.v - x.c - d.g.r[m]);
+            abiertos[key].push(m);
+          }
+        }
+      }
+      pl[key] = d;
+    }
+    // el Total es la suma de las sucursales en los meses que se recalcularon
+    const ks = SUC.map((x) => x[1]).filter((k) => k !== "total"), T = pl.total;
+    for (let m = 0; m <= M; m++) {
+      if (!ks.some((k) => abiertos[k].includes(m))) continue;
+      for (const f of ["u", "v", "c", "ub", "ua"]) T[f].r[m] = r2(ks.reduce((s, k) => s + pl[k][f].r[m], 0));
+    }
+    let last = 0; for (let m = 0; m < 12; m++) if (T.v.r[m] > 0) last = m;
+
+    /* --- avance del mes (REPORTEVENTA), con el mes abierto recalculado --- */
+    const rv = await L.hoja("REPORTEVENTA", 60, 20), RV = (i) => rv[i] || [];
+    const NOMBRE = { institucional: "ins", tenancingo: "ten", atlacomulco: "atl", santiago: "san", lerma: "ler", "valle de bravo": "val", almoloya: "alm", "valle de bravo off road": "off" };
+    const fCached = mesDe(RV(7)[2]), mesRV = fCached && fCached.y === ANIO ? fCached.m : -1;
+    const ayer = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1));
+    const enMes = hoy.getFullYear() === ANIO && hoy.getMonth() === M;
+    const hab = mesRV === M ? num(RV(8)[4]) || habiles(ANIO, M) : habiles(ANIO, M);
+    const trans = enMes ? (ayer.getUTCMonth() === M ? habiles(ANIO, M, ayer.getUTCDate()) : 0) : hab;
+    const fecha = enMes ? new Date(Date.UTC(ANIO, M, hoy.getDate())) : new Date(Date.UTC(ANIO, M + 1, 0));
+    const rvrow = (R) => ({ n: txt(R[2]).replace(/\b\w+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()), ant: num(R[3]), p: num(R[4]), teo: num(R[5]), r: num(R[6]), uant: num(R[12]), up: num(R[13]), uteo: num(R[14]), ur: num(R[15]) });
+    const sumaReal = (k, f) => pl[k][f].r.slice(0, M + 1).reduce((s, x) => s + x, 0);
+    const ajustarMes = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.r = pl[k].v.r[M]; x.ur = pl[k].u.r[M]; x.teo = hab ? x.p * trans / hab : 0; x.uteo = hab ? x.up * trans / hab : 0; return x; };
+    const ajustarAcu = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.r = r2(sumaReal(k, "v")); x.ur = sumaReal(k, "u"); return x; };
+    const sumar = (base, xs) => { const o = Object.assign({}, base); for (const f of ["ant", "p", "teo", "r", "uant", "up", "uteo", "ur"]) o[f] = r2(xs.reduce((s, x) => s + x[f], 0)); return o; };
+    const mes = [14, 15, 16, 17, 18, 19, 20].map((i) => ajustarMes(rvrow(RV(i)))), offM = ajustarMes(rvrow(RV(23)));
+    const acu = [41, 42, 43, 44, 45, 46, 47].map((i) => ajustarAcu(rvrow(RV(i)))), offA = ajustarAcu(rvrow(RV(50)));
+    const avance = { fecha: fecha.toISOString().slice(0, 10), habiles: hab, trans, mes: mes.concat([offM]), mes_tot: sumar(rvrow(RV(24)), mes.concat([offM])), acu: acu.concat([offA]), acu_tot: sumar(rvrow(RV(51)), acu.concat([offA])) };
+
+    /* --- tendencia (GRAFICA 2026): presupuesto y 2025 de la hoja; real del estado de resultados --- */
+    const g = await L.hoja("GRAFICA 2026", 80, 16), ser = (r) => rango(2, 14).map((c) => Math.round(num((g[r - 1] || [])[c])));
+    const keys = ["ten", "ler", "atl", "san", "alm", "val", "off", "ins"], r25u = { ten: 62, ler: 64, atl: 60, san: 61, alm: 63, val: 65 }, r25i = { ten: 72, ler: 74, atl: 70, san: 71, alm: 73, val: 75 };
+    const realU = (k) => pl[k].u.r.map(Math.round), realI = (k) => pl[k].v.r.map(Math.round);
+    const tend = { total: { pu: ser(15), ru: realU("total"), au: ser(67), pi: ser(29), ri: realI("total"), ai: ser(77) } };
+    keys.forEach((k, i) => { tend[k] = { pu: ser(7 + i), pi: ser(21 + i), ru: realU(k), ri: realI(k), au: r25u[k] ? ser(r25u[k]) : Array(12).fill(0), ai: r25i[k] ? ser(r25i[k]) : Array(12).fill(0) }; });
+
+    /* --- precios (PRECIOS (3)) --- */
+    const pr = await L.hoja("PRECIOS (3)", 120, 20), precios = [];
+    const hi = pr.findIndex((R) => R && txt(R[1]) === "STATUS");
+    for (let i = hi + 1; hi >= 0 && i < pr.length; i++) {
+      const R = pr[i]; if (!R || !txt(R[3])) continue;
+      precios.push({ s: txt(R[1]), t: txt(R[2]), m: txt(R[3]), costo: num(R[4]), lleno: num(R[8]), pub: num(R[10]), bono: num(R[11]), cont: num(R[13]), mc: num(R[14]), ap: num(R[15]) });
+    }
+
+    /* --- hojas originales para el botón Excel: valor, formato, negrita, relleno --- */
+    const sheets = {};
+    for (const n of HOJAS_XL) {
+      const rows = await L.hoja(n, n === "MAXICASH" ? 400 : 260, 60), out = [];
+      for (let i = 0; i < Math.min(rows.length, n === "MAXICASH" ? 400 : 260); i++) {
+        const R = rows[i] || [], fila = [];
+        for (let j = 0; j < Math.min(R.length, 60); j++) {
+          const c = R[j]; if (!c || c.v === null || c.v === undefined || c.v === "") { fila.push(null); continue; }
+          const x = L.xfs[c.s] || { fmt: "General", b: 0, fill: null };
+          let v = c.v; if (typeof v === "number" && esFecha(x.fmt)) v = serial2iso(v);
+          if (typeof v === "number" && !isFinite(v)) v = null;
+          fila.push([v, x.fmt, x.b, x.fill]);
+        }
+        while (fila.length && fila[fila.length - 1] === null) fila.pop();
+        out.push(fila);
+      }
+      while (out.length && !out[out.length - 1].length) out.pop();
+      sheets[n] = out;
+    }
+    return { app: { last, pl, avance, precios, ventas, pagos, tend }, sheets, mesAbierto: M, abiertos };
+  }
+
+  /* ---------------- armar y cifrar ---------------- */
+  const json = (o) => JSON.stringify(o).replace(/<\//g, "<\\/");
+  const armar = (plantilla, app, sheets) => plantilla.replace("__APP__", () => json(app)).replace("__SHEETS__", () => json(sheets));
+  async function llave(pw, salt) {
+    const limpio = String(pw || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(limpio), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function gzip(texto) { const s = new Blob([new TextEncoder().encode(texto)]).stream().pipeThrough(new CompressionStream("gzip")); return new Uint8Array(await new Response(s).arrayBuffer()); }
+  async function gunzip(u8) { const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip")); return new Response(s).text(); }
+  async function cifrar(key, salt, html) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, await gzip(html)));
+    const out = new Uint8Array(16 + 12 + ct.length); out.set(salt, 0); out.set(iv, 16); out.set(ct, 28); return out;
+  }
+  async function descifrar(key, buf) { const b = new Uint8Array(buf); return gunzip(new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(16, 28) }, key, b.slice(28)))); }
+
+  const api = { generar, armar, llave, cifrar, descifrar, habiles };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.EJEC = api;
+})(typeof window !== "undefined" ? window : globalThis);
