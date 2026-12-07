@@ -1635,6 +1635,7 @@ function juntar(el, cfg) {
     const nom = (k) => (k === "maestro" ? "maestro" : SUCS[k] || k);
     if (f.length) return h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => { for (const k of f) { const x = S.falla[k]; guardar(k, x.nombre, x.u8, x.tipo); } } }, `No se guardó ${f.map(nom).join(", ")} · Reintentar`);
     if (g.length) return h("p", { class: "msg", style: "font-size:13px" }, "Guardando " + g.map(nom).join(", ") + "…");
+    if (S.buscando && !c.length) return h("p", { class: "msg", style: "font-size:13px" }, "Buscando archivos…");
     if (c.length) return h("p", { class: "msg", style: "font-size:13px" }, "Trayendo " + c.map(nom).join(", ") + "…");
     return null;
   };
@@ -1677,8 +1678,31 @@ function juntar(el, cfg) {
     cargar("XLSX").catch(() => {}); cargar("JSZip").catch(() => {});
     const claves = ["maestro"].concat(Object.keys(SUCS));
     let info = null;
+    S.buscando = true; pintar();
     try { const r = await cfg.api("trep_info", { sucs: claves }); if (r && r.ok && r.info) info = r.info; } catch (e) { info = null; }
+    S.buscando = false; S.info = info;
     for (const k of claves) traer(k, info ? (info[k] || null) : undefined);   // sin trep_info: se baja todo, también en segundo plano
+    pintar();
+    if (cfg.auto) automatico();
+  }
+  // modo automático (tarea diaria): espera a que todo esté cargado, junta, guarda el maestro y el Ejecutivo, y avisa el resultado
+  async function automatico() {
+    const espera = (ms) => new Promise((ok) => setTimeout(ok, ms)), fin = Date.now() + 15 * 60e3;
+    try {
+      // solo si llegó un Repventas después del último maestro (así se puede revisar cada hora sin juntar de más)
+      const inf = S.info || {}, fm = inf.maestro && inf.maestro.fecha ? String(inf.maestro.fecha) : "";
+      const nuevos = Object.keys(SUCS).filter((k) => inf[k] && inf[k].fecha && String(inf[k].fecha) > fm);
+      if (S.info && fm && !nuevos.length) return cfg.auto({ estado: "sin cambios", maestro: fm });
+      await Promise.allSettled(Object.values(pend));
+      while (Object.keys(S.carga).length && Date.now() < fin) await espera(1000);
+      if (!S.maestro) return cfg.auto({ estado: "error", motivo: "no hay maestro en el CRM" });
+      if (!Object.keys(S.reps).length) return cfg.auto({ estado: "error", motivo: "no hay Repventas en el CRM" });
+      await hacer();
+      if (S.err) return cfg.auto({ estado: "error", motivo: S.err });
+      while (Date.now() < fin && (Object.keys(S.guarda).length || (S.ej && S.ej.msg))) await espera(1000);
+      cfg.auto({ estado: Object.keys(S.falla).length ? "error" : "listo", resumen: S.resumen.map((x) => ({ suc: x.suc, ventas: x.ventas, pagos: x.pagos, error: x.error })),
+        maestro: Object.keys(S.falla).length ? "no se guardó" : "guardado", ejecutivo: !S.ej ? "sin cambio" : S.ej.ok ? "al día" : S.ej.pide ? "falta la contraseña del Ejecutivo en este aparato" : S.ej.err || "?" });
+    } catch (e) { cfg.auto({ estado: "error", motivo: String(e && e.message || e) }); }
   }
   arranque();
   return { estado: () => S, subirMaestro: elegirMaestro, subirRep: elegirRep };
