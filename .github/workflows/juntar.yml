@@ -1,0 +1,31 @@
+name: Juntar archivos (automático)
+on:
+  schedule:
+    - cron: "9 13-23 * * *"   # 7:09 a 17:09 (hora de Toluca)
+    - cron: "9 0-3 * * *"     # 18:09 a 21:09
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: "Juntar aunque no haya Repventas nuevos"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: juntar
+  cancel-in-progress: false
+jobs:
+  juntar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-package-lock xlsx@0.18.5 jszip@3.10.1
+      - run: node auto/juntar.js
+        env:
+          EJECUTIVO_CLAVE: ${{ secrets.EJECUTIVO_CLAVE }}
+          FORZAR: ${{ inputs.forzar }}

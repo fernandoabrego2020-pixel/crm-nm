@@ -1,0 +1,80 @@
+/* Juntar archivos automático (GitHub Actions, sin la compu de Fer).
+ * 1) Pide a GitHub un token firmado (OIDC) que prueba que es este workflow; el CRM lo verifica. No hay claves guardadas.
+ * 2) Si alguna sucursal subió un Repventas después del último maestro: junta, guarda el maestro y actualiza el Ejecutivo cifrado.
+ * La contraseña del Ejecutivo viene del secreto EJECUTIVO_CLAVE (opcional; sin ella solo se junta el maestro). */
+"use strict";
+const fs = require("fs"), path = require("path");
+globalThis.XLSX = require("xlsx");
+const JSZip = require("jszip");
+require(path.join(__dirname, "..", "trep.js"));
+const E = require(path.join(__dirname, "..", "ejecutivo.js"));
+const M = globalThis.TREPM;
+const EX = process.env.CRM_EX || "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec";
+const SUCS = ["tenancingo", "lerma", "atlacomulco", "santiago", "almoloya", "valle", "aodes"];
+const PARTE = 1500000;
+
+let OIDC = "", OIDC_T = 0;
+async function oidc() {
+  if (OIDC && Date.now() - OIDC_T < 4 * 60e3) return OIDC;
+  const u = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, t = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  if (!u || !t) throw new Error("sin permiso id-token en el workflow");
+  const r = await fetch(u + "&audience=crm-novamotos", { headers: { Authorization: "Bearer " + t } });
+  OIDC = (await r.json()).value; OIDC_T = Date.now(); return OIDC;
+}
+async function api(op, p) {
+  for (let intento = 1; ; intento++) {
+    try {
+      const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: Object.assign({ op, oidc: await oidc() }, p) }) });
+      const j = JSON.parse(await r.text());
+      if (j && j.err) throw new Error(op + ": " + j.err);
+      return j;
+    } catch (e) { if (intento >= 3) throw e; await new Promise((ok) => setTimeout(ok, 4000 * intento)); }
+  }
+}
+async function bajar(suc) {
+  const tam = 6000000, p0 = await api("trep_bajar", { suc, i: 0, tam }); if (!p0 || !p0.n) return null;
+  let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await api("trep_bajar", { suc, i, tam })).parte;
+  return { nombre: p0.nombre, u8: new Uint8Array(Buffer.from(b, "base64")) };
+}
+async function subir(suc, nombre, u8, tipo) {
+  const b64 = Buffer.from(u8).toString("base64"), id = "auto" + Date.now().toString(36), n = Math.ceil(b64.length / PARTE), fids = [];
+  for (let i = 0; i < n; i++) fids.push((await api("trep_parte", { suc, id, i, n, parte: b64.slice(i * PARTE, (i + 1) * PARTE) })).fid);
+  return api("trep_guardar", { suc, id, n, nombre, tipo, fids });
+}
+async function ejecutivo(maestro) {
+  const pw = process.env.EJECUTIVO_CLAVE;
+  if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
+  let act = null;
+  try { const p0 = await api0("ejec_bajar", { i: 0 }); if (p0 && p0.ok && p0.n) { let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await api0("ejec_bajar", { i })).parte; act = new Uint8Array(Buffer.from(b, "base64")); } } catch (e) { act = null; }
+  if (!act) act = new Uint8Array(fs.readFileSync(path.join(__dirname, "..", "conciliacion", "data.enc")));
+  const salt = act.slice(0, 16), key = await E.llave(pw, salt);
+  try { await E.descifrar(key, act); } catch (e) { return "la contraseña del Ejecutivo no coincide"; }
+  const plantilla = fs.readFileSync(path.join(__dirname, "..", "conciliacion", "plantilla.html"), "utf8");
+  const g = await E.generar(JSZip, maestro), enc = await E.cifrar(key, salt, E.armar(plantilla, g.app, g.sheets));
+  await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
+  return "al día";
+}
+async function api0(op, p) {   // ejec_bajar es público (va cifrado)
+  const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: Object.assign({ op }, p) }) });
+  return JSON.parse(await r.text());
+}
+(async () => {
+  const forzar = process.env.FORZAR === "true";
+  const info = (await api("trep_info", { sucs: ["maestro"].concat(SUCS) })).info || {};
+  const fm = info.maestro && info.maestro.fecha ? String(info.maestro.fecha) : "";
+  const nuevos = SUCS.filter((k) => info[k] && info[k].fecha && String(info[k].fecha) > fm);
+  if (!fm) throw new Error("no hay maestro en el CRM");
+  if (!nuevos.length && !forzar) { console.log("Sin Repventas nuevos desde el último maestro (" + fm + ")."); return; }
+  console.log("Nuevos desde " + fm + ": " + (nuevos.join(", ") || "(forzado)"));
+  const m = await bajar("maestro"); if (!m) throw new Error("no se pudo bajar el maestro");
+  const arch = [];
+  for (const k of SUCS) { if (!info[k]) continue; const r = await bajar(k); if (r) arch.push({ buf: r.u8, nombre: r.nombre }); }
+  const r = await M.juntar(JSZip, globalThis.XLSX, m.u8, arch, () => {});
+  for (const x of r.resumen) console.log("  " + (x.suc || x.archivo) + ": " + (x.error || `+${x.ventas} ventas, +${x.pagos} pagos` + (x.raros ? `, ${x.raros} con falta` : "")));
+  const hoy = new Date(Date.now() - 6 * 3600e3), MES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+  const nombre = `PROYECTO NOVAMOTOS ${hoy.getUTCFullYear()} ${hoy.getUTCDate()} ${MES[hoy.getUTCMonth()]}.xlsx`;
+  const g = await subir("maestro", nombre, r.u8, "maestro");
+  console.log("Maestro guardado: " + g.nombre + " " + g.fecha);
+  const ej = await ejecutivo(r.u8); console.log("Ejecutivo: " + ej);
+  if (ej !== "al día") process.exitCode = 1;   // GitHub avisa por correo cuando falla
+})().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
