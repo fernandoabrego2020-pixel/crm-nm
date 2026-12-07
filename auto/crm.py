@@ -17,7 +17,7 @@ EX = "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_C
 
 
 def api(job, op, **p):
-    body = json.dumps({"crm": 1, "req": dict(p, op=op, job=job)}).encode()
+    body = json.dumps({"crm": 1, "req": dict(p, op=op, job=job)}, separators=(",", ":")).encode()
     for intento in range(3):
         try:
             req = urllib.request.Request(EX, data=body, headers={"Content-Type": "text/plain"})
