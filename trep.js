@@ -1365,12 +1365,14 @@ function montar(el, cfg) {
   }
 
   // ---- pantallas ----
+  // se deja elegir cualquier archivo (en iPhone a veces sale gris el bueno); aquí se avisa si no es del tipo que sirve
+  const tipoOk = (fs, re, que) => { const ok = fs.filter((f) => re.test(f.name || "")), mal = fs.length - ok.length; if (mal) { S.err = (mal === 1 && fs.length === 1 ? "Ese archivo no es " : "Algunos archivos no son ") + que + "."; pintar(); } return ok; };
   const P = {};
   P.inicio = () => {
-    const f1 = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0]) });
-    const f3 = h("input", { type: "file", accept: ".docx", multiple: true, hidden: true, onchange: (e) => e.target.files.length && agregarOrdenes([...e.target.files]) });
-    const f2 = h("input", { type: "file", accept: ".xlsx,.xls,.docx", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files], "venta") });
-    const f4 = h("input", { type: "file", accept: ".xlsx,.xls", multiple: true, hidden: true, onchange: (e) => e.target.files.length && elegirSicar([...e.target.files], "ing") });
+    const f1 = h("input", { type: "file", hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.xls[xm]?$/i, "el Repventas en Excel"); e.target.value = ""; fs[0] && elegirRep(fs[0]); } });
+    const f3 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.docx$/i, "una orden en Word (.docx)"); e.target.value = ""; fs.length && agregarOrdenes(fs); } });
+    const f2 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.(xlsx?|xlsm|docx)$/i, "un reporte de SICAR (Excel o Word)"); e.target.value = ""; fs.length && elegirSicar(fs, "venta"); } });
+    const f4 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.(xlsx?|xlsm)$/i, "un reporte de SICAR en Excel"); e.target.value = ""; fs.length && elegirSicar(fs, "ing"); } });
     const pedirSicar = () => (cfg.elegirSicar ? cfg.elegirSicar() : f2.click());
     const selector = cfg.sucursales ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => { try { localStorage.setItem("trp_suc", e.target.value); } catch (x) { /* sin almacenamiento */ } montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })); } },
       Object.entries(cfg.sucursales).map(([k, n]) => h("option", { value: k, selected: k === suc }, n))) : null;
@@ -1726,6 +1728,9 @@ function facturas(el, cfg) {
   }
   async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.robot = r.robot || 0; S.conectar = !!r.conectar; } } catch (e) { /* sin conexión */ } pintar(); }
   const jpg = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(im.src); ok(c.toDataURL("image/jpeg", 0.8).split(",")[1]); }; im.onerror = no; im.src = URL.createObjectURL(f); });
+  // cualquier archivo: las fotos van como tickets; XML/PDF/Excel como facturas que ya se tenían
+  const esFoto = (f) => /^image\//.test(f.type || "") || /\.(jpe?g|png|heic|heif|webp|gif|bmp)$/i.test(f.name || "");
+  async function repartir(fs) { if (!fs.length) return; const fo = fs.filter(esFoto), otros = fs.filter((f) => !esFoto(f)); if (fo.length) await subir(fo); if (otros.length) await agregarArchivos(otros); }
   async function subir(fs) {
     if (!fs.length || S.sube) return; let ok = 0; S.err = "";
     for (let n = 0; n < fs.length; n++) { S.sube = `Subiendo ${n + 1} de ${fs.length}`; pintar(); try { const r = await cfg.api("tfac_up", { b: await jpg(fs[n]) }); if (r && r.ok) ok++; } catch (e) { /* sigue con las demás */ } }
@@ -1739,7 +1744,7 @@ function facturas(el, cfg) {
     const base = (f) => f.name.replace(/\.[^.]+$/, "").toLowerCase(), grupos = new Map();
     for (const f of fs) {
       if (/\.xlsx?$/i.test(f.name)) { S.sube = "Leyendo " + f.name; pintar(); try { n += await importarExcel(f); } catch (e) { mal++; } continue; }
-      if (!/\.(xml|pdf)$/i.test(f.name)) { mal++; continue; }
+      if (!/\.(xml|pdf)$/i.test(f.name)) { mal++; S.raro = 1; continue; }
       const g = grupos.get(base(f)) || {}; g[/\.xml$/i.test(f.name) ? "xml" : "pdf"] = f; grupos.set(base(f), g);
     }
     let i = 0;
@@ -1751,7 +1756,7 @@ function facturas(el, cfg) {
         const r = await cfg.api("tfac_cfdi_up", q); if (r && r.ok) n++; else mal++;
       } catch (e) { mal++; }
     }
-    S.sube = ""; if (mal) S.err = `${mal} archivo${mal > 1 ? "s" : ""} no se pudo${mal > 1 ? "eron" : ""} agregar.`;
+    S.sube = ""; if (mal) S.err = `${mal} archivo${mal > 1 ? "s" : ""} no se pudo${mal > 1 ? "eron" : ""} agregar.` + (S.raro ? " Sirven fotos de tickets, XML, PDF o el Excel de reembolso." : ""); S.raro = 0;
     await cargarLista();
   }
   // reporte de reembolso (el mismo formato): CON FACTURA -> facturado, SIN FACTURA -> sin factura con su motivo
@@ -1833,12 +1838,12 @@ function facturas(el, cfg) {
     if (el._trp !== yo) return;
     const nuevos = S.t.filter((x) => !x.reporte), listos = nuevos.filter((x) => !abierto(x));
     const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0));
-    const fi = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (e) => e.target.files.length && subir([...e.target.files]) });
+    const fi = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => repartir([...e.target.files]) });
     const n = nuevos.length;
     const caja = h("div", { class: "ar" },
       h("div", { class: "pl" + (n ? " ok" : " no") }, h("span", {}, S.sube || (n ? `Tickets ${n}` : "Tickets")), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.sube ? "…" : n ? "✓" : "+")),
       h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, onclick: () => { fi.value = ""; fi.click(); } }, "Subir"));
-    const fa = h("input", { type: "file", accept: ".xml,.pdf,.xlsx,.xls", multiple: true, hidden: true, onchange: (e) => e.target.files.length && agregarArchivos([...e.target.files]) });
+    const fa = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => repartir([...e.target.files]) });
     const extras = h("div", { style: "display:flex;justify-content:flex-end;gap:18px;margin-top:-4px" },
       h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, style: "min-height:36px", onclick: () => { fa.value = ""; fa.click(); } }, "+ archivo"),
       h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, style: "min-height:36px", onclick: () => { S.gasto = S.gasto ? null : { fecha: new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10) }; pintar(); } }, "+ gasto"));
