@@ -2304,7 +2304,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v336';
+const APPV='v337';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4097,35 +4097,35 @@ function rkPaint(){
   if(!isNaN(f)){const y=f.getFullYear(),mo=f.getMonth(),FE={'0-1':1,'4-1':1,'8-16':1,'11-25':1},hb=fin=>{let n=0;for(let i=1;i<=fin;i++){const k=new Date(y,mo,i).getDay();if(k&&!FE[mo+'-'+i])n++}return n};
     const ay=new Date(Date.now()-864e5),hab=hb(new Date(y,mo+1,0).getDate()),tr=(ay.getFullYear()===y&&ay.getMonth()===mo)?hb(ay.getDate()):(ay<f?0:hab);
     if(hab){d.hab=hab;d.trans=tr;d.rows.forEach(x=>{x.teo=(+x.p||0)*tr/hab;x.uteo=(+x.up||0)*tr/hab})}}
-  const NM={institucional:'Institucional','valle de bravo':'Valle de Bravo','valle de bravo off road':'Off Road'},F=['ant','p','teo','r','uant','up','uteo','ur'];
+  const NM={institucional:'Institucional','valle de bravo':'Valle de Bravo','valle de bravo off road':'Aodes'},F=['ant','p','teo','r','uant','up','uteo','ur'];
   const R=d.rows.map(x=>{const l=String(x.n||'').toLowerCase().trim(),o={n:NM[l]||l.replace(/(^|\s)\S/g,c=>c.toUpperCase()),off:l==='valle de bravo off road'};F.forEach(k=>o[k]=+x[k]||0);return o});
   const main=R.filter(x=>!x.off).sort((a,b)=>b.r-a.r||b.ur-a.ur),off=R.filter(x=>x.off);
   const sum=(L,n)=>{const o={n:n,tot:1};F.forEach(k=>o[k]=L.reduce((s,x)=>s+x[k],0));return o};
   const T=sum(main,'Total'),G=sum(main.concat(off),'Gran total'),top=main.length?main[0].r:0;
-  const k=v=>Math.round(v/1000).toLocaleString('es-MX'),sg=v=>{const n=Math.round(v/1000);return n>0?'+'+n.toLocaleString('es-MX'):n<0?'−'+Math.abs(n).toLocaleString('es-MX'):'0'};
+  const mx=v=>'$'+Math.round(v).toLocaleString('es-MX'),k=v=>Math.round(v/1000).toLocaleString('es-MX'),sg=v=>{const n=Math.round(v/1000);return n>0?'+'+n.toLocaleString('es-MX'):n<0?'−'+Math.abs(n).toLocaleString('es-MX'):'0'};
   const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–',u=v=>Math.round(v*10)/10;
   const ok=x=>x.r>=x.teo,uok=x=>x.ur>=x.uteo;
   const C=(v,cls)=>'<td'+(cls?' class="'+cls+'"':'')+'>'+v+'</td>';
   const COLS={
-    res:{h:['Real','% meta','Vs hoy','Al 1º'],sub:'Pesos en miles',f:(x,i)=>[C(k(x.r),'rkB'),C(pc(x.r,x.p),ok(x)?'rkG':'rkR'),C(sg(x.r-x.teo),ok(x)?'rkG':'rkR'),C(x.tot||x.off?'':i?'−'+k(top-x.r):'Líder','rkM')]},
-    pes:{h:['Dic 25','Meta','Teórico','Real','Vs teór.'],sub:'Pesos en miles',f:x=>[C(k(x.ant),'rkM'),C(k(x.p)),C(k(x.teo)),C(k(x.r),'rkB'),C(sg(x.r-x.teo),ok(x)?'rkG':'rkR')]},
-    mot:{h:['Dic 25','Meta','Teór.','Real','Dif.','Prom.'],sub:'Motos · promedio en miles',f:x=>[C(x.uant,'rkM'),C(x.up),C(u(x.uteo)),C(x.ur,'rkB'),C(x.ur-x.up,x.ur>=x.up?'rkG':'rkR'),C(x.ur?'$'+k(x.r/x.ur):'–','rkM')]},
-    pct:{h:['$ vs 2025','$ vs meta','Motos vs 2025','Motos vs meta'],sub:'Real 2026 contra 2025 y contra la meta',f:x=>[C(pc(x.r,x.ant)),C(pc(x.r,x.p),ok(x)?'rkG':'rkR'),C(pc(x.ur,x.uant)),C(pc(x.ur,x.up),uok(x)?'rkG':'rkR')]}};
+    res:{h:['Real venta','Ppto venta','Ventaja líder'],sub:'Ventaja líder en miles',f:(x,i)=>[C(mx(x.r),'rkB'),C(mx(x.p)),C(x.tot||x.off?'':i?k(top-x.r):'–','rkM')]},
+    pes:{h:['Dic 25','Ppto','Teórico','Real','Vs teór.'],sub:'Pesos en miles',f:x=>[C(k(x.ant),'rkM'),C(k(x.p)),C(k(x.teo)),C(k(x.r),'rkB'),C(sg(x.r-x.teo),ok(x)?'rkG':'rkR')]},
+    mot:{h:['Dic 25','Ppto','Teór.','Real','Dif.','Prom.'],sub:'Motos · precio promedio en miles',f:x=>[C(x.uant,'rkM'),C(x.up),C(u(x.uteo)),C(x.ur,'rkB'),C(x.ur-x.up,x.ur>=x.up?'rkG':'rkR'),C(x.ur?'$'+k(x.r/x.ur):'–','rkM')]},
+    pct:{h:['$ vs 2025','$ vs ppto','Motos vs 2025','Motos vs ppto'],sub:'Real 2026 contra 2025 y contra el ppto',f:x=>[C(pc(x.r,x.ant)),C(pc(x.r,x.p),ok(x)?'rkG':'rkR'),C(pc(x.ur,x.uant)),C(pc(x.ur,x.up),uok(x)?'rkG':'rkR')]}};
   const t=COLS[RK.t]?RK.t:'res',Q=COLS[t],MED=['#d9a400','#9aa6b0','#c27c3e'];
   const tr=(x,i,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td class="rkN">'+(i>=0?'<i'+(i<3?' style="background:'+MED[i]+';color:#fff"':'')+'>'+(i+1)+'</i>':'')+'</td><td class="rkA">'+esc(x.n)+'</td>'+Q.f(x,i).join('')+'</tr>';
+  const cg='<colgroup><col style="width:24px">'+(t==='res'?'<col style="width:29%"><col style="width:25%"><col style="width:28%"><col>':'<col style="width:29%"><col span="'+Q.h.length+'">')+'</colgroup>';
+  const tb=(rows,hd)=>'<table class="rkt'+(t==='res'?'':' rks2')+'">'+cg+(hd?'<thead><tr><th></th><th class="rkA">Agencia</th>'+Q.h.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>':'')+'<tbody>'+rows+'</tbody></table>';
   const fe=isNaN(f)?'':f.getDate()+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][f.getMonth()];
-  const TABS=[['res','Resumen'],['pes','Pesos'],['mot','Motos'],['pct','%']];
-  w.innerHTML='<div class="rkf">'+TABS.map(x=>'<button data-rkt="'+x[0]+'"'+(x[0]===t?' class="on"':'')+'>'+x[1]+'</button>').join('')+'</div>'
-    +'<div class="rkc"><div class="rkhd"><b>Avance de venta vs meta</b><span>'+fe+'</span></div>'
-    +'<div class="rkk"><span><b>'+d.trans+'</b> de '+d.hab+' días</span><span><b>'+pc(d.trans,d.hab)+'</b> del mes</span><span>Faltan <b>'+Math.max(0,d.hab-d.trans)+'</b></span></div>'
-    +'<table class="rkt"><thead><tr><th></th><th class="rkA">Agencia</th>'+Q.h.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'
-    +main.map((x,i)=>tr(x,i)).join('')+tr(T,-1,'rkT')+off.map(x=>tr(x,-1,'rkO')).join('')+tr(G,-1,'rkT')
-    +'</tbody></table><div class="rksb">'+Q.sub+'</div></div>';
-  w.onclick=e=>{const b=e.target.closest&&e.target.closest('[data-rkt]');if(!b)return;RK.t=b.dataset.rkt;try{localStorage.setItem('crm-rkt',RK.t)}catch(x){}rkPaint()};
+  const OPT=[['res','Ventas'],['pes','Más pesos'],['mot','Motos'],['pct','Porcentajes']];
+  w.innerHTML='<div class="rkc"><div class="rkhd"><b>Avance de venta vs ppto</b><label class="rksel"><select id="rksel" aria-label="Filtro">'+OPT.map(x=>'<option value="'+x[0]+'"'+(x[0]===t?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><i>▾</i></label></div>'
+    +'<div class="rkk"><div><b>'+Math.max(0,d.hab-d.trans)+'</b><span>días para el cierre</span></div><div><b>'+pc(d.trans,d.hab)+'</b><span>avance del mes</span></div><div><b>'+fe+'</b><span>'+d.trans+' de '+d.hab+' días</span></div></div>'
+    +tb(main.map((x,i)=>tr(x,i)).join('')+tr(T,-1,'rkT'),1)+'</div>'
+    +'<div class="rkc" style="margin-top:10px">'+tb(off.map(x=>tr(x,-1)).join('')+tr(G,-1,'rkT'),1)+'<div class="rksb">'+Q.sub+'</div></div>';
+  const se=document.getElementById('rksel');if(se)se.onchange=()=>{RK.t=se.value;try{localStorage.setItem('crm-rkt',RK.t)}catch(x){}rkPaint()};
 }
 function rkView(){
   const m=document.getElementById('menu');
-  if(!document.getElementById('rkcss2')){const st=document.createElement('style');st.id='rkcss2';st.textContent='.rkf{display:flex;gap:6px;margin:0 0 10px}.rkf button{flex:1;border:1px solid var(--ln);background:var(--card);color:var(--mu);border-radius:999px;padding:8px 0;font-size:14px;font-weight:700;cursor:pointer}.rkf button.on{background:var(--tx);color:var(--card);border-color:var(--tx)}.rkc{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px 8px 8px}.rkhd{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}.rkhd b{font-size:15px}.rkhd span{font-size:13px;color:var(--mu);font-weight:700}.rkk{display:flex;gap:6px;margin:8px 4px 10px;flex-wrap:wrap}.rkk span{background:var(--soft);border-radius:8px;padding:4px 8px;font-size:12px;color:var(--mu)}.rkk b{color:var(--tx)}.rkt{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.rkt th{font-size:10.5px;color:var(--mu);font-weight:700;text-align:right;padding:4px 3px 6px;line-height:1.15;vertical-align:bottom}.rkt td{text-align:right;padding:7px 3px;border-top:1px solid var(--ln);white-space:nowrap}.rkt .rkA{text-align:left;font-weight:700;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}.rkt .rkN{width:24px;padding-left:0;padding-right:2px;text-align:center}.rkN i{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:800;background:var(--soft);color:var(--mu)}.rkB{font-weight:800}.rkM{color:var(--mu)}.rkG{color:#1f7a4d;font-weight:700}.rkR{color:#c2372b;font-weight:700}.rkT td{background:var(--soft);font-weight:800}.rkO td{border-top:8px solid var(--card)}.rksb{font-size:11px;color:var(--mu);text-align:right;padding:6px 4px 0}';document.head.appendChild(st)}
+  if(!document.getElementById('rkcss3')){const st=document.createElement('style');st.id='rkcss3';st.textContent='.rkc{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px 8px 8px}.rkhd{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 4px}.rkhd b{font-size:15px}.rksel{position:relative;display:inline-flex;align-items:center}.rksel select{appearance:none;-webkit-appearance:none;border:1px solid var(--ln);background:var(--soft);color:var(--tx);border-radius:999px;padding:6px 26px 6px 12px;font-size:13px;font-weight:700;font-family:inherit}.rksel i{position:absolute;right:10px;font-style:normal;font-size:11px;color:var(--mu);pointer-events:none}.rkk{display:flex;gap:6px;margin:10px 2px 10px}.rkk div{flex:1;background:var(--soft);border-radius:10px;padding:7px 8px;text-align:center}.rkk b{display:block;font-size:20px;line-height:1.1}.rkk span{display:block;font-size:11px;color:var(--mu);margin-top:2px}.rkk div:first-child{background:#c2372b}.rkk div:first-child b,.rkk div:first-child span{color:#fff}.rkt{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.rkt th{font-size:10.5px;color:var(--mu);font-weight:700;text-align:right;padding:4px 3px 6px;line-height:1.15;vertical-align:bottom}.rkt td{text-align:right;padding:7px 3px;border-top:1px solid var(--ln);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rkt .rkA{text-align:left;font-weight:700}.rkt .rkN{padding-left:0;padding-right:2px;text-align:center}.rkN i{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:800;background:var(--soft);color:var(--mu)}.rks2{font-size:12px}.rks2 td{padding:7px 2px}.rkB{font-weight:800}.rkM{color:var(--mu)}.rkG{color:#1f7a4d;font-weight:700}.rkR{color:#c2372b;font-weight:700}.rkT td{background:var(--soft);font-weight:800}.rksb{font-size:11px;color:var(--mu);text-align:right;padding:6px 4px 0}';document.head.appendChild(st)}
   m.innerHTML='<div class="in"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b style="margin-left:8px">Ranking</b></div><div id="rkw"></div></div>';
   m.style.display='block';m.scrollTop=0;RK.err=0;
   if(!RK.d)try{RK.d=JSON.parse(localStorage.getItem('crm-rank')||'null')}catch(e){}
