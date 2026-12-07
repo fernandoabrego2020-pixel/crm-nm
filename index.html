@@ -2304,7 +2304,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v338';
+const APPV='v339';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4089,7 +4089,10 @@ function catdRows(){
   w.innerHTML='<div class="cdn"><b>'+n+'</b> de '+d.m.length+' motos con existencia en '+esc(MSUC[si][1])+'</div>'+ks.map(g=>'<div class="cdg">'+esc(PFG[g]||g)+'</div>'+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>'<button type="button" class="cdr'+(m.e&&m.e[si]?' on':'')+'" data-cd="'+pfSlug(m.n)+'"><span>'+esc(m.n)+(m.p?'<small>'+esc(mxn(m.p))+'</small>':'')+'</span>'+ck+'</button>').join('')).join('')
 }
 /* ---------- v334/v336: Ranking de agencias (avance de venta vs ppto; lo guarda el Ejecutivo al juntar archivos) ---------- */
-const RK={d:null,t:(()=>{try{return localStorage.getItem('crm-rkt')||'res'}catch(e){return 'res'}})()};
+const RK={d:null,pop:0,cols:(()=>{try{return JSON.parse(localStorage.getItem('crm-rkc'))||['r','p']}catch(e){return ['r','p']}})()};
+// [clave, nombre en el filtro, encabezado en la tabla, 0=pesos 1=motos, va en pesos]
+const RKCOL=[['r','Real venta','Real venta',0,1],['p','Ppto venta','Ppto venta',0,1],['ant','Venta dic 2025','Dic 2025',0,1],['teo','Avance teórico','Avance teórico',0,1],['falt','Faltante vs avance teórico','Vs teórico',0,1],['pr25','% Real 2026 vs Real 2025','% vs 2025',0],['prp','% Real 2026 vs ppto 2026','% vs ppto',0],['lid','Ventaja líder (miles)','Ventaja líder',0],
+  ['uant','Motos dic 2025','Motos dic 2025',1],['up','Ppto unidades','Ppto motos',1],['uteo','Avance teórico (motos)','Teórico motos',1],['ur','Motos vendidas','Motos',1],['prom','Precio venta promedio','Precio prom.',1,1],['pu25','% motos vs 2025','% motos vs 2025',1],['pup','% motos vs ppto','% motos vs ppto',1],['dif','Diferencia (motos)','Dif. motos',1]];
 function rkPaint(){
   const w=document.getElementById('rkw');if(!w)return;const d0=RK.d;
   if(!d0||!d0.rows){w.innerHTML='<p class="note" style="text-align:center;margin-top:30px">'+(RK.err?'Sin conexión':'Cargando…')+'</p>';return}
@@ -4102,30 +4105,35 @@ function rkPaint(){
   const main=R.filter(x=>!x.off).sort((a,b)=>b.r-a.r||b.ur-a.ur),off=R.filter(x=>x.off);
   const sum=(L,n)=>{const o={n:n,tot:1};F.forEach(k=>o[k]=L.reduce((s,x)=>s+x[k],0));return o};
   const T=sum(main,'Total'),G=sum(main.concat(off),'Gran total'),top=main.length?main[0].r:0;
-  const mx=v=>'$'+Math.round(v).toLocaleString('es-MX'),k=v=>Math.round(v/1000).toLocaleString('es-MX'),sg=v=>{const n=Math.round(v/1000);return n>0?'+'+n.toLocaleString('es-MX'):n<0?'−'+Math.abs(n).toLocaleString('es-MX'):'0'};
-  const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–',u=v=>Math.round(v*10)/10;
-  const ok=x=>x.r>=x.teo,uok=x=>x.ur>=x.uteo;
-  const C=(v,cls)=>'<td'+(cls?' class="'+cls+'"':'')+'>'+v+'</td>';
-  const COLS={
-    res:{h:['Real venta','Ppto venta'],sub:'',f:(x,i)=>[C(mx(x.r),'rkB'),C(mx(x.p))]},
-    pes:{h:['Dic 25','Ppto','Teórico','Real','Vs teór.','Ventaja líder'],sub:'Pesos en miles',f:(x,i)=>[C(k(x.ant),'rkM'),C(k(x.p)),C(k(x.teo)),C(k(x.r),'rkB'),C(sg(x.r-x.teo),ok(x)?'rkG':'rkR'),C(x.tot||x.off?'':i?k(top-x.r):'–','rkM')]},
-    mot:{h:['Dic 25','Ppto','Teór.','Real','Dif.','Prom.'],sub:'Motos · precio promedio en miles',f:x=>[C(x.uant,'rkM'),C(x.up),C(u(x.uteo)),C(x.ur,'rkB'),C(x.ur-x.up,x.ur>=x.up?'rkG':'rkR'),C(x.ur?'$'+k(x.r/x.ur):'–','rkM')]},
-    pct:{h:['$ vs 2025','$ vs ppto','Motos vs 2025','Motos vs ppto'],sub:'Real 2026 contra 2025 y contra el ppto',f:x=>[C(pc(x.r,x.ant)),C(pc(x.r,x.p),ok(x)?'rkG':'rkR'),C(pc(x.ur,x.uant)),C(pc(x.ur,x.up),uok(x)?'rkG':'rkR')]}};
-  const t=COLS[RK.t]?RK.t:'res',Q=COLS[t],MED=['#d9a400','#9aa6b0','#c27c3e'];
-  const tr=(x,i,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td class="rkN">'+(i>=0?'<i'+(i<3?' style="background:'+MED[i]+';color:#fff"':'')+'>'+(i+1)+'</i>':'')+'</td><td class="rkA">'+esc(x.n)+'</td>'+Q.f(x,i).join('')+'</tr>';
-  const cg='<colgroup><col style="width:24px">'+(t==='res'?'<col style="width:38%"><col><col>':'<col style="width:'+(Q.h.length>5?24:29)+'%"><col span="'+Q.h.length+'">')+'</colgroup>';
-  const tb=(rows,hd)=>'<table class="rkt'+(t==='res'?'':' rks2')+'">'+cg+(hd?'<thead><tr><th></th><th class="rkA"></th>'+Q.h.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>':'')+'<tbody>'+rows+'</tbody></table>';
-  const fe=isNaN(f)?'':f.getDate()+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][f.getMonth()];
-  const OPT=[['res','Ventas'],['pes','Más pesos'],['mot','Motos'],['pct','Porcentajes']],av=d.hab?Math.min(100,d.trans/d.hab*100):0;
-  const fx=document.getElementById('rkfx');if(fx)fx.innerHTML='<label class="rkfi'+(t!=='res'?' on':'')+'">'+(t!=='res'?'<span>'+OPT.find(x=>x[0]===t)[1]+'</span>':'')+'<svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><select id="rksel" aria-label="Filtro">'+OPT.map(x=>'<option value="'+x[0]+'"'+(x[0]===t?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>';
+  let sel=RK.cols.filter(c=>RKCOL.some(x=>x[0]===c));if(!sel.length)sel=['r'];
+  const cols=RKCOL.filter(x=>sel.includes(x[0])),n=cols.length,mil=n>2;
+  const $$=v=>mil?Math.round(v/1000).toLocaleString('es-MX'):'$'+Math.round(v).toLocaleString('es-MX');
+  const sg=v=>{const m=mil?Math.round(v/1000):Math.round(v),z=Math.abs(m).toLocaleString('es-MX');return m>0?'+'+(mil?'':'$')+z:m<0?'−'+(mil?'':'$')+z:'0'};
+  const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–',gr=b=>b?'rkG':'rkR';
+  const V={ant:x=>[$$(x.ant),'rkM'],p:x=>[$$(x.p)],teo:x=>[$$(x.teo)],r:x=>[$$(x.r),'rkB'],falt:x=>[sg(x.r-x.teo),gr(x.r>=x.teo)],
+    pr25:x=>[pc(x.r,x.ant)],prp:x=>[pc(x.r,x.p),gr(x.r>=x.teo)],uant:x=>[x.uant,'rkM'],up:x=>[x.up],uteo:x=>[Math.round(x.uteo*10)/10],ur:x=>[x.ur,sel.includes('r')?'':'rkB'],
+    prom:x=>[x.ur?$$(x.r/x.ur):'–'],pu25:x=>[pc(x.ur,x.uant)],pup:x=>[pc(x.ur,x.up),gr(x.ur>=x.uteo)],dif:x=>[x.ur-x.up,gr(x.ur>=x.up)],
+    lid:(x,i)=>[x.tot||x.off?'':i?Math.round((top-x.r)/1000).toLocaleString('es-MX'):'–','rkM']};
+  const MED=['#d9a400','#9aa6b0','#c27c3e'];
+  const tr=(x,i,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td class="rkN">'+(i>=0?'<i'+(i<3?' style="background:'+MED[i]+';color:#fff"':'')+'>'+(i+1)+'</i>':'')+'</td><td class="rkA">'+esc(x.n)+'</td>'+cols.map(c=>{const v=V[c[0]](x,i);return '<td'+(v[1]?' class="'+v[1]+'"':'')+'>'+v[0]+'</td>'}).join('')+'</tr>';
+  const nw=n<=2?38:n<=4?30:24,mw=n>7?(130+n*46)+'px':'0';
+  const cg='<colgroup><col style="width:24px"><col style="width:'+nw+'%">'+cols.map(()=>'<col>').join('')+'</colgroup>';
+  const tb=(rows,hd)=>'<div class="rkx"><table class="rkt'+(n>3?' rks2':'')+(n>5?' rks3':'')+'" style="min-width:'+mw+'">'+cg+(hd?'<thead><tr><th></th><th class="rkA"></th>'+cols.map(c=>'<th>'+c[2]+'</th>').join('')+'</tr></thead>':'')+'<tbody>'+rows+'</tbody></table></div>';
+  const av=d.hab?Math.min(100,d.trans/d.hab*100):0,dflt=sel.join()==='p,r'||sel.join()==='r,p';
+  const fx=document.getElementById('rkfx');
+  if(fx){fx.innerHTML='<button class="rkfi'+(dflt?'':' on')+'" id="rkfb" aria-label="Filtro"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>'
+    +'<div class="rkpop" id="rkpop"'+(RK.pop?'':' hidden')+'>'+[['Pesos',0],['Motos',1]].map(g=>'<div class="rkpg">'+g[0]+'</div>'+RKCOL.filter(x=>x[3]===g[1]).map(x=>'<label><input type="checkbox" value="'+x[0]+'"'+(sel.includes(x[0])?' checked':'')+'><span>'+x[1]+'</span></label>').join('')).join('')+'</div>';
+    document.getElementById('rkfb').onclick=e=>{e.stopPropagation();RK.pop=!RK.pop;document.getElementById('rkpop').hidden=!RK.pop};
+    const pp=document.getElementById('rkpop');pp.onclick=e=>e.stopPropagation();
+    pp.onchange=()=>{RK.cols=[...pp.querySelectorAll('input:checked')].map(x=>x.value);try{localStorage.setItem('crm-rkc',JSON.stringify(RK.cols))}catch(e){}rkPaint()};}
   w.innerHTML='<div class="rkav"><div class="rkln"><i style="width:'+av.toFixed(1)+'%"></i></div><div class="rklt"><span>Mes al '+pc(d.trans,d.hab)+'</span><span>Faltan '+Math.max(0,d.hab-d.trans)+' días</span></div></div>'
     +'<div class="rkc">'+tb(main.map((x,i)=>tr(x,i)).join('')+tr(T,-1,'rkT'),1)+'</div>'
-    +'<div class="rkc" style="margin-top:10px">'+tb(off.map(x=>tr(x,-1)).join('')+tr(G,-1,'rkT'),t!=='res')+(Q.sub?'<div class="rksb">'+Q.sub+'</div>':'')+'</div>';
-  const se=document.getElementById('rksel');if(se)se.onchange=()=>{RK.t=se.value;try{localStorage.setItem('crm-rkt',RK.t)}catch(x){}rkPaint()};
+    +'<div class="rkc" style="margin-top:10px">'+tb(off.map(x=>tr(x,-1)).join('')+tr(G,-1,'rkT'),!dflt)+(mil&&cols.some(c=>c[4])?'<div class="rksb">Pesos en miles</div>':'')+'</div>';
 }
+document.addEventListener('click',()=>{if(RK.pop){RK.pop=0;const p=document.getElementById('rkpop');if(p)p.hidden=true}});
 function rkView(){
   const m=document.getElementById('menu');
-  if(!document.getElementById('rkcss4')){const st=document.createElement('style');st.id='rkcss4';st.textContent='.rkc{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:4px 8px}.rkfi{position:relative;display:inline-flex;align-items:center;gap:6px;color:var(--mu);font-size:12px;font-weight:700}.rkfi svg{width:22px;height:22px;stroke:var(--mu);fill:none;stroke-width:2;stroke-linecap:round;opacity:.7}.rkfi.on svg{stroke:var(--tx);opacity:1}.rkfi select{position:absolute;inset:-8px;opacity:0;font-size:16px;cursor:pointer}.rkav{margin:2px 4px 12px}.rkln{height:4px;border-radius:2px;background:var(--ln);overflow:hidden}.rkln i{display:block;height:100%;background:var(--tx);border-radius:2px}.rklt{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);margin-top:5px}.rkt{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.rkt th{font-size:10.5px;color:var(--mu);font-weight:700;text-align:right;padding:8px 3px 6px;line-height:1.15;vertical-align:bottom}.rkt td{text-align:right;padding:9px 3px;border-top:1px solid var(--ln);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rkt tbody tr:first-child td{border-top:0}.rkt thead+tbody tr:first-child td{border-top:1px solid var(--ln)}.rkt .rkA{text-align:left;font-weight:700}.rkt .rkN{padding-left:0;padding-right:2px;text-align:center}.rkN i{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:800;background:var(--soft);color:var(--mu)}.rks2{font-size:12px}.rks2 td,.rks2 th{padding-left:1px;padding-right:1px}.rks2 td{padding-top:8px;padding-bottom:8px}.rkB{font-weight:800}.rkM{color:var(--mu)}.rkG{color:#1f7a4d;font-weight:700}.rkR{color:#c2372b;font-weight:700}.rkT td{background:var(--soft);font-weight:800}.rksb{font-size:11px;color:var(--mu);text-align:right;padding:6px 4px}';document.head.appendChild(st)}
+  if(!document.getElementById('rkcss5')){const st=document.createElement('style');st.id='rkcss5';st.textContent='.rkc{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:4px 8px}.rkfi{border:0;background:none;padding:6px;cursor:pointer;display:flex}.rkfi svg{width:22px;height:22px;stroke:var(--mu);fill:none;stroke-width:2;stroke-linecap:round;opacity:.7}.rkfi.on svg{stroke:var(--tx);opacity:1}#rkfx{position:relative}.rkpop{position:absolute;right:0;top:40px;z-index:30;width:260px;max-height:62vh;overflow:auto;background:var(--card);border:1px solid var(--ln);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px 0}.rkpop[hidden]{display:none}.rkpg{font-size:11px;font-weight:800;color:var(--mu);letter-spacing:.06em;text-transform:uppercase;padding:8px 14px 4px}.rkpop label{display:flex;align-items:center;gap:10px;padding:9px 14px;font-size:14px;cursor:pointer}.rkpop input{width:18px;height:18px;accent-color:var(--tx);margin:0}.rkx{overflow-x:auto}.rkav{margin:2px 4px 12px}.rkln{height:4px;border-radius:2px;background:var(--ln);overflow:hidden}.rkln i{display:block;height:100%;background:var(--tx);border-radius:2px}.rklt{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);margin-top:5px}.rkt{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.rkt th{font-size:10.5px;color:var(--mu);font-weight:700;text-align:right;padding:8px 3px 6px;line-height:1.15;vertical-align:bottom}.rkt td{text-align:right;padding:9px 3px;border-top:1px solid var(--ln);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rkt tbody tr:first-child td{border-top:0}.rkt thead+tbody tr:first-child td{border-top:1px solid var(--ln)}.rkt .rkA{text-align:left;font-weight:700}.rkt .rkN{padding-left:0;padding-right:2px;text-align:center}.rkN i{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:800;background:var(--soft);color:var(--mu)}.rks2{font-size:12px}.rks3{font-size:11px}.rks3 th{font-size:9.5px}.rks2 td,.rks2 th{padding-left:1px;padding-right:1px}.rks2 td{padding-top:8px;padding-bottom:8px}.rkB{font-weight:800}.rkM{color:var(--mu)}.rkG{color:#1f7a4d;font-weight:700}.rkR{color:#c2372b;font-weight:700}.rkT td{background:var(--soft);font-weight:800}.rksb{font-size:11px;color:var(--mu);text-align:right;padding:6px 4px}';document.head.appendChild(st)}
   m.innerHTML='<div class="in"><div class="mh2" style="justify-content:space-between"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="rkfx"></span></div><div id="rkw"></div></div>';
   m.style.display='block';m.scrollTop=0;RK.err=0;
   if(!RK.d)try{RK.d=JSON.parse(localStorage.getItem('crm-rank')||'null')}catch(e){}
