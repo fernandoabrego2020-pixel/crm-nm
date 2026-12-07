@@ -2304,7 +2304,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v334';
+const APPV='v335';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4100,8 +4100,12 @@ function rkPaint(){
   const w=document.getElementById('rkw');if(!w)return;const d=RK.d;
   if(!d||!d.rows){w.innerHTML='<p class="note" style="text-align:center;margin-top:30px">'+(RK.err?'Sin conexión':'Cargando…')+'</p>';return}
   const L=rkRows(d),mx=v=>'$'+Math.round(v).toLocaleString('es-MX'),mil=v=>v>=1000?Math.round(v/1000)+' mil':mx(v);
-  const hoy=d.hab?Math.min(100,d.trans/d.hab*100):0,f=new Date((d.fecha||'')+'T12:00:00');
-  const fe=isNaN(f)?'':f.getDate()+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][f.getMonth()];
+  const f=new Date((d.fecha||'')+'T12:00:00');
+  if(!isNaN(f)){const y=f.getFullYear(),mo=f.getMonth(),FE={'0-1':1,'4-1':1,'8-16':1,'11-25':1},hb=fin=>{let n=0;for(let i=1;i<=fin;i++){const w=new Date(y,mo,i).getDay();if(w&&!FE[mo+'-'+i])n++}return n};
+    const ay=new Date(Date.now()-864e5),hab=hb(new Date(y,mo+1,0).getDate()),tr=(ay.getFullYear()===y&&ay.getMonth()===mo)?hb(ay.getDate()):(ay<f?0:hab);
+    if(hab){d.hab=hab;d.trans=tr;(d.rows||[]).forEach(x=>x.teo=(Number(x.p)||0)*tr/hab)}}
+  const hoy=d.hab?Math.min(100,d.trans/d.hab*100):0;
+  const td=new Date(),fe=td.getDate()+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][td.getMonth()];
   const top=L.length?L[0].r:0,MED=['#d9a400','#9aa6b0','#c27c3e'];
   const bar=x=>{if(!x.p)return '';const v=Math.min(100,x.r/x.p*100),ok=x.r>=x.teo;return '<div class="rkb"><i style="width:'+v.toFixed(1)+'%;background:'+(ok?'var(--g8)':'var(--late)')+'"></i><u style="left:'+hoy.toFixed(1)+'%"></u></div>'};
   const row=(x,i)=>'<div class="rkr"><i class="rkn" style="'+(i<3?'background:'+MED[i]+';color:#fff':'')+'">'+(i+1)+'</i><div class="rkm"><div class="rkt"><b>'+esc(x.n)+'</b><span>'+mx(x.r)+'</span></div>'+bar(x)+'<div class="rks"><span>'+x.ur+(x.ur===1?' moto':' motos')+'</span><span>'+(i&&top>x.r?'−'+mil(top-x.r):i?'':'Líder')+'</span></div></div></div>';

@@ -9,6 +9,10 @@ on:
         description: "Juntar aunque no haya Repventas nuevos"
         type: boolean
         default: false
+      solo_ranking:
+        description: "Solo actualizar el Ranking con el maestro actual"
+        type: boolean
+        default: false
 permissions:
   contents: read
   id-token: write
@@ -29,3 +33,4 @@ jobs:
         env:
           EJECUTIVO_CLAVE: ${{ secrets.EJECUTIVO_CLAVE }}
           FORZAR: ${{ inputs.forzar }}
+          SOLO_RANKING: ${{ inputs.solo_ranking }}

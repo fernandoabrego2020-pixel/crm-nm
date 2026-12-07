@@ -62,6 +62,11 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
 }
 (async () => {
   const forzar = process.env.FORZAR === "true";
+  if (process.env.SOLO_RANKING === "true") {   // solo vuelve a sacar el ranking del maestro que ya está en el CRM
+    const m = await bajar("maestro"); if (!m) throw new Error("no se pudo bajar el maestro");
+    const g = await E.generar(JSZip, m.u8); await api("rank_set", { data: E.ranking(g.app) });
+    console.log("Ranking al día con " + m.nombre); return;
+  }
   const info = (await api("trep_info", { sucs: ["maestro"].concat(SUCS) })).info || {};
   const fm = info.maestro && info.maestro.fecha ? String(info.maestro.fecha) : "";
   const nuevos = SUCS.filter((k) => info[k] && info[k].fecha && String(info[k].fecha) > fm);
