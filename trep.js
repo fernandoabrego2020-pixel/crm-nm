@@ -1594,7 +1594,7 @@ function juntar(el, cfg) {
   const ejDb = () => new Promise((ok, no) => { try { const q = indexedDB.open(EJ_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("k"); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } });
   const ejGet = async () => { try { const d = await ejDb(); return await new Promise((ok) => { const q = d.transaction("k").objectStore("k").get("key"); q.onsuccess = () => { d.close(); ok(q.result || null); }; q.onerror = () => { d.close(); ok(null); }; }); } catch (e) { return null; } };
   const ejPut = async (v) => { try { const d = await ejDb(); await new Promise((ok) => { const t = d.transaction("k", "readwrite"); t.objectStore("k").put(v, "key"); t.oncomplete = t.onerror = () => { d.close(); ok(); }; }); } catch (e) { /* sin almacenamiento */ } };
-  const ejCargar = () => (root.EJEC ? Promise.resolve(root.EJEC) : new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "ejecutivo.js?v=2"; sc.onload = () => (root.EJEC ? ok(root.EJEC) : mal(new Error("ejecutivo.js"))); sc.onerror = () => mal(new Error("Sin conexión")); document.head.append(sc); }));
+  const ejCargar = () => (root.EJEC ? Promise.resolve(root.EJEC) : new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "ejecutivo.js?v=3"; sc.onload = () => (root.EJEC ? ok(root.EJEC) : mal(new Error("ejecutivo.js"))); sc.onerror = () => mal(new Error("Sin conexión")); document.head.append(sc); }));
   const ejActual = async () => new Uint8Array(await (await fetch("conciliacion/data.enc?t=" + Date.now(), { cache: "no-store" })).arrayBuffer());
   async function ejecutivo(u8) {
     S.ej = { u8, msg: "Actualizando Ejecutivo…" }; pintar();

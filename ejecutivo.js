@@ -257,7 +257,7 @@
   /* ---------------- ranking de agencias (sin cifrar: solo venta del mes, para el botón Ranking del CRM) ---------------- */
   function ranking(app) {
     const a = app && app.avance; if (!a || !a.mes) return null;
-    const R = (x) => Math.round(Number(x) || 0);
+    const R = (x) => Math.round((Number(x) || 0) * 100) / 100;   // con centavos: el reporte suma sin redondear
     return { v: 1, at: Date.now(), fecha: a.fecha, hab: a.habiles, trans: a.trans,
       rows: a.mes.map((x) => ({ n: x.n, ant: R(x.ant), p: R(x.p), teo: R(x.teo), r: R(x.r), uant: R(x.uant), up: R(x.up), uteo: Math.round((Number(x.uteo) || 0) * 10) / 10, ur: R(x.ur) })) };
   }
