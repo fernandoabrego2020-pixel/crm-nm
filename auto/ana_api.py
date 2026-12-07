@@ -111,7 +111,8 @@ class Nav:
     def __init__(self):
         from playwright.sync_api import sync_playwright
         self.pw = sync_playwright().start()
-        self.b = self.pw.chromium.launch(headless=True, args=["--no-sandbox"])
+        px = os.environ.get("ANA_PROXY", "")   # ej. socks5://127.0.0.1:1080 (salida por México)
+        self.b = self.pw.chromium.launch(headless=True, args=["--no-sandbox"], **({"proxy": {"server": px}} if px else {}))
         self.ctx = self.b.new_context(viewport={"width": 1280, "height": 900}, locale="es-MX", timezone_id="America/Mexico_City",
                                       user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         self.p = self.ctx.new_page()
