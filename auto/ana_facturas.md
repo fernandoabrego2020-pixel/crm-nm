@@ -5,7 +5,7 @@ PERMISO: el mensaje que te llama trae una línea `JOB=...`. Ese es tu permiso pa
 
 1) Prepara (cada comando por separado):
    python -m pip install -q playwright
-   python -m playwright install --with-deps chromium
+   python -m playwright install chromium
    python auto/web.py start
 2) `python auto/crm.py JOB pend` → tickets por facturar (`t`). Si viene vacía, termina con «Sin tickets pendientes».
 3) Para cada ticket, de uno en uno:
