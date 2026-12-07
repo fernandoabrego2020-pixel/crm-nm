@@ -1715,7 +1715,14 @@ function facturas(el, cfg) {
   const yo = {}; el._trp = yo;
   const fechaTxt = (s) => { if (!s) return ""; const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.getDate() + " " + MESES[d.getMonth()]; };
   const bajar = (nombre, u8, mime) => { const url = URL.createObjectURL(new Blob([u8], { type: mime || "application/octet-stream" })); const a = h("a", { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
-  async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.robot = r.robot || 0; } } catch (e) { /* sin conexión */ } pintar(); }
+  const abierto = (x) => x.estado === "pendiente" || x.estado === "reintentar" || x.estado === "procesando";
+  async function conectar() {
+    const tok = (prompt("Pega el código de Ana") || "").trim(); if (!tok) return;
+    const r = await cfg.api("tfac_robot_tok", { tok }).catch(() => null);
+    alert(r && r.ok ? "Listo, Ana conectada." : "Ese código no sirvió.");
+    cargarLista();
+  }
+  async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.robot = r.robot || 0; S.conectar = !!r.conectar; } } catch (e) { /* sin conexión */ } pintar(); }
   const jpg = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(im.src); ok(c.toDataURL("image/jpeg", 0.8).split(",")[1]); }; im.onerror = no; im.src = URL.createObjectURL(f); });
   async function subir(fs) {
     if (!fs.length || S.sube) return; let ok = 0; S.err = "";
@@ -1778,7 +1785,7 @@ function facturas(el, cfg) {
   }
   async function quitar(id) { if (!confirm("¿Quitar este ticket?")) return; await cfg.api("tfac_borrar", { id }).catch(() => null); cargarLista(); }
   async function reporte() {
-    let lista = S.t.filter((x) => !x.reporte && x.estado !== "pendiente" && x.estado !== "reintentar"), marca = true;
+    let lista = S.t.filter((x) => !x.reporte && !abierto(x)), marca = true;
     if (!lista.length) { const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0)); lista = S.t.filter((x) => x.reporte && x.reporte === ult); marca = false; }
     if (!lista.length) return;
     S.ocupado = "Armando reporte…"; pintar();
@@ -1822,7 +1829,7 @@ function facturas(el, cfg) {
   }
   function pintar() {
     if (el._trp !== yo) return;
-    const nuevos = S.t.filter((x) => !x.reporte), listos = nuevos.filter((x) => x.estado !== "pendiente" && x.estado !== "reintentar");
+    const nuevos = S.t.filter((x) => !x.reporte), listos = nuevos.filter((x) => !abierto(x));
     const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0));
     const fi = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (e) => e.target.files.length && subir([...e.target.files]) });
     const n = nuevos.length;
@@ -1845,7 +1852,7 @@ function facturas(el, cfg) {
       ? (x.pdf || x.xml ? [h("small", { style: "margin:0;color:#1f9d55;font-weight:700" }, "✓"), x.pdf ? mini("PDF", () => archivoDe(x.id, "pdf")) : null, x.xml ? mini("XML", () => archivoDe(x.id, "xml")) : null]
         : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "✓ En camino")])
       : x.estado === "no" ? [h("small", { style: "margin:0;color:#c2372b;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
-      : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "En fila")];
+      : [h("small", { style: "margin:0;color:var(--trp-mu)" }, x.estado === "procesando" ? "Facturando…" : "En fila")];
     const conQuitar = (x, partes) => (x.estado === "pendiente" || !x.foto ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Quitar", style: "min-height:36px;font-size:20px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => quitar(x.id) }, "×")]) : partes);
     const filas = nuevos.map((x) => h("div", { class: "it", style: "min-height:52px;padding:6px 0 6px 4px;cursor:default;gap:6px" },
       h("span", { class: "tx1", style: x.foto ? "cursor:pointer" : null, onclick: () => x.foto && archivoDe(x.id, "foto") },
@@ -1859,7 +1866,8 @@ function facturas(el, cfg) {
       filas.length ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
-      robot));
+      robot,
+      S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
   }
   pintar(); cargarLista();
   return { estado: () => S };
