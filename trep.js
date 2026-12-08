@@ -57,7 +57,7 @@ function clasificarBanco(concepto, importe) {
 const MS_DIA = 86400000;
 function money(s) {
   if (typeof s === "number") return s;
-  const t = String(s ?? "").replace(/\$/g, "").replace(/,/g, "").trim();
+  const t = String(s ?? "").replace(/\$/g, "").replace(/,/g, "").replace(/\s+/g, "").replace(/^\((.*)\)$/, "-$1");   // «-$ 4,950.00» y «($4,950.00)» = negativo
   return t === "" ? NaN : Number(t);
 }
 function toNum(v) { return typeof v === "number" ? v : (v === null || v === undefined || String(v).trim() === "" ? NaN : Number(String(v).trim())); }
@@ -128,7 +128,14 @@ function leerUtilidad(rows) {
 function ligarNC(df) {
   const tk = df.filter((r) => r.doc === "Tickets");
   const key = (x) => String(x ?? "nan").toUpperCase().trim();
-  for (const n of df.filter((r) => r.doc === "Notas de Crédito")) {
+  // NC cancelada: el export de SICAR la lista dos veces (en positivo y en negativo); las dos se anulan y no se ligan
+  const ncs = df.filter((r) => r.doc === "Notas de Crédito");
+  for (const m of ncs) {
+    if (!(m.venta < 0) || m.cancelada) continue;
+    const p = ncs.find((x) => !x.cancelada && x !== m && x.venta > 0 && String(x.folio) === String(m.folio) && Math.abs(x.venta + m.venta) < 0.5);
+    m.cancelada = true; if (p) p.cancelada = true;
+  }
+  for (const n of ncs.filter((r) => !r.cancelada)) {
     const c = tk.filter((t) => key(t.cliente) === key(n.cliente) && t.fecha <= n.fecha.getTime() + 7 * MS_DIA
                               && t.fecha >= n.fecha.getTime() - 90 * MS_DIA && t.venta >= n.venta - .5);
     if (c.length) {
@@ -183,7 +190,14 @@ function leerOrden(xml) {
 function ligarNC(df) {
   const tk = df.filter((r) => r.doc === "Tickets");
   const key = (x) => String(x ?? "nan").toUpperCase().trim();
-  for (const n of df.filter((r) => r.doc === "Notas de Crédito")) {
+  // NC cancelada: el export de SICAR la lista dos veces (en positivo y en negativo); las dos se anulan y no se ligan
+  const ncs = df.filter((r) => r.doc === "Notas de Crédito");
+  for (const m of ncs) {
+    if (!(m.venta < 0) || m.cancelada) continue;
+    const p = ncs.find((x) => !x.cancelada && x !== m && x.venta > 0 && String(x.folio) === String(m.folio) && Math.abs(x.venta + m.venta) < 0.5);
+    m.cancelada = true; if (p) p.cancelada = true;
+  }
+  for (const n of ncs.filter((r) => !r.cancelada)) {
     const c = tk.filter((t) => key(t.cliente) === key(n.cliente) && t.fecha <= n.fecha.getTime() + 7 * MS_DIA
                               && t.fecha >= n.fecha.getTime() - 90 * MS_DIA && t.venta >= n.venta - .5);
     if (c.length) {
@@ -275,7 +289,7 @@ function calcular(df, tot, inv, cobros, banco, anio) {
   }
   for (const r of df) if ((r.clase === REVISAR_COSTO || r.clase === REVISAR_CERO) && r.fecha.getUTCFullYear() === anio)
     ex.push([r.clase, `Folio ${r.folio}`, `${r.cliente} — ${fmtDia(r.fecha)}`, r.venta]);
-  for (const r of df) if (r.doc === "Notas de Crédito" && r.nc_ticket === null)
+  for (const r of df) if (r.doc === "Notas de Crédito" && r.nc_ticket === null && !r.cancelada)
     ex.push(["NC sin ticket ligado", String(r.folio_f ?? ""), `${r.cliente} — ${fmtDia(r.fecha)}: no se halló ticket del mismo cliente en 90 días`, r.venta]);
   for (const r of inv) if (r.alerta) ex.push(["Inventario: " + r.alerta.toLowerCase(), r.CLAVE.slice(0, 22), r.DESCRIPCION, r.EXIST * r.PRECIO]);
   for (const x of filasCobro) {
@@ -1153,7 +1167,53 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
   return { u8: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }), resumen };
 }
 
-root.TREPM = { adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial };
+/* ---------------- reporte automático con los cortes de SICAR (sin pantalla) ----------------
+ * Hace lo mismo que la pantalla de Tramitar reporte: lo seguro se llena solo y lo demás queda vacío.
+ * «completo» = ningún ticket con algo en amarillo (cliente, artículo, asesor y origen en motos, forma de pago, financiera). */
+const NO_COBRA = ["TRASPASO", "REGALO", "CANCELADO"];
+function respInicial(base, movs) {
+  const resp = {};
+  for (const o of movs) {
+    const s = supuestos(base, o, null), cobra = !NO_COBRA.includes(o.cat);
+    resp[o.id] = { cat: s.cat, art: s.art, cod: s.cod, asesor: null, origen: null, pago: null,
+      cliente: /p[uú]blico en general/i.test(o.cliente) ? "" : o.cliente, nc: o.nc > 0.5 ? o.nc : "",
+      pagos: cobra && !o.pagosSicar ? [{ tipo: "", monto: o.venta }] : [], fin: "", finId: "" };
+  }
+  return resp;
+}
+function faltanDe(base, o, r) {
+  const lleno = (x) => x !== undefined && x !== null && String(x).trim() !== "", cobra = !NO_COBRA.includes(o.cat), moto = o.cat === "MOTO", f = [];
+  if (cobra && o.cat !== "GESTORIA" && !lleno(r.cliente)) f.push("cliente");
+  if (o.preguntas.includes("art") && !lleno(r.art)) f.push("art");
+  if (moto && base.opciones.asesores.length && !lleno(r.asesor)) f.push("asesor");
+  if (cobra && !o.pagosSicar && !(r.pagos || []).some((x) => lleno(x.tipo))) f.push("pago");
+  if (o.preguntas.includes("fin") && !lleno(r.fin)) f.push("fin");
+  if (moto && base.opciones.origenes.length && !lleno(r.origen)) f.push("origen");
+  return f;
+}
+const MES_U = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+function nombreSalida(nombreSuc, movs) { const u = movs[movs.length - 1].fecha; return `REPVENTAS ${String(nombreSuc).toUpperCase()} ${u.getUTCDate()} ${MES_U[u.getUTCMonth()]} ${u.getUTCFullYear()}.xlsx`; }
+function hojaCon(XLSX, u8, re) {
+  const N = root.NM, wb = XLSX.read(u8, { type: "array" });
+  for (const n of wb.SheetNames) { const r = N.hoja2d(XLSX, wb.Sheets[n]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase(); if (re.test(arriba)) return r; }
+  return null;
+}
+async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc) {
+  const N = root.NM, b = leerBase(XLSX, rep), mia = sucursalDe(nombreSuc);
+  if (b.sucursal && mia && b.sucursal !== mia) return { error: "El Repventas es de otra sucursal (" + b.sucursal + ")." };
+  const rv = hojaCon(XLSX, ven, /UTILIDADES POR VENTAS/); if (!rv) return { error: "El archivo de ventas no es «Utilidades por ventas»." };
+  const { df } = N.leerUtilidad(rv); N.ligarNC(df);
+  const ri = ing ? hojaCon(XLSX, ing, /UTILIDADES POR INGRESOS/) : null, mi = ri ? N.leerIngresos(ri) : null;
+  const mal = revisarUtilidad(df, b); if (mal) return { error: mal };
+  const movs = nuevos(df, b, mi); if (!movs.length) return { nada: true, maxFolio: b.maxFolio };
+  const resp = respInicial(b, movs);
+  const faltan = movs.filter((o) => o.preguntas.length).map((o) => ({ folio: o.folio, cat: o.cat, f: faltanDe(b, o, resp[o.id]) })).filter((x) => x.f.length);
+  const u8 = await escribir(JSZip, rep, b, movs, resp);
+  return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio };
+}
+
+root.TREPM = { adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
+  respInicial, faltanDe, nombreSalida, hojaCon, autoArmar };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -1199,6 +1259,8 @@ const CSS = `
 .trp .pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trp .pl i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;background:var(--trp-soft);color:var(--trp-mu)}
 .trp .pl.ok i{background:var(--trp-ac);color:#fff}
+.trp .pl.inc{border:1.5px dashed #d9a400;background:#fff8e1;color:#7a5c00;cursor:pointer}.trp .pl.inc i{background:#f5c400;color:#fff}
+.trp .incb{display:flex;gap:10px;justify-content:flex-end;margin:-4px 0 4px}
 .trp .cb{flex:none;min-width:0;padding:0 2px 0 6px;min-height:56px;border:0;background:none;font:inherit;font-size:16px;font-weight:600;color:var(--trp-ac);cursor:pointer}
 .trp .ls{display:flex;flex-direction:column;background:var(--trp-card);border:1px solid var(--trp-ln);border-radius:14px;overflow:hidden}
 .trp .it{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;padding:10px 14px;border:0;border-top:1px solid var(--trp-ln);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
@@ -1312,7 +1374,7 @@ function montar(el, cfg) {
   async function elegirSicar(files, cual) {
     await trabajar("Cargando…", async () => {
       const XLSX = await cargar("XLSX"); const antes = { df: S.df, dfFecha: S.dfFecha, ing: S.ing };
-      if (cual === "ing") S.ing = null; else { S.df = null; S.cat = null; }
+      if (cual === "ing") { S.ing = null; S.ingAuto = null; } else { S.df = null; S.cat = null; S.dfAuto = null; }
       let otro = null, vino = false;
       const words = files.filter((f) => /\.docx$/i.test(f.name)); if (words.length) await leerOrdenes(words);
       for (const f of files.filter((x) => !/\.docx$/i.test(x.name))) {
@@ -1330,16 +1392,40 @@ function montar(el, cfg) {
       if (cual !== "ing" && !S.df && !vino) { if (otro) throw new Error(otro); throw new Error("Sube «Utilidades por ventas» de SICAR."); }
     });
   }
+  // ---- «Rep ventas incompleto»: lo armó solo el corte de SICAR; le faltan datos (asesor, origen, cliente…) ----
+  async function incDescargar() {
+    await trabajar("Bajando…", async () => {
+      const s2 = suc + "_inc", p0 = await cfg.api("trep_bajar", { suc: s2, i: 0, tam: 6000000 }); if (!p0 || !p0.n) { S.inc = null; throw new Error("Ya no está el incompleto."); }
+      let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc: s2, i, tam: 6000000 })).parte;
+      descargar(p0.nombre, deB64(b));
+    });
+  }
+  // Si ya hay corte de SICAR (el del incompleto, o uno con ventas que el Repventas aún no trae), se carga solo en los dos cuadros con su hora (6:40 / 7:00)
+  const horaCorte = (c) => { const m = /(\d{2})(\d{2})$/.exec(String(c || "")); if (!m) return ""; const hh = +m[1]; return `${hh > 12 ? hh - 12 : hh}:${m[2]}`; };
+  async function cargarCorte() {
+    if (!cfg.sucursales || S.df || S.ing) return;   // solo quien ve todas las sucursales, y sin pisar lo que se subió a mano
+    for (let k = 0; S.trayendo && k < 120; k++) await new Promise((ok) => setTimeout(ok, 250));
+    if (!S.base || S.df || S.ing || S.paso !== "inicio") return;
+    let x = (S.inc && S.inc.extra) || null;
+    if (!x || !x.ven) { try { const c = await cfg.api("sicar_auto", { suc }); x = c && c.ok && c.ven && c.estado && Number(c.estado.ultimo_ticket) > S.base.maxFolio ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } }
+    if (!x || !x.ven) return;
+    S.cargandoCorte = true; pintar();
+    try {
+      const traer = async (fid) => { const p0 = await cfg.api("sicar_bajar", { suc, fid, i: 0 }); if (!p0 || !p0.ok) throw new Error("sicar");
+        let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("sicar_bajar", { suc, fid, i })).parte; return deB64(b); };
+      const XLSX = await cargar("XLSX"), rv = M.hojaCon(XLSX, await traer(x.ven), /UTILIDADES POR VENTAS/);
+      const ri = x.ing ? M.hojaCon(XLSX, await traer(x.ing), /UTILIDADES POR INGRESOS/) : null;
+      if (S.df || S.ing || S.paso !== "inicio") return;   // mientras, subieron uno a mano
+      if (rv) { const { df } = NM.leerUtilidad(rv); NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, y) => (y.fecha > m ? y.fecha : m), new Date(0)); S.dfAuto = horaCorte(x.corte) || "SICAR"; }
+      if (ri) { S.ing = NM.leerIngresos(ri); S.ingAuto = horaCorte(x.corte) || "SICAR"; }
+    } catch (e) { /* sin corte: se suben a mano como siempre */ }
+    finally { S.cargandoCorte = false; pintar(); }
+  }
   function empezar() {
     const mal = M.revisarUtilidad(S.df, S.base); if (mal) { S.err = mal; S.df = null; return pintar(); }
-    S.movs = M.nuevos(S.df, S.base, S.ing); if (S.ordenes.length) M.ligarOrdenes(S.movs, S.ordenes); S.resp = {}; S.i = 0;
+    S.movs = M.nuevos(S.df, S.base, S.ing); if (S.ordenes.length) M.ligarOrdenes(S.movs, S.ordenes); S.i = 0;
     // Tabla: solo se llena lo seguro (SICAR y un artículo con el mismo precio y costo). Lo demás queda vacío y en amarillo.
-    for (const o of S.movs) {
-      const s = M.supuestos(S.base, o, null), cobra = !["TRASPASO", "REGALO", "CANCELADO"].includes(o.cat);
-      S.resp[o.id] = { cat: s.cat, art: s.art, cod: s.cod, asesor: null, origen: null, pago: null,
-        cliente: /p[uú]blico en general/i.test(o.cliente) ? "" : o.cliente, nc: o.nc > 0.5 ? o.nc : "",
-        pagos: cobra && !o.pagosSicar ? [{ tipo: "", monto: o.venta }] : [], fin: "", finId: "" };
-    }
+    S.resp = M.respInicial(S.base, S.movs);
     S.cola = S.movs.filter((o) => o.preguntas.length);
     if (!S.movs.length) { S.err = `No hay ventas nuevas después del folio ${S.base.maxFolio}.`; return pintar(); }
     S.paso = S.cola.length ? "tabla" : "fin"; pintar(); if (!S.cola.length) terminar();
@@ -1357,6 +1443,9 @@ function montar(el, cfg) {
   async function guardarSalida() {
     S.guardado = false;
     try { await subir(S.salida.nombre, S.salida.u8, "generado"); S.guardado = true; S.err = ""; } catch (e) { S.err = ""; }
+    if (S.guardado && S.inc) {   // el bueno ya trae esos folios: el incompleto sobra
+      const u = S.inc.extra && S.inc.extra.ult; if (!u || (S.base && S.base.maxFolio >= u)) { try { await cfg.api("trep_borrar", { suc: suc + "_inc" }); S.inc = null; } catch (e) { /* se borra en el siguiente corte */ } }
+    }
   }
   async function trabajar(texto, fn) {
     S.ocupado = texto; S.err = ""; pintar();
@@ -1380,10 +1469,16 @@ function montar(el, cfg) {
     const archivo = (listo, texto, vacio, accion) => h("div", { class: "ar" },
       h("div", { class: "pl" + (listo ? " ok" : " no") }, h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
+    // el incompleto se ve en el cuadro del Repventas; tocar el nombre lo descarga
+    const repCaja = S.inc && S.base ? h("div", { class: "ar" },
+        h("div", { class: "pl ok", title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "Rep ventas incompleto"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, "✓")),
+        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f1.click() }, "Cambiar"))
+      : archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click());
+    const sic = S.cargandoCorte ? "…" : "";
     return [selector,
-      archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click()), f1,
-      archivo(!!S.df, "Utilidad/Venta", "Utilidad/Venta", pedirSicar), f2,
-      archivo(!!S.ing, "Utilidad/Ingreso", "Utilidad/Ingreso", () => f4.click()), f4,
+      repCaja, f1,
+      archivo(!!S.df, "Utilidad/Venta" + (S.dfAuto ? " " + S.dfAuto : ""), "Utilidad/Venta" + sic, pedirSicar), f2,
+      archivo(!!S.ing, "Utilidad/Ingreso" + (S.ingAuto ? " " + S.ingAuto : ""), "Utilidad/Ingreso" + sic, () => f4.click()), f4,
       h("div", { class: "ar" },
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3,
@@ -1396,14 +1491,7 @@ function montar(el, cfg) {
   const lleno = (x) => x !== undefined && x !== null && String(x).trim() !== "";
   const netaDe = (o) => { const r = S.resp[o.id]; return cobra(o) ? o.bruto - (lleno(r.nc) && Number.isFinite(+r.nc) ? +r.nc : 0) : o.venta; };
   // qué falta en un ticket (lo que va en amarillo)
-  const faltan = (o) => { const r = S.resp[o.id], b = S.base, f = [];
-    if (cobra(o) && o.cat !== "GESTORIA" && !lleno(r.cliente)) f.push("cliente");
-    if (o.preguntas.includes("art") && !lleno(r.art)) f.push("art");
-    if (esMoto(o) && b.opciones.asesores.length && !lleno(r.asesor)) f.push("asesor");
-    if (cobra(o) && !o.pagosSicar && !(r.pagos || []).some((x) => lleno(x.tipo))) f.push("pago");
-    if (o.preguntas.includes("fin") && !lleno(r.fin)) f.push("fin");
-    if (esMoto(o) && b.opciones.origenes.length && !lleno(r.origen)) f.push("origen");
-    return f; };
+  const faltan = (o) => M.faltanDe(S.base, o, S.resp[o.id]);
   const totalFaltan = () => S.cola.reduce((n, o) => n + faltan(o).length, 0);
   P.tabla = () => {
     const b = S.base;
@@ -1472,7 +1560,7 @@ function montar(el, cfg) {
     !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
     !S.ocupado && S.salida && !S.guardado ? h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => trabajar("Guardando…", guardarSalida) }, "No se guardó · Reintentar") : null,
     S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
-    h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, ing: null, ordenes: [], movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
+    h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, ing: null, dfAuto: null, ingAuto: null, ordenes: [], movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
 
   function pintar() { if (el._trp !== yo) return;   // ya se cambió de sucursal: esta pantalla vieja ya no pinta
     el.replaceChildren(h("div", { class: "trp" + (S.paso === "inicio" || S.paso === "fin" ? " centro" : S.paso === "tabla" ? " ancho" : "") }, P[S.paso]())); }
@@ -1488,12 +1576,13 @@ function montar(el, cfg) {
     try {
       const c = await cacheGet(suc);
       if (c && c.u8 && mio()) { try { await poner(c.u8, c.nombre); } catch (e) { /* copia dañada */ } }
-      let info; try { const r = await cfg.api("trep_info", { sucs: [suc] }); info = r && r.ok && r.info ? r.info[suc] || null : undefined; } catch (e) { info = undefined; }
+      let info; try { const r = await cfg.api("trep_info", { sucs: cfg.sucursales ? [suc, suc + "_inc"] : [suc] }); info = r && r.ok && r.info ? r.info[suc] || null : undefined;
+        if (r && r.ok && r.info && cfg.sucursales && mio()) { S.inc = r.info[suc + "_inc"] || null; pintar(); } } catch (e) { info = undefined; }
       if (info === null || (info && c && c.id === info.id) || !mio()) return;
       const r = await bajar(); if (!r || !mio()) return;
       if (await poner(r.u8, r.nombre)) cachePut(suc, { id: info ? info.id : "x", nombre: r.nombre, u8: r.u8 });
     } catch (e) { /* si no hay, se sube con el botón 1 */ }
-    finally { S.trayendo = false; pintar(); }
+    finally { S.trayendo = false; pintar(); cargarCorte(); }
   }
   arranque();
   return { estado: () => S, subirRep: elegirRep, subirSicar: elegirSicar };
