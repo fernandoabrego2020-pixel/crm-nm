@@ -48,8 +48,8 @@ function Buscar-Sicar {
     $lnk = Get-ChildItem -Path $l -Filter '*SICAR*.lnk' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($lnk) { return $lnk.FullName }
   }
-  foreach ($r in @('C:\', $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
-    $e = Get-ChildItem -Path $r -Filter 'sicarlauch.exe' -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+  foreach ($r in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, 'C:\')) {
+    $e = Get-ChildItem -Path $r -Filter 'sicarlauch.exe' -Recurse -Depth 5 -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($e) { return $e.FullName }
   }
   return $null
@@ -84,13 +84,31 @@ Write-Host "Claude: $claude"
 $sicar = Buscar-Sicar
 if ($sicar) { Write-Host "SICAR: $sicar" } else { Write-Host 'No encontre SICAR: solo se abrira Claude.' -ForegroundColor Yellow }
 
+# Claude de la Microsoft Store (WindowsApps) a veces no abre por ruta: se guarda tambien su ID de app
+$aumid = ''
+$pk = Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($pk) { try { $appId = @((Get-AppxPackageManifest $pk).Package.Applications.Application)[0].Id; if ($appId) { $aumid = "$($pk.PackageFamilyName)!$appId" } } catch {} }
+Write-Host "ID de app de Claude: $aumid"
+
 $arranque = Join-Path $dir 'arranque.ps1'
+$logArr = Join-Path $env:USERPROFILE 'Downloads\novamotos-arranque.log'
 @"
 `$sicar = '$sicar'
 `$claude = '$claude'
+`$aumid = '$aumid'
+`$log = '$logArr'
+function L(`$t){ "`$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') `$t" | Add-Content -Path `$log }
+L 'Inicio del arranque'
 # Primero Claude (como admin), luego SICAR
-if (-not (Get-Process -Name 'claude' -ErrorAction SilentlyContinue)) { Start-Process -FilePath `$claude; Start-Sleep -Seconds 25 }
-if (`$sicar -and (Test-Path `$sicar) -and -not (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue)) { Start-Process -FilePath `$sicar }
+if (Get-Process -Name 'claude' -ErrorAction SilentlyContinue) { L 'Claude ya estaba abierto' } else {
+  try { Start-Process -FilePath `$claude -ErrorAction Stop; L 'Claude abierto (admin)' }
+  catch { L "No abrio por ruta: `$_"; if (`$aumid) { Start-Process explorer.exe "shell:AppsFolder\`$aumid"; L 'Claude abierto por ID de app (sin admin)' } }
+  Start-Sleep -Seconds 25
+}
+if (-not `$sicar) { L 'SICAR no configurado' }
+elseif (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue) { L 'SICAR ya estaba abierto' }
+elseif (Test-Path `$sicar) { Start-Process -FilePath `$sicar; L 'SICAR abierto' }
+else { L "No existe SICAR en `$sicar" }
 "@ | Set-Content -Path $arranque -Encoding UTF8
 
 Paso "Creando el arranque automatico (Claude como administrador y luego SICAR)..."
