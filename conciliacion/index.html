@@ -38,7 +38,7 @@ button:disabled{opacity:.6}
 </form>
 <script>
 (function(){
-  var DB='nm-ejec',F=document.getElementById('f'),W=document.getElementById('w'),E=document.getElementById('e'),B=document.getElementById('b'),P=document.getElementById('p'),DATA=null;
+  var FE='',DB='nm-ejec',F=document.getElementById('f'),W=document.getElementById('w'),E=document.getElementById('e'),B=document.getElementById('b'),P=document.getElementById('p'),DATA=null;
   function db(){return new Promise(function(res,rej){var o=indexedDB.open(DB,1);o.onupgradeneeded=function(){o.result.createObjectStore('k')};o.onsuccess=function(){res(o.result)};o.onerror=function(){rej(o.error)}})}
   function kget(){return db().then(function(d){return new Promise(function(r){var q=d.transaction('k').objectStore('k').get('key');q.onsuccess=function(){d.close();r(q.result||null)};q.onerror=function(){d.close();r(null)}})}).catch(function(){return null})}
   function kput(k){return db().then(function(d){return new Promise(function(r){var t=d.transaction('k','readwrite');t.objectStore('k').put(k,'key');t.oncomplete=function(){d.close();r()};t.onerror=function(){d.close();r()}})}).catch(function(){})}
@@ -46,17 +46,19 @@ button:disabled{opacity:.6}
   // El tablero más nuevo lo guarda «Juntar archivos» en el CRM (ya cifrado); si no hay, se usa data.enc de aquí.
   var EX='https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec';
   function crm(i){return fetch(EX,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({crm:1,req:{op:'ejec_bajar',i:i}})}).then(function(r){return r.text()}).then(function(t){var j=JSON.parse(t);if(!j||!j.n||!j.parte)throw new Error('sin');return j})}
-  function desdeCrm(){var to=new Promise(function(_,no){setTimeout(function(){no(new Error('lento'))},12000)});return Promise.race([to,crm(0).then(function(p){var ps=[Promise.resolve(p)];for(var i=1;i<p.n;i++)ps.push(crm(i));return Promise.all(ps)}).then(function(ps){var s=atob(ps.map(function(p){return p.parte}).join('')),b=new Uint8Array(s.length);for(var i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b.buffer})])}
+  function desdeCrm(){var to=new Promise(function(_,no){setTimeout(function(){no(new Error('lento'))},12000)});return Promise.race([to,crm(0).then(function(p){var ps=[Promise.resolve(p)];for(var i=1;i<p.n;i++)ps.push(crm(i));FE=p.fecha||'';return Promise.all(ps)}).then(function(ps){var s=atob(ps.map(function(p){return p.parte}).join('')),b=new Uint8Array(s.length);for(var i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b.buffer})])}
   function local(){return fetch('data.enc?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('red');return r.arrayBuffer()})}
   function data(){if(DATA)return Promise.resolve(DATA);return desdeCrm().catch(local).then(function(b){DATA=b;return b})}
-  function respaldo(){DATA=null;return local().then(function(b){DATA=b;return b})}
+  function respaldo(){DATA=null;FE='';return local().then(function(b){DATA=b;return b})}
   function derive(pw,salt){return crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']).then(function(base){return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt'])})}
   function dec(key,buf){
     return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(buf,16,12)},key,new Uint8Array(buf,28)).then(function(pt){
       return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
     })
   }
-  function render(html){document.open();document.write(html);document.close()}
+    // al abrir el tablero se le agrega un vigía: si el CRM ya tiene uno más nuevo, se recarga solo (al volver a la app y cada 5 min)
+  function vigia(){return '<script>(function(){var F='+JSON.stringify(FE)+',EX='+JSON.stringify(EX)+',ya=0;function chk(){if(ya||document.hidden)return;fetch(EX,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({crm:1,req:{op:"ejec_ver"}})}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok&&j.fecha&&j.fecha!==F){ya=1;location.reload()}}).catch(function(){})}document.addEventListener("visibilitychange",function(){if(!document.hidden)setTimeout(chk,800)});setInterval(chk,300000)})();<\/script>'}
+  function render(html){html=String(html);var v=vigia(),i=html.lastIndexOf('</body>');html=i>=0?html.slice(0,i)+v+html.slice(i):html+v;document.open();document.write(html);document.close()}
   function ask(msg){W.style.display='none';F.className='on';E.textContent=msg||'';B.disabled=false;B.textContent='Entrar';try{P.focus()}catch(e){}}
   if(!window.crypto||!crypto.subtle||!window.indexedDB||!window.DecompressionStream){W.textContent='Este navegador no puede abrirlo. Actualízalo.';return}
   F.onsubmit=function(ev){
