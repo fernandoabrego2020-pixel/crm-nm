@@ -84,6 +84,27 @@ Write-Host "Claude: $claude"
 $sicar = Buscar-Sicar
 if ($sicar) { Write-Host "SICAR: $sicar" } else { Write-Host 'No encontre SICAR: solo se abrira Claude.' -ForegroundColor Yellow }
 
+# Usuario y contrasena de SICAR: se guardan cifrados (solo este usuario de Windows en esta compu los puede leer)
+$credDir = Join-Path $env:LOCALAPPDATA 'Novamotos'
+New-Item -ItemType Directory -Force -Path $credDir | Out-Null
+$cred = Join-Path $credDir 'sicar.xml'
+if ($sicar) {
+  Paso "Acceso automatico a SICAR"
+  $pedir = $true
+  if (Test-Path $cred) {
+    $r = Read-Host 'Ya hay un usuario de SICAR guardado. Enter para dejarlo, o escribe C y Enter para cambiarlo'
+    $pedir = ($r -match '^[cC]')
+  }
+  if ($pedir) {
+    $u = Read-Host 'Usuario de SICAR (Enter para omitir)'
+    if ($u) {
+      $pw = Read-Host 'Contrasena de SICAR' -AsSecureString
+      New-Object System.Management.Automation.PSCredential($u, $pw) | Export-Clixml -Path $cred
+      Write-Host 'Acceso a SICAR guardado (cifrado).'
+    } else { Write-Host 'Sin acceso automatico a SICAR.' }
+  }
+}
+
 # Claude de la Microsoft Store (WindowsApps) a veces no abre por ruta: se guarda tambien su ID de app
 $aumid = ''
 $pk = Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -92,30 +113,73 @@ Write-Host "ID de app de Claude: $aumid"
 
 $arranque = Join-Path $dir 'arranque.ps1'
 $logArr = Join-Path $env:USERPROFILE 'Downloads\novamotos-arranque.log'
-@"
-`$sicar = '$sicar'
-`$claude = '$claude'
-`$aumid = '$aumid'
-`$log = '$logArr'
-function L(`$t){ "`$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') `$t" | Add-Content -Path `$log }
+$cfg = "`$sicar = '$sicar'`r`n`$claude = '$claude'`r`n`$aumid = '$aumid'`r`n`$log = '$logArr'`r`n`$cred = '$cred'`r`n"
+$cuerpo = @'
+function L($t){ "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $t" | Add-Content -Path $log }
+function VentanaSicar { Get-Process -Name 'javaw' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
 L 'Inicio del arranque'
-# Primero Claude (como admin), luego SICAR
+# Primero Claude, luego SICAR
 if (Get-Process -Name 'claude' -ErrorAction SilentlyContinue) { L 'Claude ya estaba abierto' } else {
-  try { Start-Process -FilePath `$claude -ErrorAction Stop; L 'Claude abierto (admin)' }
+  try { Start-Process -FilePath $claude -ErrorAction Stop; L 'Claude abierto (admin)' }
   catch {
-    L "No abrio por ruta: `$_"
-    `$alias = Join-Path `$env:LOCALAPPDATA 'Microsoft\WindowsApps\claude.exe'
-    `$ok = `$false
-    if (Test-Path `$alias) { try { Start-Process -FilePath `$alias -ErrorAction Stop; `$ok = `$true; L 'Claude abierto por alias (admin)' } catch { L "No abrio por alias: `$_" } } else { L 'No hay alias de Claude' }
-    if (-not `$ok -and `$aumid) { Start-Process explorer.exe "shell:AppsFolder\`$aumid"; L 'Claude abierto por ID de app (sin admin)' }
+    L "No abrio por ruta: $_"
+    $alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\claude.exe'
+    $ok = $false
+    if (Test-Path $alias) { try { Start-Process -FilePath $alias -ErrorAction Stop; $ok = $true; L 'Claude abierto por alias (admin)' } catch { L "No abrio por alias: $_" } } else { L 'No hay alias de Claude' }
+    if (-not $ok -and $aumid) { Start-Process explorer.exe "shell:AppsFolder\$aumid"; L 'Claude abierto por ID de app (sin admin)' }
   }
   Start-Sleep -Seconds 25
 }
-if (-not `$sicar) { L 'SICAR no configurado' }
+$abrioSicar = $false
+if (-not $sicar) { L 'SICAR no configurado' }
 elseif (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue) { L 'SICAR ya estaba abierto' }
-elseif (Test-Path `$sicar) { Start-Process -FilePath `$sicar; L 'SICAR abierto' }
-else { L "No existe SICAR en `$sicar" }
-"@ | Set-Content -Path $arranque -Encoding UTF8
+elseif (Test-Path $sicar) {
+  # Se abre por el Explorador: queda al mismo nivel que Claude para que Claude lo pueda controlar
+  Start-Process explorer.exe -ArgumentList "`"$sicar`""; $abrioSicar = $true; L 'SICAR abierto'
+}
+else { L "No existe SICAR en $sicar" }
+
+# Entrar a SICAR solo (si se guardo usuario y contrasena)
+if ($abrioSicar -and (Test-Path $cred)) {
+  try {
+    $c = Import-Clixml -Path $cred
+    $v = $null
+    for ($i = 0; $i -lt 60 -and -not $v; $i++) { Start-Sleep -Seconds 2; $v = VentanaSicar }
+    if (-not $v) { L 'No aparecio la ventana de SICAR: no se entro solo' }
+    else {
+      Start-Sleep -Seconds 6
+      $v = VentanaSicar
+      L "Ventana de SICAR: '$($v.MainWindowTitle)'"
+      $sh = New-Object -ComObject WScript.Shell
+      $act = $false
+      for ($i = 0; $i -lt 10 -and -not $act; $i++) { $act = $sh.AppActivate($v.Id); if (-not $act) { Start-Sleep -Seconds 1 } }
+      if (-not $act) { L 'No se pudo poner SICAR al frente: no se entro solo' }
+      else {
+        function Esc($s) { (($s.ToCharArray()) | ForEach-Object { $ch = [string]$_; if ('+^%~(){}[]'.Contains($ch)) { '{' + $ch + '}' } else { $ch } }) -join '' }
+        Add-Type -Namespace NM -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);'
+        function AlFrente { [uint32]$fp = 0; [void][NM.W]::GetWindowThreadProcessId([NM.W]::GetForegroundWindow(), [ref]$fp); return ($fp -eq $v.Id) }
+        $n = $c.GetNetworkCredential()
+        Start-Sleep -Milliseconds 500
+        # Seguro: solo se escribe si SICAR esta al frente (para que la contrasena nunca caiga en otra ventana)
+        if (-not (AlFrente)) { L 'SICAR no quedo al frente: no se escribio nada' }
+        else {
+          $sh.SendKeys('^a' + (Esc $n.UserName) + '{TAB}')
+          Start-Sleep -Milliseconds 300
+          if (-not (AlFrente)) { L 'SICAR perdio el frente: no se escribio la contrasena' }
+          else {
+            $sh.SendKeys((Esc $n.Password) + '{ENTER}')
+            Start-Sleep -Seconds 15
+            $v2 = VentanaSicar
+            L "Usuario y contrasena enviados. Ventana ahora: '$($v2.MainWindowTitle)'"
+          }
+        }
+        $n = $null
+      }
+    }
+  } catch { L "Error al entrar a SICAR: $_" }
+}
+'@
+$cfg + $cuerpo | Set-Content -Path $arranque -Encoding UTF8
 
 Paso "Creando el arranque automatico (Claude como administrador y luego SICAR)..."
 $usuario = "$env:USERDOMAIN\$env:USERNAME"
