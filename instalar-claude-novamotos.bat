@@ -20,6 +20,11 @@ if (-not $id.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
 
 $dir = Join-Path $env:ProgramData 'Novamotos'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
+# Registro para que Claude pueda supervisar la instalacion
+$log = Join-Path $env:USERPROFILE 'Downloads\novamotos-instalar.log'
+try { Start-Transcript -Path $log -Force | Out-Null } catch {}
+$claudeAbierto = [bool](Get-Process -Name 'claude' -ErrorAction SilentlyContinue)
+Write-Host "Claude abierto al iniciar: $claudeAbierto"
 
 function Buscar-Claude {
   $c = @(
@@ -107,10 +112,23 @@ powercfg /change hibernate-timeout-ac 0
 
 # 6) Abrir todo ya
 Paso "Abriendo Claude y luego SICAR..."
-if (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue) { Write-Host 'SICAR ya esta abierto. Cierralo (guarda lo pendiente) para que abra despues de Claude.' -ForegroundColor Yellow; Read-Host 'Cuando lo cierres, pica Enter' }
-Get-Process -Name 'claude' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+if ($claudeAbierto) {
+  # No se cierra Claude: si esta abierto, puede estar supervisando esta instalacion
+  Write-Host 'Claude ya esta abierto: no se cierra. Al reiniciar la compu abrira como administrador.' -ForegroundColor Yellow
+} elseif (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue) {
+  Write-Host 'SICAR ya esta abierto. Cierralo (guarda lo pendiente) para que abra despues de Claude.' -ForegroundColor Yellow; Read-Host 'Cuando lo cierres, pica Enter'
+}
 Start-Process -FilePath 'schtasks.exe' -ArgumentList '/run /tn "Novamotos - SICAR y Claude"' -WindowStyle Hidden
 
+Paso "Revisando..."
+$t = Get-ScheduledTask -TaskName 'Novamotos - SICAR y Claude' -ErrorAction SilentlyContinue
+Write-Host "Tarea de arranque: $(if ($t) { 'OK' } else { 'FALTA' })"
+Write-Host "Archivo de arranque: $(if (Test-Path $arranque) { 'OK' } else { 'FALTA' })"
+if ($claudeAbierto) {
+  Write-Host ''; Write-Host 'LISTO. Claude ya tenia sesion abierta. Esta ventana se cierra sola.' -ForegroundColor Green
+  try { Stop-Transcript | Out-Null } catch {}
+  Start-Sleep -Seconds 20; exit
+}
 $correo = 'cq9876sknr@privaterelay.appleid.com'
 try { Set-Clipboard -Value $correo } catch {}
 Write-Host ''
@@ -122,4 +140,5 @@ Write-Host ' 2. Escribe el codigo que te pase Fer' -ForegroundColor Green
 Write-Host ' 3. Settings > Capabilities > Enable computer use' -ForegroundColor Green
 Write-Host '    (si no sale: Settings > System)' -ForegroundColor Green
 Write-Host '==========================================' -ForegroundColor Green
+try { Stop-Transcript | Out-Null } catch {}
 Read-Host 'Enter para cerrar'
