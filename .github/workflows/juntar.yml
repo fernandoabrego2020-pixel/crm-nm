@@ -3,6 +3,8 @@ on:
   schedule:
     - cron: "9 13-23 * * *"   # 7:09 a 17:09 (hora de Toluca)
     - cron: "9 0-3 * * *"     # 18:09 a 21:09
+    - cron: "51 0 * * *"      # 18:51: corte de SICAR de las 6:40
+    - cron: "12 1 * * *"      # 19:12: corte de SICAR de las 7:00
   workflow_dispatch:
     inputs:
       forzar:
@@ -11,6 +13,10 @@ on:
         default: false
       solo_ranking:
         description: "Solo actualizar el Ranking con el maestro actual"
+        type: boolean
+        default: false
+      sicar_prueba:
+        description: "Reporte de SICAR con los archivos de prueba (no guarda nada)"
         type: boolean
         default: false
 permissions:
@@ -29,7 +35,15 @@ jobs:
         with:
           node-version: 20
       - run: npm install --no-save --no-package-lock xlsx@0.18.5 jszip@3.10.1
-      - run: node auto/juntar.js
+      - name: Reporte automático con el corte de SICAR
+        if: ${{ inputs.solo_ranking != true }}
+        run: node auto/reporte.js
+        env:
+          SICAR_SUCS: santiago
+          SICAR_PRUEBA: ${{ inputs.sicar_prueba }}
+          FORZAR: ${{ inputs.forzar }}
+      - if: ${{ (success() || failure()) && inputs.sicar_prueba != true }}
+        run: node auto/juntar.js
         env:
           EJECUTIVO_CLAVE: ${{ secrets.EJECUTIVO_CLAVE }}
           FORZAR: ${{ inputs.forzar }}
