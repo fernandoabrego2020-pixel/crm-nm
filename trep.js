@@ -1176,7 +1176,8 @@ function respInicial(base, movs) {
   for (const o of movs) {
     const s = supuestos(base, o, null), cobra = !NO_COBRA.includes(o.cat);
     resp[o.id] = { cat: s.cat, art: s.art, cod: s.cod, asesor: null, origen: null, pago: null,
-      cliente: /p[uú]blico en general/i.test(o.cliente) ? "" : o.cliente, nc: o.nc > 0.5 ? o.nc : "",
+      // público en general: en accesorios y refacciones casi siempre es así y se deja; en lo demás se pregunta el nombre
+      cliente: /p[uú]blico en general/i.test(o.cliente) && !["ACCESORIO", "REFACCION"].includes(s.cat || o.cat) ? "" : o.cliente, nc: o.nc > 0.5 ? o.nc : "",
       pagos: cobra && !o.pagosSicar ? [{ tipo: "", monto: o.venta }] : [], fin: "", finId: "" };
   }
   return resp;
