@@ -1631,6 +1631,25 @@ body.vxon{overflow:hidden}
 .vxhd{display:grid;grid-template-columns:20px 110px minmax(0,1fr) 14px minmax(0,1fr);gap:10px;align-items:center;font-size:14px;color:#333}.vxhd input[type=checkbox]{width:18px;height:18px;accent-color:#e30613}
 .vxmf{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px 18px}.vxmf .vxgo,.vxmf .vxcl{font-size:14px;padding:10px 18px}.vxmf .vxgo.r{background:#e53945;box-shadow:none}
 @media(max-width:900px){.vxb{flex-direction:column}.vxs{width:auto;flex:none;display:flex;align-items:center;overflow-x:auto;border-right:0;border-bottom:1px solid #e9ecef;padding:6px 8px}.vxpf,.vxnl{display:none}.vxn{width:auto;flex:none;margin:0 2px;padding:9px 12px;white-space:nowrap;gap:8px}.vxn.on{border-left:0;box-shadow:inset 0 -3px 0 #e30613}.vxrq{grid-template-columns:repeat(2,minmax(0,1fr))}.vxm{padding:16px}.vxh{padding:0 14px}.vxg.g4,.vxg.g5{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.vxks{grid-template-columns:1fr 1fr}.vxc{padding:16px}.vxc h2{font-size:20px}.vxm h1{font-size:22px;margin-bottom:14px}}
+/* v363: trámites con el mismo estilo de Tramitar reporte/facturas */
+.zz{--za:var(--accent,#1b9dda);max-width:460px;margin:0 auto;padding:0 18px 28px;display:flex;flex-direction:column;gap:12px;min-height:calc(100dvh - 150px);justify-content:center;box-sizing:border-box}
+#tvw .zz label.zf,#sgw .zz label.zf,.zz .zf{display:flex;flex-direction:row;align-items:center;gap:10px;position:relative;cursor:pointer;font-size:16px;color:var(--tx);margin:0}
+.zz .zp{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px;border:1.5px dashed var(--ln);border-radius:12px;background:var(--card);color:var(--mu);font-size:17px;font-weight:500;box-sizing:border-box}
+.zz .zp .zt{flex:1;min-width:0;overflow:hidden}.zz .zp .zt b{display:block;font-weight:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zz .zp small{display:block;font-size:12px;color:var(--mu);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zz .zp em{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;background:var(--sf2,#eff3f4);color:var(--mu)}
+.zz .zf.ok .zp{border-style:solid;border-color:var(--za);color:var(--tx);font-weight:600}.zz .zf.ok .zp em{background:var(--za);color:#fff}.zz .zf.ok .zp small{display:none}
+.zz .zc{flex:none;width:78px;text-align:right;font-size:16px;font-weight:600;color:var(--za)}
+.zz .zf input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.zz .zo{color:var(--mu);font-size:13px;text-align:center;margin:-4px 0}
+#tvw .zz .sgbtn,#sgw .zz .sgbtn{display:block;width:auto;min-width:180px;min-height:54px;margin:28px auto 0;padding:0 28px;border:0;border-radius:12px;background:var(--za);color:#fff;font:inherit;font-size:17px;font-weight:700}
+#tvw .zz .sgbtn.sec,#sgw .zz .sgbtn.sec{background:none;color:var(--za);min-height:40px;margin-top:6px}
+#tvw .zz .sgda .sgbtn,#sgw .zz .sgda .sgbtn{min-width:0;margin-top:10px}
+#tvw .zz details.tvhist>summary,#sgw .zz details.tvhist>summary{list-style:none;text-align:center;font-size:13px;color:var(--mu);padding:8px}
+#tvw .zz details.tvhist>summary::-webkit-details-marker,#sgw .zz details.tvhist>summary::-webkit-details-marker{display:none}
+#tvw .zz .zin input,#sgw .zz .zin input{height:46px;border:1.5px solid var(--ln);border-radius:12px;padding:0 12px;font-size:16px;background:var(--sf2,#eff3f4)}
+.zz .zrow{display:flex;align-items:center;gap:10px}.zz .zrow .zp{color:var(--tx);font-weight:600;border-style:solid}.zz .zrow a{flex:none;width:78px;text-align:right;font-size:16px;font-weight:600;color:var(--za);text-decoration:none}
+.zz .zmsg{color:var(--mu);font-size:14px;text-align:center;margin:0 0 4px}
 </style>
 </head>
 <body>
@@ -2304,7 +2323,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v362';
+const APPV='v363';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3134,7 +3153,7 @@ function segView(){
 function sgBuild(){
   const b=document.getElementById('sgb');if(!b)return;
   b.className='';
-  b.innerHTML=`<div class="sgc"><label class="sgfile" style="margin-bottom:6px"><span>Cotizaci\u00f3n (Excel)</span><input type="file" id="sgIn_cot"><i id="sgCx">Trae todo: sin factura ni INE</i></label><div class="note" style="text-align:center;margin:0 0 6px">o sube la factura y la INE</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="sgfile"><span>Factura (PDF)</span><input type="file" id="sgIn_factura"><i id="sgFs">Elegir</i></label><label class="sgfile"><span>INE</span><input type="file" id="sgIn_ine" multiple><i id="sgIs">Frente y vuelta</i></label></div><div class="note" id="sgCs" style="margin-top:6px"></div><div id="sgCl"></div><details id="sgMan" class="sgdet" style="display:none"><summary>Elige la moto</summary><div class="sgg" style="margin-top:10px"><label>Año<select id="sgAnio"></select></label><label>Marca<select id="sgMarca"></select></label><label>Tipo<select id="sgTipo"></select></label><label>Versión<select id="sgVer"></select></label><label>Uso<select id="sgUso"></select></label><label id="sgValL">Valor factura <small>(opcional)</small><input id="sgVal" inputmode="numeric" placeholder="Solo si cambia"></label></div></details><div id="sgQ"></div></div><div id="sgF" style="display:none"></div><div id="sgR"></div><div id="sgPre"><button class="sgbtn" type="button" disabled style="opacity:.45">Enviar</button></div><details class="tvhist" style="margin-top:6px"><summary>Pólizas emitidas</summary><div id="sgH" class="note">Cargando…</div></details>`;
+  b.innerHTML=`<div class="zz">${zSlot('sgCx','sgIn_cot','Cotizaci\u00f3n (Excel)')}<p class="zo">o</p>${zSlot('sgFs','sgIn_factura','Factura (PDF)')}${zSlot('sgIs','sgIn_ine','INE',1)}<div class="note" id="sgCs" style="display:none"></div><div id="sgCl"></div><details id="sgMan" class="sgdet" style="display:none"><summary>Elige la moto</summary><div class="sgg" style="margin-top:10px"><label>Año<select id="sgAnio"></select></label><label>Marca<select id="sgMarca"></select></label><label>Tipo<select id="sgTipo"></select></label><label>Versión<select id="sgVer"></select></label><label>Uso<select id="sgUso"></select></label><label id="sgValL">Valor factura <small>(opcional)</small><input id="sgVal" inputmode="numeric" placeholder="Solo si cambia"></label></div></details><div id="sgQ"></div><div id="sgF" style="display:none"></div><div id="sgR"></div><div id="sgPre"><button class="sgbtn" type="button" disabled style="opacity:.5">Enviar</button></div><details class="tvhist" style="margin-top:6px"><summary>Pólizas emitidas</summary><div id="sgH" class="note">Cargando…</div></details></div>`;zObs(b);
   sgSel();sgHist();
   ['sgAnio','sgMarca','sgTipo','sgVer','sgUso'].forEach(id=>{document.getElementById(id).onchange=sgChg});
   document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(fl.length)sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
@@ -3252,7 +3271,7 @@ async function sgCot(file){
   q.valorCap=Number(q.anio)>=2026&&typeof c.X29==='number'?String(Math.round(c.X29)):'';
   const g=k=>c[k]==null?'':String(c[k]).trim();
   SG.cot={vig:sgYmd(c.AA2),tot:[c.B61,c.J61,c.U61].map(x=>typeof x==='number'?x:null),serv:g('J31'),cl:{rfc:g('C9').toUpperCase(),sexo:g('J9'),nombre:g('Q9'),apP:g('F11'),apM:g('P11'),nacimiento:sgYmd(c.AA11),cp:g('C13'),calle:g('G13'),colonia:g('X13'),numExt:g('D15'),numInt:g('H15'),estado:g('Q15'),correo:g('Q22'),regimen:g('L20'),usoCfdi:g('W20'),beneficiario:g('AG20'),serie:g('S31').toUpperCase(),motor:g('G33'),placas:g('Q33'),color:g('Y33')}};
-  st.textContent='Excel listo \u2713';if(cx)cx.textContent='Listo \u2713 \u00b7 toca para cambiar';
+  st.textContent='Excel listo \u2713';if(cx)cx.textContent='Listo \u2713';
   const vi=document.getElementById('sgVal');if(vi)vi.value=q.valorCap;
   sgSel();await sgQuote();
 }
@@ -3398,7 +3417,7 @@ async function sgFoto(tipo,file,quiet){
     else{const img=await shrink(file,2400,.9),tl=tipo==='ine'?await sgTiles(file):[];r=await api('seg_leer',{img:img,tipo:tipo,tiles:tl})}
   }catch(e){r=null}
   if(!r||r.err||!r.ok){st.textContent='No se pudo. Toca para reintentar';if(!quiet){ld.innerHTML=`<div class="sgerr">${r&&r.err?esc(r.err):'No se pudo leer. Intenta otra foto.'}</div>`;sgOpenChk()}return false}
-  SG.done[tipo]=1;if(r.ia)SG.ia=r.ia;sgDocSet(tipo,file);st.textContent='Listo \u2713 \u00b7 toca para cambiar';
+  SG.done[tipo]=1;if(r.ia)SG.ia=r.ia;sgDocSet(tipo,file);st.textContent='Listo \u2713';
   const d=r.d,notes=(r.dudas||[]).slice();
   if(tipo==='ine'){
     ['nombre','apP','apM','sexo','nacimiento','cp','calle','numExt','numInt','colonia','estado'].forEach(k=>sgFill(k,d[k],notes,'INE'));
@@ -4852,12 +4871,15 @@ function tvView(){
   tvBuild();tvHist();
 }
 function tvInp(id,lab,mode,full){return '<label'+(full?' style="grid-column:1\x2F-1"':'')+'>'+lab+'<input id="tv_'+id+'" type="text"'+(mode?' inputmode="'+mode+'"':'')+' autocomplete="off" value="'+esc(TV.v[id]||'')+'"></label>'}
-function tvSlot(k,tit,sub,multi,pdf){return '<label class="sgfile"><span>'+tit+'</span><input type="file" id="tvf_'+k+'"'+(multi?' multiple':'')+'><i id="tvs_'+k+'">'+sub+'</i></label>'}
+function zSlot(id,iid,tit,multi){return '<label class="zf"><span class="zp"><span class="zt"><b>'+tit+'</b><small id="'+id+'" data-d="Elegir">Elegir</small></span><em>+</em></span><span class="zc">Subir</span><input type="file" id="'+iid+'"'+(multi?' multiple':'')+'></label>'}
+function tvSlot(k,tit,sub,multi,pdf){return zSlot('tvs_'+k,'tvf_'+k,tit,multi)}
+// v363: el cuadro se pone azul con ✓ cuando su texto trae ✓; abajo sale «Leyendo…» o el error
+function zObs(root){if(!root||root._zo)return;const f=()=>root.querySelectorAll('.zf').forEach(l=>{const s=l.querySelector('small');if(!s)return;const t=(s.textContent||'').trim(),ok=/\u2713/.test(t),c=l.querySelector('.zc'),e=l.querySelector('em');if(l.classList.contains('ok')!==ok)l.classList.toggle('ok',ok);const sh=t&&t!==(s.dataset.d||'')?'':'none';if(s.style.display!==sh)s.style.display=sh;const ct=ok?'Cambiar':'Subir';if(c&&c.textContent!==ct)c.textContent=ct;const et=ok?'\u2713':'+';if(e&&e.textContent!==et)e.textContent=et});root._zo=new MutationObserver(f);root._zo.observe(root,{subtree:true,childList:true,characterData:true});f()}
 const esPdf=f=>/\.pdf$/i.test(f.name||'')||f.type==='application\x2Fpdf',esImg=f=>/^image\x2F/.test(f.type||'')||/\.(jpe?g|png|heic|heif|webp|gif|bmp)$/i.test(f.name||'');
 function tvSt(k){
   const e=document.getElementById('tvs_'+k);if(!e)return;const v=TV.f[k];
-  if(Array.isArray(v))e.textContent=v.length?('✓ '+v.length+(v.length===1?' archivo':' archivos')+' · toca para cambiar'):'Elegir';
-  else e.textContent=v?('✓ '+(k==='factura'&&TV.sufac&&TV.v.sucursal?(TVSUC.find(x=>x[0]===TV.v.sucursal)||['',''])[1]:(v.name||'listo'))+' · toca para cambiar'):'Elegir';
+  if(Array.isArray(v))e.textContent=v.length?('✓ '+v.length+(v.length===1?' archivo':' archivos')):'Elegir';
+  else e.textContent=v?('✓ '+(k==='factura'&&TV.sufac&&TV.v.sucursal?(TVSUC.find(x=>x[0]===TV.v.sucursal)||['',''])[1]:(v.name||'listo'))):'Elegir';
 }
 // v354: la sucursal sale de la factura (folio LER-/SAN-/ATL-… o «Expedido en»); los botones solo salen si no se puede leer
 const TVPRE={LER:'lerma',SAN:'santiago',ATL:'atlacomulco',TEN:'tenancingo',ALM:'almoloya',ZIN:'almoloya',VAL:'valle',VDB:'valle',AOD:'valle'};
@@ -4882,23 +4904,23 @@ function tvFin(){const v=TV.v.financiera||'',otra=v&&TVFIN.indexOf(v)<0||TV.finO
 function tvBuild(){
   const b=document.getElementById('tvb');if(!b)return;
   if(TVS&&TVS.view){
-    b.innerHTML='<div id="tvOk"></div><button type="button" class="sgbtn sec" id="tvNew">Nueva venta</button><div id="tvH" style="margin-top:6px"></div>';
+    b.innerHTML='<div class="zz"><div id="tvOk"></div><button type="button" class="sgbtn sec" id="tvNew">Nueva venta</button><div id="tvH" style="margin-top:6px"></div></div>';
     document.getElementById('tvNew').onclick=()=>{if(TVS){clearTimeout(TVS.tm);TVS=null}tvBuild();tvHist();window.scrollTo(0,0)};
     return;
   }
-  b.innerHTML='<div class="sgc" id="tvSuc"'+(TV.showSuc?'':' style="display:none"')+'><div class="tvlab" role="group" aria-label="Sucursal que tramita">Sucursal que tramita<div class="tvchs tvsu" id="tvSu">'+tvSuc()+'</div></div></div>'+
-  '<div class="sgc"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+tvSlot('factura','Factura (PDF)','Elegir',false,true)+tvSlot('ine','INE','Frente y vuelta',true)+'</div></div>'+
-  '<div class="sgc"><div class="sgg" style="align-items:end">'+tvInp('telefono','Teléfono','tel',true)+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
-  '</div></div>'+
+  b.innerHTML='<div class="zz"><div class="sgc" id="tvSuc"'+(TV.showSuc?'':' style="display:none"')+'><div class="tvlab" role="group" aria-label="Sucursal que tramita">Sucursal que tramita<div class="tvchs tvsu" id="tvSu">'+tvSuc()+'</div></div></div>'+
+  tvSlot('factura','Factura (PDF)','Elegir',false,true)+tvSlot('ine','INE','Elegir',true)+
+  '<div class="sgg zin" style="align-items:end;margin-top:6px">'+tvInp('telefono','Teléfono','tel',true)+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
+  '</div>'+
   '<details class="tvhist"><summary>Más datos</summary><div class="sgc" style="margin-top:4px">'+
   '<div class="sgg"><label style="grid-column:1\x2F-1">Financiera (si fue a crédito)<div id="tvFin">'+tvFin()+'</div></label></div>'+
   '<div class="sgg"><label>Origen<select id="tv_origen"><option value="">Elige</option>'+TVO.map(x=>'<option'+(TV.v.origen===x?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+tvInp('uso','Uso de la moto','')+tvInp('responsable','Responsable','',true)+'</div>'+
   '<h4 style="margin:14px 0 8px">Medios de pago</h4><div id="tvM"></div><button type="button" class="sgbtn sec" id="tvMa">+ medio</button><div class="note" id="tvSum" style="margin-top:8px"></div>'+
-  '<h4 style="margin:14px 0 8px">Comprobantes</h4><div style="display:grid;gap:10px">'+tvSlot('pago','Pagos','Elegir',true)+tvSlot('financiera','Financiera','Elegir',true)+'</div>'+
+  '<h4 style="margin:14px 0 8px">Comprobantes</h4><div class="zz" style="min-height:0;padding:0">'+tvSlot('pago','Pagos','Elegir',true)+tvSlot('financiera','Financiera','Elegir',true)+'</div>'+
   '<h4 style="margin:14px 0 8px">Referidos</h4><div class="sgg">'+tvInp('r1n','Referido 1','')+tvInp('r1t','Teléfono','tel')+tvInp('r2n','Referido 2','')+tvInp('r2t','Teléfono','tel')+'</div>'+
   '</div></details>'+
   '<div id="tvE"></div><button type="button" class="sgbtn" id="tvGo">Enviar</button>'+
-  '<div id="tvH" style="margin-top:14px"></div>';
+  '<div id="tvH" style="margin-top:14px"></div></div>';zObs(b);
   ['factura','ine','pago','financiera'].forEach(k=>{
     const el=document.getElementById('tvf_'+k);if(!el)return;tvSt(k);
     el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;
@@ -5719,7 +5741,7 @@ function navGo0(id){
   else if(id==='tvent'){tvView();return}
   else if(id==='img')body=`<button class="mback" data-nv="moto" style="margin-bottom:12px;border:1px solid var(--ln);background:var(--card);border-radius:999px;padding:6px 12px;color:var(--tx)">← Motos</button>`+IMG.map(x=>`<a class="big" style="--k:var(--g${x[2]})" target="_blank" rel="noopener" href="https:\x2F\x2Fdrive.google.com/drive/folders/${x[1]}">${x[0]}<small>Ver y subir fotos</small></a>`).join('');
   else if(id==='flujo')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>'+FLOWH;
-  else if(id==='ine10')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="i10"><ol><li><b>1</b><span>Manda a Ana: INE, correo y tel\u00e9fono.</span></li><li style="margin-bottom:0"><b>2</b><span>Mientras, t\u00fa tramitas Atrato.</span></li></ol></div><div class="pfva" style="margin-top:12px"><a target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/'+ANA+'">Ana tramita Maxikash y Galgo</a></div><div class="pfva"><a class="i10a" target="_blank" rel="noopener" href="https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister">Yo tramito Atrato</a></div>';
+  else if(id==='ine10')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p class="zmsg">Manda a Ana INE, correo y tel\u00e9fono.</p><div class="zrow"><span class="zp">Maxikash y Galgo</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/'+ANA+'">Mandar</a></div><div class="zrow"><span class="zp">Atrato</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister">T\u00fa</a></div></div>';
   else if(id==='trep'){trepView();return}
   else if(id==='tfac'){tfacView();return}
   else if(id==='junt'){junView();return}
