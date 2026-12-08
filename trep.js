@@ -1471,7 +1471,7 @@ function montar(el, cfg) {
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
     // el incompleto se ve en el cuadro del Repventas; tocar el nombre lo descarga
     const repCaja = S.inc && S.base ? h("div", { class: "ar" },
-        h("div", { class: "pl inc", title: "Descargar", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "Rep ventas incompleto")),
+        h("div", { class: "pl ok", title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "Rep ventas incompleto"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, "✓")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f1.click() }, "Cambiar"))
       : archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click());
     const sic = S.cargandoCorte ? "…" : "";
