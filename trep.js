@@ -1370,7 +1370,8 @@ function montar(el, cfg) {
   const P = {};
   P.inicio = () => {
     const f1 = h("input", { type: "file", hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.xls[xm]?$/i, "el Repventas en Excel"); e.target.value = ""; fs[0] && elegirRep(fs[0]); } });
-    const f3 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.docx$/i, "una orden en Word (.docx)"); e.target.value = ""; fs.length && agregarOrdenes(fs); } });
+    // «Otros (opcional)»: acepta cualquier archivo; las órdenes de Word se ligan a sus tickets
+    const f3 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = [...e.target.files]; e.target.value = ""; const ws = fs.filter((f) => /\.docx$/i.test(f.name || "")); if (fs.length > ws.length) { S.err = (fs.length - ws.length === 1 ? "Ese archivo" : "Algunos archivos") + " todavía no los sé leer (solo órdenes de Word)."; pintar(); } ws.length && agregarOrdenes(ws); } });
     const f2 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.(xlsx?|xlsm|docx)$/i, "un reporte de SICAR (Excel o Word)"); e.target.value = ""; fs.length && elegirSicar(fs, "venta"); } });
     const f4 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.(xlsx?|xlsm)$/i, "un reporte de SICAR en Excel"); e.target.value = ""; fs.length && elegirSicar(fs, "ing"); } });
     const pedirSicar = () => (cfg.elegirSicar ? cfg.elegirSicar() : f2.click());
@@ -1383,7 +1384,9 @@ function montar(el, cfg) {
       archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click()), f1,
       archivo(!!S.df, "Utilidad/Venta", "Utilidad/Venta", pedirSicar), f2,
       archivo(!!S.ing, "Utilidad/Ingreso", "Utilidad/Ingreso", () => f4.click()), f4,
-      h("button", { class: "cb", type: "button", disabled: !!S.ocupado, style: "align-self:flex-end;min-height:36px;margin-top:-4px", onclick: () => f3.click() }, S.ordenes.length ? `${S.ordenes.length} ${S.ordenes.length === 1 ? "orden" : "órdenes"} ✓` : "+ más"), f3,
+      h("div", { class: "ar" },
+        h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
+        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", disabled: !(S.base && S.df) || !!S.ocupado, onclick: empezar }, "Generar")];
   };
