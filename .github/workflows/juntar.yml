@@ -39,7 +39,7 @@ jobs:
         if: ${{ inputs.solo_ranking != true }}
         run: node auto/reporte.js
         env:
-          SICAR_SUCS: santiago
+          SICAR_SUCS: santiago,lerma,atlacomulco,tenancingo,valle,aodes   # la que no tenga cortes en Drive se salta sola
           SICAR_PRUEBA: ${{ inputs.sicar_prueba }}
           FORZAR: ${{ inputs.forzar }}
       - if: ${{ (success() || failure()) && inputs.sicar_prueba != true }}

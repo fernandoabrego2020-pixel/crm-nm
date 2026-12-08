@@ -29,6 +29,10 @@ code{display:inline-block;margin-top:14px;padding:10px 14px;border-radius:12px;b
 .nav button{flex:1;padding:15px;border:0;border-radius:14px;font-weight:700;cursor:pointer}
 #bk{background:#ebeeed;color:#1f2a33}#nx{background:#1f2a33;color:#fff}
 #bk[hidden]{display:none}
+.sucs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;max-width:360px}
+.sb{padding:12px 16px;border-radius:12px;border:1px solid #d3dad7;background:#fff;color:#1f2a33;font-weight:600;cursor:pointer}
+.sb.on{border-color:#2c7a94;background:#2c7a94;color:#fff}
+button.go{border:0;cursor:pointer}
 </style>
 </head>
 <body>
@@ -39,25 +43,41 @@ code{display:inline-block;margin-top:14px;padding:10px 14px;border-radius:12px;b
   <div class="nav"><button id="bk">Atrás</button><button id="nx">Siguiente</button></div>
 </div>
 <script>
-/* Instructivo: instalar Claude en la compu de SICAR para que Fer la controle a distancia.
+/* Instructivo de punta a punta: instalar Claude en la compu de SICAR y dejar el corte diario de SICAR → Drive → CRM.
    Una cosa por pantalla, maximo ~15 palabras. */
-var WA='https://wa.me/527226129286?text='+encodeURIComponent('Listo: Claude ya está instalado en la compu de SICAR.');
+var WA='https://wa.me/527226129286?text='+encodeURIComponent('Listo: el corte de SICAR ya quedó en la sucursal ');
+var SUCS=[['lerma','Lerma'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['valle','Valle de Bravo'],['aodes','Aodes']];
+/* mensaje para el chat nuevo de la compu de SICAR (Puente SICAR por sucursal) */
+var MSG="Eres Claude ayudando a Fer (Novamotos). Español mexicano casual, corto y en listas. Haz todo tú solo y pídeme solo lo que no puedas (picar Permitir).\nObjetivo: dejar el corte de SICAR de esta sucursal mandándose solo a Drive a las 6:40 y 7:00 pm, igual que Santiago. Todo en SOLO LECTURA: nunca escribas, borres ni muevas nada de SICAR ni abras o cierres SICAR.\n\n1) Con get_device_info anota el nombre de esta compu. Busca la carpeta de SICAR con device_list_dir en \"C:\\Program Files (x86)\" y \"C:\\Program Files\" (suele llamarse SICAR-SER o sicar-servidor-…) y que tenga db\\sicar con archivos venta.ibd y venta.frm. Si no la encuentras, dime: puede que esta compu no sea el servidor de SICAR.\n2) Pide acceso UNA vez a esa carpeta con device_request_folder_access (motivo: \"Leer la base de SICAR, solo lectura, para el reporte de ventas\").\n3) Copia con device_stage_files los .frm y .ibd de: venta, detallev, ticket, cliente, caja, movimiento, tipopago, notacredito, detallen, facturacfdi, facturacfdiven (22 archivos) desde <carpeta>\\db\\sicar.\n4) Baja de Google Drive (download_file_content) armar_base.sh (id 1o1q0uaHQE2ACC29NqprJ6B54Be-BWzEF) y generar_utilidades.py (id 1mfuvCykaIWgPmsOj5_xK0fbopvxt0p1I) a /home/claude/sicar/. Si los ids ya no existen, búscalos por nombre en la carpeta «SICAR automatico/scripts» (id 1Hf2aASM_2pnwqseGxr2Ock6V7s_O1yk8).\n5) bash /home/claude/sicar/armar_base.sh /mnt/user-data/uploads/<nombre de la carpeta>/db/sicar ; luego python3 /home/claude/sicar/generar_utilidades.py /tmp/mdb/s.sock \"AÑO-01-01 00:00:00\" \"HOY 23:59:59\" /home/claude/sicar/out SUCURSAL   (fecha de hoy en hora de México).\n6) Revisa que tenga sentido: número de tickets, último ticket y su fecha. Dime el resumen.\n7) Sube a la carpeta de Drive de la sucursal (la busca por nombre SUCURSAL dentro de «SICAR automatico», id 1hdFa1gqdECxMyx_N0KenyaYaSukIZ0Ot) con create_file, disableConversionToGoogleType=true y base64Content como referencia de archivo: \"FECHA prueba RepUtilidadVen.xlsx\", \"FECHA prueba RepUtilidadIng.xlsx\" y al final \"FECHA prueba estado.json\" con {\"sucursal\":\"SUCURSAL\",\"corte\":\"prueba\",\"generado\":...,\"desde\":...,\"hasta\":...,\"ultimo_ticket\":N,\"ultimo_ticket_fecha\":...,\"tickets\":N,\"notas_credito\":N,\"cobros\":N,\"sicar_abierto_al_copiar\":true,\"archivos\":[...],\"ids\":{\"ven\":...,\"ing\":...},\"nota\":\"Notas de credito canceladas excluidas\"}.\n8) Programa con send_later (en ESTE chat) dos cortes diarios que se reprogramen solos para el día siguiente: 18:40 y 19:00 [America/Mexico_City]. Cada uno repite los pasos 3, 5 y 7 con nombres \"FECHA 1840 …\" o \"FECHA 1900 …\" (el estado.json siempre al final; si algo falla, sube el estado.json con \"estado\":\"error\" y el motivo). Al terminar, cada uno programa el de mañana a la misma hora (sin duplicar: revisa list_triggers) y me avisa en una línea.\n9) Al final dime: compu, carpeta de SICAR, tickets, último ticket y que los dos cortes quedaron programados.\nNo uses tareas programadas de create_trigger para esto: en esas corridas no hay acceso a la carpeta; tiene que ser send_later en este chat.";
 var S=[
- {t:'Descarga el instalador',p:'En la compu de SICAR.',a:['Descargar','instalar-claude-novamotos.bat']},
+ {t:'Descarga el instalador',p:'En la compu que tiene SICAR (la de la base).',a:['Descargar','instalar-claude-novamotos.bat']},
  {t:'Ábrelo',p:'Si Windows avisa:',c:'Más información › Ejecutar de todos modos'},
- {t:'Pica Sí',p:'Se instala solo y abre Claude y SICAR.'},
+ {t:'Pica Sí',p:'Si pide el usuario de SICAR, escríbelo o dale Enter.'},
  {t:'Inicia sesión',p:'"Continuar con correo", pega (Ctrl+V) y pide el código a Fer.'},
  {t:'Activa el control',p:'Solo se puede a mano. En Claude:',c:'Settings › Capabilities › Enable computer use'},
- {t:'Listo',p:'Desde ahora Claude y SICAR abren solos.',a:['Avisar a Fer',WA,'wa'],ok:1}
+ {t:'¿Qué sucursal es?',p:'Toca la de esta compu.',suc:1},
+ {t:'Copia el mensaje',p:'Abre un chat nuevo en Claude y pégalo.',copiar:1},
+ {t:'Pica Permitir',p:'Cuando Claude pida la carpeta de SICAR.'},
+ {t:'No borres ese chat',p:'Ahí corren los cortes de las 6:40 y 7:00 pm.'},
+ {t:'Listo',p:'El CRM arma el reporte solo cada noche.',a:['Avisar a Fer',WA,'wa'],ok:1}
 ];
+var SUC='';try{SUC=localStorage.getItem('crm-claude-suc')||''}catch(e){}
+function nomSuc(){for(var k=0;k<SUCS.length;k++)if(SUCS[k][0]===SUC)return SUCS[k][1];return ''}
+function msg(){return 'SUCURSAL = '+SUC+'\n\n'+MSG.split('SUCURSAL').join(SUC)}
 var i=0;try{i=Math.min(+localStorage.getItem('crm-claude-paso')||0,S.length-1)}catch(e){}
 var st=document.getElementById('st'),dots=document.getElementById('dots'),bk=document.getElementById('bk'),nx=document.getElementById('nx');
+function fb(t){var x=document.createElement('textarea');x.value=t;x.style.position='fixed';x.style.opacity='0';document.body.appendChild(x);x.select();try{document.execCommand('copy')}catch(e){}x.remove()}
 function esc(s){return String(s).replace(/[&<>"]/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
 function draw(){
   var s=S[i],h='<div class="n'+(s.ok?' ok':'')+'">'+(s.ok?'✓':(i+1))+'</div><h1>'+esc(s.t)+'</h1><p>'+esc(s.p)+'</p>';
   if(s.c)h+='<code>'+esc(s.c)+'</code>';
+  if(s.suc)h+='<div class="sucs">'+SUCS.map(function(x){return '<button class="sb'+(x[0]===SUC?' on':'')+'" data-s="'+x[0]+'">'+esc(x[1])+'</button>'}).join('')+'</div>';
+  if(s.copiar)h+=SUC?'<button class="go" id="cp">Copiar mensaje · '+esc(nomSuc())+'</button>':'<p style="margin-top:14px;color:#b3261e">Primero elige la sucursal.</p>';
   if(s.a)h+='<a class="go'+(s.a[2]?' '+s.a[2]:'')+'" href="'+s.a[1]+'"'+(s.a[2]?' target="_blank" rel="noopener"':' download')+'>'+esc(s.a[0])+'</a>';
   st.innerHTML=h;
+  [].forEach.call(st.querySelectorAll('.sb'),function(b){b.onclick=function(){SUC=b.getAttribute('data-s');try{localStorage.setItem('crm-claude-suc',SUC)}catch(e){}i++;draw()}});
+  var cp=document.getElementById('cp');if(cp)cp.onclick=function(){var t=msg(),ok=function(){cp.textContent='Copiado ✓'};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,function(){fb(t);ok()});else{fb(t);ok()}};
+  if(s.ok&&SUC){var a=st.querySelector('.go.wa');if(a)a.href=WA+encodeURIComponent(nomSuc()+'.')}
   dots.innerHTML=S.map(function(_,k){return'<i'+(k===i?' class="on"':'')+'></i>'}).join('');
   bk.hidden=i===0;nx.textContent=i===S.length-1?'Inicio':'Siguiente';
   try{localStorage.setItem('crm-claude-paso',i)}catch(e){}
