@@ -1840,13 +1840,13 @@ function facturas(el, cfg) {
     const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0));
     const fi = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => repartir([...e.target.files]) });
     const n = nuevos.length;
+    const dis = !!S.sube || !!S.ocupado;
     const caja = h("div", { class: "ar" },
-      h("div", { class: "pl" + (n ? " ok" : " no") }, h("span", {}, S.sube || (n ? `Tickets ${n}` : "Tickets")), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.sube ? "…" : n ? "✓" : "+")),
-      h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, onclick: () => { fi.value = ""; fi.click(); } }, "Subir"));
-    const fa = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => repartir([...e.target.files]) });
-    const extras = h("div", { style: "display:flex;justify-content:flex-end;gap:18px;margin-top:-4px" },
-      h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, style: "min-height:36px", onclick: () => { fa.value = ""; fa.click(); } }, "+ archivo"),
-      h("button", { class: "cb", type: "button", disabled: !!S.sube || !!S.ocupado, style: "min-height:36px", onclick: () => { S.gasto = S.gasto ? null : { fecha: new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10) }; pintar(); } }, "+ gasto"));
+      h("div", { class: "pl" + (n ? " ok" : " no") }, h("span", {}, S.sube || "Fotos de tickets"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.sube ? "…" : n ? "✓" : "+")),
+      h("button", { class: "cb", type: "button", disabled: dis, onclick: () => { fi.value = ""; fi.click(); } }, "Subir"));
+    const caja2 = h("div", { class: "ar" },
+      h("div", { class: "pl" + (S.gasto ? " ok" : " no") }, h("span", {}, "Anotar a mano"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.gasto ? "✎" : "+")),
+      h("button", { class: "cb", type: "button", disabled: dis, onclick: () => { S.gasto = S.gasto ? null : { fecha: new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10) }; pintar(); } }, S.gasto ? "Cerrar" : "Escribir"));
     let forma = null;
     if (S.gasto) {
       const g = S.gasto, inp = (k, ph, tipo) => h("input", { type: tipo || "text", value: g[k] || "", placeholder: ph, "aria-label": ph, inputmode: k === "monto" ? "decimal" : null, style: "width:100%;font-size:16px;padding:10px;border:1px solid var(--trp-ln);border-radius:10px;background:var(--trp-card);color:inherit", oninput: (e) => { g[k] = e.target.value; } });
@@ -1860,20 +1860,17 @@ function facturas(el, cfg) {
         : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "✓ En camino")])
       : x.estado === "no" ? [h("small", { style: "margin:0;color:#c2372b;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
       : [h("small", { style: "margin:0;color:var(--trp-mu)" }, x.estado === "procesando" ? "Facturando…" : "En fila")];
-    const conQuitar = (x, partes) => (x.estado === "pendiente" || !x.foto ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Quitar", style: "min-height:36px;font-size:20px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => quitar(x.id) }, "×")]) : partes);
+    const conQuitar = (x, partes) => (x.estado !== "procesando" ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Quitar", style: "min-height:36px;font-size:20px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => quitar(x.id) }, "×")]) : partes);
     const filas = nuevos.map((x) => h("div", { class: "it", style: "min-height:52px;padding:6px 0 6px 4px;cursor:default;gap:6px" },
       h("span", { class: "tx1", style: x.foto ? "cursor:pointer" : null, onclick: () => x.foto && archivoDe(x.id, "foto") },
         h("b", { style: "font-weight:500" }, x.emisor || "Ticket"),
         h("small", { style: "display:block;margin:0;color:var(--trp-mu);white-space:nowrap" }, (fechaTxt(x.fecha) || fechaTxt(new Date(x.subido).toISOString())) + (x.monto != null && !isNaN(x.monto) ? " · $" + Number(x.monto).toFixed(2) : "") + (cfg.fer && cfg.quien && x.por !== "Fer" ? " · " + cfg.quien(x.por) : ""))),
       ...conQuitar(x, estado(x))));
-    const robot = S.robot ? h("p", { class: "msg", style: "font-size:12px;margin-top:6px" }, "Ana revisó: " + new Date(S.robot).toLocaleString("es-MX", { weekday: "short", hour: "2-digit", minute: "2-digit" })) : null;
     el.replaceChildren(h("div", { class: "trp centro" },
-      h("p", { class: "msg", style: "margin:0 0 6px;font-size:15px;line-height:1.35" }, "Sube foto de los tickets, Ana los factura y aquí descargas la factura."),
-      caja, fi, extras, fa, forma,
+      caja, fi, caja2, forma,
       filas.length ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
-      robot,
       S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
   }
   pintar(); cargarLista();
