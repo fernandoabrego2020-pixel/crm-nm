@@ -102,7 +102,13 @@ L 'Inicio del arranque'
 # Primero Claude (como admin), luego SICAR
 if (Get-Process -Name 'claude' -ErrorAction SilentlyContinue) { L 'Claude ya estaba abierto' } else {
   try { Start-Process -FilePath `$claude -ErrorAction Stop; L 'Claude abierto (admin)' }
-  catch { L "No abrio por ruta: `$_"; if (`$aumid) { Start-Process explorer.exe "shell:AppsFolder\`$aumid"; L 'Claude abierto por ID de app (sin admin)' } }
+  catch {
+    L "No abrio por ruta: `$_"
+    `$alias = Join-Path `$env:LOCALAPPDATA 'Microsoft\WindowsApps\claude.exe'
+    `$ok = `$false
+    if (Test-Path `$alias) { try { Start-Process -FilePath `$alias -ErrorAction Stop; `$ok = `$true; L 'Claude abierto por alias (admin)' } catch { L "No abrio por alias: `$_" } } else { L 'No hay alias de Claude' }
+    if (-not `$ok -and `$aumid) { Start-Process explorer.exe "shell:AppsFolder\`$aumid"; L 'Claude abierto por ID de app (sin admin)' }
+  }
   Start-Sleep -Seconds 25
 }
 if (-not `$sicar) { L 'SICAR no configurado' }
