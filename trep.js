@@ -1871,7 +1871,8 @@ function facturas(el, cfg) {
       ...conQuitar(x, estado(x))));
     el.replaceChildren(h("div", { class: "trp centro" },
       caja, fi, caja2, forma,
-      filas.length ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
+      filas.length ? h("button", { class: "lnk", type: "button", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:4px;cursor:pointer", onclick: () => { S.ver = !S.ver; pintar(); } }, S.ver ? "Ocultar facturas" : `Ver facturas (${filas.length})`) : null,
+      filas.length && S.ver ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
       S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
