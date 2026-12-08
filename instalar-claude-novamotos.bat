@@ -117,7 +117,8 @@ $cfg = "`$sicar = '$sicar'`r`n`$claude = '$claude'`r`n`$aumid = '$aumid'`r`n`$lo
 $cuerpo = @'
 function L($t){ "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $t" | Add-Content -Path $log }
 function VentanaSicar { Get-Process -Name 'javaw' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
-L 'Inicio del arranque'
+$soloClaude = $args -contains '-SoloClaude'
+L $(if ($soloClaude) { 'Revision de la tarde: que Claude este abierto' } else { 'Inicio del arranque' })
 # Primero Claude, luego SICAR
 if (Get-Process -Name 'claude' -ErrorAction SilentlyContinue) { L 'Claude ya estaba abierto' } else {
   try { Start-Process -FilePath $claude -ErrorAction Stop; L 'Claude abierto (admin)' }
@@ -131,11 +132,12 @@ if (Get-Process -Name 'claude' -ErrorAction SilentlyContinue) { L 'Claude ya est
   Start-Sleep -Seconds 25
 }
 $abrioSicar = $false
-if (-not $sicar) { L 'SICAR no configurado' }
+if ($soloClaude) { }   # en la revision de la tarde no se toca SICAR
+elseif (-not $sicar) { L 'SICAR no configurado' }
 elseif (Get-Process -Name 'javaw' -ErrorAction SilentlyContinue) { L 'SICAR ya estaba abierto' }
 elseif (Test-Path $sicar) {
-  # Se abre por el Explorador: queda al mismo nivel que Claude para que Claude lo pueda controlar
-  Start-Process explorer.exe -ArgumentList "`"$sicar`""; $abrioSicar = $true; L 'SICAR abierto'
+  # Se abre desde la tarea (ya con permisos): asi SICAR no pide permisos especiales al prender
+  Start-Process -FilePath $sicar; $abrioSicar = $true; L 'SICAR abierto'
 }
 else { L "No existe SICAR en $sicar" }
 
@@ -190,6 +192,12 @@ $pri = New-ScheduledTaskPrincipal -UserId $usuario -LogonType Interactive -RunLe
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 0)
 Register-ScheduledTask -TaskName 'Novamotos - SICAR y Claude' -Action $acc -Trigger $trg -Principal $pri -Settings $set -Force | Out-Null
 
+# Blindaje de los reportes: a las 6:30 y 6:55 pm, si Claude esta cerrado se vuelve a abrir (SICAR no se toca)
+$acc2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$arranque`" -SoloClaude"
+$trg2 = @((New-ScheduledTaskTrigger -Daily -At '18:30'), (New-ScheduledTaskTrigger -Daily -At '18:55'))
+$set2 = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName 'Novamotos - Claude abierto para reportes' -Action $acc2 -Trigger $trg2 -Principal $pri -Settings $set2 -Force | Out-Null
+
 # Que Claude no se abra solo sin admin (lo abre la tarea)
 Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Claude' -ErrorAction SilentlyContinue
 
@@ -212,6 +220,8 @@ Paso "Revisando..."
 $t = Get-ScheduledTask -TaskName 'Novamotos - SICAR y Claude' -ErrorAction SilentlyContinue
 Write-Host "Tarea de arranque: $(if ($t) { 'OK' } else { 'FALTA' })"
 Write-Host "Archivo de arranque: $(if (Test-Path $arranque) { 'OK' } else { 'FALTA' })"
+$t2 = Get-ScheduledTask -TaskName 'Novamotos - Claude abierto para reportes' -ErrorAction SilentlyContinue
+Write-Host "Revision 6:30 y 6:55 pm: $(if ($t2) { 'OK' } else { 'FALTA' })"
 if ($claudeAbierto) {
   Write-Host ''; Write-Host 'LISTO. Claude ya tenia sesion abierta. Esta ventana se cierra sola.' -ForegroundColor Green
   try { Stop-Transcript | Out-Null } catch {}
