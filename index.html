@@ -2323,7 +2323,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v363';
+const APPV='v364';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4134,7 +4134,7 @@ function rkPaint(){
     pr25:x=>[pc(x.r,x.ant)],prp:x=>[pc(x.r,x.p),gr(x.r>=x.teo)],uant:x=>[x.uant,'rkM'],up:x=>[x.up],uteo:x=>[Math.round(x.uteo*10)/10],ur:x=>[x.ur,sel.includes('r')?'':'rkB'],
     prom:x=>[x.ur?$$(x.r/x.ur):'–'],pu25:x=>[pc(x.ur,x.uant)],pup:x=>[pc(x.ur,x.up),gr(x.ur>=x.uteo)],dif:x=>[x.ur-x.up,gr(x.ur>=x.up)],
     lid:(x,i)=>[x.tot||x.off?'':i?Math.round((top-x.r)/1000).toLocaleString('es-MX'):'–','rkM']};
-  const tr=(x,i,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td class="rkA">'+esc(x.n)+'</td><td class="rkN">'+(i>=0?'<i'+(i<3?' class="tp"':'')+'>'+(i+1)+'</i>':'')+'</td>'+cols.map(c=>{const v=V[c[0]](x,i);return '<td'+(v[1]?' class="'+v[1]+'"':'')+'>'+v[0]+'</td>'}).join('')+'</tr>';
+  const tr=(x,i,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td class="rkA">'+esc(x.n)+'</td><td class="rkN"></td>'+cols.map(c=>{const v=V[c[0]](x,i);return '<td'+(v[1]?' class="'+v[1]+'"':'')+'>'+v[0]+'</td>'}).join('')+'</tr>';
   const nw=n<=2?35:n<=4?33:n<=5?27:23,mw=n>5?(150+n*48)+'px':'0';
   const mn=0,an=0,nwp=n<=2?35:n<=3?35:n<=4?31:n<=5?25:24;
   const cg='<colgroup><col style="width:'+nwp+'%"><col style="width:'+(n>4?30:30)+'px">'+cols.map(()=>'<col>').join('')+'</colgroup>';
