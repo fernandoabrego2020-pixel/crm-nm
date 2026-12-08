@@ -2304,7 +2304,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v353';
+const APPV='v354';
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4857,8 +4857,21 @@ const esPdf=f=>/\.pdf$/i.test(f.name||'')||f.type==='application\x2Fpdf',esImg=f
 function tvSt(k){
   const e=document.getElementById('tvs_'+k);if(!e)return;const v=TV.f[k];
   if(Array.isArray(v))e.textContent=v.length?('✓ '+v.length+(v.length===1?' archivo':' archivos')+' · toca para cambiar'):'Elegir';
-  else e.textContent=v?('✓ '+(v.name||'listo')+' · toca para cambiar'):'Elegir';
+  else e.textContent=v?('✓ '+(k==='factura'&&TV.sufac&&TV.v.sucursal?(TVSUC.find(x=>x[0]===TV.v.sucursal)||['',''])[1]:(v.name||'listo'))+' · toca para cambiar'):'Elegir';
 }
+// v354: la sucursal sale de la factura (folio LER-/SAN-/ATL-… o «Expedido en»); los botones solo salen si no se puede leer
+const TVPRE={LER:'lerma',SAN:'santiago',ATL:'atlacomulco',TEN:'tenancingo',ALM:'almoloya',ZIN:'almoloya',VAL:'valle',VDB:'valle',AOD:'valle'};
+async function tvSucFac(f){
+  try{const L=await sgPdfJs(),pdf=await L.getDocument({data:await f.arrayBuffer()}).promise;let t='';
+    for(let i=1;i<=Math.min(2,pdf.numPages);i++){const pg=await pdf.getPage(i);t+=' '+(await pg.getTextContent()).items.map(x=>x.str).join(' ')}
+    const T=t.toUpperCase(),m=T.match(/\b(LER|SAN|ATL|TEN|ALM|ZIN|VAL|VDB|AOD)\s*-\s*\d{1,6}\b/);if(m&&TVPRE[m[1]])return TVPRE[m[1]];
+    const ex=(T.split('EXPEDIDO EN')[1]||'').slice(0,260),C=[[/LERMA/,'lerma'],[/TIANGUISTENCO|SANTIAGO/,'santiago'],[/ATLACOMULCO/,'atlacomulco'],[/TENANCINGO/,'tenancingo'],[/ALMOLOYA|ZINACANTEPEC/,'almoloya'],[/VALLE DE BRAVO/,'valle']],c=C.find(x=>x[0].test(ex));
+    return c?c[1]:''}catch(e){return ''}
+}
+function tvSetSuc(su,fac){TV.v.sucursal=su;TV.sufac=!!fac;
+  if(!TV.v.responsable||TV.v.responsable===TV._ra){TV.v.responsable=tvResp(su);TV._ra=TV.v.responsable;const r=document.getElementById('tv_responsable');if(r)r.value=TV.v.responsable}
+  const u=document.getElementById('tvSu');if(u)u.innerHTML=tvSuc();tvSt('factura')}
+function tvSucVer(){const c=document.getElementById('tvSuc');if(c)c.style.display=TV.showSuc?'':'none'}
 function tvFin(){return ['MAXIKASH','GALGO','CONTADO'].map(x=>'<button type="button" class="tvch'+(TV.v.financiera===x?' on':'')+'" data-fin="'+x+'">'+(x==='CONTADO'?'Contado':x.charAt(0)+x.slice(1).toLowerCase())+'</button>').join('')}
 function tvBuild(){
   const b=document.getElementById('tvb');if(!b)return;
@@ -4867,8 +4880,7 @@ function tvBuild(){
     document.getElementById('tvNew').onclick=()=>{if(TVS){clearTimeout(TVS.tm);TVS=null}tvBuild();tvHist();window.scrollTo(0,0)};
     return;
   }
-  if(!TV.v.sucursal){TV.v.sucursal=tvSucDef();if(TV.v.sucursal&&!TV.v.responsable){TV.v.responsable=tvResp(TV.v.sucursal);TV._ra=TV.v.responsable}}
-  b.innerHTML='<div class="sgc" id="tvSuc"><div class="tvlab" role="group" aria-label="Sucursal que tramita">Sucursal que tramita<div class="tvchs tvsu" id="tvSu">'+tvSuc()+'</div></div></div>'+
+  b.innerHTML='<div class="sgc" id="tvSuc"'+(TV.showSuc?'':' style="display:none"')+'><div class="tvlab" role="group" aria-label="Sucursal que tramita">Sucursal que tramita<div class="tvchs tvsu" id="tvSu">'+tvSuc()+'</div></div></div>'+
   '<div class="sgc"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+tvSlot('factura','Factura (PDF)','Elegir',false,true)+tvSlot('ine','INE','Frente y vuelta',true)+'</div></div>'+
   '<div class="sgc"><div class="sgg">'+tvInp('telefono','Teléfono','tel')+tvInp('correo','Correo','email')+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
   '<div class="tvlab" role="group" aria-label="Financiera" style="grid-column:1\x2F-1">Financiera<div class="tvchs" id="tvFin">'+tvFin()+'</div></div></div></div>'+
@@ -4886,10 +4898,10 @@ function tvBuild(){
       const er=document.getElementById('tvE');if(er)er.innerHTML='';
       if(k==='pago'||k==='financiera'||k==='ine'){const ok=fl.filter(f=>esImg(f)||esPdf(f));if(ok.length<fl.length&&er)er.innerHTML='<div class="sgerr">'+(fl.length-ok.length)+(fl.length-ok.length===1?' archivo no se puede leer':' archivos no se pueden leer')+': sirven fotos o PDF.</div>';if(!ok.length)return;TV.f[k]=ok}
       else if(k==='factura'&&!esPdf(fl[0])){if(er)er.innerHTML='<div class="sgerr">La factura debe ser el PDF'+(esImg(fl[0])?', no una foto':'')+'.</div>';return}
-      else TV.f[k]=fl[0];
+      else{TV.f[k]=fl[0];if(k==='factura'){const f=fl[0];TV.sufac=false;TV.sp=tvSucFac(f).then(su=>{if(TV.f.factura!==f)return;if(su)tvSetSuc(su,1);else{TV.showSuc=1;tvSucVer()}})}}
       tvSt(k)}});
   ['telefono','correo','precio_real','enganche_real','uso','responsable','r1n','r1t','r2n','r2t'].forEach(id=>{const el=document.getElementById('tv_'+id);if(el)el.oninput=()=>{TV.v[id]=el.value;if(id==='enganche_real')tvSum()}});
-  document.getElementById('tvSu').onclick=e=>{const c=e.target.closest&&e.target.closest('[data-su]');if(!c)return;TV.v.sucursal=c.dataset.su;
+  document.getElementById('tvSu').onclick=e=>{const c=e.target.closest&&e.target.closest('[data-su]');if(!c)return;TV.v.sucursal=c.dataset.su;TV.sufac=false;
     if(!TV.v.responsable||TV.v.responsable===TV._ra){TV.v.responsable=tvResp(c.dataset.su);TV._ra=TV.v.responsable;const r=document.getElementById('tv_responsable');if(r)r.value=TV.v.responsable}
     document.getElementById('tvSu').innerHTML=tvSuc();const er=document.getElementById('tvE');if(er)er.innerHTML=''};
   document.getElementById('tvFin').onclick=e=>{const c=e.target.closest&&e.target.closest('[data-fin]');if(!c)return;TV.v.financiera=TV.v.financiera===c.dataset.fin?'':c.dataset.fin;document.getElementById('tvFin').innerHTML=tvFin()};
@@ -4968,8 +4980,9 @@ async function tvArmar(){
 async function tvSend(){
   if(TV.busy)return;
   const er=document.getElementById('tvE'),bt=document.getElementById('tvGo');
-  if(!TV.v.sucursal){er.innerHTML='<div class="sgerr">Elige la sucursal que tramita la venta</div>';const su=document.getElementById('tvSuc');if(su)su.scrollIntoView({block:'center'});return}
   if(!TV.f.factura){er.innerHTML='<div class="sgerr">Sube la factura (PDF)</div>';return}
+  if(!TV.v.sucursal&&TV.sp){try{await TV.sp}catch(e){}}
+  if(!TV.v.sucursal){TV.showSuc=1;tvSucVer();er.innerHTML='<div class="sgerr">No pude leer la sucursal de la factura: elígela arriba</div>';const su=document.getElementById('tvSuc');if(su)su.scrollIntoView({block:'center'});return}
   TV.busy=true;bt.disabled=true;bt.textContent='Subiendo…';er.innerHTML='';
   try{
     const files=[];
@@ -4980,7 +4993,7 @@ async function tvSend(){
     if(TV.v.financiera&&TV.v.financiera!=='CONTADO')for(const f of TV.f.financiera)await add('financiera',f);
     const r=await api('seg_venta_save',{datos:tvDatos(),files:files});
     if(r&&r.ok){
-      TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};
+      TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};TV.showSuc=0;TV.sufac=false;TV.sp=null;
       TVS={id:r.id,faltan:r.faltan||[],st:'armando',avisos:[],msg:'',tm:0,view:1};
       tvBuild();tvHist();tvOkDraw();tvArmar();
       window.scrollTo(0,0);const mm=document.getElementById('menu');if(mm)mm.scrollTop=0;
