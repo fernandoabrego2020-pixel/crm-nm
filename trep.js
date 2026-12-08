@@ -1374,7 +1374,7 @@ function montar(el, cfg) {
   async function elegirSicar(files, cual) {
     await trabajar("Cargando…", async () => {
       const XLSX = await cargar("XLSX"); const antes = { df: S.df, dfFecha: S.dfFecha, ing: S.ing };
-      if (cual === "ing") S.ing = null; else { S.df = null; S.cat = null; }
+      if (cual === "ing") { S.ing = null; S.ingAuto = null; } else { S.df = null; S.cat = null; S.dfAuto = null; }
       let otro = null, vino = false;
       const words = files.filter((f) => /\.docx$/i.test(f.name)); if (words.length) await leerOrdenes(words);
       for (const f of files.filter((x) => !/\.docx$/i.test(x.name))) {
@@ -1400,19 +1400,26 @@ function montar(el, cfg) {
       descargar(p0.nombre, deB64(b));
     });
   }
-  async function incGenerar() {
-    await trabajar("Cargando SICAR…", async () => {
-      for (let k = 0; S.trayendo && k < 120; k++) await new Promise((ok) => setTimeout(ok, 250));   // primero el Repventas bueno más nuevo
-      if (!S.base) { const r = await bajar(); if (!r) throw new Error("No hay Repventas de la sucursal."); await usarRep(r.u8, r.nombre, "crm"); }
-      const x = (S.inc && S.inc.extra) || {}; if (!x.ven) throw new Error("El incompleto no trae los archivos de SICAR.");
-      const traer = async (fid) => { const p0 = await cfg.api("sicar_bajar", { suc, fid, i: 0 }); if (!p0 || !p0.ok) throw new Error("No se pudieron traer los archivos de SICAR.");
+  // Si ya hay corte de SICAR (el del incompleto, o uno con ventas que el Repventas aún no trae), se carga solo en los dos cuadros con su hora (6:40 / 7:00)
+  const horaCorte = (c) => { const m = /(\d{2})(\d{2})$/.exec(String(c || "")); if (!m) return ""; const hh = +m[1]; return `${hh > 12 ? hh - 12 : hh}:${m[2]}`; };
+  async function cargarCorte() {
+    if (!cfg.sucursales || S.df || S.ing) return;   // solo quien ve todas las sucursales, y sin pisar lo que se subió a mano
+    for (let k = 0; S.trayendo && k < 120; k++) await new Promise((ok) => setTimeout(ok, 250));
+    if (!S.base || S.df || S.ing || S.paso !== "inicio") return;
+    let x = (S.inc && S.inc.extra) || null;
+    if (!x || !x.ven) { try { const c = await cfg.api("sicar_auto", { suc }); x = c && c.ok && c.ven && c.estado && Number(c.estado.ultimo_ticket) > S.base.maxFolio ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } }
+    if (!x || !x.ven) return;
+    S.cargandoCorte = true; pintar();
+    try {
+      const traer = async (fid) => { const p0 = await cfg.api("sicar_bajar", { suc, fid, i: 0 }); if (!p0 || !p0.ok) throw new Error("sicar");
         let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("sicar_bajar", { suc, fid, i })).parte; return deB64(b); };
       const XLSX = await cargar("XLSX"), rv = M.hojaCon(XLSX, await traer(x.ven), /UTILIDADES POR VENTAS/);
-      if (!rv) throw new Error("El archivo de SICAR no se pudo leer.");
-      const { df } = NM.leerUtilidad(rv); NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, y) => (y.fecha > m ? y.fecha : m), new Date(0));
-      if (x.ing) { const ri = M.hojaCon(XLSX, await traer(x.ing), /UTILIDADES POR INGRESOS/); S.ing = ri ? NM.leerIngresos(ri) : null; }
-    });
-    if (S.base && S.df && !S.err) empezar();
+      const ri = x.ing ? M.hojaCon(XLSX, await traer(x.ing), /UTILIDADES POR INGRESOS/) : null;
+      if (S.df || S.ing || S.paso !== "inicio") return;   // mientras, subieron uno a mano
+      if (rv) { const { df } = NM.leerUtilidad(rv); NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, y) => (y.fecha > m ? y.fecha : m), new Date(0)); S.dfAuto = horaCorte(x.corte) || "SICAR"; }
+      if (ri) { S.ing = NM.leerIngresos(ri); S.ingAuto = horaCorte(x.corte) || "SICAR"; }
+    } catch (e) { /* sin corte: se suben a mano como siempre */ }
+    finally { S.cargandoCorte = false; pintar(); }
   }
   function empezar() {
     const mal = M.revisarUtilidad(S.df, S.base); if (mal) { S.err = mal; S.df = null; return pintar(); }
@@ -1462,17 +1469,16 @@ function montar(el, cfg) {
     const archivo = (listo, texto, vacio, accion) => h("div", { class: "ar" },
       h("div", { class: "pl" + (listo ? " ok" : " no") }, h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
-    const abrirInc = () => { S.incAb = !S.incAb; pintar(); };
-    const inc = S.inc ? [h("div", { class: "ar" },
-        h("div", { class: "pl inc", onclick: abrirInc }, h("span", {}, "Rep ventas incompleto")),
-        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: abrirInc }, S.incAb ? "Cerrar" : "Abrir")),
-      S.incAb ? h("div", { class: "incb" },
-        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: incDescargar }, "Descargar"),
-        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: incGenerar }, "Generar")) : null] : [];
-    return [selector, ...inc,
-      archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click()), f1,
-      archivo(!!S.df, "Utilidad/Venta", "Utilidad/Venta", pedirSicar), f2,
-      archivo(!!S.ing, "Utilidad/Ingreso", "Utilidad/Ingreso", () => f4.click()), f4,
+    // el incompleto se ve en el cuadro del Repventas; tocar el nombre lo descarga
+    const repCaja = S.inc && S.base ? h("div", { class: "ar" },
+        h("div", { class: "pl inc", title: "Descargar", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "Rep ventas incompleto")),
+        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f1.click() }, "Cambiar"))
+      : archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click());
+    const sic = S.cargandoCorte ? "…" : "";
+    return [selector,
+      repCaja, f1,
+      archivo(!!S.df, "Utilidad/Venta" + (S.dfAuto ? " " + S.dfAuto : ""), "Utilidad/Venta" + sic, pedirSicar), f2,
+      archivo(!!S.ing, "Utilidad/Ingreso" + (S.ingAuto ? " " + S.ingAuto : ""), "Utilidad/Ingreso" + sic, () => f4.click()), f4,
       h("div", { class: "ar" },
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3,
@@ -1554,7 +1560,7 @@ function montar(el, cfg) {
     !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
     !S.ocupado && S.salida && !S.guardado ? h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => trabajar("Guardando…", guardarSalida) }, "No se guardó · Reintentar") : null,
     S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
-    h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, ing: null, ordenes: [], movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
+    h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, ing: null, dfAuto: null, ingAuto: null, ordenes: [], movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
 
   function pintar() { if (el._trp !== yo) return;   // ya se cambió de sucursal: esta pantalla vieja ya no pinta
     el.replaceChildren(h("div", { class: "trp" + (S.paso === "inicio" || S.paso === "fin" ? " centro" : S.paso === "tabla" ? " ancho" : "") }, P[S.paso]())); }
@@ -1576,7 +1582,7 @@ function montar(el, cfg) {
       const r = await bajar(); if (!r || !mio()) return;
       if (await poner(r.u8, r.nombre)) cachePut(suc, { id: info ? info.id : "x", nombre: r.nombre, u8: r.u8 });
     } catch (e) { /* si no hay, se sube con el botón 1 */ }
-    finally { S.trayendo = false; pintar(); }
+    finally { S.trayendo = false; pintar(); cargarCorte(); }
   }
   arranque();
   return { estado: () => S, subirRep: elegirRep, subirSicar: elegirSicar };
