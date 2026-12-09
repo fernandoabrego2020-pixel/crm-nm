@@ -4918,7 +4918,7 @@ async function tvSicUsar(v){
   TV.sicH=[tr?'Financiera '+mxn(tr):'',va?'Vales '+mxn(va)+' (nota de crédito)':''].concat(otr.map(x=>x.forma+' '+mxn(Number(x.monto)))).filter(Boolean).join(' · ');
   TV.f.factura=null;tvBuild();
   const e=document.getElementById('tvs_factura');if(e)e.textContent='Bajando…';
-  try{const d=await api('tvent_doc',{suc:su||TV.v.sucursal||'santiago',ticket:v.ticket});
+  try{let d=null;for(let k=0;k<3&&!(d&&d.ok);k++){if(k)await new Promise(r=>setTimeout(r,1500));try{d=await api('tvent_doc',{suc:su||TV.v.sucursal||'santiago',ticket:v.ticket})}catch(x){d=null}}
     if(TVSIC.sel!==v)return;
     if(d&&d.ok&&d.pdf){const b=Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0));TV.f.factura=new File([b],fol+'.pdf',{type:'application\x2Fpdf'})}
     else if(d&&d.ok&&d.xml)TV.f.factura=new File([d.xml],fol+'.xml',{type:'text\x2Fxml'});
