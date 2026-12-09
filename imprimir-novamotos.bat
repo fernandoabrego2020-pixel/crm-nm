@@ -85,8 +85,15 @@ function Api($o) {
 }
 function Log($t) { Add-Content -Path (Join-Path $D 'registro.txt') -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t) }
 Log 'arranca'
+$sicUlt = [datetime]::MinValue
 while ($true) {
   $h = (Get-Date).Hour
+  # cada 5 min de 10 a 19 h corre sicar-subir.ps1 (lee SICAR solo lectura y sube las ventas al CRM), si esta compu lo tiene
+  if ($h -ge 10 -and $h -lt 20 -and ((Get-Date) - $sicUlt).TotalMinutes -ge 5) {
+    $sicUlt = Get-Date
+    $sp = Join-Path $D 'sicar-subir.ps1'
+    if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
+  }
   if ($h -ge 7 -and $h -lt 22) {
     try {
       $r = Api @{ op = 'imp_cola' }
@@ -107,6 +114,8 @@ while ($true) {
 }
 '@
 $agente.Replace('__URL__', $U) | Set-Content -Path (Join-Path $D 'agente.ps1') -Encoding UTF8
+# parte de SICAR (solo si la compu tiene SICAR; el script lo revisa solo)
+try { Invoke-WebRequest -Uri 'https://fernandoabrego2020-pixel.github.io/crm-nm/sicar-subir.ps1' -OutFile (Join-Path $D 'sicar-subir.ps1') -UseBasicParsing } catch { Write-Host 'Sin parte de SICAR por ahora' }
 $vbs = 'CreateObject("WScript.Shell").Run "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + (Join-Path $D 'agente.ps1') + '""", 0, False'
 $inicio = Join-Path ([Environment]::GetFolderPath('Startup')) 'Novamotos Imprimir.vbs'
 Set-Content -Path $inicio -Value $vbs -Encoding ASCII
