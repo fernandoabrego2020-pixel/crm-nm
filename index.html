@@ -4943,6 +4943,8 @@ async function anaView(){
 function navGo(id){navGo0(id);torreBg(id)}
 const TV={f:{factura:null,ine:[],pago:[],financiera:[]},m:[{medio:'Efectivo',monto:'',detalle:''}],v:{responsable:'',financiera:'',origen:'',sucursal:''},busy:false,ok:null};
 const TVSUC=[['lerma','Lerma'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['almoloya','Almoloya'],['valle','Valle de Bravo']];
+// v372: la última factura de SICAR es la de la agencia del perfil (Lerma ve Lerma, Santiago ve Santiago); Fer es de Lerma
+function tvSicSuc(){const ok=k=>['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].indexOf(k)>=0?k:'';return ok(TV.v.sucursal)||ok(ACC[ME])||'lerma'}
 function tvSucDef(){const a=ACC[ME]||'';return a==='aodes'?'valle':(TVSUC.some(x=>x[0]===a)?a:'')}
 function tvResp(k){if(k==='lerma')return 'ZAYURI CALDERON';const a=String(ME||''),w=a.split(' ');return(w.length>1&&tvSucDef()===k)?w[w.length-1].toUpperCase():''}
 function tvSuc(){return TVSUC.map(x=>'<button type="button" class="tvch'+(TV.v.sucursal===x[0]?' on':'')+'" data-su="'+x[0]+'">'+x[1]+'</button>').join('')}
@@ -4970,7 +4972,7 @@ async function tvSicCargar(){
   if(TVSIC.cargando)return;TVSIC.cargando=1;
   try{
     if(!MV.d||!MV.d.m){try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}catch(e){}}
-    const [a,h]=await Promise.all([api('tvent_sicar',{suc:TV.v.sucursal||'santiago'}).catch(()=>null),api('seg_venta_list').catch(()=>null)]);
+    const [a,h]=await Promise.all([api('tvent_sicar',{suc:tvSicSuc()}).catch(()=>null),api('seg_venta_list').catch(()=>null)]);
     TVSIC.hechas={};const hr=(h&&h.rows)||[];hr.forEach(x=>{if(x.sicar)TVSIC.hechas[String(x.sicar).split('|')[0]]=1});
     TVSIC.l=(a&&a.ok&&a.ventas?a.ventas:[]).slice().reverse();TVSIC.at=Date.now();
     // ventas tramitadas antes de esto (sin folio de SICAR guardado): mismo teléfono o mismo nombre de cliente
@@ -5015,20 +5017,20 @@ async function tvSicUsar(v){
   TV.sicH=[tr?'Financiera '+mxn(tr):'',va?'Vales '+mxn(va)+' (nota de crédito)':''].concat(otr.map(x=>x.forma+' '+mxn(Number(x.monto)))).filter(Boolean).join(' · ');
   TV.f.factura=null;if(TV.ineAuto){TV.f.ine=[];TV.ineAuto=0}tvBuild();tvIneAuto(v);
   const e=document.getElementById('tvs_factura');if(e)e.textContent='Bajando…';
-  try{let d=null;for(let k=0;k<3&&!(d&&d.ok);k++){if(k)await new Promise(r=>setTimeout(r,1500));try{d=await api('tvent_doc',{suc:su||TV.v.sucursal||'santiago',ticket:v.ticket})}catch(x){d=null}}
+  try{let d=null;for(let k=0;k<3&&!(d&&d.ok);k++){if(k)await new Promise(r=>setTimeout(r,1500));try{d=await api('tvent_doc',{suc:su||tvSicSuc(),ticket:v.ticket})}catch(x){d=null}}
     if(TVSIC.sel!==v)return;
     if(d&&d.ok&&d.pdf){const b=Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0));TV.f.factura=new File([b],fol+'.pdf',{type:'application\x2Fpdf'})}
     else if(d&&d.ok&&d.xml)TV.f.factura=new File([d.xml],fol+'.xml',{type:'text\x2Fxml'});
   }catch(x){}
   if(TVSIC.sel===v){TV.sufac=!!su;TVSIC.err=!TV.f.factura;tvSt('factura')}
 }
-function tvTimbre(){try{api('tvent_timbre',{suc:TV.v.sucursal||'santiago'}).then(r=>{if(r&&r.ok&&r.r===200&&!TVS)setTimeout(()=>{if(document.getElementById('tvSic')&&!TV.busy)tvSicCargar()},200e3);if(r&&r.r==='sin llave'&&ME==='Fer')tvLlave()}).catch(()=>{})}catch(e){}}
+function tvTimbre(){try{api('tvent_timbre',{suc:tvSicSuc()}).then(r=>{if(r&&r.ok&&r.r===200&&!TVS)setTimeout(()=>{if(document.getElementById('tvSic')&&!TV.busy)tvSicCargar()},200e3);if(r&&r.r==='sin llave'&&ME==='Fer')tvLlave()}).catch(()=>{})}catch(e){}}
 function tvLlave(){   // Fer: pegar una vez la llave de la tarea de SICAR
   const b=document.getElementById('tvb');if(!b||document.getElementById('tvLl'))return;
   const d=document.createElement('div');d.id='tvLl';d.className='zz';d.style.minHeight='0';d.style.padding='0';
   d.innerHTML='<p class="zmsg" style="margin-top:18px">Llave de la tarea de SICAR</p><div class="sgg zin"><label style="grid-column:1\x2F-1"><input id="tvLlT" type="text" placeholder="Pega aquí" autocomplete="off"></label></div><button type="button" class="sgbtn sec" id="tvLlG">Guardar llave</button>';
   b.appendChild(d);document.getElementById('tvLlG').onclick=async()=>{const t=document.getElementById('tvLlT').value.trim();if(!t)return;const g=document.getElementById('tvLlG');g.disabled=true;g.textContent='Probando…';
-    let r=null;try{r=await api('tvent_tok',{tok:t,suc:TV.v.sucursal||'santiago'})}catch(e){}
+    let r=null;try{r=await api('tvent_tok',{tok:t,suc:tvSicSuc()})}catch(e){}
     if(r&&r.ok&&r.prueba===200){d.remove();toast('Llave guardada ✓ ya busca ventas en SICAR',1)}else{g.disabled=false;g.textContent='Guardar llave';toast(r&&r.ok?'No respondió la tarea: '+String(r.res||r.prueba).slice(0,60):'Esa no es una llave',1)}}}
 function tvView(){
   if(TVS){clearTimeout(TVS.tm);TVS=null}
