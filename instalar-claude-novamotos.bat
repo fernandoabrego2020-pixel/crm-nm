@@ -64,15 +64,47 @@ if ($claude) {
   $arq = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
   $setup = Join-Path $env:TEMP 'ClaudeSetup.exe'
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  try {
-    Invoke-WebRequest -Uri "https://claude.ai/api/desktop/win32/$arq/setup/latest/redirect" -OutFile $setup -UseBasicParsing
-  } catch {
-    Write-Host 'No se pudo descargar. Revisa internet y vuelve a abrir este archivo.' -ForegroundColor Red
-    Read-Host 'Enter para cerrar'; exit
+  $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+  $urls = @(
+    "https://api.anthropic.com/api/desktop/win32/$arq/setup/latest/redirect",
+    "https://claude.ai/api/desktop/win32/$arq/setup/latest/redirect"
+  )
+  function Setup-Bueno($f) {
+    if (-not (Test-Path $f) -or (Get-Item $f).Length -lt 1MB) { return $false }
+    $s = Get-AuthenticodeSignature $f
+    return ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'Anthropic')
   }
-  Paso "Instalando Claude... si sale una ventana, sigue los pasos."
-  Start-Process -FilePath $setup -Wait
-  for ($i = 0; $i -lt 60 -and -not $claude; $i++) { Start-Sleep 5; $claude = Buscar-Claude }
+  $bajado = $false
+  foreach ($u in $urls) {
+    if ($bajado) { break }
+    Remove-Item $setup -ErrorAction SilentlyContinue
+    $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+    if (Test-Path $curl) { & $curl -s -L -A $ua -o $setup $u 2>$null }
+    if (-not (Setup-Bueno $setup)) {
+      try { Invoke-WebRequest -Uri $u -OutFile $setup -UseBasicParsing -UserAgent $ua -MaximumRedirection 10 } catch {}
+    }
+    $bajado = Setup-Bueno $setup
+  }
+  if ($bajado) {
+    Paso "Instalando Claude... si sale una ventana, sigue los pasos."
+    Start-Process -FilePath $setup -Wait
+  } else {
+    $wg = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if ($wg) {
+      Paso "Instalando Claude con winget (Microsoft)..."
+      & $wg.Source install --id Anthropic.Claude -e --silent --accept-package-agreements --accept-source-agreements
+    }
+  }
+  for ($i = 0; $i -lt 12 -and -not $claude; $i++) { Start-Sleep 5; $claude = Buscar-Claude }
+  if (-not $claude) {
+    Write-Host ''
+    Write-Host 'Se abrio la pagina de Claude en el navegador:' -ForegroundColor Yellow
+    Write-Host '  1. Pica "Download for Windows"' -ForegroundColor Yellow
+    Write-Host '  2. Abre el archivo que se bajo e instalalo' -ForegroundColor Yellow
+    Write-Host '  3. No cierres esta ventana: sigue sola cuando Claude quede instalado' -ForegroundColor Yellow
+    Start-Process 'https://claude.ai/download'
+    for ($i = 0; $i -lt 180 -and -not $claude; $i++) { Start-Sleep 5; $claude = Buscar-Claude }
+  }
   if (-not $claude) {
     Write-Host 'No encontre Claude instalado. Avisale a Fer.' -ForegroundColor Red
     Read-Host 'Enter para cerrar'; exit
