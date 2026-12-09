@@ -4900,7 +4900,7 @@ function tvSicPinta(){
   const c=document.getElementById('tvSic');if(!c)return;
   if(!TVSIC.l.length){c.style.display='none';return}
   c.style.display='';const v=TVSIC.sel;
-  c.innerHTML='<span class="zp"><span class="zt"><b>'+esc(v?tvSicTxt(v):'Venta de SICAR')+'</b><small>'+esc(v?String((v.cliente||{}).nombre||'')+' · '+new Date(String(v.factura.fecha||v.fecha).replace(' ','T')).toLocaleDateString('es-MX',{day:'numeric',month:'short'}):'Elegir')+'</small></span><em>'+(v?'✓':'+')+'</em></span><span class="zc">'+(v?'Cambiar':'Elegir')+'</span>'+
+  c.innerHTML='<span class="zp"><span class="zt"><b>'+esc(v?tvSicTxt(v):'Venta de SICAR')+'</b><small>'+esc(v?'\u2713 '+String((v.cliente||{}).nombre||'')+' · '+new Date(String(v.factura.fecha||v.fecha).replace(' ','T')).toLocaleDateString('es-MX',{day:'numeric',month:'short'}):'Elegir')+'</small></span><em>'+(v?'✓':'+')+'</em></span><span class="zc">'+(v?'Cambiar':'Elegir')+'</span>'+
     '<select id="tvSicSel" aria-label="Venta de SICAR" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer"><option value="">Subir a mano</option>'+
     TVSIC.l.map((x,i)=>'<option value="'+i+'"'+(x===v?' selected':'')+'>'+esc(tvSicTxt(x)+' · '+String((x.cliente||{}).nombre||'').split(' ').slice(0,2).join(' ')+(TVSIC.hechas[tvFol(x)]?' (ya)':''))+'</option>').join('')+'</select>';
   c.classList.toggle('ok',!!v);
