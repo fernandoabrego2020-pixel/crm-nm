@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v375';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v376';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4967,7 +4967,10 @@ function tvResp(k){if(k==='lerma')return 'ZAYURI CALDERON';const a=String(ME||''
 function tvSuc(){return TVSUC.map(x=>'<button type="button" class="tvch'+(TV.v.sucursal===x[0]?' on':'')+'" data-su="'+x[0]+'">'+x[1]+'</button>').join('')}
 const TVO=['Tienda','Recomendado o referido','Facebook','WhatsApp','Google','Otro'];
 /* ---- v370: Tramitar venta con SICAR: últimas ventas facturadas de moto (ventas.json que sube la compu de SICAR) ---- */
-const TVSIC={l:[],sel:null,hechas:{},cargando:0,at:0};
+const TVSIC={l:[],sel:null,hechas:{},cargando:0,at:0,busca:0};
+// v376: la lista de ventas tramitadas tarda ~25 s en el servidor: una sola llamada compartida (Ventas anteriores + marcar las ya tramitadas)
+let TVSVL=null;
+function tvSvl(fresh){if(!fresh&&TVSVL&&Date.now()-TVSVL.t<120e3)return TVSVL.p;const p=api('seg_venta_list').catch(()=>null);const o={t:Date.now(),p};TVSVL=o;p.then(r=>{if(!r&&TVSVL===o)TVSVL=null});return p}
 const TVCOL=new Set(['ROJO','NEGRO','BLANCO','AZUL','VERDE','GRIS','AMARILLO','NARANJA','MARRON','CAFE','PLATA','MORADO','ROSA','DORADO','ARENA','VINO','GUINDA','BEIGE','TITANIO','PERLA','MATE','CAMUFLAJE','ROJA','BLANCA','NEGRA','LUJO']);
 const tvTk=s=>String(s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
 function tvPrecioDe(desc){   // moto de la factura → precio de Info de motos (todas las palabras del modelo; el color no cuenta)
@@ -4989,9 +4992,13 @@ async function tvSicCargar(){
   if(TVSIC.cargando)return;TVSIC.cargando=1;
   try{
     if(!MV.d||!MV.d.m){try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}catch(e){}}
-    const [a,h]=await Promise.all([api('tvent_sicar',{suc:tvSicSuc()}).catch(()=>null),api('seg_venta_list').catch(()=>null)]);
-    TVSIC.hechas={};const hr=(h&&h.rows)||[];hr.forEach(x=>{if(x.sicar)TVSIC.hechas[String(x.sicar).split('|')[0]]=1});
+    if(!TVSIC.l.length){TVSIC.busca=1;tvSicPinta()}
+    const hp=tvSvl(),a=await api('tvent_sicar',{suc:tvSicSuc()}).catch(()=>null);
     TVSIC.l=(a&&a.ok&&a.ventas?a.ventas:[]).slice().reverse();TVSIC.at=Date.now();
+    if(!TVSIC.l.length){TVSIC.busca=0;tvSicPinta();return}
+    tvSicPinta();   // ya se ven las facturas; falta saber cuáles ya se tramitaron
+    const h=await hp;TVSIC.busca=0;
+    TVSIC.hechas={};const hr=(h&&h.rows)||[];hr.forEach(x=>{if(x.sicar)TVSIC.hechas[String(x.sicar).split('|')[0]]=1});
     // ventas tramitadas antes de esto (sin folio de SICAR guardado): mismo teléfono o mismo nombre de cliente
     const tels=new Set(hr.map(x=>String(x.tel||'').replace(/\D/g,'').slice(-10)).filter(Boolean)),noms=new Set(hr.map(x=>mnorm(x.cliente)).filter(Boolean));
     TVSIC.l.forEach(v=>{const c=v.cliente||{},t=String(c.celular||c.telefono||'').replace(/\D/g,'').slice(-10);if((t.length===10&&tels.has(t))||(c.nombre&&noms.has(mnorm(c.nombre))))TVSIC.hechas[tvFol(v)]=1});
@@ -5002,10 +5009,10 @@ async function tvSicCargar(){
 }
 function tvSicPinta(){   // v370: una sola caja «Factura»: la venta de SICAR o el archivo que se suba
   const c=document.getElementById('tvSic'),m=document.getElementById('tvFacM');if(!c)return;
-  if(!TVSIC.l.length){c.style.display='none';if(m)m.style.display='';return}
+  if(!TVSIC.l.length&&!TVSIC.busca){c.style.display='none';if(m)m.style.display='';return}
   c.style.display='';if(m)m.style.display='none';
   const v=TVSIC.sel,f=TV.f.factura,ok=!!f,mano=f&&!v;
-  const sub=v?(ok?'✓ '+tvFol(v):TVSIC.err?'No se pudo bajar: elige Subir archivo':'Bajando…'):(mano?'✓ '+(f.name||'archivo'):'Elegir');
+  const sub=v?(ok?'✓ '+tvFol(v):TVSIC.err?'No se pudo bajar: elige Subir archivo':'Bajando…'):(mano?'✓ '+(f.name||'archivo'):TVSIC.busca?'Buscando…':'Elegir');
   c.innerHTML='<span class="zp"><span class="zt"><b>Factura'+(v?' '+esc(tvMod(v)||tvFol(v)):'')+'</b><small>'+esc(sub)+'</small></span><em>'+(ok?'✓':'+')+'</em></span><span class="zc">'+(ok?'Cambiar':'Elegir')+'</span>'+
     '<select id="tvSicSel" aria-label="Factura" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer"><option value=""'+(v?'':' selected')+'>Subir archivo (PDF o XML)</option>'+
     TVSIC.l.map((x,i)=>'<option value="'+i+'"'+(x===v?' selected':'')+'>'+esc('Factura '+(tvMod(x)||tvFol(x))+' · '+String((x.cliente||{}).nombre||'').split(' ').slice(0,2).join(' ')+(TVSIC.hechas[tvFol(x)]?' (ya tramitada)':''))+'</option>').join('')+'</select>';
@@ -5054,7 +5061,7 @@ function tvView(){
   if(TVS){clearTimeout(TVS.tm);TVS=null}
   const m=document.getElementById('menu');
   m.innerHTML='<div class="in" id="tvw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div id="tvb"></div></div>';m.style.display='block';
-  tvBuild();tvHist();tvSicCargar();tvTimbre();
+  TVSVL=null;tvBuild();tvHist();tvSicCargar();tvTimbre();
 }
 function tvInp(id,lab,mode,full){return '<label'+(full?' style="grid-column:1\x2F-1"':'')+'>'+lab+'<input id="tv_'+id+'" type="text"'+(mode?' inputmode="'+mode+'"':'')+(TV.amar&&TV.amar[id]?' class="amar"':'')+' autocomplete="off" value="'+esc(TV.v[id]||'')+'"></label>'}
 function zSlot(id,iid,tit,multi){return '<label class="zf"><span class="zp"><span class="zt"><b>'+tit+'</b><small id="'+id+'" data-d="Elegir">Elegir</small></span><em>+</em></span><span class="zc">Subir</span><input type="file" id="'+iid+'"'+(multi?' multiple':'')+'></label>'}
@@ -5093,7 +5100,7 @@ function tvBuild(){
   const b=document.getElementById('tvb');if(!b)return;
   if(TVS&&TVS.view){
     b.innerHTML='<div class="zz"><div id="tvOk"></div><button type="button" class="sgbtn sec" id="tvNew">Nueva venta</button><div id="tvH" style="margin-top:6px"></div></div>';
-    document.getElementById('tvNew').onclick=()=>{if(TVS){clearTimeout(TVS.tm);TVS=null}tvBuild();tvHist();window.scrollTo(0,0)};
+    document.getElementById('tvNew').onclick=()=>{if(TVS){clearTimeout(TVS.tm);TVS=null}tvBuild();tvHist(1);window.scrollTo(0,0)};
     return;
   }
   b.innerHTML='<div class="zz"><div class="sgc" id="tvSuc"'+(TV.showSuc?'':' style="display:none"')+'><div class="tvlab" role="group" aria-label="Sucursal que tramita">Sucursal que tramita<div class="tvchs tvsu" id="tvSu">'+tvSuc()+'</div></div></div>'+
@@ -5207,8 +5214,8 @@ async function tvPoll(){
   if(!TVS||!document.getElementById('tvOk'))return;
   let r=null;try{r=await api('seg_venta_estado',{id:TVS.id})}catch(e){}
   if(!TVS)return;
-  if(r&&r.ok&&r.st==='lista'){TVS.st='lista';TVS.avisos=r.avisos||[];tvOkDraw();tvHist();return}
-  if(r&&r.ok&&r.st==='error'){TVS.st='error';TVS.msg=r.msg||'';tvOkDraw();tvHist();return}
+  if(r&&r.ok&&r.st==='lista'){TVS.st='lista';TVS.avisos=r.avisos||[];tvOkDraw();tvHist(1);return}
+  if(r&&r.ok&&r.st==='error'){TVS.st='error';TVS.msg=r.msg||'';tvOkDraw();tvHist(1);return}
   tvPollGo();
 }
 async function tvArmar(){
@@ -5234,7 +5241,7 @@ async function tvSend(){
     if(r&&r.ok){
       TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};TV.amar={};TV.sicH='';if(TVSIC.sel)TVSIC.hechas[tvFol(TVSIC.sel)]=1;TVSIC.sel=null;TV.finOtra=0;TV.showSuc=0;TV.sufac=false;TV.sp=null;
       TVS={id:r.id,suc:sucV,faltan:r.faltan||[],st:'armando',avisos:[],msg:'',tm:0,view:1};
-      tvBuild();tvHist();tvOkDraw();tvArmar();
+      tvBuild();tvHist(1);tvOkDraw();tvArmar();
       window.scrollTo(0,0);const mm=document.getElementById('menu');if(mm)mm.scrollTop=0;
     }else{
       er.innerHTML='<div class="sgerr"><b>Revisa:</b><br>'+((r&&r.errs)||[(r&&r.err)||'No se pudo guardar.']).map(x=>'• '+esc(x)).join('<br>')+'</div>';
@@ -5243,9 +5250,9 @@ async function tvSend(){
   TV.busy=false;const g=document.getElementById('tvGo');if(g){g.disabled=false;g.textContent='Enviar'}
 }
 let TVA={},TVQ={};
-async function tvHist(){
+async function tvHist(fresh){
   const h=document.getElementById('tvH');if(!h)return;
-  let r;try{r=await api('seg_venta_list')}catch(e){r=null}
+  const r=await tvSvl(fresh);
   const h2=document.getElementById('tvH');if(!h2)return;
   if(!r||!r.ok||!r.rows||!r.rows.length){h2.innerHTML='';return}
   const est=x=>x.estado==='lista'?'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="sgmini" data-tvp="'+esc(x.id)+'|1|'+esc(x.suc||'')+'">Imprimir hoja blanca</button><button type="button" class="sgmini" data-tvp="'+esc(x.id)+'|2|'+esc(x.suc||'')+'">Imprimir hoja verde</button></div><div style="margin-top:6px;font-size:12px;color:var(--mu)">Descargar: <a href="#" data-tvo="'+esc(x.id)+'|1">blanca</a> · <a href="#" data-tvo="'+esc(x.id)+'|2">verde</a></div>'
@@ -5264,7 +5271,7 @@ async function tvHist(){
   /* v308: una venta que se quedó a medias primero se pregunta al servidor (si ya está lista se recoge; si falló, sale Error con Reintentar); solo se manda armar la que nunca se armó */
   r.rows.forEach(x=>{if(x.estado!=='pendiente'&&x.estado!=='armando')return;if(TVS&&TVS.id===x.id&&TVS.st==='armando')return;if(TVQ[x.id])return;TVQ[x.id]=1;
     api('seg_venta_estado',{id:x.id}).then(d=>{if(d&&d.ok&&d.st==='pendiente'&&!TVA[x.id]){TVA[x.id]=1;return api('seg_venta_armar',{id:x.id})}}).catch(()=>{}).then(()=>{TVQ[x.id]=0})});
-  if(r.rows.some(x=>x.estado==='armando'||x.estado==='pendiente'))setTimeout(()=>{if(document.getElementById('tvH'))tvHist()},9000);
+  if(r.rows.some(x=>x.estado==='armando'||x.estado==='pendiente'))setTimeout(()=>{if(document.getElementById('tvH'))tvHist(1)},9000);
 }
 /* ===== v165: videos por moto, Herramientas completas, Clientes selectos ===== */
 const PFVD={};
