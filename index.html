@@ -3174,7 +3174,7 @@ function sgBuild(){
   b.innerHTML=`<div class="zz">${zSlot('sgFs','sgIn_factura','Factura (PDF)')}${zSlot('sgIs','sgIn_ine','INE',1)}<div class="note" id="sgCs" style="display:none"></div><div id="sgCl"></div><details id="sgMan" class="sgdet" style="display:none"><summary>Elige la moto</summary><div class="sgg" style="margin-top:10px"><label>Año<select id="sgAnio"></select></label><label>Marca<select id="sgMarca"></select></label><label>Tipo<select id="sgTipo"></select></label><label>Versión<select id="sgVer"></select></label><label>Uso<select id="sgUso"></select></label><label id="sgValL">Valor factura <small>(opcional)</small><input id="sgVal" inputmode="numeric" placeholder="Solo si cambia"></label></div></details><div id="sgQ"></div><div id="sgF" style="display:none"></div><div id="sgR"></div><div id="sgPre"><button class="sgbtn" type="button" disabled style="opacity:.5">Enviar</button></div><details class="tvhist" style="margin-top:6px"><summary>Pólizas emitidas</summary><div id="sgH" class="note">Cargando…</div></details></div>`;zObs(b);
   sgSel();sgHist();
   ['sgAnio','sgMarca','sgTipo','sgVer','sgUso'].forEach(id=>{document.getElementById(id).onchange=sgChg});
-  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(fl.length)sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
+  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(fl.length)sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;SG.ineN=0;const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
   if(!SG.pasteOn){SG.pasteOn=1;document.addEventListener('paste',e=>{if(!document.getElementById('sgw'))return;const cd=e.clipboardData;if(!cd)return;let fs=[...(cd.files||[])];if(!fs.length&&cd.items)for(const it of cd.items){if(it.kind==='file'){const f=it.getAsFile();if(f)fs.push(f)}}
     const pb=document.getElementById('sgPb');
     if(fs.length){e.preventDefault();if(pb)pb.innerHTML='';sgRoute(fs);return}
@@ -3392,7 +3392,13 @@ async function sgSlot(k,files){
     if(ex.length+rest.length<files.length&&ld)ld.innerHTML='<div class="sgerr">Ese archivo no se puede leer: sirven fotos, PDF o el Excel de la cotizaci\u00f3n.</div>';
     if(k==='cot'&&!ex.length&&ld){ld.innerHTML='<div class="sgerr">Ese archivo no es el Excel de la cotizaci\u00f3n (.xlsm).</div>'}
     for(const f of ex)await sgCot(f);
+    if(k==='ine'&&SG.done.ine&&rest.length){   // v370: frente y vuelta en dos fotos
+      for(const f of rest){await sgFoto('ine',f,true)}
+      SG.ineN=(SG.ineN||1)+rest.length;const st=document.getElementById('sgIs');if(st){st.dataset.add='';st.textContent='Listo \u2713 '+SG.ineN+' fotos'}
+    }else{
     let ok=false;for(const f of rest){if(await sgFoto(k,f,false)){ok=true;break}}
+    if(k==='ine'&&ok){SG.ineN=1;const st=document.getElementById('sgIs');if(st){st.dataset.add='1';st.textContent='Listo \u2713'}}
+    }
   }catch(e){const ld=document.getElementById('sgCl');if(ld)ld.innerHTML='<div class="sgerr">Algo fall\u00f3 al leer el archivo. Intenta de nuevo.</div>'}
   SG.rd=0;sgRdBtn();
 }
@@ -4981,12 +4987,13 @@ function tvInp(id,lab,mode,full){return '<label'+(full?' style="grid-column:1\x2
 function zSlot(id,iid,tit,multi){return '<label class="zf"><span class="zp"><span class="zt"><b>'+tit+'</b><small id="'+id+'" data-d="Elegir">Elegir</small></span><em>+</em></span><span class="zc">Subir</span><input type="file" id="'+iid+'"'+(multi?' multiple':'')+'></label>'}
 function tvSlot(k,tit,sub,multi,pdf){return zSlot('tvs_'+k,'tvf_'+k,tit,multi)}
 // v363: el cuadro se pone azul con ✓ cuando su texto trae ✓; abajo sale «Leyendo…» o el error
-function zObs(root){if(!root||root._zo)return;const f=()=>root.querySelectorAll('.zf').forEach(l=>{const s=l.querySelector('small');if(!s)return;const t=(s.textContent||'').trim(),ok=/\u2713/.test(t),c=l.querySelector('.zc'),e=l.querySelector('em');if(l.classList.contains('ok')!==ok)l.classList.toggle('ok',ok);const sh=t&&t!==(s.dataset.d||'')?'':'none';if(s.style.display!==sh)s.style.display=sh;const ct=ok?'Cambiar':'Subir';if(c&&c.textContent!==ct)c.textContent=ct;const et=ok?'\u2713':'+';if(e&&e.textContent!==et)e.textContent=et});root._zo=new MutationObserver(f);root._zo.observe(root,{subtree:true,childList:true,characterData:true});f()}
+function zObs(root){if(!root||root._zo)return;const f=()=>root.querySelectorAll('.zf').forEach(l=>{const s=l.querySelector('small');if(!s)return;const t=(s.textContent||'').trim(),ok=/\u2713/.test(t),c=l.querySelector('.zc'),e=l.querySelector('em');if(l.classList.contains('ok')!==ok)l.classList.toggle('ok',ok);const sh=t&&t!==(s.dataset.d||'')?'':'none';if(s.style.display!==sh)s.style.display=sh;const ct=ok?(s.dataset.add==='1'?'Agregar':'Cambiar'):'Subir';if(c&&c.textContent!==ct)c.textContent=ct;const et=ok?'\u2713':'+';if(e&&e.textContent!==et)e.textContent=et});root._zo=new MutationObserver(f);root._zo.observe(root,{subtree:true,childList:true,characterData:true});f()}
 const esPdf=f=>/\.pdf$/i.test(f.name||'')||f.type==='application\x2Fpdf',esImg=f=>/^image\x2F/.test(f.type||'')||/\.(jpe?g|png|heic|heif|webp|gif|bmp)$/i.test(f.name||'');
 function tvSt(k){
   if(k==='factura')tvSicPinta();
   const e=document.getElementById('tvs_'+k);if(!e)return;const v=TV.f[k];
-  if(Array.isArray(v))e.textContent=v.length?('✓ '+v.length+(v.length===1?' archivo':' archivos')):'Elegir';
+  if(k==='ine')e.dataset.add=Array.isArray(v)&&v.length===1&&!esPdf(v[0])?'1':'';
+  if(Array.isArray(v))e.textContent=v.length?('✓ '+v.length+(k==='ine'?(v.length===1?' foto':' fotos'):(v.length===1?' archivo':' archivos'))):'Elegir';
   else e.textContent=v?('✓ '+(k==='factura'&&TV.sufac&&TV.v.sucursal?(TVSUC.find(x=>x[0]===TV.v.sucursal)||['',''])[1]:(v.name||'listo'))):'Elegir';
 }
 // v354: la sucursal sale de la factura (folio LER-/SAN-/ATL-… o «Expedido en»); los botones solo salen si no se puede leer
@@ -5027,7 +5034,7 @@ function tvBuild(){
     const el=document.getElementById('tvf_'+k);if(!el)return;tvSt(k);
     el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;
       const er=document.getElementById('tvE');if(er)er.innerHTML='';
-      if(k==='pago'||k==='financiera'||k==='ine'){const ok=fl.filter(f=>esImg(f)||esPdf(f));if(ok.length<fl.length&&er)er.innerHTML='<div class="sgerr">'+(fl.length-ok.length)+(fl.length-ok.length===1?' archivo no se puede leer':' archivos no se pueden leer')+': sirven fotos o PDF.</div>';if(!ok.length)return;TV.f[k]=ok;if(k==='ine')TV.ineAuto=0}
+      if(k==='pago'||k==='financiera'||k==='ine'){const ok=fl.filter(f=>esImg(f)||esPdf(f));if(ok.length<fl.length&&er)er.innerHTML='<div class="sgerr">'+(fl.length-ok.length)+(fl.length-ok.length===1?' archivo no se puede leer':' archivos no se pueden leer')+': sirven fotos o PDF.</div>';if(!ok.length)return;if(k==='ine'&&!TV.ineAuto&&Array.isArray(TV.f.ine)&&TV.f.ine.length===1&&!esPdf(TV.f.ine[0]))TV.f.ine=TV.f.ine.concat(ok);else TV.f[k]=ok;if(k==='ine')TV.ineAuto=0}
       else if(k==='factura'&&!esPdf(fl[0])&&!/\.xml$/i.test(fl[0].name||'')){if(er)er.innerHTML='<div class="sgerr">La factura debe ser el PDF o el XML'+(esImg(fl[0])?', no una foto':'')+'.</div>';return}
       else if(k==='factura'&&/\.xml$/i.test(fl[0].name||'')){TV.f.factura=fl[0];tvSicSuelta();fl[0].text().then(t=>{const m=/\bSerie="([A-Z]{2,4})"/.exec(t),su=m&&TVPRE[m[1]];if(su)tvSetSuc(su,1);else{TV.showSuc=1;tvSucVer()}})}
       else{TV.f[k]=fl[0];if(k==='factura'){const f=fl[0];TV.sufac=false;tvSicSuelta();TV.sp=tvSucFac(f).then(su=>{if(TV.f.factura!==f)return;if(su)tvSetSuc(su,1);else{TV.showSuc=1;tvSucVer()}})}}
