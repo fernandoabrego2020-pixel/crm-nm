@@ -1647,8 +1647,6 @@ body.vxon{overflow:hidden}
 #tvw .zz .sgda .sgbtn,#sgw .zz .sgda .sgbtn{min-width:0;margin-top:10px}
 #tvw .zz details.tvhist>summary,#sgw .zz details.tvhist>summary{list-style:none;text-align:center;font-size:13px;color:var(--mu);padding:8px}
 #tvw .zz details.tvhist>summary::-webkit-details-marker,#sgw .zz details.tvhist>summary::-webkit-details-marker{display:none}
-#tvw .tvsich{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#fff3bf;color:#6b5300;font-size:13px}
-#tvw .zz .zin input.amar{background:#fff3bf;border-color:#e8c34a}
 #tvw .zz .zin input,#sgw .zz .zin input{height:46px;border:1.5px solid var(--ln);border-radius:12px;padding:0 12px;font-size:16px;background:var(--sf2,#eff3f4)}
 .zz .zrow{display:flex;align-items:center;gap:10px}.zz .zrow .zp{color:var(--tx);font-weight:600;border-style:solid}.zz .zrow a{flex:none;width:78px;text-align:right;font-size:16px;font-weight:600;color:var(--za);text-decoration:none}
 .zz .zmsg{color:var(--mu);font-size:14px;text-align:center;margin:0 0 4px}
@@ -4989,7 +4987,6 @@ function tvBuild(){
   '<div id="tvFacM">'+tvSlot('factura','Factura','Elegir',false,true)+'</div>'+tvSlot('ine','INE','Elegir',true)+
   '<div class="sgg zin" style="align-items:end;margin-top:6px">'+tvInp('telefono','Teléfono','tel',true)+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
   '</div>'+
-  (TVSIC.sel&&TV.sicH?'<p class="tvsich">'+esc(TV.sicH)+'</p>':'')+
   '<div id="tvE"></div><button type="button" class="sgbtn" id="tvGo">Enviar</button>'+
   '<div id="tvH" style="margin-top:14px"></div></div>';zObs(b);
   ['factura','ine','pago','financiera'].forEach(k=>{
