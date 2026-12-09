@@ -248,8 +248,12 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
   # ---- 7) subir al CRM ----
   $req = [ordered]@{ crm = 1; req = [ordered]@{ op = 'sic_subir'; impr = $cfg.tok; b64 = [Convert]::ToBase64String($Utf8.GetBytes($json)) } }
   $body = $Utf8.GetBytes(($req | ConvertTo-Json -Depth 4 -Compress))
-  $resp = Invoke-RestMethod -Method Post -Uri $Url -ContentType 'text/plain;charset=utf-8' -Body $body -TimeoutSec 120
-  $txtResp = if ($resp -is [string]) { $resp } else { $resp | ConvertTo-Json -Compress }
+  # (CRM) sin Invoke-RestMethod: no depende de Internet Explorer y sigue a mano la redireccion de Google
+  $q = [Net.WebRequest]::Create($Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $body.Length
+  $st = $q.GetRequestStream(); $st.Write($body, 0, $body.Length); $st.Close()
+  $rp = $q.GetResponse(); $cod = [int]$rp.StatusCode; $loc = $rp.Headers['Location']
+  if ($cod -ge 300 -and $cod -lt 400 -and $loc) { $rp.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $rp = $q.GetResponse() }
+  $rd = New-Object IO.StreamReader($rp.GetResponseStream(), [Text.Encoding]::UTF8); $txtResp = $rd.ReadToEnd(); $rd.Close(); $rp.Close()
   L ("CRM: $txtResp ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds)
   if ($txtResp -match '"err"') { exit 2 }
   Marca $UltSubida $firmaTodo

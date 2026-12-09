@@ -16,10 +16,16 @@ $D = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'
 New-Item -ItemType Directory -Force -Path $D | Out-Null
 function Paso($t){ Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
 function Api($o){
-  $b = @{ crm = 1; req = $o } | ConvertTo-Json -Compress -Depth 5
-  $r = Invoke-RestMethod -Uri $U -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($b)) -ContentType 'text/plain;charset=utf-8' -TimeoutSec 120
-  if ($r -is [string]) { $r = $r | ConvertFrom-Json }
-  return $r
+  $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $o } | ConvertTo-Json -Compress -Depth 5))
+  $q = [Net.WebRequest]::Create($U); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $b.Length
+  $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close()
+  $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
+  if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $p = $q.GetResponse() }
+  $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close()
+  try { return ($t | ConvertFrom-Json) } catch {
+    Add-Type -AssemblyName System.Web.Extensions; $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue
+    return $js.DeserializeObject($t)
+  }
 }
 
 # 1) sucursal (Fer lo aprueba en el CRM: Mas > Impresoras)
@@ -31,8 +37,13 @@ do { $k = Read-Host 'Escribe el numero de tu sucursal y pica Enter' } until ($k 
 $suc = $S[[int]$k - 1]
 $cfgF = Join-Path $D 'cfg.json'
 $alta = $null
-try { $p0 = Api @{ op = 'imp_pide'; suc = $suc; pc = $env:COMPUTERNAME } } catch { $p0 = $null }
-if (-not $p0 -or -not $p0.ok) { Write-Host 'Sin internet o el CRM no contesto. Vuelve a abrir este archivo.' -ForegroundColor Red; return }
+$e0 = ''
+try { $p0 = Api @{ op = 'imp_pide'; suc = $suc; pc = $env:COMPUTERNAME } } catch { $p0 = $null; $e0 = $_.Exception.Message }
+if (-not $p0 -or -not $p0.ok) {
+  Write-Host 'No se pudo conectar con el CRM. Vuelve a abrir este archivo.' -ForegroundColor Red
+  if ($e0) { Write-Host ('Detalle para Fer: ' + $e0) -ForegroundColor DarkGray } elseif ($p0 -and $p0.err) { Write-Host ('Detalle para Fer: ' + $p0.err) -ForegroundColor DarkGray }
+  return
+}
 Write-Host ''
 Write-Host 'Avisale a Fer para que lo apruebe. No cierres esta ventana: sigue sola cuando Fer apruebe.' -ForegroundColor Yellow
 for ($t = 0; $t -lt 720 -and -not $alta; $t++) {
@@ -75,13 +86,19 @@ $mx = New-Object Threading.Mutex($false, 'Local\NovamotosImprimir')
 if (-not $mx.WaitOne(0)) { exit }
 $U = '__URL__'
 $cfg = Get-Content (Join-Path $D 'cfg.json') -Raw | ConvertFrom-Json
-function Api($o) {
+function Api($o){
   $o.impr = $cfg.tok
   $o.impresora = (Get-CimInstance Win32_Printer -Filter 'Default=TRUE' | Select-Object -First 1).Name
-  $b = @{ crm = 1; req = $o } | ConvertTo-Json -Compress -Depth 5
-  $r = Invoke-RestMethod -Uri $U -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($b)) -ContentType 'text/plain;charset=utf-8' -TimeoutSec 120
-  if ($r -is [string]) { $r = $r | ConvertFrom-Json }
-  return $r
+  $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $o } | ConvertTo-Json -Compress -Depth 5))
+  $q = [Net.WebRequest]::Create($U); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $b.Length
+  $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close()
+  $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
+  if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $p = $q.GetResponse() }
+  $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close()
+  try { return ($t | ConvertFrom-Json) } catch {
+    Add-Type -AssemblyName System.Web.Extensions; $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue
+    return $js.DeserializeObject($t)
+  }
 }
 function Log($t) { Add-Content -Path (Join-Path $D 'registro.txt') -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t) }
 Log 'arranca'
