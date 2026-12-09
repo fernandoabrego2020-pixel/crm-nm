@@ -85,18 +85,22 @@ function Api($o) {
 }
 function Log($t) { Add-Content -Path (Join-Path $D 'registro.txt') -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t) }
 Log 'arranca'
-$sicUlt = [datetime]::MinValue
+$script:sicUlt = [datetime]::MinValue
+# sicar-subir.ps1 lee SICAR (solo lectura) y sube las ventas al CRM, si esta compu lo tiene
+function SicCorre {
+  $script:sicUlt = Get-Date
+  $sp = Join-Path $D 'sicar-subir.ps1'
+  if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
+}
 while ($true) {
   $h = (Get-Date).Hour
-  # cada 5 min de 10 a 19 h corre sicar-subir.ps1 (lee SICAR solo lectura y sube las ventas al CRM), si esta compu lo tiene
-  if ($h -ge 10 -and $h -lt 20 -and ((Get-Date) - $sicUlt).TotalMinutes -ge 5) {
-    $sicUlt = Get-Date
-    $sp = Join-Path $D 'sicar-subir.ps1'
-    if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
-  }
+  # cada 5 min de 10 a 19 h
+  if ($h -ge 10 -and $h -lt 20 -and ((Get-Date) - $script:sicUlt).TotalMinutes -ge 5) { SicCorre }
   if ($h -ge 7 -and $h -lt 22) {
     try {
       $r = Api @{ op = 'imp_cola' }
+      # alguien abrio Tramitar venta en el CRM: busca facturas ya (maximo 1 vez cada 45 s)
+      if ($r.sic -and ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45) { Log 'sicar: pedido desde el CRM'; SicCorre }
       if ($r.err -eq 'auth') { Log 'la llave ya no sirve: vuelve a correr imprimir-novamotos.bat'; Start-Sleep -Seconds 600; continue }
       if ($r.j) {
         $f = Join-Path $D ('trabajo_' + $r.j + '.pdf')
