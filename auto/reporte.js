@@ -6,6 +6,7 @@
  * Corre antes de juntar.js en el mismo workflow (el CRM solo confía en juntar.yml de main).
  * SICAR_PRUEBA=true usa los archivos «… prueba …» y no guarda nada (solo dice qué haría). */
 "use strict";
+process.env.TZ = "America/Mexico_City";   // fechas en hora de México aunque GitHub corra en UTC
 const path = require("path");
 globalThis.XLSX = require("xlsx");
 const JSZip = require("jszip");

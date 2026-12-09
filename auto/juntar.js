@@ -3,6 +3,7 @@
  * 2) Si alguna sucursal subió un Repventas después del último maestro: junta, guarda el maestro y actualiza el Ejecutivo cifrado.
  * La contraseña del Ejecutivo viene del secreto EJECUTIVO_CLAVE (opcional; sin ella solo se junta el maestro). */
 "use strict";
+process.env.TZ = "America/Mexico_City";   // fechas en hora de México aunque GitHub corra en UTC
 const fs = require("fs"), path = require("path");
 globalThis.XLSX = require("xlsx");
 const JSZip = require("jszip");
