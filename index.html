@@ -3114,6 +3114,16 @@ function trepLoad(go){
 /* Juntar archivos: REPVENTAS de cada sucursal -> libro maestro. Pide contraseña una vez por aparato. */
 const JUNS={tenancingo:'Tenancingo',lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',almoloya:'Almoloya',valle:'Valle de Bravo',aodes:'Aodes'};
 /* Tramitar facturas: mismo estilo que Tramitar reporte (pantalla en trep.js) */
+/* v370: Tramitar compra (próximamente): últimos 4 del número de serie o fotos de las series de las motos que llegaron */
+function tcompView(){
+  const m=document.getElementById('menu');
+  m.innerHTML='<div class="in" id="tvw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="trpb">Próximamente</div><div class="zz">'+
+    zSlot('tcs','tcf','Fotos de series',true)+
+    '<div class="sgg zin" style="margin-top:6px"><label style="grid-column:1\x2F-1">Últimos 4 dígitos<input id="tc4" type="text" inputmode="numeric" placeholder="1234, 5678" autocomplete="off"></label></div>'+
+    '<button type="button" class="sgbtn" disabled>Próximamente</button></div></div>';m.style.display='block';m.scrollTop=0;
+  const z=m.querySelector('.zz');zObs(z);
+  document.getElementById('tcf').onchange=e=>{const n=[...e.target.files].length;document.getElementById('tcs').textContent=n?'✓ '+n+(n===1?' foto':' fotos'):'Elegir'};
+}
 function tfacView(){
   const m=document.getElementById('menu');
   m.innerHTML='<div class="in" id="trw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="trpb">En periodo de pruebas</div><div id="trpa" style="--sf2:var(--soft)"><p class="note" style="text-align:center">Cargando…</p></div></div>';m.style.display='block';m.scrollTop=0;
@@ -4909,7 +4919,14 @@ function tvSicPinta(){   // v370: una sola caja «Factura»: la venta de SICAR o
     if(i===''){const inp=document.getElementById('tvf_factura');if(inp)inp.click();e.target.value=v?String(TVSIC.l.indexOf(v)):'';return}
     await tvSicUsar(TVSIC.l[Number(i)])};
 }
-function tvSicSuelta(){if(TVSIC.sel){TVSIC.sel=null;TV.v.telefono='';TV.v.precio_real='';TV.v.enganche_real='';TV.amar={};TV.sicH='';TV.m=[{medio:'Efectivo',monto:'',detalle:''}];const f=TV.f.factura;tvBuild();TV.f.factura=f}tvSicPinta()}
+async function tvIneAuto(v){   // v370: INE que el cliente mandó por WhatsApp (carpeta de INEs de Ana en Drive)
+  const tel=TV.v.telefono;if(!tel||(TV.f.ine&&TV.f.ine.length))return;
+  let r=null;try{r=await api('tvent_ine',{tel:tel})}catch(e){}
+  if(TVSIC.sel!==v||!r||!r.ok||!r.n||(TV.f.ine&&TV.f.ine.length))return;
+  const fl=[];['frente','reverso'].forEach(k=>{if(r[k])fl.push(new File([Uint8Array.from(atob(r[k]),c=>c.charCodeAt(0))],'INE_'+k+'.jpg',{type:'image\x2Fjpeg'}))});
+  TV.f.ine=fl;TV.ineAuto=1;tvSt('ine');
+}
+function tvSicSuelta(){if(TVSIC.sel){TVSIC.sel=null;if(TV.ineAuto){TV.f.ine=[];TV.ineAuto=0}TV.v.telefono='';TV.v.precio_real='';TV.v.enganche_real='';TV.amar={};TV.sicH='';TV.m=[{medio:'Efectivo',monto:'',detalle:''}];const f=TV.f.factura;tvBuild();TV.f.factura=f}tvSicPinta()}
 async function tvSicUsar(v){
   TVSIC.sel=v;TVSIC.err=0;const fol=tvFol(v),cob=v.cobros||[],sum=k=>cob.filter(x=>x.abr===k).reduce((a,x)=>a+Number(x.monto||0),0);
   const su=TVPRE[String(fol).split('-')[0].toUpperCase()];if(su)tvSetSuc(su,1);
@@ -4920,7 +4937,7 @@ async function tvSicUsar(v){
   TV.m=[{medio:'Efectivo',monto:ef?String(ef):'',detalle:''}];
   const tr=sum('TR'),va=sum('VA'),otr=cob.filter(x=>['EF','TR','VA'].indexOf(x.abr)<0&&Number(x.monto)>0);
   TV.sicH=[tr?'Financiera '+mxn(tr):'',va?'Vales '+mxn(va)+' (nota de crédito)':''].concat(otr.map(x=>x.forma+' '+mxn(Number(x.monto)))).filter(Boolean).join(' · ');
-  TV.f.factura=null;tvBuild();
+  TV.f.factura=null;if(TV.ineAuto){TV.f.ine=[];TV.ineAuto=0}tvBuild();tvIneAuto(v);
   const e=document.getElementById('tvs_factura');if(e)e.textContent='Bajando…';
   try{let d=null;for(let k=0;k<3&&!(d&&d.ok);k++){if(k)await new Promise(r=>setTimeout(r,1500));try{d=await api('tvent_doc',{suc:su||TV.v.sucursal||'santiago',ticket:v.ticket})}catch(x){d=null}}
     if(TVSIC.sel!==v)return;
@@ -4993,7 +5010,7 @@ function tvBuild(){
     const el=document.getElementById('tvf_'+k);if(!el)return;tvSt(k);
     el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;
       const er=document.getElementById('tvE');if(er)er.innerHTML='';
-      if(k==='pago'||k==='financiera'||k==='ine'){const ok=fl.filter(f=>esImg(f)||esPdf(f));if(ok.length<fl.length&&er)er.innerHTML='<div class="sgerr">'+(fl.length-ok.length)+(fl.length-ok.length===1?' archivo no se puede leer':' archivos no se pueden leer')+': sirven fotos o PDF.</div>';if(!ok.length)return;TV.f[k]=ok}
+      if(k==='pago'||k==='financiera'||k==='ine'){const ok=fl.filter(f=>esImg(f)||esPdf(f));if(ok.length<fl.length&&er)er.innerHTML='<div class="sgerr">'+(fl.length-ok.length)+(fl.length-ok.length===1?' archivo no se puede leer':' archivos no se pueden leer')+': sirven fotos o PDF.</div>';if(!ok.length)return;TV.f[k]=ok;if(k==='ine')TV.ineAuto=0}
       else if(k==='factura'&&!esPdf(fl[0])&&!/\.xml$/i.test(fl[0].name||'')){if(er)er.innerHTML='<div class="sgerr">La factura debe ser el PDF o el XML'+(esImg(fl[0])?', no una foto':'')+'.</div>';return}
       else if(k==='factura'&&/\.xml$/i.test(fl[0].name||'')){TV.f.factura=fl[0];tvSicSuelta();fl[0].text().then(t=>{const m=/\bSerie="([A-Z]{2,4})"/.exec(t),su=m&&TVPRE[m[1]];if(su)tvSetSuc(su,1);else{TV.showSuc=1;tvSucVer()}})}
       else{TV.f[k]=fl[0];if(k==='factura'){const f=fl[0];TV.sufac=false;tvSicSuelta();TV.sp=tvSucFac(f).then(su=>{if(TV.f.factura!==f)return;if(su)tvSetSuc(su,1);else{TV.showSuc=1;tvSucVer()}})}}
@@ -5573,7 +5590,7 @@ function masView(){
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs([['Asistencia',ASI.concat([N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),L('SICAR aut\u00f3nomo','claude.html')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt')]]])));
+  if(role==='vendedor')h=Gs([['Asistencia',ASI.concat([N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),N('Tramitar compra','tcomp'),L('SICAR aut\u00f3nomo','claude.html')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt')]]])));
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('Juntar archivos','junt')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
@@ -5822,6 +5839,7 @@ function navGo0(id){
   else if(id==='ine10')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p class="zmsg">Manda a Ana INE, correo y tel\u00e9fono.</p><div class="zrow"><span class="zp">Maxikash y Galgo</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/'+ANA+'">Mandar</a></div><div class="zrow"><span class="zp">Atrato</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister">Abrir</a></div></div>';
   else if(id==='trep'){trepView();return}
   else if(id==='tfac'){tfacView();return}
+  else if(id==='tcomp'){tcompView();return}
   else if(id==='junt'){junView();return}
   else if(id==='uso'){usoView();return}
   else if(id==='asis'){asisView();return}
