@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v372';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v373';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3187,6 +3187,25 @@ function rdiaChart(){
   const mv=k=>{const d=new Date(y,mo-1+k,1);RD.mes=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');RD.sel='';rdiaChart()};
   document.getElementById('rdA').onclick=()=>mv(-1);document.getElementById('rdS').onclick=()=>mv(1);
   c.querySelector('svg').onclick=e=>{const gg=e.target.closest&&e.target.closest('[data-rd]');if(!gg)return;RD.sel=RD.sel===gg.dataset.rd?'':gg.dataset.rd;rdiaChart()};
+}
+/* v373: Impresoras de las sucursales (Fer): estado del programa «Novamotos Imprimir» y código para darlo de alta en cada compu */
+const IMPS=[['lerma','Lerma'],['santiago','Santiago'],['atlacomulco','Atlacomulco'],['tenancingo','Tenancingo'],['valle','Valle'],['aodes','Aodes'],['almoloya','Almoloya']];
+function imprView(){
+  const m=document.getElementById('menu');
+  m.innerHTML='<div class="in" id="tvw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="zz" style="min-height:0;padding-top:6px" id="impw"><p class="note" style="text-align:center">Cargando…</p></div></div>';m.style.display='block';m.scrollTop=0;
+  imprLoad();
+}
+async function imprLoad(){
+  let r=null;try{r=await api('imp_lista')}catch(e){}
+  const w=document.getElementById('impw');if(!w)return;if(!r||!r.ok){w.innerHTML='<p class="note" style="text-align:center">Sin conexión</p>';return}
+  const hace=t=>{if(!t)return '';const mi=Math.round((Date.now()-t)/6e4);return mi<11?'conectada':mi<90?'hace '+mi+' min':'hace '+Math.round(mi/60)+' h'};
+  w.innerHTML=IMPS.map(([k,n])=>{const x=r.sucs[k]||{},on=x.visto&&Date.now()-x.visto<11*6e4;
+    return '<div class="sgc" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px"><span style="width:9px;height:9px;border-radius:50%;background:'+(on?'var(--g8)':x.tiene?'#e0a030':'var(--ln)')+'"></span><span style="flex:1"><b>'+n+'</b><br><small style="color:var(--mu)">'+(x.tiene?esc(hace(x.visto)||'sin conectar')+(x.imp?' · '+esc(x.imp):''):'Sin instalar')+'</small></span><button type="button" class="sgmini" data-ic="'+k+'">Código</button></div>'}).join('')+
+    '<div id="impc"></div>';
+  w.onclick=async e=>{const b=e.target.closest&&e.target.closest('[data-ic]');if(!b)return;b.disabled=true;let c=null;try{c=await api('imp_codigo',{suc:b.dataset.ic})}catch(x){}b.disabled=false;
+    const z=document.getElementById('impc');if(!c||!c.ok){toast('No se pudo',1);return}
+    z.innerHTML='<div class="sgc" style="padding:14px;margin-top:6px;text-align:center"><div style="font-size:13px;color:var(--mu)">'+esc((IMPS.find(x=>x[0]===c.suc)||['',''])[1])+' · vale 30 min</div><div style="font-size:34px;font-weight:800;letter-spacing:4px;margin:6px 0">'+c.codigo+'</div><div style="font-size:13px;text-align:left;line-height:1.5">En la compu de la sucursal:<br>1. Abre <b>fernandoabrego2020-pixel.github.io/crm-nm/imprimir-novamotos.bat</b><br>2. Ábrelo y escribe este código</div></div>';
+    z.scrollIntoView({behavior:'smooth'})};
 }
 function tfacView(){
   const m=document.getElementById('menu');
@@ -5164,8 +5183,23 @@ function tvPrint(b64){
   let f=document.getElementById('tvPrF');if(f)f.remove();f=document.createElement('iframe');f.id='tvPrF';f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
   f.onload=()=>{setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){window.open(u,'_blank')}},400)};f.src=u;document.body.appendChild(f);
 }
+/* v373: «Imprimir» manda la hoja a la impresora de la sucursal (programa «Novamotos Imprimir» en su compu). Si esa compu no está prendida, se abre para imprimir desde aquí. */
+async function tvImprimir(id,n,suc,b){
+  if(n===2&&b.dataset.ok!=='1'){b.dataset.ok='1';b.dataset.t=b.textContent;b.textContent='¿Ya pusiste la hoja verde? Pica otra vez';setTimeout(()=>{if(b.dataset.ok==='1'){b.dataset.ok='';b.textContent=b.dataset.t}},6000);return}
+  b.dataset.ok='';const t=b.dataset.t||b.textContent;b.disabled=true;b.textContent='Mandando…';
+  let r=null;try{r=await api('imp_pedir',{id:id,n:n,suc:suc||''})}catch(e){}
+  if(r&&r.ok&&r.j){b.textContent='En la impresora…';
+    for(let k=0;k<50;k++){await new Promise(z=>setTimeout(z,3000));let e=null;try{e=await api('imp_estado',{js:[r.j]})}catch(x){}const x=e&&e.est&&e.est[r.j];
+      if(x&&x.e==='ok'){b.textContent='Impreso \u2713';setTimeout(()=>{b.textContent=t;b.disabled=false},8000);return}
+      if(x&&x.e==='err'){toast('No se imprimió'+(x.msg?': '+x.msg:''),1);break}}
+    b.textContent=t;b.disabled=false;return}
+  // sin la compu de la sucursal: se abre para imprimir desde este aparato
+  if(r&&r.ok&&r.sin)toast('La compu de la sucursal no está prendida: imprímelo desde aquí',1);
+  try{const d=await api('seg_venta_pdf',{id:id,n:n});if(d&&d.ok)tvPrint(d.b64);else toast('Todavía no está el archivo',1)}catch(e){toast('Sin conexión',1)}
+  b.textContent=t;b.disabled=false;
+}
 async function tvOpen(n,b,pr){
-  if(!TVS)return;const t=b.textContent;b.disabled=true;b.textContent=pr?'Mandando…':'Abriendo\u2026';
+  if(!TVS)return;if(pr)return tvImprimir(TVS.id,n,TVS.suc,b);const t=b.textContent;b.disabled=true;b.textContent=pr?'Mandando…':'Abriendo\u2026';
   try{const r=await api('seg_venta_pdf',{id:TVS.id,n:n});if(r&&r.ok){if(pr)tvPrint(r.b64);else sgDl(r.b64,r.name,'application\x2Fpdf');b.textContent=t}else b.textContent='No disponible'}catch(e){b.textContent='Sin conexi\u00f3n'}
   b.disabled=false;
 }
@@ -5197,10 +5231,10 @@ async function tvSend(){
     for(const f of TV.f.ine)await add('ine',f);
     for(const f of TV.f.pago)await add('pago',f);
     if(!tvCont())for(const f of TV.f.financiera)await add('financiera',f);
-    const r=await api('seg_venta_save',{datos:tvDatos(),files:files});
+    const sucV=tvDatos().sucursal;const r=await api('seg_venta_save',{datos:tvDatos(),files:files});
     if(r&&r.ok){
       TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};TV.amar={};TV.sicH='';if(TVSIC.sel)TVSIC.hechas[tvFol(TVSIC.sel)]=1;TVSIC.sel=null;TV.finOtra=0;TV.showSuc=0;TV.sufac=false;TV.sp=null;
-      TVS={id:r.id,faltan:r.faltan||[],st:'armando',avisos:[],msg:'',tm:0,view:1};
+      TVS={id:r.id,suc:sucV,faltan:r.faltan||[],st:'armando',avisos:[],msg:'',tm:0,view:1};
       tvBuild();tvHist();tvOkDraw();tvArmar();
       window.scrollTo(0,0);const mm=document.getElementById('menu');if(mm)mm.scrollTop=0;
     }else{
@@ -5215,14 +5249,15 @@ async function tvHist(){
   let r;try{r=await api('seg_venta_list')}catch(e){r=null}
   const h2=document.getElementById('tvH');if(!h2)return;
   if(!r||!r.ok||!r.rows||!r.rows.length){h2.innerHTML='';return}
-  const est=x=>x.estado==='lista'?'<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="sgmini" data-tvo="'+esc(x.id)+'|1">Hoja blanca</button><button type="button" class="sgmini" data-tvo="'+esc(x.id)+'|2">Hoja verde</button></div>'
+  const est=x=>x.estado==='lista'?'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="sgmini" data-tvp="'+esc(x.id)+'|1|'+esc(x.suc||'')+'">Imprimir hoja blanca</button><button type="button" class="sgmini" data-tvp="'+esc(x.id)+'|2|'+esc(x.suc||'')+'">Imprimir hoja verde</button></div><div style="margin-top:6px;font-size:12px;color:var(--mu)">Descargar: <a href="#" data-tvo="'+esc(x.id)+'|1">blanca</a> · <a href="#" data-tvo="'+esc(x.id)+'|2">verde</a></div>'
     :x.estado==='armando'||x.estado==='pendiente'?'<div class="note" style="margin-top:6px">armando\u2026</div>'
     :x.estado==='error'?'<div class="note" style="margin-top:6px;color:#d34f3d">Error'+(x.msg?': '+esc(x.msg):'')+'</div><button type="button" class="sgmini" data-tvr="'+esc(x.id)+'" style="margin-top:6px">Reintentar</button>'
     :'<div class="note" style="margin-top:6px">'+esc(x.estado)+'</div>';
   h2.innerHTML='<details class="tvhist"><summary>Ventas anteriores</summary>'+r.rows.map(x=>'<div class="sgc" style="padding:10px 12px;margin-bottom:8px"><b>'+esc(/se lee de la INE|sin INE/i.test(x.cliente||'')||!x.cliente?'Venta':x.cliente)+'</b> <span style="float:right;color:var(--mu);font-size:12px">'+(x.fecha?new Date(x.fecha).toLocaleDateString('es-MX',{day:'numeric',month:'short'}):'')+'</span><div class="note" style="margin-top:4px">'+esc(x.suc?(TVSUC.find(y=>y[0]===x.suc)||['',x.suc])[1]:'Sin sucursal')+(x.fin?' \u00b7 '+esc(x.fin):'')+(DN(ME)&&x.cuenta!==ME?' \u00b7 '+esc(x.cuenta):'')+'</div>'+est(x)+'</div>').join('')+'</details>';
   h2.onclick=async e=>{
-    const o=e.target.closest&&e.target.closest('[data-tvo]'),q=e.target.closest&&e.target.closest('[data-tvr]');
-    if(o){const p=o.dataset.tvo.split('|'),t=o.textContent;o.disabled=true;o.textContent='Abriendo\u2026';
+    const o=e.target.closest&&e.target.closest('[data-tvo]'),q=e.target.closest&&e.target.closest('[data-tvr]'),pp=e.target.closest&&e.target.closest('[data-tvp]');
+    if(pp){const a=pp.dataset.tvp.split('|');tvImprimir(a[0],Number(a[1]),a[2],pp);return}
+    if(o){e.preventDefault();const p=o.dataset.tvo.split('|'),t=o.textContent;o.disabled=true;o.textContent='Abriendo\u2026';
       try{const d=await api('seg_venta_pdf',{id:p[0],n:Number(p[1])});if(d&&d.ok)sgDl(d.b64,d.name,'application\x2Fpdf')}catch(x){}
       o.textContent=t;o.disabled=false;return}
     if(q){q.disabled=true;q.textContent='Armando\u2026';try{await api('seg_venta_armar',{id:q.dataset.tvr})}catch(x){}setTimeout(tvHist,4000)}
@@ -5669,7 +5704,7 @@ function masView(){
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs([['Asistencia',ASI.concat([N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),N('Tramitar compra','tcomp'),N('Reporte diario','rdia'),L('SICAR aut\u00f3nomo','claude.html')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt')]]])));
+  if(role==='vendedor')h=Gs([['Asistencia',ASI.concat([N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),N('Tramitar compra','tcomp'),N('Reporte diario','rdia'),L('SICAR aut\u00f3nomo','claude.html')]],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Impresoras','impr')]]])));
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('Juntar archivos','junt')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
@@ -5920,6 +5955,7 @@ function navGo0(id){
   else if(id==='tfac'){tfacView();return}
   else if(id==='tcomp'){tcompView();return}
   else if(id==='rdia'){rdiaView();return}
+  else if(id==='impr'){imprView();return}
   else if(id==='junt'){junView();return}
   else if(id==='uso'){usoView();return}
   else if(id==='asis'){asisView();return}
