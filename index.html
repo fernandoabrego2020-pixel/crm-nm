@@ -4993,16 +4993,23 @@ async function tvSicCargar(){
   try{
     if(!MV.d||!MV.d.m){try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}catch(e){}}
     if(!TVSIC.l.length){TVSIC.busca=1;tvSicPinta()}
-    const hp=tvSvl(),a=await api('tvent_sicar',{suc:tvSicSuc()}).catch(()=>null);
+    const suc=tvSicSuc(),hp=tvSvl(),a=await api('tvent_sicar',{suc:suc}).catch(()=>null);
     TVSIC.l=(a&&a.ok&&a.ventas?a.ventas:[]).slice().reverse();TVSIC.at=Date.now();
     if(!TVSIC.l.length){TVSIC.busca=0;tvSicPinta();return}
-    tvSicPinta();   // ya se ven las facturas; falta saber cuáles ya se tramitaron
-    const h=await hp;TVSIC.busca=0;
+    // con los folios que este cel ya sabía tramitados se elige la factura al momento; la lista fresca (lenta) llega después y corrige
+    let ch=null,auto=null;try{ch=JSON.parse(lget('crm-tvh')||'null')}catch(e){}
+    if(ch&&ch.suc===suc&&Array.isArray(ch.f)){TVSIC.busca=0;TVSIC.hechas={};ch.f.forEach(k=>{TVSIC.hechas[k]=1});
+      if(!TV.f.factura&&!TVSIC.sel){auto=TVSIC.l.find(x=>!TVSIC.hechas[tvFol(x)])||null;if(auto)await tvSicUsar(auto)}}
+    tvSicPinta();
+    const h=await hp;TVSIC.busca=0;if(!h){tvSicPinta();return}
     TVSIC.hechas={};const hr=(h&&h.rows)||[];hr.forEach(x=>{if(x.sicar)TVSIC.hechas[String(x.sicar).split('|')[0]]=1});
     // ventas tramitadas antes de esto (sin folio de SICAR guardado): mismo teléfono o mismo nombre de cliente
     const tels=new Set(hr.map(x=>String(x.tel||'').replace(/\D/g,'').slice(-10)).filter(Boolean)),noms=new Set(hr.map(x=>mnorm(x.cliente)).filter(Boolean));
     TVSIC.l.forEach(v=>{const c=v.cliente||{},t=String(c.celular||c.telefono||'').replace(/\D/g,'').slice(-10);if((t.length===10&&tels.has(t))||(c.nombre&&noms.has(mnorm(c.nombre))))TVSIC.hechas[tvFol(v)]=1});
     // al abrir: la venta facturada más nueva que no se ha tramitado, si no se empezó a mano
+    lset('crm-tvh',JSON.stringify({suc:suc,f:Object.keys(TVSIC.hechas).slice(0,400)}));
+    // la que se eligió sola resultó ya tramitada (desde otro cel): pasa a la siguiente
+    if(auto&&TVSIC.sel===auto&&TVSIC.hechas[tvFol(auto)]&&!TV.busy&&!TVS){TVSIC.sel=null;TV.f.factura=null}
     if(!TV.f.factura&&!TVSIC.sel){const v=TVSIC.l.find(x=>!TVSIC.hechas[tvFol(x)]);if(v){await tvSicUsar(v);return}}
     tvSicPinta();
   }finally{TVSIC.cargando=0}
