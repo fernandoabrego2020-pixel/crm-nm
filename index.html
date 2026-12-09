@@ -4882,7 +4882,7 @@ function tvPrecioDe(desc){   // moto de la factura → precio de Info de motos (
 }
 function tvTelDe(v){const c=v.cliente||{},t=String(c.celular||c.telefono||'').replace(/\D/g,'').slice(-10);if(t.length===10)return t;
   const k=mnorm(c.nombre);if(!k||typeof S==='undefined'||!S.leads)return '';const l=S.leads.find(x=>mnorm(x.name)===k);return l&&l.tel?String(l.tel):''}
-const tvMod=v=>{const d=v&&v.articulos&&v.articulos[0]?v.articulos[0].descripcion:'';return String(d).split(/\s+/).filter(w=>w&&!w.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split('/').every(x=>TVCOL.has(x))).map(w=>/^[A-ZÁÉÍÓÚÑ]{4,}$/.test(w)?w[0]+w.slice(1).toLowerCase():w).join(' ')};
+const tvMod=v=>{const d=v&&v.articulos&&v.articulos[0]?v.articulos[0].descripcion:'';return String(d).split(/\s+/).filter(w=>w&&!w.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split('/').every(x=>TVCOL.has(x))).map(w=>/^[A-ZÁÉÍÓÚÑ]{4,}$/.test(w)?w[0]+w.slice(1).toLowerCase():w).filter((w,i,a)=>!(i>0&&/^[A-Z][a-z]{3,}/.test(a[0])&&/^\d+$/.test(w))).join(' ')};
 const tvFol=v=>(v&&v.factura&&v.factura.serie_folio)||'';
 function tvSicTxt(v){const d=v.articulos&&v.articulos[0]?v.articulos[0].descripcion:'';return tvFol(v)+' · '+d}
 async function tvSicCargar(){
