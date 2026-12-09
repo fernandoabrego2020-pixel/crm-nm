@@ -76,7 +76,7 @@
   const capital = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s);
   const r2 = (x) => Math.round(x * 100) / 100;
   const mesDe = (x) => { if (!x || typeof x.v !== "number" || x.v < 30000) return null; const d = new Date(Date.UTC(1899, 11, 30) + Math.round(x.v) * 86400000); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d }; };
-  const ANIO = 2026;
+  let ANIO = 2026;   // v370: se toma del maestro (hoja «GRAFICA AAAA»); el de 2027 funcionará solo
 
   function catDe(t) {
     if (t.startsWith("MOTO")) return 0;
@@ -109,6 +109,7 @@
   async function generar(JSZip, u8, hoy) {
     hoy = hoy || new Date();
     const L = await abrir(JSZip, u8);
+    { const g = Object.keys(L.hojas || {}).map((n) => /^GRAFICA (\d{4})$/.exec(n)).filter(Boolean).map((m) => +m[1]); if (g.length) ANIO = Math.max(...g); }
 
     /* --- ventas renglón por renglón (VTAS) --- */
     const crudo = [], real = {};   // real[suc][mes] = { u, v, c } calculado desde VTAS
@@ -194,7 +195,9 @@
     const fecha = enMes ? new Date(Date.UTC(ANIO, M, hoy.getDate())) : new Date(Date.UTC(ANIO, M + 1, 0));
     const rvrow = (R) => ({ n: txt(R[2]).replace(/\b\w+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()), ant: num(R[3]), p: num(R[4]), teo: num(R[5]), r: num(R[6]), uant: num(R[12]), up: num(R[13]), uteo: num(R[14]), ur: num(R[15]) });
     const sumaReal = (k, f) => pl[k][f].r.slice(0, M + 1).reduce((s, x) => s + x, 0);
-    const ajustarMes = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.r = pl[k].v.r[M]; x.ur = pl[k].u.r[M]; x.teo = hab ? x.p * trans / hab : 0; x.uteo = hab ? x.up * trans / hab : 0; return x; };
+    // venta solo de motos del mes por sucursal (para el precio promedio; Santiago lleva lo de Institucional)
+    const rmK = {}; for (const [k, , m, ct, , v] of ventas) if (m === M && ct === 0 && v > 0) rmK[k] = r2((rmK[k] || 0) + v);
+    const ajustarMes = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.rm = k === "ins" ? 0 : rmK[k] || 0; x.r = pl[k].v.r[M]; x.ur = pl[k].u.r[M]; x.teo = hab ? x.p * trans / hab : 0; x.uteo = hab ? x.up * trans / hab : 0; return x; };
     const ajustarAcu = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.r = r2(sumaReal(k, "v")); x.ur = sumaReal(k, "u"); return x; };
     const sumar = (base, xs) => { const o = Object.assign({}, base); for (const f of ["ant", "p", "teo", "r", "uant", "up", "uteo", "ur"]) o[f] = r2(xs.reduce((s, x) => s + x[f], 0)); return o; };
     const mes = [14, 15, 16, 17, 18, 19, 20].map((i) => ajustarMes(rvrow(RV(i)))), offM = ajustarMes(rvrow(RV(23)));
@@ -202,7 +205,7 @@
     const avance = { fecha: fecha.toISOString().slice(0, 10), habiles: hab, trans, mes: mes.concat([offM]), mes_tot: sumar(rvrow(RV(24)), mes.concat([offM])), acu: acu.concat([offA]), acu_tot: sumar(rvrow(RV(51)), acu.concat([offA])) };
 
     /* --- tendencia (GRAFICA 2026): presupuesto y 2025 de la hoja; real del estado de resultados --- */
-    const g = await L.hoja("GRAFICA 2026", 80, 16), ser = (r) => rango(2, 14).map((c) => Math.round(num((g[r - 1] || [])[c])));
+    const g = await L.hoja("GRAFICA " + ANIO, 80, 16), ser = (r) => rango(2, 14).map((c) => Math.round(num((g[r - 1] || [])[c])));
     const keys = ["ten", "ler", "atl", "san", "alm", "val", "off", "ins"], r25u = { ten: 62, ler: 64, atl: 60, san: 61, alm: 63, val: 65 }, r25i = { ten: 72, ler: 74, atl: 70, san: 71, alm: 73, val: 75 };
     const realU = (k) => pl[k].u.r.map(Math.round), realI = (k) => pl[k].v.r.map(Math.round);
     const tend = { total: { pu: ser(15), ru: realU("total"), au: ser(67), pi: ser(29), ri: realI("total"), ai: ser(77) } };
@@ -233,6 +236,8 @@
         out.push(fila);
       }
       while (out.length && !out[out.length - 1].length) out.pop();
+      // v370: en REPORTEVENTA el encabezado de las motos vendidas del mes trae una fecha vieja («Venta 30 Nov»)
+      if (n === "REPORTEVENTA") for (const fila of out) for (const c of fila) if (c && typeof c[0] === "string" && /^\s*venta\s+\d{1,2}\s+[a-z]{3}/i.test(c[0])) c[0] = "REAL UNIDADES";
       sheets[n] = out;
     }
     return { app: { last, pl, avance, precios, ventas, pagos, tend }, sheets, mesAbierto: M, abiertos };
@@ -259,7 +264,7 @@
     const a = app && app.avance; if (!a || !a.mes) return null;
     const R = (x) => Math.round((Number(x) || 0) * 100) / 100;   // con centavos: el reporte suma sin redondear
     return { v: 1, at: Date.now(), fecha: a.fecha, hab: a.habiles, trans: a.trans,
-      rows: a.mes.map((x) => ({ n: x.n, ant: R(x.ant), p: R(x.p), teo: R(x.teo), r: R(x.r), uant: R(x.uant), up: R(x.up), uteo: Math.round((Number(x.uteo) || 0) * 10) / 10, ur: R(x.ur) })) };
+      rows: a.mes.map((x) => ({ n: x.n, rm: R(x.rm), ant: R(x.ant), p: R(x.p), teo: R(x.teo), r: R(x.r), uant: R(x.uant), up: R(x.up), uteo: Math.round((Number(x.uteo) || 0) * 10) / 10, ur: R(x.ur) })) };
   }
 
   const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking };

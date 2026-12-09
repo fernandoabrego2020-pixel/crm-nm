@@ -686,7 +686,8 @@ function nuevos(df, base, ing) {
     if (t.clase === R.TRASPASO) Object.assign(o, { cat: "TRASPASO", venta: base.traspasoIgual ? t.costo : 0, preguntas: ["art"] });
     else if (t.clase === R.REGALO) Object.assign(o, { cat: "REGALO", venta: 0, preguntas: ["art", "asesor"] });
     else if (t.clase === R.GESTORIA) Object.assign(o, { cat: "GESTORIA", art: "GESTORIA DE PLACAS", preguntas: ["asesor", "pago"] });
-    else Object.assign(o, { cat: t.venta >= 12000 ? "MOTO" : "ACCESORIO", preguntas: ["art", "asesor", "pago"].concat(t.venta >= 12000 && base.opciones.origenes.length ? ["origen"] : []) });
+    else { const moto = t.venta >= 12000 || (+t.costo || 0) >= 4500;   // v370: una moto barata (ATV 50 a $8,500) cuesta más de $4,500; un accesorio, no
+      Object.assign(o, { cat: moto ? "MOTO" : "ACCESORIO", preguntas: ["art", "asesor", "pago"].concat(moto && base.opciones.origenes.length ? ["origen"] : []) }); }
     // con «Detalle = Sí» SICAR trae el artículo: ya no se pregunta
     const its = (t.items || []).filter((x) => x.desc);
     if (its.length && !["CANCELADO"].includes(o.cat)) {
