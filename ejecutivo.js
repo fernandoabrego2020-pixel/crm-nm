@@ -195,9 +195,9 @@
     const fecha = enMes ? new Date(Date.UTC(ANIO, M, hoy.getDate())) : new Date(Date.UTC(ANIO, M + 1, 0));
     const rvrow = (R) => ({ n: txt(R[2]).replace(/\b\w+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()), ant: num(R[3]), p: num(R[4]), teo: num(R[5]), r: num(R[6]), uant: num(R[12]), up: num(R[13]), uteo: num(R[14]), ur: num(R[15]) });
     const sumaReal = (k, f) => pl[k][f].r.slice(0, M + 1).reduce((s, x) => s + x, 0);
-    // venta solo de motos del mes por sucursal (para el precio promedio; Santiago lleva lo de Institucional)
-    const rmK = {}; for (const [k, , m, ct, , v] of ventas) if (m === M && ct === 0 && v > 0) rmK[k] = r2((rmK[k] || 0) + v);
-    const ajustarMes = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.rm = k === "ins" ? 0 : rmK[k] || 0; x.r = pl[k].v.r[M]; x.ur = pl[k].u.r[M]; x.teo = hab ? x.p * trans / hab : 0; x.uteo = hab ? x.up * trans / hab : 0; return x; };
+    // venta solo de motos del mes por sucursal (para el precio promedio; lo de Magy va en Institucional)
+    const rmK = {}; for (const [k, a, m, ct, , v] of ventas) if (m === M && ct === 0 && v > 0) { const kk = k === "san" && INSTITUCIONAL.test(a) ? "ins" : k; rmK[kk] = r2((rmK[kk] || 0) + v); }
+    const ajustarMes = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.rm = rmK[k] || 0; x.r = pl[k].v.r[M]; x.ur = pl[k].u.r[M]; x.teo = hab ? x.p * trans / hab : 0; x.uteo = hab ? x.up * trans / hab : 0; return x; };
     const ajustarAcu = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.r = r2(sumaReal(k, "v")); x.ur = sumaReal(k, "u"); return x; };
     const sumar = (base, xs) => { const o = Object.assign({}, base); for (const f of ["ant", "p", "teo", "r", "uant", "up", "uteo", "ur"]) o[f] = r2(xs.reduce((s, x) => s + x[f], 0)); return o; };
     const mes = [14, 15, 16, 17, 18, 19, 20].map((i) => ajustarMes(rvrow(RV(i)))), offM = ajustarMes(rvrow(RV(23)));
