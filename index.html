@@ -4961,7 +4961,7 @@ function navGo(id){navGo0(id);torreBg(id)}
 const TV={f:{factura:null,ine:[],pago:[],financiera:[]},m:[{medio:'Efectivo',monto:'',detalle:''}],v:{responsable:'',financiera:'',origen:'',sucursal:''},busy:false,ok:null};
 const TVSUC=[['lerma','Lerma'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['almoloya','Almoloya'],['valle','Valle de Bravo']];
 // v372: la última factura de SICAR es la de la agencia del perfil (Lerma ve Lerma, Santiago ve Santiago); Fer es de Lerma
-function tvSicSuc(){const ok=k=>['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].indexOf(k)>=0?k:'';return ok(TV.v.sucursal)||ok(ACC[ME])||'lerma'}
+function tvSicSuc(){const ok=k=>['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].indexOf(k)>=0?k:'';return ok(TV.v.sucursal)||ok(ACC[ME])||(ADMIN&&S.ag&&S.ag!=='Fer'?ok(mSucKey(S.ag)):'')||'lerma'}
 function tvSucDef(){const a=ACC[ME]||'';return a==='aodes'?'valle':(TVSUC.some(x=>x[0]===a)?a:'')}
 function tvResp(k){if(k==='lerma')return 'ZAYURI CALDERON';const a=String(ME||''),w=a.split(' ');return(w.length>1&&tvSucDef()===k)?w[w.length-1].toUpperCase():''}
 function tvSuc(){return TVSUC.map(x=>'<button type="button" class="tvch'+(TV.v.sucursal===x[0]?' on':'')+'" data-su="'+x[0]+'">'+x[1]+'</button>').join('')}
