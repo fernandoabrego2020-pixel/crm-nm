@@ -6,7 +6,7 @@ pause
 exit /b
 #PS#
 # ===== Novamotos Imprimir: lo que se pica "Imprimir" en el CRM sale solo en la impresora de esta compu =====
-# Hace: 1) pide el codigo de 6 numeros que saca Fer en el CRM (Mas > Impresoras)
+# Hace: 1) pregunta la sucursal y espera a que Fer lo apruebe en el CRM (Mas > Impresoras)
 # 2) baja SumatraPDF (imprime PDF sin abrir nada) 3) deja el programa corriendo escondido y al prender la compu
 # No guarda contrasenas: solo una llave de esta sucursal para la cola de impresion.
 $ErrorActionPreference = 'Stop'
@@ -22,16 +22,24 @@ function Api($o){
   return $r
 }
 
-# 1) codigo
-Paso 'Alta de esta compu'
+# 1) sucursal (Fer lo aprueba en el CRM: Mas > Impresoras)
+Paso 'Sucursal'
+$S = @('lerma', 'santiago', 'atlacomulco', 'tenancingo', 'valle', 'aodes', 'almoloya')
+$N = @('Lerma', 'Santiago', 'Atlacomulco', 'Tenancingo', 'Valle de Bravo', 'Aodes', 'Almoloya')
+for ($i = 0; $i -lt $S.Count; $i++) { Write-Host ('   ' + ($i + 1) + ') ' + $N[$i]) }
+do { $k = Read-Host 'Escribe el numero de tu sucursal y pica Enter' } until ($k -match '^[1-7]$')
+$suc = $S[[int]$k - 1]
 $cfgF = Join-Path $D 'cfg.json'
 $alta = $null
-for ($i = 0; $i -lt 3 -and -not $alta; $i++) {
-  $c = Read-Host 'Escribe el codigo de 6 numeros que sale en el CRM'
-  try { $r = Api @{ op = 'imp_alta'; codigo = $c } } catch { $r = $null; Write-Host 'Sin internet o el CRM no contesto.' -ForegroundColor Yellow }
-  if ($r -and $r.ok) { $alta = $r } elseif ($r) { Write-Host 'Ese codigo no sirve (o ya vencio). Pide otro en el CRM.' -ForegroundColor Yellow }
+try { $p0 = Api @{ op = 'imp_pide'; suc = $suc; pc = $env:COMPUTERNAME } } catch { $p0 = $null }
+if (-not $p0 -or -not $p0.ok) { Write-Host 'Sin internet o el CRM no contesto. Vuelve a abrir este archivo.' -ForegroundColor Red; return }
+Write-Host ''
+Write-Host 'Avisale a Fer para que lo apruebe. No cierres esta ventana: sigue sola cuando Fer apruebe.' -ForegroundColor Yellow
+for ($t = 0; $t -lt 720 -and -not $alta; $t++) {
+  Start-Sleep -Seconds 5
+  try { $a = Api @{ op = 'imp_aprobado'; suc = $suc; id = $p0.id }; if ($a.tok) { $alta = $a } elseif ($a.err) { break } } catch {}
 }
-if (-not $alta) { Write-Host 'No se pudo dar de alta. Vuelve a abrir este archivo con un codigo nuevo.' -ForegroundColor Red; return }
+if (-not $alta) { Write-Host 'No se aprobo. Vuelve a abrir este archivo.' -ForegroundColor Red; return }
 @{ tok = $alta.tok; suc = $alta.suc } | ConvertTo-Json | Set-Content -Path $cfgF -Encoding UTF8
 Write-Host ("Listo: esta compu imprime lo de " + $alta.suc) -ForegroundColor Green
 
