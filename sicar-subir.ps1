@@ -121,7 +121,7 @@ try {
     $dd = [string](Q 'select @@datadir')[0][0]
     if ($dd.TrimEnd('\','/') -ne $Data.TrimEnd('\','/')) {
       L "El MySQL del puerto $Puerto es de otra carpeta ($dd); lo apago"
-      & (Join-Path $MyBase 'bin\mysqladmin.exe') -uroot -h127.0.0.1 "-P$Puerto" shutdown 2>$null | Out-Null
+      try { & (Join-Path $MyBase 'bin\mysqladmin.exe') '-uroot' '-h127.0.0.1' "-P$Puerto" 'shutdown' 2>$null | Out-Null } catch {}
       Start-Sleep -Seconds 5; $arriba = $false
     }
   }
@@ -255,7 +255,7 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
   $rp = $q.GetResponse(); $cod = [int]$rp.StatusCode; $loc = $rp.Headers['Location']
   if ($cod -ge 300 -and $cod -lt 400 -and $loc) { $rp.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $rp = $q.GetResponse() }
   $rd = New-Object IO.StreamReader($rp.GetResponseStream(), [Text.Encoding]::UTF8); $txtResp = $rd.ReadToEnd(); $rd.Close(); $rp.Close()
-  L ("CRM: $txtResp ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds)
+  L ('CRM: ' + $txtResp + (" ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds))
   if ($txtResp -match '"err"') { exit 2 }
   Marca $UltSubida $firmaTodo
 }
