@@ -1418,17 +1418,24 @@ function montar(el, cfg) {
     let x = (S.inc && S.inc.extra) || null;
     if (!x || !x.ven) { try { const c = await cfg.api("sicar_auto", { suc }); x = c && c.ok && c.ven && c.estado && Number(c.estado.ultimo_ticket) > S.base.maxFolio ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } }
     if (!x || !x.ven) return;
-    S.cargandoCorte = true; pintar();
-    try {
-      const traer = async (fid) => { const p0 = await cfg.api("sicar_bajar", { suc, fid, i: 0 }); if (!p0 || !p0.ok) throw new Error("sicar");
-        let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("sicar_bajar", { suc, fid, i })).parte; return deB64(b); };
-      const XLSX = await cargar("XLSX"), rv = M.hojaCon(XLSX, await traer(x.ven), /UTILIDADES POR VENTAS/);
-      const ri = x.ing ? M.hojaCon(XLSX, await traer(x.ing), /UTILIDADES POR INGRESOS/) : null;
-      if (S.df || S.ing || S.paso !== "inicio") return;   // mientras, subieron uno a mano
-      if (rv) { const { df } = NM.leerUtilidad(rv); NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, y) => (y.fecha > m ? y.fecha : m), new Date(0)); S.dfAuto = horaCorte(x.corte) || "SICAR"; }
-      if (ri) { S.ing = NM.leerIngresos(ri); S.ingAuto = horaCorte(x.corte) || "SICAR"; }
-    } catch (e) { /* sin corte: se suben a mano como siempre */ }
-    finally { S.cargandoCorte = false; pintar(); }
+    S.cargandoCorte = true; S.corteFalla = false; pintar();
+    // v30: si falla (señal mala del cel), se intenta otra vez y, si tampoco, se avisa con «Reintentar»: antes los cuadros se quedaban vacíos sin decir nada
+    let listo = false;
+    for (let n = 0; n < 2 && !listo; n++) {
+      try {
+        const traer = async (fid) => { const p0 = await cfg.api("sicar_bajar", { suc, fid, i: 0 }); if (!p0 || !p0.ok) throw new Error("sicar");
+          let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("sicar_bajar", { suc, fid, i })).parte; return deB64(b); };
+        const XLSX = await cargar("XLSX"), rv = M.hojaCon(XLSX, await traer(x.ven), /UTILIDADES POR VENTAS/);
+        const ri = x.ing ? M.hojaCon(XLSX, await traer(x.ing), /UTILIDADES POR INGRESOS/) : null;
+        listo = true;
+        if (S.df || S.ing || S.paso !== "inicio") break;   // mientras, subieron uno a mano
+        if (rv) { const { df } = NM.leerUtilidad(rv); NM.ligarNC(df); S.df = df; S.dfFecha = df.reduce((m, y) => (y.fecha > m ? y.fecha : m), new Date(0)); S.dfAuto = horaCorte(x.corte) || "SICAR"; }
+        if (ri) { S.ing = NM.leerIngresos(ri); S.ingAuto = horaCorte(x.corte) || "SICAR"; }
+        if (!rv) listo = false;
+      } catch (e) { if (!n) await new Promise((ok) => setTimeout(ok, 1500)); }
+    }
+    if (!S.df && !S.ing && S.paso === "inicio") S.corteFalla = !listo;
+    S.cargandoCorte = false; pintar();
   }
   function empezar() {
     const mal = M.revisarUtilidad(S.df, S.base); if (mal) { S.err = mal; S.df = null; return pintar(); }
@@ -1492,7 +1499,9 @@ function montar(el, cfg) {
       h("div", { class: "ar" },
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3,
-      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…")
+        : S.cargandoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Trayendo corte de SICAR…")
+        : S.corteFalla && !S.df ? h("button", { class: "lnk", type: "button", style: "color:#c2372b;align-self:center", onclick: () => cargarCorte() }, "No se pudo traer el corte de SICAR · Reintentar") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", disabled: !(S.base && S.df) || !!S.ocupado, onclick: empezar }, "Generar")];
   };
   // ---- tabla tipo Excel: un renglón por ticket; se escribe o se elige de la lista ----
