@@ -3141,20 +3141,37 @@ function rdiaView(){
   rdiaLoad();
 }
 async function rdiaLoad(){
+  if(RD.quien==='*'){   // v377: lo de hoy de todos los que llenan el reporte (Fer, directores y Maggy)
+    let t=null;try{t=await api('rdia_get',{todos:1})}catch(e){}
+    if(!document.getElementById('rdb'))return;
+    if(!t||!t.ok||!t.todos){document.getElementById('rdb').innerHTML='<p class="note" style="text-align:center;margin-top:30px">Sin conexión</p>';return}
+    RD.t=t;rdiaTodos();return}
   let r=null;try{r=await api('rdia_get',RD.quien&&RD.quien!==ME?{quien:RD.quien}:{})}catch(e){}
   if(!document.getElementById('rdb'))return;
   if(!r||!r.ok){document.getElementById('rdb').innerHTML='<p class="note" style="text-align:center;margin-top:30px">Sin conexión</p>';return}
   RD.d=r;if(!RD.mes)RD.mes=r.hoy.slice(0,7);rdiaDraw();
 }
+const rdWho=sel=>{const r=RD.d;return r&&r.cuentas?'<div class="sgg zin" style="margin-bottom:6px"><label style="grid-column:1\x2F-1"><select id="rdQ">'+[ME,'*'].concat((r.cuentas||[]).filter(n=>n!==ME)).map(n=>'<option value="'+esc(n)+'"'+(n===sel?' selected':'')+'>'+esc(n===ME?'Mi reporte':n==='*'?'Todos · hoy':pname(n)[0]+' · '+n)+'</option>').join('')+'</select></label></div>':''};
+const rdWire=()=>{const q=document.getElementById('rdQ');if(q)q.onchange=()=>{RD.quien=q.value;RD.sel='';const c=document.getElementById('rdC')||document.getElementById('rdT');if(c)c.innerHTML='<p class="note" style="text-align:center">Cargando…</p>';rdiaLoad()}};
+function rdiaTodos(){
+  const b=document.getElementById('rdb'),t=RD.t;if(!b||!t)return;
+  const num=d=>RDF.map(f=>'<span style="white-space:nowrap">'+f[1]+' <b>'+(d[f[0]]||0)+'</b></span>').join(' · ');
+  const con=t.todos.filter(x=>x.d),sin=t.todos.filter(x=>!x.d);
+  b.innerHTML='<div class="zz" style="min-height:0;padding-top:10px">'+rdWho('*')+'<p class="zmsg" style="margin:4px 0 8px">Hoy · '+esc(rdFecha(t.fecha||t.hoy))+'</p><div id="rdT">'+
+    con.map(x=>'<div class="sgc" style="padding:10px 12px;margin-bottom:8px"><b>'+esc(pname(x.n)[0])+'</b> <small style="color:var(--mu)">'+esc(x.n)+'</small><div style="font-size:13px;margin-top:4px;line-height:1.5">'+(x.d.zona?esc(x.d.zona)+'<br>':'')+num(x.d)+(x.d.pet?'<br><span style="color:var(--mu)">'+esc(x.d.pet)+'</span>':'')+'</div></div>').join('')+
+    (sin.length?'<p class="note" style="margin-top:10px">Sin llenar hoy: '+sin.map(x=>esc(pname(x.n)[0])).join(', ')+'</p>':'')+
+    (!t.todos.length?'<p class="note" style="text-align:center">Nadie lo ha llenado</p>':'')+'</div></div>';
+  rdWire();
+}
 const rdFecha=(f,o)=>new Date(f+'T12:00:00').toLocaleDateString('es-MX',o||{weekday:'long',day:'numeric',month:'short'});
 function rdiaDraw(){
   const b=document.getElementById('rdb'),r=RD.d;if(!b||!r)return;
   const mio=r.quien===ME,hoy=r.hoy,x=(r.dias||{})[hoy]||{},jefe=r.cuentas;
-  const who=jefe?'<div class="sgg zin" style="margin-bottom:6px"><label style="grid-column:1\x2F-1"><select id="rdQ">'+[ME].concat((r.cuentas||[]).filter(n=>n!==ME)).map(n=>'<option value="'+esc(n)+'"'+(n===r.quien?' selected':'')+'>'+esc(n===ME?'Mi reporte':pname(n)[0]+' · '+n)+'</option>').join('')+'</select></label></div>':'';
+  const who=rdWho(r.quien);
   const inp=(k,lab,full,num)=>'<label'+(full?' style="grid-column:1\x2F-1"':'')+'>'+lab+'<input id="rd_'+k+'" type="text"'+(num?' inputmode="numeric"':'')+' autocomplete="off" value="'+esc(x[k]!=null&&(x[k]!==0||!num)?String(x[k]):'')+'"></label>';
   const form=mio?'<p class="zmsg" style="margin:4px 0 8px">Hoy · '+esc(rdFecha(hoy))+'</p><div class="sgg zin">'+inp('zona','Zona de cambaceo',1)+RDF.map(f=>inp(f[0],f[1],0,1)).join('')+inp('pet','Peticiones',1)+'</div><button type="button" class="sgbtn" id="rdG">'+(x.at?'Guardado ✓':'Guardar')+'</button>':'';
   b.innerHTML='<div class="zz" style="min-height:0;padding-top:10px">'+who+form+'<div id="rdC" style="margin-top:'+(mio?'26px':'6px')+'"></div></div>';
-  const q=document.getElementById('rdQ');if(q)q.onchange=()=>{RD.quien=q.value;RD.sel='';document.getElementById('rdC').innerHTML='<p class="note" style="text-align:center">Cargando…</p>';rdiaLoad()};
+  rdWire();
   const g=document.getElementById('rdG');
   if(g){b.querySelectorAll('input').forEach(i=>i.oninput=()=>{g.textContent='Guardar';g.disabled=false});
     g.onclick=async()=>{const d={};['zona','pet'].concat(RDF.map(f=>f[0])).forEach(k=>{d[k]=(document.getElementById('rd_'+k)||{}).value||''});
@@ -5720,7 +5737,7 @@ function masView(){
   const QUIEN=N('Clientes que escribieron','quien'),ASI=ASIS?[N('Checar asistencia','asis')]:[];
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs([['Asistencia',ASI.concat([N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),N('Tramitar compra','tcomp'),N('Reporte diario','rdia')].concat(SICB?[L('SICAR aut\u00f3nomo','claude.html')]:[])],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Impresoras','impr')]]])));
+  if(role==='vendedor')h=Gs([['Asistencia',ASI.concat([N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar INE','ine10'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac'),N('Tramitar compra','tcomp'),N('Reporte cambaceo','rdia')].concat(SICB?[L('SICAR aut\u00f3nomo','claude.html')]:[])],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Catálogo','catd')])]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]],['Cliente',[N('Invitaci\u00f3n para el cliente','vip'),'<button class="mxt" data-cli="1"><span>P\u00e1gina para clientes</span></button>']]]).concat([['Administraci\u00f3n',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Impresoras','impr')]]])));
   else if(role==='tecnico')h=G(ASI.concat([QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('Juntar archivos','junt')],ANAT,[N('Invitación para el cliente','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat([N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Juntar archivos','junt'),N('Invitación para el cliente','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
