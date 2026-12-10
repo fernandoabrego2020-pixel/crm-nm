@@ -37,6 +37,14 @@ do { $k = Read-Host 'Escribe el numero de tu sucursal y pica Enter' } until ($k 
 $suc = $S[[int]$k - 1]
 $cfgF = Join-Path $D 'cfg.json'
 $alta = $null
+# si esta compu ya estaba aprobada para esta sucursal, se queda con su llave (no hay que aprobar otra vez)
+if (Test-Path $cfgF) {
+  try {
+    $c0 = Get-Content -Raw $cfgF | ConvertFrom-Json
+    if ($c0.tok -and $c0.suc -eq $suc) { $r0 = Api @{ op = 'imp_hecho'; impr = $c0.tok; j = 'x' }; if ($r0 -and $r0.ok) { $alta = $c0; Write-Host 'Esta compu ya estaba aprobada.' -ForegroundColor Green } }
+  } catch {}
+}
+if (-not $alta) {
 $e0 = ''
 try { $p0 = Api @{ op = 'imp_pide'; suc = $suc; pc = $env:COMPUTERNAME } } catch { $p0 = $null; $e0 = $_.Exception.Message }
 if (-not $p0 -or -not $p0.ok) {
@@ -51,6 +59,7 @@ for ($t = 0; $t -lt 720 -and -not $alta; $t++) {
   try { $a = Api @{ op = 'imp_aprobado'; suc = $suc; id = $p0.id }; if ($a.tok) { $alta = $a } elseif ($a.err) { break } } catch {}
 }
 if (-not $alta) { Write-Host 'No se aprobo. Vuelve a abrir este archivo.' -ForegroundColor Red; return }
+}
 @{ tok = $alta.tok; suc = $alta.suc } | ConvertTo-Json | Set-Content -Path $cfgF -Encoding UTF8
 Write-Host ("Listo: esta compu imprime lo de " + $alta.suc) -ForegroundColor Green
 
@@ -109,8 +118,21 @@ function SicCorre {
   $sp = Join-Path $D 'sicar-subir.ps1'
   if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
 }
+# la parte de SICAR se actualiza sola desde la pagina del CRM (al arrancar y cada 3 horas)
+$script:sicAct = [datetime]::MinValue
+function SicActualiza {
+  try {
+    $n = (New-Object Net.WebClient).DownloadData('https://fernandoabrego2020-pixel.github.io/crm-nm/sicar-subir.ps1?t=' + (Get-Date).Ticks)
+    $sp = Join-Path $D 'sicar-subir.ps1'
+    if ($n.Length -gt 5000 -and ([Text.Encoding]::UTF8.GetString($n)).Contains('sic_subir')) {
+      $v = ''; if (Test-Path $sp) { $v = [Convert]::ToBase64String([IO.File]::ReadAllBytes($sp)) }
+      if ($v -ne [Convert]::ToBase64String($n)) { [IO.File]::WriteAllBytes($sp, $n); Log 'sicar: script actualizado' }
+    }
+  } catch { Log ('sicar: no se pudo actualizar: ' + $_.Exception.Message) }
+}
 while ($true) {
   $h = (Get-Date).Hour
+  if (((Get-Date) - $script:sicAct).TotalHours -ge 3) { $script:sicAct = Get-Date; SicActualiza }
   # cada 5 min de 10 a 19 h
   if ($h -ge 10 -and $h -lt 20 -and ((Get-Date) - $script:sicUlt).TotalMinutes -ge 5) { SicCorre }
   if ($h -ge 7 -and $h -lt 22) {
