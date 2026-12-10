@@ -1318,7 +1318,23 @@ const cacheDb = () => new Promise((ok, no) => { try { const q = indexedDB.open("
 const cacheGet = async (k) => { try { const d = await cacheDb(); return await new Promise((ok) => { const q = d.transaction("arch").objectStore("arch").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e) { return null; } };
 const cachePut = async (k, v) => { try { const d = await cacheDb(); await new Promise((ok) => { const t = d.transaction("arch", "readwrite"); t.objectStore("arch").put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch (e) { /* sin copia local */ } };
 
+// v31: a veces una llamada al CRM se queda colgada sin contestar. Las de solo lectura se repiten solas a los 8 s (25 s si es un archivo grande) y gana la primera que conteste.
+const LEE = /^(trep_info|trep_bajar|sicar_auto|sicar_bajar|jun_estado)$/;
+function conRepuesto(api) {
+  if (api._rep) return api;
+  const f = (op, p) => {
+    if (!LEE.test(op)) return api(op, p);
+    return new Promise((ok, mal) => {
+      let n = 1, mals = 0, fin = false, t = 0;
+      const uno = () => api(op, p).then((r) => { if (!fin) { fin = true; clearTimeout(t); ok(r); } }, (e) => { mals++; if (!fin && mals >= n) { fin = true; clearTimeout(t); mal(e); } });
+      t = setTimeout(() => { if (!fin) { n = 2; uno(); } }, op === "trep_bajar" ? 25000 : 8000);
+      uno();
+    });
+  };
+  f._rep = true; return f;
+}
 function montar(el, cfg) {
+  cfg = Object.assign({}, cfg, { api: conRepuesto(cfg.api) });
   if (cfg.sucursales) {   // quien maneja varias sucursales: se queda en la última que eligió
     let g = null; try { g = localStorage.getItem("trp_suc"); } catch (e) { /* sin almacenamiento */ }
     if (g && cfg.sucursales[g] && g !== cfg.sucursal) cfg = Object.assign({}, cfg, { sucursal: g, nombre: cfg.sucursales[g] });
@@ -1611,6 +1627,7 @@ function montar(el, cfg) {
  * Todo se trae y se guarda en segundo plano: la pantalla nunca se traba.
  * Cada archivo se queda también en el aparato (IndexedDB); del CRM solo se baja si hay uno más nuevo (trep_info). */
 function juntar(el, cfg) {
+  cfg = Object.assign({}, cfg, { api: conRepuesto(cfg.api) });
   if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
   const M = root.TREPM, SUCS = cfg.sucursales || { tenancingo: "Tenancingo", lerma: "Lerma", atlacomulco: "Atlacomulco", santiago: "Santiago", almoloya: "Almoloya", valle: "Valle de Bravo", aodes: "Aodes" };
   const S = { paso: "inicio", maestro: null, fechas: {}, reps: {}, ocupado: false, err: "", salida: null, resumen: [], para: null, carga: {}, guarda: {}, falla: {}, notra: {} };
@@ -2014,5 +2031,5 @@ function facturas(el, cfg) {
   pintar(); cargarLista();
   return { estado: () => S };
 }
-root.TREP = { montar, juntar, facturas };
+root.TREP = { montar, juntar, facturas, conRepuesto };
 })(typeof window !== "undefined" ? window : globalThis);
