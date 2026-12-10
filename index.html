@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v379';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v380';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3883,6 +3883,15 @@ function torreView(id){
   try{torreMount(mode,role,ME,sucOfC(ME))}catch(e){console.error(e)}
 }
 
+/* v380: asistencia por ubicación (piloto): el servidor decide «en agencia sí/no» con los puntos del GPS en segundo plano, solo de 10 a 19 h */
+async function geoAsisTxt(){
+  let d=null;try{const g=await api('doc',{op:'doc_get',path:'torre/geoasis|'+String(ME).replace(/[^\w\-]/g,'-')});d=g&&g.exists&&g.data}catch(e){return ''}
+  if(!d||!d.t)return 'Todavía no llega ningún punto de este perfil.';
+  const hm=t=>new Date(t).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}),min=Math.max(0,Math.round((Date.now()-d.t)/6e4)),hoy=new Date().toLocaleDateString('en-CA');
+  const ev=d.dia===hoy?(d.ev||[]):[],nom=k=>(MSUC.find(x=>x[0]===k)||['',k])[1];
+  const est=d.dia!==hoy||d.en===null||d.en===undefined?'Hoy sin puntos en horario de agencia (10 a 19 h).':'En agencia: <b>'+(d.en?'Sí':'No')+'</b>'+(d.en&&d.suc?' · '+esc(nom(d.suc)):'')+(ev.length?' · desde '+hm(ev[ev.length-1][0]):'');
+  return est+'<br><span style="opacity:.7;font-size:12px">Último punto: hace '+(min<90?min+' min':Math.round(min/60)+' h')+'</span>'+(ev.length?'<br><span style="opacity:.7;font-size:12px">'+ev.map(e=>hm(e[0])+' '+(e[1]?'llegó'+(e[2]?' a '+esc(nom(e[2])):''):'salió')).join(' · ')+'</span>':'');
+}
 function bgRuta(){
   const old=document.getElementById('bgov');if(old)old.remove();
   const o=document.createElement('div');o.id='bgov';
@@ -3890,6 +3899,7 @@ function bgRuta(){
   o.innerHTML='<div style="background:var(--card,#13181b);color:var(--tx,#eee);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));font:14px/1.45 system-ui,sans-serif"><b style="font-size:17px">Ruta con la pantalla bloqueada</b><p style="margin:8px 0;opacity:.85">El navegador se duerme al bloquear el cel, por eso la página sola no puede seguirte. Una app de GPS sí corre en segundo plano y le manda tus puntos al CRM; aquí se dibuja igual en Rutas.</p><div id="bgb">Cargando tu liga…</div><div style="height:10px"></div><button id="bgx" style="width:100%;padding:13px;font-size:15px">Cerrar</button></div>';
   document.body.appendChild(o);
   o.querySelector('#bgx').onclick=()=>o.remove();
+  {const a=document.createElement('div');a.style.cssText='margin:10px 0;padding:10px 12px;border:1px solid rgba(128,128,128,.35);border-radius:12px';a.innerHTML='<b>Asistencia por ubicación (prueba)</b><div id="bga" style="margin-top:4px">Cargando…</div>';const bb=o.querySelector('#bgb');if(bb)bb.parentNode.insertBefore(a,bb);geoAsisTxt().then(t=>{const e=o.querySelector('#bga');if(e)e.innerHTML=t||'Sin conexión'})}
   api('trk').then(r=>{
     if(!r||!r.tk){o.querySelector('#bgb').textContent='No pude generar tu liga. Intenta de nuevo.';return}
     const u=r.url+'?tk='+r.tk,g=u+'&lat=%LAT&lon=%LON&acc=%ACC&time=%TIME';
