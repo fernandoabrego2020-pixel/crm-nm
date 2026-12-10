@@ -1604,7 +1604,7 @@ function montar(el, cfg) {
 function juntar(el, cfg) {
   if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
   const M = root.TREPM, SUCS = cfg.sucursales || { tenancingo: "Tenancingo", lerma: "Lerma", atlacomulco: "Atlacomulco", santiago: "Santiago", almoloya: "Almoloya", valle: "Valle de Bravo", aodes: "Aodes" };
-  const S = { paso: "inicio", maestro: null, fechas: {}, reps: {}, ocupado: false, err: "", salida: null, resumen: [], para: null, carga: {}, guarda: {}, falla: {} };
+  const S = { paso: "inicio", maestro: null, fechas: {}, reps: {}, ocupado: false, err: "", salida: null, resumen: [], para: null, carga: {}, guarda: {}, falla: {}, notra: {} };
   const pend = {}, ver = {};   // descargas en curso y versión local de cada archivo (para no pisar lo que se acaba de subir)
   // por pedazos: cada parte se convierte a texto solo cuando se manda (no se arma un texto de 20 MB) y van de 3 en 3
   const subirUna = async (suc, nombre, u8, tipo) => {
@@ -1615,7 +1615,7 @@ function juntar(el, cfg) {
     const r = await cfg.api("trep_guardar", { suc, id, n, nombre, tipo, fids: fids.every(Boolean) ? fids : undefined }); if (!r || r.ok === false) throw new Error((r && (r.error || r.err)) || "guardar"); return r;
   };
   const subir = async (suc, nombre, u8, tipo) => { try { return await subirUna(suc, nombre, u8, tipo); } catch (e) { await new Promise((ok) => setTimeout(ok, 2500)); return subirUna(suc, nombre, u8, tipo); } };
-  const bajar = async (suc) => { const tam = suc === "maestro" ? 6000000 : undefined; const p0 = await cfg.api("trep_bajar", { suc, i: 0, tam }); if (!p0 || !p0.n) return null; let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc, i, tam })).parte; return { nombre: p0.nombre, u8: deB64(b) }; };
+  const bajar = async (suc, chico) => { const tam = suc === "maestro" && !chico ? 6000000 : undefined; const p0 = await cfg.api("trep_bajar", { suc, i: 0, tam }); if (!p0 || !p0.n) return null; let b = p0.parte; for (let i = 1; i < p0.n; i++) b += (await cfg.api("trep_bajar", { suc, i, tam })).parte; return { nombre: p0.nombre, u8: deB64(b) }; };
   const descargar = (nombre, u8) => { const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }); if (cfg.descargar) return cfg.descargar(nombre, blob);
     const a = h("a", { href: URL.createObjectURL(blob), download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   // ---- copia en el aparato ----
@@ -1635,6 +1635,7 @@ function juntar(el, cfg) {
     if (x && (!x.suc || x.suc === k)) S.reps[k] = { nombre, u8, fecha: x.fecha };
   }
   // v27: día en que se subió cada Repventas (lo que se enseña y lo que fecha al maestro)
+  const alDia = (k) => { const d = S.reps[k] && subido(k); return !!d && d.getTime() === M.hoyMx().getTime(); };   // v29: azul = Repventas de hoy
   const subido = (k) => (S.subido && S.subido[k]) || (S.info && S.info[k] && M.diaDe(S.info[k].fecha)) || null;
   // ---- guardar en segundo plano ----
   function guardar(k, nombre, u8, tipo) {
@@ -1651,11 +1652,18 @@ function juntar(el, cfg) {
       const c = await dbGet(k);
       if (c && c.u8 && (ver[k] || 0) === v0) { try { await aplicar(k, c.u8, c.nombre); } catch (e) { /* copia dañada */ } pintar(); }
       if (info === null || (info && c && c.id === info.id)) return;   // el CRM no tiene otra
-      S.carga[k] = true; pintar();
-      try {
-        const r = await bajar(k);
-        if (r && (ver[k] || 0) === v0) { await aplicar(k, r.u8, r.nombre); dbPut(k, { id: info ? info.id : "x", nombre: r.nombre, u8: r.u8 }); }
-      } catch (e) { /* esa sucursal no tiene archivo */ }
+      S.carga[k] = true; delete S.notra[k]; pintar();
+      // v29: si el CRM dice que hay uno más nuevo y no se pudo traer, se intenta otra vez (en partes chicas) y, si tampoco, se avisa: antes se quedaba el viejo sin decir nada
+      let ok = false;
+      for (let n = 0; n < 2 && !ok; n++) {
+        try {
+          const r = await bajar(k, n);
+          if (!r) { ok = !info; continue; }
+          if ((ver[k] || 0) === v0) { await aplicar(k, r.u8, r.nombre); dbPut(k, { id: info ? info.id : "x", nombre: r.nombre, u8: r.u8 }); }
+          ok = true;
+        } catch (e) { /* se reintenta */ }
+      }
+      if (!ok && info) S.notra[k] = true;
     })().finally(() => { delete S.carga[k]; delete pend[k]; pintar(); });
   }
   async function trabajar(texto, fn) { S.ocupado = texto; S.err = ""; pintar(); try { await fn(); } catch (e) { S.err = e && e.message ? e.message : String(e); } S.ocupado = false; pintar(); }
@@ -1742,6 +1750,8 @@ function juntar(el, cfg) {
     const g = Object.keys(S.guarda), c = Object.keys(S.carga), f = Object.keys(S.falla);
     const nom = (k) => (k === "maestro" ? "maestro" : SUCS[k] || k);
     if (f.length) return h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => { for (const k of f) { const x = S.falla[k]; guardar(k, x.nombre, x.u8, x.tipo); } } }, `No se guardó ${f.map(nom).join(", ")} · Reintentar`);
+    const nt = Object.keys(S.notra);
+    if (nt.length && !c.length) return h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => { for (const k of nt) traer(k, S.info ? S.info[k] || null : undefined); } }, `No se pudo traer ${nt.map(nom).join(", ")} · Reintentar`);
     if (g.length) return h("p", { class: "msg", style: "font-size:13px" }, "Guardando " + g.map(nom).join(", ") + "…");
     if (S.buscando && !c.length) return h("p", { class: "msg", style: "font-size:13px" }, "Buscando archivos…");
     if (c.length) return h("p", { class: "msg", style: "font-size:13px" }, "Trayendo " + c.map(nom).join(", ") + "…");
@@ -1752,11 +1762,11 @@ function juntar(el, cfg) {
     const fM = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirMaestro(e.target.files[0]) });
     const fR = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0], S.para) });
     const filas = Object.entries(SUCS).map(([k, n]) => {
-      const r = S.reps[k], txt = r ? fc(subido(k) || r.fecha) : S.carga[k] ? "…" : "—";   // día en que se subió el Repventas (azul si trae algo nuevo)
+      const r = S.reps[k], txt = r ? fc(subido(k) || r.fecha) : S.carga[k] ? "…" : "—";   // día en que se subió el Repventas (azul si es de hoy o trae algo nuevo)
       const baja = r ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && descargar(r.nombre, r.u8) } : {};   // v27: tocar la sucursal descarga su Repventas
       return h("div", { class: "it", style: "min-height:46px;padding:4px 0 4px 4px;cursor:default;gap:6px" },
         h("span", Object.assign({ class: "tx1" }, baja), h("b", { style: "font-weight:500" }, n)),
-        h("small", Object.assign({}, baja, { style: "margin:0;flex:none;" + (r ? "cursor:pointer;" : "") + "color:" + (nuevo(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }), txt),
+        h("small", Object.assign({}, baja, { style: "margin:0;flex:none;" + (r ? "cursor:pointer;" : "") + "color:" + (nuevo(k) || alDia(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }), txt),
         h("button", { class: "cb", type: "button", style: "min-height:40px;font-size:14px;padding:0 0 0 8px", disabled: !!S.ocupado, onclick: () => { S.para = k; fR.value = ""; fR.click(); } }, r ? "Cambiar" : "Subir"));
     });
     const hay = Object.keys(S.reps).length > 0 || Object.keys(S.carga).length > 0;

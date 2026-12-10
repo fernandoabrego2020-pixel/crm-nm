@@ -53,11 +53,24 @@ async function subir(suc, nombre, u8, extra) {
   return api("trep_guardar", { suc, id, n, nombre, tipo: "generado", fids, extra });
 }
 
+// el Repventas lleva el día de la última revisión buena aunque no haya ventas nuevas (así el maestro sabe hasta qué día va cada sucursal).
+// Solo con un corte de hoy, y nunca si hay un incompleto esperando (esas ventas todavía no están en el Repventas).
+const deHoy = (c) => { const d = M.diaDe(c.corte); return !!d && d.getTime() === M.hoyMx().getTime(); };
+async function alDia(suc, rep) {
+  if (PRUEBA) return;
+  const inf = (await api("trep_info", { sucs: [suc, suc + "_inc"] })).info || {};
+  if (inf[suc + "_inc"]) return;
+  const d = inf[suc] && M.diaDe(inf[suc].fecha); if (d && d.getTime() === M.hoyMx().getTime()) return;   // ya es de hoy
+  const r = rep || await bajarRep(suc); if (!r) return;
+  const hoyN = M.nombreRep(NOMBRES[suc]); await subir(suc, hoyN, r.u8); console.log(`${suc}: Repventas al día → ${hoyN}`);
+}
+
 async function unaSucursal(suc) {
   const c = await api("sicar_auto", { suc, prueba: PRUEBA ? 1 : 0 });
   if (!c || c.nada) return console.log(`${suc}: sin cortes de SICAR`);
+  if (c.salto) console.log(`${suc}: el corte ${c.salto.corte} vino con error (${c.salto.motivo || "sin motivo"}); se usa el ${c.corte}`);
   if (c.estado && c.estado.estado === "error") return console.log(`${suc}: el corte ${c.corte} vino con error (${c.estado.motivo || "sin motivo"})`);
-  if (c.hecho && !FORZAR && !PRUEBA) return console.log(`${suc}: el corte ${c.corte} ya estaba armado`);
+  if (c.hecho && !FORZAR && !PRUEBA) { console.log(`${suc}: el corte ${c.corte} ya estaba armado`); if (deHoy(c)) await alDia(suc); return; }
   if (!c.ven) return console.log(`${suc}: el corte ${c.corte} no trae «Utilidades por ventas» todavía`);
   const rep = await bajarRep(suc); if (!rep) throw new Error(`${suc}: no hay Repventas en el CRM`);
   const ven = await bajarSicar(suc, c.ven), ing = await bajarSicar(suc, c.ing);
@@ -67,8 +80,7 @@ async function unaSucursal(suc) {
   if (r.nada) {
     console.log(`${suc}: corte ${c.corte} sin ventas nuevas después del folio ${r.maxFolio}`);
     if (!PRUEBA) { const inf = ((await api("trep_info", { sucs: [suc + "_inc"] })).info || {})[suc + "_inc"]; if (inf && inf.extra && inf.extra.ult && inf.extra.ult <= r.maxFolio) { await api("trep_borrar", { suc: suc + "_inc" }); console.log(`${suc}: se borró el incompleto (ya está en el Repventas)`); } }
-    // el Repventas lleva el día de la última revisión buena aunque no haya ventas nuevas (así el maestro sabe hasta qué día va cada sucursal)
-    if (!PRUEBA) { const hoyN = M.nombreRep(NOMBRES[suc]); if (rep.nombre !== hoyN) { await subir(suc, hoyN, rep.u8); console.log(`${suc}: Repventas al día → ${hoyN}`); } }
+    if (deHoy(c)) await alDia(suc, rep);
     return marcar();
   }
   const txt = r.faltan.map((x) => `${x.folio} ${x.cat.toLowerCase()}: ${x.f.join(", ")}`).join(" · ");
