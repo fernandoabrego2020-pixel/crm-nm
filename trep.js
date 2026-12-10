@@ -1820,7 +1820,7 @@ function juntar(el, cfg) {
  * TREP.facturas(elemento, { api, nombre, fer, quien(n) }) · mismo estilo que Tramitar reporte. */
 function facturas(el, cfg) {
   if (!document.getElementById("trp-css")) document.head.append(h("style", { id: "trp-css" }, CSS));
-  const S = { t: [], robot: 0, sube: "", err: "", ocupado: false, gasto: null };
+  const S = { t: [], robot: 0, sube: "", err: "", ocupado: false, gasto: null, cargando: true };
   const yo = {}; el._trp = yo;
   const fechaTxt = (s) => { if (!s) return ""; const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.getDate() + " " + MESES[d.getMonth()]; };
   const bajar = (nombre, u8, mime) => { const url = URL.createObjectURL(new Blob([u8], { type: mime || "application/octet-stream" })); const a = h("a", { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
@@ -1831,7 +1831,7 @@ function facturas(el, cfg) {
     alert(r && r.ok ? "Listo, Ana conectada." : "Ese código no sirvió.");
     cargarLista();
   }
-  async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.robot = r.robot || 0; S.conectar = !!r.conectar; } } catch (e) { /* sin conexión */ } pintar(); }
+  async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.robot = r.robot || 0; S.conectar = !!r.conectar; } } catch (e) { /* sin conexión */ } S.cargando = false; pintar(); }
   const jpg = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(im.src); ok(c.toDataURL("image/jpeg", 0.8).split(",")[1]); }; im.onerror = no; im.src = URL.createObjectURL(f); });
   // cualquier archivo: las fotos van como tickets; XML/PDF/Excel como facturas que ya se tenían
   const esFoto = (f) => /^image\//.test(f.type || "") || /\.(jpe?g|png|heic|heif|webp|gif|bmp)$/i.test(f.name || "");
@@ -1988,7 +1988,7 @@ function facturas(el, cfg) {
       caja, fi, fx, caja2, forma,
       filas.length ? h("button", { class: "lnk", type: "button", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:4px;cursor:pointer", onclick: () => { S.ver = !S.ver; pintar(); } }, S.ver ? "Ocultar facturas" : `Ver facturas (${filas.length})`) : null,
       filas.length && S.ver ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
-      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.cargando ? h("p", { class: "msg", style: "font-size:13px" }, "Cargando facturas…") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
       S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
   }
