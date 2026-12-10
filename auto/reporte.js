@@ -67,6 +67,8 @@ async function unaSucursal(suc) {
   if (r.nada) {
     console.log(`${suc}: corte ${c.corte} sin ventas nuevas después del folio ${r.maxFolio}`);
     if (!PRUEBA) { const inf = ((await api("trep_info", { sucs: [suc + "_inc"] })).info || {})[suc + "_inc"]; if (inf && inf.extra && inf.extra.ult && inf.extra.ult <= r.maxFolio) { await api("trep_borrar", { suc: suc + "_inc" }); console.log(`${suc}: se borró el incompleto (ya está en el Repventas)`); } }
+    // el Repventas lleva el día de la última revisión buena aunque no haya ventas nuevas (así el maestro sabe hasta qué día va cada sucursal)
+    if (!PRUEBA) { const hoyN = M.nombreRep(NOMBRES[suc]); if (rep.nombre !== hoyN) { await subir(suc, hoyN, rep.u8); console.log(`${suc}: Repventas al día → ${hoyN}`); } }
     return marcar();
   }
   const txt = r.faltan.map((x) => `${x.folio} ${x.cat.toLowerCase()}: ${x.f.join(", ")}`).join(" · ");

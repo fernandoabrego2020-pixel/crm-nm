@@ -79,8 +79,10 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   for (const k of SUCS) { if (!info[k]) continue; const r = await bajar(k); if (r) arch.push({ buf: r.u8, nombre: r.nombre }); }
   const r = await M.juntar(JSZip, globalThis.XLSX, m.u8, arch, () => {});
   for (const x of r.resumen) console.log("  " + (x.suc || x.archivo) + ": " + (x.error || `+${x.ventas} ventas, +${x.pagos} pagos` + (x.raros ? `, ${x.raros} con falta` : "")));
-  const hoy = new Date(Date.now() - 6 * 3600e3), MES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
-  const nombre = `PROYECTO NOVAMOTOS ${hoy.getUTCFullYear()} ${hoy.getUTCDate()} ${MES[hoy.getUTCMonth()]}.xlsx`;
+  // el maestro lleva el día del Repventas más atrasado (si Lerma va al 7 y los demás al 8, dice 7)
+  const dias = SUCS.filter((k) => info[k] && info[k].fecha).map((k) => info[k].fecha);
+  const nombre = M.nombreMaestro(M.diaMaestro(dias));
+  console.log("Día de cada Repventas: " + SUCS.map((k) => k + " " + (info[k] && info[k].fecha ? String(info[k].fecha).slice(0, 10) : "—")).join(", "));
   const g = await subir("maestro", nombre, r.u8, "maestro");
   console.log("Maestro guardado: " + g.nombre + " " + g.fecha);
   const ej = await ejecutivo(r.u8); console.log("Ejecutivo: " + ej);

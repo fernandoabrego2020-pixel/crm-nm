@@ -1194,7 +1194,14 @@ function faltanDe(base, o, r) {
   return f;
 }
 const MES_U = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
-function nombreSalida(nombreSuc, movs) { const u = movs[movs.length - 1].fecha; return `REPVENTAS ${String(nombreSuc).toUpperCase()} ${u.getUTCDate()} ${MES_U[u.getUTCMonth()]} ${u.getUTCFullYear()}.xlsx`; }
+// v27: el nombre lleva el día en que se generó (hora de México), no el de la última venta
+const hoyMx = () => { const s = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).split("-").map(Number); return new Date(Date.UTC(s[0], s[1] - 1, s[2])); };
+const diaDe = (x) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x || "")); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; };   // «2026-12-09 14:16» → día
+function nombreRep(nombreSuc, d) { const u = d || hoyMx(); return `REPVENTAS ${String(nombreSuc).toUpperCase()} ${u.getUTCDate()} ${MES_U[u.getUTCMonth()]} ${u.getUTCFullYear()}.xlsx`; }
+function nombreSalida(nombreSuc) { return nombreRep(nombreSuc); }
+/* el maestro lleva el día del Repventas más atrasado: si Lerma se subió el 7 y los demás el 8, dice 7 */
+function diaMaestro(fechas) { const ds = (fechas || []).map((x) => (x instanceof Date ? x : diaDe(x))).filter(Boolean); return ds.length ? new Date(Math.min(...ds.map((d) => d.getTime()))) : hoyMx(); }
+function nombreMaestro(d) { const u = d || hoyMx(); return `PROYECTO NOVAMOTOS ${u.getUTCFullYear()} ${u.getUTCDate()} ${MES_U[u.getUTCMonth()]}.xlsx`; }
 function hojaCon(XLSX, u8, re) {
   const N = root.NM, wb = XLSX.read(u8, { type: "array" });
   for (const n of wb.SheetNames) { const r = N.hoja2d(XLSX, wb.Sheets[n]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase(); if (re.test(arriba)) return r; }
@@ -1214,7 +1221,7 @@ async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc) {
   return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio };
 }
 
-root.TREPM = { adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
+root.TREPM = { hoyMx, diaDe, nombreRep, diaMaestro, nombreMaestro, adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
   respInicial, faltanDe, nombreSalida, hojaCon, autoArmar };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
@@ -1355,7 +1362,7 @@ function montar(el, cfg) {
   }
   async function elegirRep(file) {
     await trabajar("Cargando…", async () => {
-      const u8 = new Uint8Array(await file.arrayBuffer()); await usarRep(u8, file.name, "subido"); S.verRep = (S.verRep || 0) + 1;
+      const u8 = new Uint8Array(await file.arrayBuffer()); await usarRep(u8, file.name, "subido"); S.repSubido = M.hoyMx(); S.verRep = (S.verRep || 0) + 1;
       subir(file.name, u8, "subido").catch(() => { /* se vuelve a guardar al terminar */ });
     });
   }
@@ -1436,9 +1443,9 @@ function montar(el, cfg) {
     S.paso = "fin"; pintar();
     await trabajar("Generando…", async () => {
       const JSZip = await cargar("JSZip"), out = await M.escribir(JSZip, S.rep, S.base, S.movs, S.resp);
-      const u = S.movs[S.movs.length - 1].fecha, nombre = `REPVENTAS ${String(cfg.nombre || suc).toUpperCase()} ${u.getUTCDate()} ${MESES[u.getUTCMonth()].toUpperCase()} ${u.getUTCFullYear()}.xlsx`;
+      const u = M.hoyMx(), nombre = M.nombreRep(cfg.nombre || suc, u);   // v27: día en que se generó
       S.salida = { nombre, u8: out, fecha: u }; descargar(nombre, out);
-      await usarRep(out, nombre, "generado"); S.verRep = (S.verRep || 0) + 1;
+      await usarRep(out, nombre, "generado"); S.repSubido = u; S.verRep = (S.verRep || 0) + 1;
       await guardarSalida();
     });
   }
@@ -1468,14 +1475,15 @@ function montar(el, cfg) {
     const pedirSicar = () => (cfg.elegirSicar ? cfg.elegirSicar() : f2.click());
     const selector = cfg.sucursales ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => { try { localStorage.setItem("trp_suc", e.target.value); } catch (x) { /* sin almacenamiento */ } montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })); } },
       Object.entries(cfg.sucursales).map(([k, n]) => h("option", { value: k, selected: k === suc }, n))) : null;
-    const archivo = (listo, texto, vacio, accion) => h("div", { class: "ar" },
-      h("div", { class: "pl" + (listo ? " ok" : " no") }, h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
+    const archivo = (listo, texto, vacio, accion, tocar) => h("div", { class: "ar" },
+      h("div", Object.assign({ class: "pl" + (listo ? " ok" : " no") }, listo && tocar ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && tocar() } : {}), h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
     // el incompleto se ve en el cuadro del Repventas; tocar el nombre lo descarga
     const repCaja = S.inc && S.base ? h("div", { class: "ar" },
         h("div", { class: "pl ok", title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "Rep ventas incompleto"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, "✓")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f1.click() }, "Cambiar"))
-      : archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click());
+      : archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.repSubido || S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click(),
+          () => S.rep && descargar(S.repNombre || M.nombreRep(cfg.nombre || suc, S.repSubido), S.rep));   // v27: tocar el archivo lo descarga
     const sic = S.cargandoCorte ? "…" : "";
     return [selector,
       repCaja, f1,
@@ -1578,7 +1586,7 @@ function montar(el, cfg) {
     try {
       const c = await cacheGet(suc);
       if (c && c.u8 && mio()) { try { await poner(c.u8, c.nombre); } catch (e) { /* copia dañada */ } }
-      let info; try { const r = await cfg.api("trep_info", { sucs: cfg.sucursales ? [suc, suc + "_inc"] : [suc] }); info = r && r.ok && r.info ? r.info[suc] || null : undefined;
+      let info; try { const r = await cfg.api("trep_info", { sucs: cfg.sucursales ? [suc, suc + "_inc"] : [suc] }); info = r && r.ok && r.info ? r.info[suc] || null : undefined; if (info && info.fecha && mio()) { S.repSubido = M.diaDe(info.fecha); pintar(); }
         if (r && r.ok && r.info && cfg.sucursales && mio()) { S.inc = r.info[suc + "_inc"] || null; pintar(); } } catch (e) { info = undefined; }
       if (info === null || (info && c && c.id === info.id) || !mio()) return;
       const r = await bajar(); if (!r || !mio()) return;
@@ -1626,6 +1634,8 @@ function juntar(el, cfg) {
     await cargar("XLSX"); const x = fechaDe(u8);
     if (x && (!x.suc || x.suc === k)) S.reps[k] = { nombre, u8, fecha: x.fecha };
   }
+  // v27: día en que se subió cada Repventas (lo que se enseña y lo que fecha al maestro)
+  const subido = (k) => (S.subido && S.subido[k]) || (S.info && S.info[k] && M.diaDe(S.info[k].fecha)) || null;
   // ---- guardar en segundo plano ----
   function guardar(k, nombre, u8, tipo) {
     S.guarda[k] = true; delete S.falla[k]; pintar();
@@ -1664,7 +1674,7 @@ function juntar(el, cfg) {
       if (!x) throw new Error("Ese no es un Repventas.");
       if (para && x.suc && x.suc !== para) throw new Error(`Ese Repventas es de ${SUCS[x.suc] || x.suc}.`);
       const k = para || x.suc; if (!k || !SUCS[k]) throw new Error("No sé de qué sucursal es.");
-      S.reps[k] = { nombre: f.name, u8, fecha: x.fecha }; ver[k] = (ver[k] || 0) + 1;
+      S.reps[k] = { nombre: f.name, u8, fecha: x.fecha }; ver[k] = (ver[k] || 0) + 1; (S.subido = S.subido || {})[k] = M.hoyMx();
       guardar(k, f.name, u8);   // también lo usa Tramitar reporte de esa sucursal
     });
   }
@@ -1676,8 +1686,8 @@ function juntar(el, cfg) {
       const arch = Object.keys(S.reps).map((k) => ({ buf: S.reps[k].u8, nombre: S.reps[k].nombre }));
       if (!arch.length) throw new Error("Sube al menos un Repventas.");
       const r = await M.juntar(JSZip, XLSX, S.maestro.u8, arch, (s) => { S.ocupado = s === "guardando" ? "Generando…" : "Juntando " + (SUCS[s] || s) + "…"; pintar(); });
-      const hoy = new Date(), nombre = `PROYECTO NOVAMOTOS ${hoy.getFullYear()} ${hoy.getDate()} ${MESES[hoy.getMonth()].toUpperCase()}.xlsx`;
-      S.salida = { nombre, u8: r.u8, fecha: new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) }; S.resumen = r.resumen; S.paso = "fin";
+      const dm = M.diaMaestro(Object.keys(S.reps).map((k) => subido(k) || M.hoyMx())), nombre = M.nombreMaestro(dm);   // v27: día del Repventas más atrasado
+      S.salida = { nombre, u8: r.u8, fecha: dm }; S.resumen = r.resumen; S.paso = "fin";
       descargar(nombre, r.u8);
       try { await ponerMaestro(r.u8, nombre); } catch (e) { /* ya se descargó */ }
       ver.maestro = (ver.maestro || 0) + 1; guardar("maestro", nombre, r.u8, "maestro");
@@ -1742,16 +1752,17 @@ function juntar(el, cfg) {
     const fM = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirMaestro(e.target.files[0]) });
     const fR = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0], S.para) });
     const filas = Object.entries(SUCS).map(([k, n]) => {
-      const r = S.reps[k], txt = r ? fc(r.fecha) : S.carga[k] ? "…" : "—";   // solo la fecha del Repventas (azul si trae algo nuevo)
+      const r = S.reps[k], txt = r ? fc(subido(k) || r.fecha) : S.carga[k] ? "…" : "—";   // día en que se subió el Repventas (azul si trae algo nuevo)
+      const baja = r ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && descargar(r.nombre, r.u8) } : {};   // v27: tocar la sucursal descarga su Repventas
       return h("div", { class: "it", style: "min-height:46px;padding:4px 0 4px 4px;cursor:default;gap:6px" },
-        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, n)),
-        h("small", { style: "margin:0;flex:none;color:" + (nuevo(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }, txt),
+        h("span", Object.assign({ class: "tx1" }, baja), h("b", { style: "font-weight:500" }, n)),
+        h("small", Object.assign({}, baja, { style: "margin:0;flex:none;" + (r ? "cursor:pointer;" : "") + "color:" + (nuevo(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }), txt),
         h("button", { class: "cb", type: "button", style: "min-height:40px;font-size:14px;padding:0 0 0 8px", disabled: !!S.ocupado, onclick: () => { S.para = k; fR.value = ""; fR.click(); } }, r ? "Cambiar" : "Subir"));
     });
     const hay = Object.keys(S.reps).length > 0 || Object.keys(S.carga).length > 0;
     const listoM = !!S.maestro || !!S.carga.maestro;
     return [h("div", { class: "ar" },
-        h("div", { class: "pl" + (S.maestro ? " ok" : " no") }, h("span", {}, "Maestro"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.maestro ? "✓" : S.carga.maestro ? "…" : "+")),
+        h("div", Object.assign({ class: "pl" + (S.maestro ? " ok" : " no") }, S.maestro ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && descargar(S.maestro.nombre, S.maestro.u8) } : {}), h("span", {}, "Maestro" + (S.maestro && /(\d{1,2}) ([A-Za-z]{3})\.xlsx$/.test(S.maestro.nombre) ? " " + RegExp.$1 + " " + RegExp.$2.toLowerCase() : "")), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.maestro ? "✓" : S.carga.maestro ? "…" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => { fM.value = ""; fM.click(); } }, S.maestro ? "Cambiar" : "Subir")), fM,
       h("div", { class: "ls", style: "padding:2px 12px" }, filas), fR,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : estado(), S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
@@ -1884,6 +1895,17 @@ function facturas(el, cfg) {
   async function archivoDe(id, tipo) {
     try { const r = await cfg.api("tfac_cfdi", { id, tipo }); if (!r || !r.ok) throw 0; bajar(r.nombre, deB64(r.b), r.mime); } catch (e) { S.err = "No se pudo bajar."; pintar(); }
   }
+  // v27: factura hecha por fuera (XML y/o PDF) para un ticket de la lista
+  async function subirFactura(id, fs) {
+    if (!id || !fs.length || S.sube) return; S.err = ""; S.sube = "Subiendo factura"; pintar();
+    try {
+      const q = { id };
+      for (const f of fs) { if (/\.xml$/i.test(f.name)) { q.xml = await leerB64(f); q.nxml = f.name; } else if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") { q.pdf = await leerB64(f); q.npdf = f.name; } }
+      if (!q.xml && !q.pdf) throw 0;
+      const r = await cfg.api("tfac_cfdi_up", q); if (!r || !r.ok) throw 0;
+    } catch (e) { S.err = "No se subió la factura. Sirve el XML o el PDF."; }
+    S.sube = ""; await cargarLista();
+  }
   async function quitar(id) { if (!confirm("¿Quitar este ticket?")) return; await cfg.api("tfac_borrar", { id }).catch(() => null); cargarLista(); }
   async function reporte() {
     let lista = S.t.filter((x) => !x.reporte && !abierto(x)), marca = true;
@@ -1954,14 +1976,16 @@ function facturas(el, cfg) {
         : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "✓ En camino")])
       : x.estado === "no" ? [h("small", { style: "margin:0;color:#c2372b;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
       : [h("small", { style: "margin:0;color:var(--trp-mu)" }, x.estado === "procesando" ? "Facturando…" : "En fila")];
+    const fx = h("input", { type: "file", multiple: true, accept: ".xml,.pdf,application/pdf,text/xml", hidden: true, onchange: (e) => subirFactura(fx._id, [...e.target.files]) });
+    const conFactura = (x, partes) => (x.estado !== "procesando" && !x.xml && !x.pdf ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Subir factura", title: "Subir factura", disabled: dis, style: "min-height:36px;font-size:18px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => { fx._id = x.id; fx.value = ""; fx.click(); } }, "↑")]) : partes);
     const conQuitar = (x, partes) => (x.estado !== "procesando" ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Quitar", style: "min-height:36px;font-size:20px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => quitar(x.id) }, "×")]) : partes);
     const filas = nuevos.map((x) => h("div", { class: "it", style: "min-height:52px;padding:6px 0 6px 4px;cursor:default;gap:6px" },
       h("span", { class: "tx1", style: x.foto ? "cursor:pointer" : null, onclick: () => x.foto && archivoDe(x.id, "foto") },
         h("b", { style: "font-weight:500" }, x.emisor || "Ticket"),
         h("small", { style: "display:block;margin:0;color:var(--trp-mu);white-space:nowrap" }, (fechaTxt(x.fecha) || fechaTxt(new Date(x.subido).toISOString())) + (x.monto != null && !isNaN(x.monto) ? " · $" + Number(x.monto).toFixed(2) : "") + (cfg.fer && cfg.quien && x.por !== "Fer" ? " · " + cfg.quien(x.por) : ""))),
-      ...conQuitar(x, estado(x))));
+      ...conQuitar(x, conFactura(x, estado(x)))));
     el.replaceChildren(h("div", { class: "trp centro" },
-      caja, fi, caja2, forma,
+      caja, fi, fx, caja2, forma,
       filas.length ? h("button", { class: "lnk", type: "button", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:4px;cursor:pointer", onclick: () => { S.ver = !S.ver; pintar(); } }, S.ver ? "Ocultar facturas" : `Ver facturas (${filas.length})`) : null,
       filas.length && S.ver ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
