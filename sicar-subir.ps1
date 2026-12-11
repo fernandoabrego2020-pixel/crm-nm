@@ -16,7 +16,7 @@ $Utf8   = New-Object Text.UTF8Encoding $false
 $Log    = Join-Path $Aqui 'sicar-subir.log'
 $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
-$TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo'.Split(' ')
+$TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
 
 function L($t) {
@@ -235,10 +235,26 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
       factura = $fac
     })
   }
-  $doc = [ordered]@{ sucursal = $cfg.suc; generado = (Get-Date).ToString('yyyy-MM-dd HH:mm'); dias = $Dias; ventas = (A $lista) }
+  # ---- 6b) inventario: articulos activos con existencia (motos = una por unidad, con datos de Caracteristicas) ----
+  function Campo([string]$txt, [string]$pat) { $m = [regex]::Match($txt, "(?im)^\s*(?:$pat)\s*:\s*(.+?)\s*$"); if ($m.Success) { $m.Groups[1].Value.Trim() } else { $null } }
+  $invLista = New-Object Collections.Generic.List[object]
+  $sqlI = "select a.clave, a.descripcion, a.existencia, a.precio1, ifnull(c.nombre,''), " +
+          "replace(replace(ifnull(a.caracteristicas,''), char(13), ''), char(9), ' ') " +
+          "from articulo a left join categoria c on c.cat_id=a.cat_id where a.status=1 and a.servicio=0 and a.existencia>0 order by a.descripcion, a.clave"
+  foreach ($r in (Q $sqlI 's')) {
+    $car = U ([string]$r[5])
+    $vinInv = $null; $m = $VIN.Match((([string]$r[0]) + ' ' + $car).ToUpper()); if ($m.Success) { $vinInv = $m.Value }
+    $esMoto = [bool]($vinInv -or $car -match '(?i)UNIDAD NUEVA|N.MERO DE (CHASIS|SERIE)')
+    $invLista.Add([ordered]@{
+      clave = $r[0]; descripcion = $r[1]; existencia = (N $r[2]); precio_sin_iva = (N $r[3]); precio_con_iva = [math]::Round((N $r[3]) * 1.16, 2)
+      categoria = $r[4]; es_moto = $esMoto; serie_vin = $vinInv
+      marca = (Campo $car 'MARCA'); modelo = (Campo $car 'MODELO'); color = (Campo $car 'COLOR'); anio = (Campo $car 'A.O')
+    })
+  }
+  $doc = [ordered]@{ sucursal = $cfg.suc; generado = (Get-Date).ToString('yyyy-MM-dd HH:mm'); dias = $Dias; ventas = (A $lista); inventario = (A $invLista) }
   $json = $doc | ConvertTo-Json -Depth 10 -Compress
   $nFact = @($lista | Where-Object { $_.factura }).Count
-  L "Ventas: $($lista.Count) en $Dias dias, $nFact facturadas"
+  L "Ventas: $($lista.Count) en $Dias dias, $nFact facturadas; inventario: $($invLista.Count) articulos ($(@($invLista | Where-Object { $_.es_moto }).Count) motos)"
 
 
   if ($cfg.prueba) {
