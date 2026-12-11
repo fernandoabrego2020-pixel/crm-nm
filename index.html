@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v406';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v407';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5291,7 +5291,7 @@ function tvBuild(){
   }
   b.innerHTML='<div class="zz"><div class="sgc" id="tvSuc"'+(TV.showSuc?'':' style="display:none"')+'><div class="tvlab" role="group" aria-label="Sucursal que tramita">Sucursal que tramita<div class="tvchs tvsu" id="tvSu">'+tvSuc()+'</div></div></div>'+
   tvSlot('ine','INE','Elegir',true)+
-  '<div id="tvFacW" style="display:none"><div class="zf" id="tvSic" style="display:none"></div>'+
+  '<div id="tvFacW" style="display:none"><p class="zmsg" id="tvNo" style="font-size:13px;margin:8px 0 2px"></p><div class="zf" id="tvSic" style="display:none"></div>'+
   '<div id="tvFacM">'+tvSlot('factura','Factura','Elegir',false,true)+'</div></div>'+
   '<div class="sgg zin" style="align-items:end;margin-top:6px">'+tvInp('telefono','Teléfono','tel',true).replace('<label','<label id="tvTelW"')+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
   '</div>'+
@@ -5331,6 +5331,7 @@ function tvPide(){   // la factura y el tel\u00e9fono solo se ven cuando se pide
   const fw=document.getElementById('tvFacW'),tw=document.getElementById('tvTelW');if(!fw)return;
   const busca=!!(TVSIC.cargando||TV.ineOt),noHit=TV.ineSt==='ya'&&!TV.ineHit&&!busca,man=!!TV.f.factura&&!TVSIC.sel,ver=noHit||!!TV.pide||man;
   fw.style.display=ver?'':'none';
+  {const no=document.getElementById('tvNo');if(no)no.textContent=noHit?(TV.ineNom?'Sin factura a nombre de '+TV.ineNom+'. Elige la correcta.':'No pude leer el nombre de la INE. Elige la factura.'):''}   // v407: se dice por qu\u00e9 se pide la factura
   if(ver||(TVSIC.sel&&TV.f.factura&&!String(TV.v.telefono||'').trim()))TV.telV=1;
   if(tw)tw.style.display=TV.telV?'':'none';
   if(TV.ineSt==='ya'&&!TV.ineHit&&busca){if(!TV.msg)tvCarga('Buscando factura\u2026')}else if(TV.msg==='Buscando factura\u2026')tvCarga('');
@@ -5363,11 +5364,11 @@ async function tvIneLee(){
   if(TV.ineN&&fl.indexOf(TV.ineF)>=0){if(!tvIneBusca())tvPide();return}   // solo se agreg\u00f3 la vuelta
   const g=TV.ineG=(TV.ineG||0)+1;
   if(TV.ineHit&&TVSIC.sel){TV.ineHit=0;TV.f.factura=null;tvSicSuelta()}   // se cambi\u00f3 la INE: se suelta la factura que se hab\u00eda elegido con la anterior
-  TV.ineHit=0;TV.ineN=null;TV.ineF=null;TV.ineSt='lee';tvPide();tvCarga('Leyendo INE\u2026');
+  TV.ineHit=0;TV.ineN=null;TV.ineNom='';TV.ineF=null;TV.ineSt='lee';tvPide();tvCarga('Leyendo INE\u2026');
   for(const f of fl){
     let r=null;try{r=esPdf(f)?await api('seg_leer',{pdf:await sgRd2(f),tipo:'ine'}):await api('seg_leer',{img:await shrink(f,2400,.9),tipo:'ine',tiles:await sgTiles(f)})}catch(e){}
     if(TV.ineG!==g)return;
-    const d=r&&r.ok&&r.d;if(d){const n={no:tvIneTok(d.nombre),ap:tvIneTok((d.apP||'')+' '+(d.apM||''))};if(n.no.length&&n.ap.length){TV.ineN=n;TV.ineF=f;break}}
+    const d=r&&r.ok&&r.d;if(d){const n={no:tvIneTok(d.nombre),ap:tvIneTok((d.apP||'')+' '+(d.apM||''))};if(n.no.length&&n.ap.length){TV.ineN=n;TV.ineF=f;TV.ineNom=[d.nombre,d.apP,d.apM].filter(Boolean).join(' ').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());break}}
   }
   if(TV.msg==='Leyendo INE\u2026')tvCarga('');
   TV.ineSt='ya';
