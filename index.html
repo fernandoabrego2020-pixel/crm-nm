@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v404';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v405';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3333,7 +3333,7 @@ async function sgAutoVenta(){
   const gen=SG.gen,lib=()=>SG.gen===gen&&!!document.getElementById('sgFs')&&!SG.done.factura&&!SG.done.ine&&!SG.cot&&!SG.rd&&!SG.busy;
   const B='Buscando\u2026',txt=t=>['sgFs','sgIs'].forEach(id=>{const e=document.getElementById(id);if(e&&(t||e.textContent===B))e.textContent=t||e.dataset.d||'Elegir'});
   try{
-    const l=await api('seg_venta_list',{lite:1}),v=l&&l.ok&&(l.rows||[]).find(x=>x.id);
+    const pf=tvSucPerfil(),l=await api('seg_venta_list',{lite:1}),v=l&&l.ok&&(l.rows||[]).find(x=>x.id&&(!ADMIN||!pf||x.suc===pf));   // v405: Fer viendo un perfil: solo ventas de esa agencia
     if(!v||!lib())return;
     let ya=[];try{ya=JSON.parse(lget('crm-sgv')||'[]')||[]}catch(e){}
     if(ya.indexOf(v.id)>=0)return;
@@ -3599,7 +3599,7 @@ async function sgFacBusca(){
   const msg=t=>{const e=document.getElementById('sgCl');if(e&&(t||/Buscando factura/.test(e.textContent)))e.innerHTML=t?'<div class="note">'+t+'</div>':''};
   let file=null;msg('Buscando factura\u2026');
   try{
-    const sucs=ADMIN?['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya']:[tvSicSuc()];
+    const pf=tvSucPerfil(),sucs=ADMIN&&!pf?['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya']:[pf||tvSicSuc()];   // v405: cada perfil, solo su agencia
     const rs=await Promise.all([api('seg_venta_list',{lite:1}).catch(()=>null)].concat(sucs.map(k=>api('tvent_sicar',{suc:k}).then(a=>(a&&a.ok&&a.ventas?a.ventas:[]).map(x=>(x._suc=k,x))).catch(()=>[]))));
     if(!vivo())return;
     const l=rs[0];SG.fl=[].concat.apply([],rs.slice(1)).sort((a,b)=>String(b.fecha||'')<String(a.fecha||'')?-1:1);   // la m\u00e1s nueva primero
@@ -5129,6 +5129,8 @@ function navGo(id){navGo0(id);torreBg(id)}
 const TV={f:{factura:null,ine:[],pago:[],financiera:[]},m:[{medio:'Efectivo',monto:'',detalle:''}],v:{responsable:'',financiera:'',origen:'',sucursal:''},busy:false,ok:null};
 const TVSUC=[['lerma','Lerma'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['almoloya','Almoloya'],['valle','Valle de Bravo']];
 // v372: la última factura de SICAR es la de la agencia del perfil (Lerma ve Lerma, Santiago ve Santiago); Fer es de Lerma
+// v405: la agencia del perfil con el que se entra (la cuenta, o el perfil que Fer est\u00e1 viendo). Vac\u00edo = Fer en su propio perfil (ve todas)
+function tvSucPerfil(){const ok=k=>TREPS[k]?k:'';return ok(ACC[ME])||(ADMIN&&S.ag&&S.ag!=='Fer'?ok(mSucKey(S.ag)):'')}
 function tvSicSuc(){const ok=k=>['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].indexOf(k)>=0?k:'';return ok(TV.v.sucursal)||ok(ACC[ME])||(ADMIN&&S.ag&&S.ag!=='Fer'?ok(mSucKey(S.ag)):'')||'lerma'}
 function tvSucDef(){const a=ACC[ME]||'';return a==='aodes'?'valle':(TVSUC.some(x=>x[0]===a)?a:'')}
 function tvResp(k){if(k==='lerma')return 'ZAYURI CALDERON';const a=String(ME||''),w=a.split(' ');return(w.length>1&&tvSucDef()===k)?w[w.length-1].toUpperCase():''}
@@ -5163,10 +5165,11 @@ async function tvSicCargar(){
   try{
     if(!MV.d||!MV.d.m){try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}catch(e){}}
     if(!TVSIC.l.length){TVSIC.busca=1;tvSicPinta();tvCarga('Cargando facturas…')}
-    const suc=ADMIN?'todas':tvSicSuc(),hp=api('seg_venta_list',{lite:1}).catch(()=>null);   // v377: lista ligera (2 s, no 25)
-    if(ADMIN){const rs=await Promise.all(['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].map(k=>api('tvent_sicar',{suc:k}).then(a=>(a&&a.ok&&a.ventas?a.ventas:[]).map(x=>(x._suc=k,x))).catch(()=>[])));TVSIC.l=[].concat.apply([],rs).sort((x,y)=>String(y.fecha||'')<String(x.fecha||'')?-1:1)}   // v399: Fer ve las de todas las sucursales
+    const pf=tvSucPerfil(),todas=ADMIN&&!pf,suc=todas?'todas':(pf||tvSicSuc()),hp=api('seg_venta_list',{lite:1}).catch(()=>null);   // v377: lista ligera (2 s, no 25)
+    if(TVSIC.ctx!==suc){const antes=TVSIC.ctx;TVSIC.ctx=suc;if(antes){TVSIC.l=[];TVSIC.hechas={};if(TVSIC.sel||TV.autoSel){TV.f.factura=null;tvSicSuelta()}}}   // v405: se cambi\u00f3 de perfil: fuera la venta de la otra agencia
+    if(todas){const rs=await Promise.all(['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].map(k=>api('tvent_sicar',{suc:k}).then(a=>(a&&a.ok&&a.ventas?a.ventas:[]).map(x=>(x._suc=k,x))).catch(()=>[])));TVSIC.l=[].concat.apply([],rs).sort((x,y)=>String(y.fecha||'')<String(x.fecha||'')?-1:1)}   // v399: Fer ve las de todas las sucursales
     else{const a=await api('tvent_sicar',{suc:suc}).catch(()=>null);TVSIC.l=(a&&a.ok&&a.ventas?a.ventas:[]).slice().reverse()}
-    TVSIC.todas=ADMIN?1:0;TVSIC.at=Date.now();
+    TVSIC.todas=todas?1:0;TVSIC.at=Date.now();
     if(TV.msg==='Cargando facturas…')tvCarga('');
     if(!TVSIC.l.length){TVSIC.busca=0;tvSicPinta();return}
     // con los folios que este cel ya sabía tramitados se elige la factura al momento; la lista fresca (lenta) llega después y corrige
@@ -5369,7 +5372,7 @@ async function tvIneLee(){
   if(TV.msg==='Leyendo INE\u2026')tvCarga('');
   TV.ineSt='ya';
   if(tvIneBusca())return;
-  if(TV.ineN&&ADMIN&&!TVSIC.todas)tvIneOtras();else tvPide();
+  tvPide();   // v405: ya no se busca en otras agencias: cada perfil solo ve las ventas de la suya
 }
 function tvMed(){
   const b=document.getElementById('tvM');if(!b)return;
