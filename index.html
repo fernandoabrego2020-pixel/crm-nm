@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v391';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v392';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3264,11 +3264,33 @@ function sgBuild(){
   b.innerHTML=`<div class="zz">${zSlot('sgFs','sgIn_factura','Factura (PDF)')}${zSlot('sgIs','sgIn_ine','INE',1)}<div class="note" id="sgCs" style="display:none"></div><div id="sgCl"></div><details id="sgMan" class="sgdet" style="display:none"><summary>Elige la moto</summary><div class="sgg" style="margin-top:10px"><label>Año<select id="sgAnio"></select></label><label>Marca<select id="sgMarca"></select></label><label>Tipo<select id="sgTipo"></select></label><label>Versión<select id="sgVer"></select></label><label>Uso<select id="sgUso"></select></label><label id="sgValL">Valor factura <small>(opcional)</small><input id="sgVal" inputmode="numeric" placeholder="Solo si cambia"></label></div></details><div id="sgQ"></div><div id="sgF" style="display:none"></div><div id="sgR"></div><div id="sgPre"><button class="sgbtn" type="button" disabled style="opacity:.5">Enviar</button></div><details class="tvhist" style="margin-top:6px"><summary>Pólizas emitidas</summary><div id="sgH" class="note">Cargando…</div></details></div>`;zObs(b);
   sgSel();sgHist();
   ['sgAnio','sgMarca','sgTipo','sgVer','sgUso'].forEach(id=>{document.getElementById(id).onchange=sgChg});
-  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(fl.length)sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;SG.ineN=0;const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
+  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;if(k==='factura'&&SG.av&&SG.done.factura){SG.av='';SG.noAuto=1;SG.q={anio:'',marca:'',tipo:'',version:'',uso:'Particular',valorCap:''};SG.pk=1;SG.quote=null;sgBuild();return sgSlot(k,fl)}sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;SG.ineN=0;SG.gen=(SG.gen||0)+1;const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
   if(!SG.pasteOn){SG.pasteOn=1;document.addEventListener('paste',e=>{if(!document.getElementById('sgw'))return;const cd=e.clipboardData;if(!cd)return;let fs=[...(cd.files||[])];if(!fs.length&&cd.items)for(const it of cd.items){if(it.kind==='file'){const f=it.getAsFile();if(f)fs.push(f)}}
     const pb=document.getElementById('sgPb');
     if(fs.length){e.preventDefault();if(pb)pb.innerHTML='';sgRoute(fs);return}
     if(pb&&e.target===pb){e.preventDefault();const ld=document.getElementById('sgCl');if(ld)ld.innerHTML='<div class="sgerr">Tu iPhone no me pas\u00f3 los archivos al pegar (lleg\u00f3: '+esc([...(cd.types||[])].join(', ')||'nada')+'). Mejor gu\u00e1rdalos en Archivos (en WhatsApp: mant\u00e9n el archivo, Compartir, Guardar en Archivos) y s\u00fabelos con el recuadro de arriba.</div>'}})}
+  if(SG.noAuto)SG.noAuto=0;else{SG.av='';sgAutoVenta()}
+}
+/* v392: Tramitar seguro arranca con la factura y la INE que se subieron en la \u00faltima venta de Tramitar venta (hasta que se emite su p\u00f3liza desde este aparato) */
+async function sgAutoVenta(){
+  const gen=SG.gen,lib=()=>SG.gen===gen&&!!document.getElementById('sgFs')&&!SG.done.factura&&!SG.done.ine&&!SG.cot&&!SG.rd&&!SG.busy;
+  const B='Buscando\u2026',txt=t=>['sgFs','sgIs'].forEach(id=>{const e=document.getElementById(id);if(e&&(t||e.textContent===B))e.textContent=t||e.dataset.d||'Elegir'});
+  try{
+    const l=await api('seg_venta_list',{lite:1}),v=l&&l.ok&&(l.rows||[]).find(x=>x.id);
+    if(!v||!lib())return;
+    let ya=[];try{ya=JSON.parse(lget('crm-sgv')||'[]')||[]}catch(e){}
+    if(ya.indexOf(v.id)>=0)return;
+    txt(B);let d=null;try{d=await api('seg_venta_docs',{id:v.id})}catch(e){}
+    if(SG.gen!==gen)return;txt('');
+    if(!d||!d.ok||!lib())return;
+    const mk=o=>new File([Uint8Array.from(atob(o.b64),c=>c.charCodeAt(0))],o.name,{type:o.mime});
+    const fac=d.factura&&d.factura.mime==='application\x2Fpdf'?mk(d.factura):null,ine=(d.ine||[]).map(mk);
+    if(!fac&&!ine.length)return;
+    SG.av=v.id;
+    if(fac)await sgSlot('factura',[fac]);
+    let k=-1;for(let i=0;i<ine.length&&k<0;i++){if(SG.gen!==gen||!document.getElementById('sgIs')||SG.done.ine)return;await sgSlot('ine',[ine[i]]);if(SG.gen===gen&&SG.done.ine)k=i}
+    const r=k<0?[]:ine.filter((x,i)=>i!==k);if(r.length&&SG.gen===gen&&document.getElementById('sgIs'))await sgSlot('ine',r);
+  }catch(e){}
 }
 function sgSel(){
   const c=SG.cat.cat,q=SG.q;
@@ -3633,6 +3655,7 @@ function sgDl(b64,name,mime){
   setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},60000);
 }
 function sgDone(r){
+  if(SG.av){try{let ya=JSON.parse(lget('crm-sgv')||'[]')||[];ya.push(SG.av);lset('crm-sgv',JSON.stringify(ya.slice(-60)))}catch(e){}SG.av=''}
   const o=document.getElementById('sgR'),f=document.getElementById('sgF'),qb=document.getElementById('sgQ');
   f.style.display='none';qb.style.display='none';
   o.innerHTML=`<div class="sgc sgok"><h4>Póliza emitida</h4><div class="sgs"><b>${esc(r.poliza)}</b><br>${sgMx(r.total)}<br>${r.correo?'Enviada al correo ✓':'<span class="bad">No se envió al correo: descárgala.</span>'}</div><button class="sgbtn" id="sgDl" type="button">Descargar PDF</button><button class="sgbtn sec" id="sgDx" type="button">Descargar Excel</button><button class="sgbtn sec" id="sgNew" type="button">Nueva póliza</button></div>`;
