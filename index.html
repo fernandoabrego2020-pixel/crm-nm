@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v407';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v408';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5160,8 +5160,9 @@ const tvFol=v=>(v&&v.factura&&v.factura.serie_folio)||'';
 // v397: c\u00f3mo se nombra una factura en las listas: modelo \u00b7 fecha \u00b7 nombre
 const tvEtq=v=>{const f=String((v&&(v.fecha||(v.factura||{}).fecha))||''),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(f),d=m?Number(m[3])+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][Number(m[2])-1]:'',n=String((v.cliente||{}).nombre||'').split(/\s+/).filter(Boolean).slice(0,3).map(w=>w[0]+w.slice(1).toLowerCase()).join(' ');return [tvMod(v)||tvFol(v),d,n].filter(Boolean).join(' \u00b7 ')};
 function tvSicTxt(v){const d=v.articulos&&v.articulos[0]?v.articulos[0].descripcion:'';return tvFol(v)+' · '+d}
+function tvCtx(){const pf=tvSucPerfil();return ADMIN&&!pf?'todas':(pf||tvSicSuc())}
 async function tvSicCargar(){
-  if(TVSIC.cargando)return;TVSIC.cargando=1;
+  if(TVSIC.cargando){if(TVSIC.ctx&&TVSIC.ctx!==tvCtx())TVSIC.pend=1;return}TVSIC.cargando=1;
   try{
     if(!MV.d||!MV.d.m){try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}catch(e){}}
     if(!TVSIC.l.length){TVSIC.busca=1;tvSicPinta();tvCarga('Cargando facturas…')}
@@ -5169,6 +5170,7 @@ async function tvSicCargar(){
     if(TVSIC.ctx!==suc){const antes=TVSIC.ctx;TVSIC.ctx=suc;if(antes){TVSIC.l=[];TVSIC.hechas={};if(TVSIC.sel||TV.autoSel){TV.f.factura=null;tvSicSuelta()}}}   // v405: se cambi\u00f3 de perfil: fuera la venta de la otra agencia
     if(todas){const rs=await Promise.all(['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].map(k=>api('tvent_sicar',{suc:k}).then(a=>(a&&a.ok&&a.ventas?a.ventas:[]).map(x=>(x._suc=k,x))).catch(()=>[])));TVSIC.l=[].concat.apply([],rs).sort((x,y)=>String(y.fecha||'')<String(x.fecha||'')?-1:1)}   // v399: Fer ve las de todas las sucursales
     else{const a=await api('tvent_sicar',{suc:suc}).catch(()=>null);TVSIC.l=(a&&a.ok&&a.ventas?a.ventas:[]).slice().reverse()}
+    if(tvCtx()!==suc){TVSIC.l=[];TVSIC.pend=1;return}   // v408: mientras cargaba se cambi\u00f3 de perfil: esa lista era de otra agencia
     TVSIC.todas=todas?1:0;TVSIC.at=Date.now();
     if(TV.msg==='Cargando facturas…')tvCarga('');
     if(!TVSIC.l.length){TVSIC.busca=0;tvSicPinta();return}
@@ -5188,7 +5190,7 @@ async function tvSicCargar(){
     if(auto&&TVSIC.sel===auto&&TVSIC.hechas[tvFol(auto)]&&!TV.busy&&!TVS){TVSIC.sel=null;TV.f.factura=null;TV.autoSel=0}
     if(!TV.f.factura&&!TVSIC.sel&&!tvIneBusca()){const v=TVSIC.l.find(x=>!TVSIC.hechas[tvFol(x)]);if(v){TV.autoSel=1;await tvSicUsar(v);return}}
     tvSicPinta();
-  }finally{TVSIC.cargando=0;if(TV.msg==='Cargando facturas…')tvCarga('');if(!tvIneBusca())tvPide()}
+  }finally{TVSIC.cargando=0;if(TV.msg==='Cargando facturas…')tvCarga('');if(TVSIC.pend){TVSIC.pend=0;setTimeout(tvSicCargar,50)}else if(!tvIneBusca())tvPide()}
 }
 function tvSicPinta(){   // v370: una sola caja «Factura»: la venta de SICAR o el archivo que se suba
   const c=document.getElementById('tvSic'),m=document.getElementById('tvFacM');if(!c)return;
@@ -5943,7 +5945,10 @@ function cliUrl(k,s){let b='motos.html';try{b=new URL('motos.html',location.href
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cli]');if(!b)return;const u=cliUrl(),sp=b.querySelector('span');
   if(b.dataset.cli==='2'){window.open('https:\x2F\x2Fwa.me/?text='+encodeURIComponent(u),'_blank','noopener');return}
   pfCopy(u,'Link copiado');b.dataset.cli='2';b.classList.add('mxwa');if(sp)sp.textContent='Mandar por WhatsApp';clearTimeout(b._t);b._t=setTimeout(()=>{if(!b.isConnected)return;b.dataset.cli='1';b.classList.remove('mxwa');if(sp)sp.textContent='Pag clientes'},15000)});
+// v408: al abrir «Más» se revisa si hay versi\u00f3n nueva y se carga (antes, estando en Más y sus pantallas, el cel se quedaba con la vieja)
+function verYa(){try{if(Date.now()-(window.__vy||0)<15000)return;window.__vy=Date.now();fetch('version.txt?c='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/v(\d+)/);if(m&&+m[1]>+APPV.slice(1)&&!sessionStorage.getItem('crm-rlv'+m[1])&&CUR==='mas'){sessionStorage.setItem('crm-rlv'+m[1],'1');location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(()=>{})}catch(e){}}
 function masView(){
+  verYa();
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
   const ch='<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',ex='<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>';
   const L=(t,h)=>'<a class="mxt" target="_blank" rel="noopener" href="'+h+'"><span>'+t+'</span>'+ex+'</a>';
