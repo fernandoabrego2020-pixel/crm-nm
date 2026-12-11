@@ -68,21 +68,32 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
     const g = await E.generar(JSZip, m.u8); await api("rank_set", { data: E.ranking(g.app) });
     console.log("Ranking al día con " + m.nombre); return;
   }
-  const info = (await api("trep_info", { sucs: ["maestro"].concat(SUCS) })).info || {};
+  // v384: el Repventas «incompleto» (ventas del corte con algo vacío) también entra al maestro, como provisional, para que cuente en el ranking
+  const PRUEBA = process.env.JUNTAR_PRUEBA === "true" || fs.existsSync(path.join(__dirname, "juntar.prueba"));   // prueba: junta y saca el ranking, pero no guarda nada
+  const info = Object.assign({}, (await api("trep_info", { sucs: ["maestro"].concat(SUCS) })).info || {}, (await api("trep_info", { sucs: SUCS.map((k) => k + "_inc") })).info || {});
   const fm = info.maestro && info.maestro.fecha ? String(info.maestro.fecha) : "";
-  const nuevos = SUCS.filter((k) => info[k] && info[k].fecha && String(info[k].fecha) > fm);
+  const fDe = (k) => (info[k] && info[k].fecha ? String(info[k].fecha) : "");
+  const usaInc = (k) => !!fDe(k + "_inc") && fDe(k + "_inc") > fDe(k);          // hay un incompleto más nuevo que el Repventas bueno
+  const fe = (k) => (usaInc(k) ? fDe(k + "_inc") : fDe(k));
+  const nuevos = SUCS.filter((k) => fe(k) && fe(k) > fm);
   if (!fm) throw new Error("no hay maestro en el CRM");
-  if (!nuevos.length && !forzar) { console.log("Sin Repventas nuevos desde el último maestro (" + fm + ")."); return; }
+  if (!nuevos.length && !forzar && !PRUEBA) { console.log("Sin Repventas nuevos desde el último maestro (" + fm + ")."); return; }
   console.log("Nuevos desde " + fm + ": " + (nuevos.join(", ") || "(forzado)"));
   const m = await bajar("maestro"); if (!m) throw new Error("no se pudo bajar el maestro");
   const arch = [];
-  for (const k of SUCS) { if (!info[k]) continue; const r = await bajar(k); if (r) arch.push({ buf: r.u8, nombre: r.nombre }); }
+  for (const k of SUCS) { if (!fe(k)) continue; const inc = usaInc(k), r = await bajar(inc ? k + "_inc" : k); if (r) arch.push({ buf: r.u8, nombre: r.nombre, inc }); if (inc) console.log(`  ${k}: entra el incompleto «${r ? r.nombre : "?"}»`); }
   const r = await M.juntar(JSZip, globalThis.XLSX, m.u8, arch, () => {});
-  for (const x of r.resumen) console.log("  " + (x.suc || x.archivo) + ": " + (x.error || `+${x.ventas} ventas, +${x.pagos} pagos` + (x.raros ? `, ${x.raros} con falta` : "")));
+  for (const x of r.resumen) console.log("  " + (x.suc || x.archivo) + ": " + (x.error || `+${x.ventas} ventas, +${x.pagos} pagos` + (x.inc ? ` (provisional: ${x.prov} renglones)` : "") + (x.raros ? `, ${x.raros} con falta` : "")));
   // el maestro lleva el día del Repventas más atrasado (si Lerma va al 7 y los demás al 8, dice 7)
-  const dias = SUCS.filter((k) => info[k] && info[k].fecha).map((k) => info[k].fecha);
+  const dias = SUCS.filter(fe).map(fe);   // el incompleto cuenta como subido ese día
   const nombre = M.nombreMaestro(M.diaMaestro(dias));
-  console.log("Día de cada Repventas: " + SUCS.map((k) => k + " " + (info[k] && info[k].fecha ? String(info[k].fecha).slice(0, 10) : "—")).join(", "));
+  console.log("Día de cada Repventas: " + SUCS.map((k) => k + " " + (fe(k) ? fe(k).slice(0, 10) + (usaInc(k) ? " (incompleto)" : "") : "—")).join(", "));
+  if (PRUEBA) {
+    const g0 = await E.generar(JSZip, r.u8), rk = E.ranking(g0.app);
+    console.log("(prueba: no se guardó nada) Maestro se llamaría: " + nombre);
+    console.log("Ranking de prueba: " + (rk && rk.rows ? rk.rows.map((x) => `${x.n} $${Math.round(x.rm)} u${x.ur}`).join(" · ") : "sin datos"));
+    return;
+  }
   const g = await subir("maestro", nombre, r.u8, "maestro");
   console.log("Maestro guardado: " + g.nombre + " " + g.fecha);
   const ej = await ejecutivo(r.u8); console.log("Ejecutivo: " + ej);

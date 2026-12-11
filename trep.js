@@ -1019,11 +1019,12 @@ function infoHojaXml(xml, ss, requeridos) {
   return { hdr, enc };
 }
 // último renglón con fecha y algo escrito, buscando desde abajo
-function ultimoXml(xml, ss, hdr, cF, cX) {
+function ultimoXml(xml, ss, hdr, cF, cX, tope) {
   let fin = xml.lastIndexOf("</sheetData>");
   while (fin > 0) {
     const i = xml.lastIndexOf("<row ", fin - 1); if (i < 0) break;
     const ft = xml.indexOf(">", i), n = Number(/\br="(\d+)"/.exec(xml.slice(i, ft))[1]); if (n <= hdr) break;
+    if (tope && n > tope) { fin = i; continue; }   // v32: renglones provisionales (de un Repventas incompleto) no cuentan como último
     if (xml[ft - 1] !== "/") {
       const fila = leerFilaXml(xml.slice(i, xml.indexOf("</row>", i) + 6), ss), fe = fila.get(cF), x = fila.get(cX);
       const f = fe && typeof fe.v === "number" ? aFecha(fe.v) : null;
@@ -1069,6 +1070,25 @@ function pintarFilas(xml, filas, est) {
   return xml;
 }
 const mismo = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 0.01 : norm(a) === norm(b));
+/* v32: renglones provisionales. Cuando el corte de SICAR trae ventas con algo vacío (asesor, origen, forma de pago), el Repventas «incompleto»
+ * también entra al maestro para que cuente en el ranking. Esos renglones quedan marcados con un nombre definido oculto del libro
+ * (uno por hoja: apunta al primer renglón provisional). En la siguiente juntada se vuelven a escribir desde ahí con lo que traiga el Repventas
+ * (el incompleto otra vez, o el ya completado); si el archivo no alcanza a cubrirlos (es más viejo), se dejan como están. */
+const provNombre = (suc, tipo) => "_nm_prov_" + suc + "_" + tipo;
+function provLeer(wb, nm) {
+  const m = new RegExp(`<definedName\\b[^>]*\\bname="${nm}"[^>]*>([^<]*)</definedName>`).exec(wb); if (!m) return 0;
+  const r = /\$(\d+)\s*$/.exec(decodeXml(m[1])); return r ? Number(r[1]) : 0;
+}
+function provPoner(wb, nm, hoja, n) {
+  wb = wb.replace(new RegExp(`<definedName\\b[^>]*\\bname="${nm}"[^>]*>[^<]*</definedName>`), "").replace(/<definedNames>\s*<\/definedNames>/, "");
+  if (!n) return wb;
+  const tag = `<definedName name="${nm}" hidden="1">${esc("'" + String(hoja).replace(/'/g, "''") + "'!$A$" + n)}</definedName>`;
+  if (/<definedNames>/.test(wb)) return wb.replace("<definedNames>", "<definedNames>" + tag);
+  // orden del esquema: sheets, functionGroups, externalReferences, definedNames, calcPr…
+  let pos = -1; for (const t of ["</sheets>", "</functionGroups>", "</externalReferences>"]) { const i = wb.indexOf(t); if (i >= 0) pos = Math.max(pos, i + t.length); }
+  if (pos < 0) return wb;
+  return wb.slice(0, pos) + "<definedNames>" + tag + "</definedNames>" + wb.slice(pos);
+}
 // hasta qué día tiene el maestro cada sucursal (fecha del último renglón de su hoja VTAS)
 async function fechasMaestro(JSZip, maestroBuf) {
   const zip = await JSZip.loadAsync(maestroBuf);
@@ -1093,9 +1113,10 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
   const hojas = [...wbXml.matchAll(/<sheet\b[^>]*>/g)].map((m) => ({ nombre: decodeXml(attr(m[0], "name")), id: attr(m[0], "r:id") }));
   const ruta = (h) => { const t = attr(new RegExp(`<Relationship\\b[^>]*\\bId="${h.id}"[^>]*>`).exec(rels)[0], "Target"); return t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\.\//, ""); };
   const resumen = [], est = await estiloRevisar(zip);
+  let wbOut = wbXml;   // v32: aquí van los marcadores de renglones provisionales
   for (const a of archivos) {
     const base = leerBase(XLSX, a.buf), suc = base.sucursal, re = HOJAS_MAESTRO[suc];
-    const r0 = { suc, archivo: a.nombre, ventas: 0, pagos: 0, raros: 0, hasta: base.ultFecha, error: null };
+    const r0 = { suc, archivo: a.nombre, ventas: 0, pagos: 0, raros: 0, hasta: base.ultFecha, error: null, inc: !!a.inc, prov: 0 };
     resumen.push(r0);
     if (!re) { r0.error = "No sé de qué sucursal es."; continue; }
     const hV = hojas.find((h) => re.test(h.nombre.trim()) && /vta/i.test(h.nombre)), hP = hojas.find((h) => re.test(h.nombre.trim()) && /pago/i.test(h.nombre));
@@ -1108,7 +1129,11 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
       const p = ruta(hM); let xml = await zip.file(p).async("string");
       const iM = infoHojaXml(xml, ss, req); if (!iM.hdr) { r0.error = "El maestro no tiene encabezado en " + hM.nombre; continue; }
       const cM = mapa(iM.enc, defs); if (cM.fecha === undefined) cM.fecha = 1;
-      const ult = ultimoXml(xml, ss, iM.hdr, cM.fecha, cM[kX] ?? cM.nombre ?? cM.unidad);
+      const cX = cM[kX] ?? cM.nombre ?? cM.unidad, ultReal = ultimoXml(xml, ss, iM.hdr, cM.fecha, cX);
+      // v32: si la hoja trae renglones provisionales, el «último» es el de antes de ellos y lo nuevo los vuelve a escribir
+      const nm = provNombre(suc, tipo), p0 = provLeer(wbOut, nm), hayProv = p0 > iM.hdr && p0 <= ultReal.n;
+      const ult = hayProv ? ultimoXml(xml, ss, iM.hdr, cM.fecha, cX, p0 - 1) : ultReal, nProv = hayProv ? ultReal.n - ult.n : 0;
+      if (p0 && !hayProv) wbOut = provPoner(wbOut, nm, null, 0);   // marcador que ya no apunta a nada
       // renglones de la sucursal después del último que ya tiene el maestro
       const ws = wb.Sheets[hS.nombre], encS = buscarHoja({ SheetNames: [hS.nombre], Sheets: { [hS.nombre]: ws } }, req.map((q) => q)).enc;
       const cS = hS.cols, val = (r, c) => { const x = c === undefined ? null : celda(ws, r, c); return x ? x.v : null; };
@@ -1130,7 +1155,7 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
         for (const [cs, cm] of par) { if (formM.has(cm)) continue; const x = celda(ws, r, cs); if (!x || x.v === undefined || x.v === null || x.v === "") continue; if (typeof x.v === "string" && !x.v.trim()) continue; v[cm] = x.v instanceof Date ? serial(x.v) : x.v; if (!soloFecha.has(cs)) algo++; }
         if (algo >= 2) filas.push({ v, esc: {} });
       }
-      if (!filas.length) continue;
+      if (!filas.length || filas.length < nProv) continue;   // v32: un archivo que no alcanza a cubrir lo provisional (es más viejo) no lo toca
       // señas para revisar: sin folio, sin monto, repetido
       const libreA = !iM.enc[0] && !ult.fila.has(0) && !filas.some((f) => f.v[0] !== undefined);
       const hueco = (x) => x === undefined || x === null || String(x).trim() === "";
@@ -1154,7 +1179,9 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
       });
       xml = insertarFilas(xml, ult.n, filas, iM.hdr - 1);
       if (marcar.length && est) xml = pintarFilas(xml, marcar, est);
-      zip.file(p, xml); r0[tipo] = filas.length; r0.raros = (r0.raros || 0) + filas.filter((f) => String(f.v[0] || "").includes(":")).length;
+      if (a.inc) wbOut = provPoner(wbOut, nm, hM.nombre, ult.n + 1); else if (hayProv) wbOut = provPoner(wbOut, nm, null, 0);
+      if (a.inc) r0.prov += filas.length;
+      zip.file(p, xml); r0[tipo] = filas.length - nProv; r0.raros = (r0.raros || 0) + filas.filter((f) => String(f.v[0] || "").includes(":")).length;
     }
   }
   if (est) est.cerrar();
@@ -1163,7 +1190,7 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
     zip.file("xl/_rels/workbook.xml.rels", rels.replace(/<Relationship\b[^>]*calcChain[^>]*\/>/, ""));
     const ct = await zip.file("[Content_Types].xml").async("string"); zip.file("[Content_Types].xml", ct.replace(/<Override\b[^>]*calcChain[^>]*\/>/, ""));
   }
-  zip.file("xl/workbook.xml", /<calcPr\b/.test(wbXml) ? wbXml.replace(/<calcPr\b(?![^>]*fullCalcOnLoad)/, '<calcPr fullCalcOnLoad="1"') : wbXml.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>'));
+  zip.file("xl/workbook.xml", /<calcPr\b/.test(wbOut) ? wbOut.replace(/<calcPr\b(?![^>]*fullCalcOnLoad)/, '<calcPr fullCalcOnLoad="1"') : wbOut.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>'));
   aviso("guardando");
   return { u8: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }), resumen };
 }
@@ -1662,7 +1689,8 @@ function juntar(el, cfg) {
   }
   // v27: día en que se subió cada Repventas (lo que se enseña y lo que fecha al maestro)
   const alDia = (k) => { const d = S.reps[k] && subido(k); return !!d && d.getTime() === M.hoyMx().getTime(); };   // v29: azul = Repventas de hoy
-  const subido = (k) => (S.subido && S.subido[k]) || (S.info && S.info[k] && M.diaDe(S.info[k].fecha)) || null;
+  // v32: un Repventas incompleto también cuenta como subido ese día (el robot lo mete al maestro como provisional)
+  const subido = (k) => { const a = (S.subido && S.subido[k]) || (S.info && S.info[k] && M.diaDe(S.info[k].fecha)) || null, x = S.incs && S.incs[k + "_inc"], i = x && x.fecha ? M.diaDe(x.fecha) : null; return i && (!a || i > a) ? i : a; };
   // ---- guardar en segundo plano ----
   function guardar(k, nombre, u8, tipo) {
     S.guarda[k] = true; delete S.falla[k]; pintar();
@@ -1828,6 +1856,7 @@ function juntar(el, cfg) {
     S.buscando = false; S.info = info;
     for (const k of claves) traer(k, info ? (info[k] || null) : undefined);   // sin trep_info: se baja todo, también en segundo plano
     pintar();
+    cfg.api("trep_info", { sucs: Object.keys(SUCS).map((k) => k + "_inc") }).then((r2) => { if (r2 && r2.ok && r2.info) { S.incs = r2.info; pintar(); } }).catch(() => { /* sin dato de incompletos */ });
     if (cfg.auto) automatico();
   }
   // modo automático (tarea diaria): espera a que todo esté cargado, junta, guarda el maestro y el Ejecutivo, y avisa el resultado
