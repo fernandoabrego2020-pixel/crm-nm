@@ -1660,13 +1660,14 @@ function montar(el, cfg) {
     const dc = M.diaDe(S.corteDe), cort = dc ? fechaCorta(dc) + (horaCorte(S.corteDe) ? " " + horaCorte(S.corteDe) : "") : "";
     const linea = S.df && S.ing ? h("p", { class: "msg", style: "font-size:13px;margin:2px 0 0" }, "SICAR " + (S.dfAuto ? cort || S.dfAuto : "subido") + " \u2713")
       : S.df && !S.ing ? h("button", { class: "lnk", type: "button", onclick: () => f4.click() }, "Falta «Utilidades por ingresos» · Subir")
-      : S.sinCorte && !S.cargandoCorte ? h("div", { style: "display:flex;flex-direction:column;align-items:center" }, h("p", { class: "msg", style: "font-size:13px;margin:2px 0 0" }, "No hay corte de SICAR"), h("button", { class: "lnk", type: "button", onclick: pedirSicar }, "Subir a mano"))
       : null;
+    // v40: sin corte no se dice nada arriba; «Subir a mano» va abajo de Otros (lo pidió Fer)
+    const aMano = !S.df && S.sinCorte && !S.cargandoCorte ? h("button", { class: "lnk", type: "button", style: "align-self:center;margin-top:10px", onclick: pedirSicar }, "Subir a mano") : null;
     return [selector,
       repCaja, f1, linea, f2, f4,
       h("div", { class: "ar" },
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
-        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3,
+        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3, aMano,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…")
         : S.cargandoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Trayendo corte de SICAR…")
         : S.corteFalla && !S.df ? h("button", { class: "lnk", type: "button", style: "color:#c2372b;align-self:center", onclick: () => cargarCorte() }, "No se pudo traer el corte de SICAR · Reintentar") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
