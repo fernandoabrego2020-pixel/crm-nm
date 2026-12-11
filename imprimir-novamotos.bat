@@ -113,10 +113,12 @@ function Log($t) { Add-Content -Path (Join-Path $D 'registro.txt') -Value ((Get-
 Log 'arranca'
 $script:sicUlt = [datetime]::MinValue
 # sicar-subir.ps1 lee SICAR (solo lectura) y sube las ventas al CRM, si esta compu lo tiene
-function SicCorre {
+function SicCorre([switch]$Corte) {
   $script:sicUlt = Get-Date
   $sp = Join-Path $D 'sicar-subir.ps1'
-  if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
+  $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"'))
+  if ($Corte) { $a += '-Corte' }   # Tramitar reporte pidio el corte (Utilidades) ademas de las ventas
+  if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
 }
 # la parte de SICAR se actualiza sola desde la pagina del CRM (al arrancar y cada 3 horas)
 $script:sicAct = [datetime]::MinValue
@@ -139,7 +141,7 @@ while ($true) {
     try {
       $r = Api @{ op = 'imp_cola' }
       # alguien abrio Tramitar venta en el CRM: busca facturas ya (maximo 1 vez cada 45 s)
-      if ($r.sic -and ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45) { Log 'sicar: pedido desde el CRM'; SicCorre }
+      if ($r.sic -and ($r.corte -or ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45)) { Log 'sicar: pedido desde el CRM'; if ($r.corte) { SicCorre -Corte } else { SicCorre } }
       if ($r.err -eq 'auth') { Log 'la llave ya no sirve: vuelve a correr imprimir-novamotos.bat'; Start-Sleep -Seconds 600; continue }
       if ($r.j) {
         $f = Join-Path $D ('trabajo_' + $r.j + '.pdf')

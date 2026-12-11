@@ -1588,7 +1588,16 @@ function montar(el, cfg) {
     let x = (S.inc && S.inc.extra) || null;
     // v38: el corte bueno más nuevo de Drive «SICAR automatico/<suc>» (trae todo el año hasta ese día). Sin corte válido: aviso y se suben a mano
     S.sinCorte = false;
-    if (!x || !x.ven) { S.cargandoCorte = true; pintar(); try { const c = await cfg.api("sicar_auto", { suc, ultimoBueno: 1 }); const dC = c && M.diaDe(c.corte), dR = S.base.ultFecha instanceof Date ? S.base.ultFecha : null;
+    // v43: si el corte no es de hoy, se le pide uno nuevo a la compu de la sucursal (su programa lo sube en ~1 min) y se espera hasta 100 s
+    const hoyK = M.hoyMx().toISOString().slice(0, 10), bueno = (c) => c && c.ok && c.ven && c.ing && !(c.estado && c.estado.estado === "error");
+    if (!x || !x.ven) { S.cargandoCorte = true; pintar(); try { let c0 = null; try { c0 = await cfg.api("sicar_auto", { suc }); } catch (e) { c0 = null; }
+        if (!(bueno(c0) && String(c0.corte || "").slice(0, 10) >= hoyK)) {
+          let pedido = false; try { const p = await cfg.api("sicar_pedir", { suc }); pedido = !!(p && p.ok); } catch (e) { pedido = false; }
+          if (pedido) { S.pidiendoCorte = true; pintar(); const antes = String((c0 && c0.corte) || "");
+            for (let k = 0; k < 12 && S.paso === "inicio" && !S.df; k++) { await new Promise((ok) => setTimeout(ok, 8500)); let c1 = null; try { c1 = await cfg.api("sicar_auto", { suc }); } catch (e) { c1 = null; }
+              if (bueno(c1) && String(c1.corte || "") > antes && String(c1.corte).slice(0, 10) >= hoyK) break; }
+            S.pidiendoCorte = false; } }
+        const c = await cfg.api("sicar_auto", { suc, ultimoBueno: 1 }); const dC = c && M.diaDe(c.corte), dR = S.base.ultFecha instanceof Date ? S.base.ultFecha : null;
         x = c && c.ok && c.ven && c.ing && !(c.estado && c.estado.estado === "error") && (!dR || !dC || dC >= new Date(Date.UTC(dR.getUTCFullYear(), dR.getUTCMonth(), dR.getUTCDate()))) ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } S.cargandoCorte = false; }
     if (!x || !x.ven) { if (!S.df && S.paso === "inicio") { S.sinCorte = true; pintar(); } return; }
     S.corteDe = x.corte || "";
@@ -1692,6 +1701,7 @@ function montar(el, cfg) {
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3, linea, aMano,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…")
+        : S.pidiendoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Pidiendo corte nuevo a SICAR…")
         : S.cargandoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Trayendo corte de SICAR…")
         : S.corteFalla && !S.df ? h("button", { class: "lnk", type: "button", style: "color:#c2372b;align-self:center", onclick: () => cargarCorte() }, "No se pudo traer el corte de SICAR · Reintentar") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       S.ocupado ? null : ncAviso([{ l: S.ncf }], S.ncVer, () => { S.ncVer = !S.ncVer; pintar(); }),
