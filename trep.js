@@ -1561,12 +1561,15 @@ function montar(el, cfg) {
   // Si ya hay corte de SICAR (el del incompleto, o uno con ventas que el Repventas aún no trae), se carga solo en los dos cuadros con su hora (6:40 / 7:00)
   const horaCorte = (c) => { const m = /(\d{2})(\d{2})$/.exec(String(c || "")); if (!m) return ""; const hh = +m[1]; return `${hh > 12 ? hh - 12 : hh}:${m[2]}`; };
   async function cargarCorte() {
-    if (!cfg.sucursales || S.df || S.ing) return;   // solo quien ve todas las sucursales, y sin pisar lo que se subió a mano
+    if (S.df || S.ing) return;   // v38: para todos los perfiles; sin pisar lo que se subió a mano
     for (let k = 0; S.trayendo && k < 120; k++) await new Promise((ok) => setTimeout(ok, 250));
     if (!S.base || S.df || S.ing || S.paso !== "inicio") return;
     let x = (S.inc && S.inc.extra) || null;
-    if (!x || !x.ven) { try { const c = await cfg.api("sicar_auto", { suc }); x = c && c.ok && c.ven && c.estado && Number(c.estado.ultimo_ticket) > S.base.maxFolio ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } }
-    if (!x || !x.ven) return;
+    // v38: el corte bueno más nuevo de Drive «SICAR automatico/<suc>» (trae todo el año hasta ese día). Sin corte válido: aviso y se suben a mano
+    S.sinCorte = false;
+    if (!x || !x.ven) { S.cargandoCorte = true; pintar(); try { const c = await cfg.api("sicar_auto", { suc }); x = c && c.ok && c.ven && c.ing && !(c.estado && c.estado.estado === "error") ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } S.cargandoCorte = false; }
+    if (!x || !x.ven) { if (!S.df && S.paso === "inicio") { S.sinCorte = true; pintar(); } return; }
+    S.corteDe = x.corte || "";
     S.cargandoCorte = true; S.corteFalla = false; pintar();
     // v30: si falla (señal mala del cel), se intenta otra vez y, si tampoco, se avisa con «Reintentar»: antes los cuadros se quedaban vacíos sin decir nada
     let listo = false;
@@ -1652,11 +1655,14 @@ function montar(el, cfg) {
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f1.click() }, "Cambiar"))
       : archivo(!!S.base, S.base ? "RepVentas " + fechaCorta(S.repSubido || S.base.ultFecha) : "", S.trayendo ? "RepVentas…" : "RepVentas", () => f1.click(),
           () => S.rep && descargar(S.repNombre || M.nombreRep(cfg.nombre || suc, S.repSubido), S.rep));   // v27: tocar el archivo lo descarga
-    const sic = S.cargandoCorte ? "…" : "";
+    // v38: sin botones de Utilidad: el corte de SICAR se jala solo; a mano solo si no hay corte (un link chico)
+    const dc = M.diaDe(S.corteDe), cort = dc ? fechaCorta(dc) + (horaCorte(S.corteDe) ? " " + horaCorte(S.corteDe) : "") : "";
+    const linea = S.df && S.ing ? h("p", { class: "msg", style: "font-size:13px;margin:2px 0 0" }, "SICAR " + (S.dfAuto ? cort || S.dfAuto : "subido") + " \u2713")
+      : S.df && !S.ing ? h("button", { class: "lnk", type: "button", onclick: () => f4.click() }, "Falta «Utilidades por ingresos» · Subir")
+      : S.sinCorte && !S.cargandoCorte ? h("div", { style: "display:flex;flex-direction:column;align-items:center" }, h("p", { class: "msg", style: "font-size:13px;margin:2px 0 0" }, "No hay corte de SICAR"), h("button", { class: "lnk", type: "button", onclick: pedirSicar }, "Subir a mano"))
+      : null;
     return [selector,
-      repCaja, f1,
-      archivo(!!S.df, "Utilidad/Ven" + (S.dfAuto ? " " + S.dfAuto : ""), "Utilidad/Ven" + sic, pedirSicar), f2,
-      archivo(!!S.ing, "Utilidad/Ing" + (S.ingAuto ? " " + S.ingAuto : ""), "Utilidad/Ing" + sic, () => f4.click()), f4,
+      repCaja, f1, linea, f2, f4,
       h("div", { class: "ar" },
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3,
