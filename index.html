@@ -2327,7 +2327,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v427';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v428';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5494,11 +5494,12 @@ async function tvOpen(n,b,pr){
   try{const r=await api('seg_venta_pdf',{id:TVS.id,n:n});if(r&&r.ok){if(pr)tvPrint(r.b64);else sgDl(r.b64,r.name,'application\x2Fpdf');b.textContent=t}else b.textContent='No disponible'}catch(e){b.textContent='Sin conexi\u00f3n'}
   b.disabled=false;
 }
-function tvPollGo(){if(!TVS)return;clearTimeout(TVS.tm);TVS.tm=setTimeout(tvPoll,6000)}
+function tvPollGo(){if(!TVS)return;clearTimeout(TVS.tm);TVS.tm=setTimeout(tvPoll,3500)}
 async function tvPoll(){
   if(!TVS||!document.getElementById('tvOk'))return;
   let r=null;try{r=await api('seg_venta_estado',{id:TVS.id})}catch(e){}
   if(!TVS)return;
+  if(r&&r.ok&&r.st==='armando'&&r.pct)TVS.pctR=Math.max(TVS.pctR||0,Number(r.pct)||0);
   if(r&&r.ok&&r.st==='lista'){TVS.st='lista';TVS.avisos=r.avisos||[];TVS.autoP=TVS.gar?0:1;tvOkDraw();tvHist(1);return}
   if(r&&r.ok&&r.st==='error'){TVS.st='error';TVS.msg=r.msg||'';tvOkDraw();tvHist(1);return}
   tvPollGo();
@@ -5597,7 +5598,7 @@ function tvGarDraw(o,s){
   const re=document.getElementById('tvRe');if(re)re.onclick=()=>tvArmar();
 }
 /* v427: en vez de la ruedita, cuánto lleva el armado de las hojas (estimado: tarda ~2 min) */
-const tvPctN=s=>s.st==='lista'?100:Math.max(1,Math.min(95,Math.round((Date.now()-(s.t0||Date.now()))/1200)));
+const tvPctN=s=>s.st==='lista'?100:Math.max(1,s.pctR||0,Math.min(s.pctR?(s.pctR+8):95,Math.round((Date.now()-(s.t0||Date.now()))/1200)));   // v428: manda el avance real (pasos del robot); el reloj solo rellena entre lecturas
 function tvPctH(s){if(s.st==='error')return '';setTimeout(tvPctTick,1000);return '<span id="tvPct" style="color:#8a949c;font-size:15px;font-weight:500;margin-left:10px">'+tvPctN(s)+'%</span>'}
 function tvPctTick(){const e=document.getElementById('tvPct');if(!e||!TVS)return;e.textContent=tvPctN(TVS)+'%';if(TVS.st==='armando')setTimeout(tvPctTick,1000)}
 function tvGarKick(s){if(s.gar.run)return;s.gar.run=1;tvGarPoll(s)}
