@@ -1581,6 +1581,13 @@ function montar(el, cfg) {
   }
   // Si ya hay corte de SICAR (el del incompleto, o uno con ventas que el Repventas aún no trae), se carga solo en los dos cuadros con su hora (6:40 / 7:00)
   const horaCorte = (c) => { const m = /(\d{2})(\d{2})$/.exec(String(c || "")); if (!m) return ""; const hh = +m[1]; return `${hh > 12 ? hh - 12 : hh}:${m[2]} ${hh >= 12 ? "pm" : "am"}`; };
+  async function esperaCorte(antes, hoyK, bueno) {
+    S.pidiendoCorte = true; pintar();
+    for (let k = 0; k < 12; k++) { await new Promise((ok) => setTimeout(ok, 8500)); if (S.paso !== "inicio" || (S.df && !S.dfAuto)) break;
+      let c1 = null; try { c1 = await cfg.api("sicar_auto", { suc }); } catch (e) { c1 = null; }
+      if (bueno(c1) && String(c1.corte || "") > antes && String(c1.corte).slice(0, 10) >= hoyK) { S.pidiendoCorte = false; S.df = null; S.ing = null; S.dfAuto = null; S.ingAuto = null; if (S.inc && S.inc.extra) S.inc.extra = null; return cargarCorte(); } }
+    S.pidiendoCorte = false; pintar();
+  }
   async function cargarCorte() {
     if (S.df || S.ing) return;   // v38: para todos los perfiles; sin pisar lo que se subió a mano
     for (let k = 0; S.trayendo && k < 120; k++) await new Promise((ok) => setTimeout(ok, 250));
@@ -1592,11 +1599,9 @@ function montar(el, cfg) {
     const hoyK = M.hoyMx().toISOString().slice(0, 10), bueno = (c) => c && c.ok && c.ven && c.ing && !(c.estado && c.estado.estado === "error");
     if (!x || !x.ven) { S.cargandoCorte = true; pintar(); try { let c0 = null; try { c0 = await cfg.api("sicar_auto", { suc }); } catch (e) { c0 = null; }
         if (!(bueno(c0) && String(c0.corte || "").slice(0, 10) >= hoyK)) {
-          let pedido = false; try { const p = await cfg.api("sicar_pedir", { suc }); pedido = !!(p && p.ok); } catch (e) { pedido = false; }
-          if (pedido) { S.pidiendoCorte = true; pintar(); const antes = String((c0 && c0.corte) || "");
-            for (let k = 0; k < 12 && S.paso === "inicio" && !S.df; k++) { await new Promise((ok) => setTimeout(ok, 8500)); let c1 = null; try { c1 = await cfg.api("sicar_auto", { suc }); } catch (e) { c1 = null; }
-              if (bueno(c1) && String(c1.corte || "") > antes && String(c1.corte).slice(0, 10) >= hoyK) break; }
-            S.pidiendoCorte = false; } }
+          // v44: se pide sin esperar; se usa de una vez el último corte bueno y, si la compu de la sucursal tiene su programa prendido, se cambia solo cuando llegue el nuevo
+          if (!S.pidioCorte) { S.pidioCorte = 1; const antes = String((c0 && c0.corte) || "");
+            Promise.resolve(cfg.api("sicar_pedir", { suc })).then((p) => { if (p && p.ok && p.agente) esperaCorte(antes, hoyK, bueno); }).catch(() => {}); } }
         const c = await cfg.api("sicar_auto", { suc, ultimoBueno: 1 }); const dC = c && M.diaDe(c.corte), dR = S.base.ultFecha instanceof Date ? S.base.ultFecha : null;
         x = c && c.ok && c.ven && c.ing && !(c.estado && c.estado.estado === "error") && (!dR || !dC || dC >= new Date(Date.UTC(dR.getUTCFullYear(), dR.getUTCMonth(), dR.getUTCDate()))) ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } S.cargandoCorte = false; }
     if (!x || !x.ven) { if (!S.df && S.paso === "inicio") { S.sinCorte = true; pintar(); } return; }
@@ -1701,7 +1706,7 @@ function montar(el, cfg) {
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3, linea, aMano,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…")
-        : S.pidiendoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Pidiendo corte nuevo a SICAR…")
+        : S.pidiendoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Buscando un corte más nuevo…")
         : S.cargandoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Trayendo corte de SICAR…")
         : S.corteFalla && !S.df ? h("button", { class: "lnk", type: "button", style: "color:#c2372b;align-self:center", onclick: () => cargarCorte() }, "No se pudo traer el corte de SICAR · Reintentar") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       S.ocupado ? null : ncAviso([{ l: S.ncf }], S.ncVer, () => { S.ncVer = !S.ncVer; pintar(); }),
