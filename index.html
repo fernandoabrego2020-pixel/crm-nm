@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v400';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v401';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3320,7 +3320,7 @@ function sgBuild(){
   b.innerHTML=`<div class="zz">${zSlot('sgIs','sgIn_ine','INE',1)}<div id="sgFacW" style="display:none">${zSlot('sgFs','sgIn_factura','Factura (PDF)')}</div><button type="button" id="sgVf" style="display:none;align-self:center;background:none;border:0;color:var(--mu);font-size:13px;text-decoration:underline;padding:8px;margin:4px auto 0;cursor:pointer"></button><div id="sgVl" style="display:none"></div><div class="note" id="sgCs" style="display:none"></div><div id="sgCl"></div><details id="sgMan" class="sgdet" style="display:none"><summary>Elige la moto</summary><div class="sgg" style="margin-top:10px"><label>Año<select id="sgAnio"></select></label><label>Marca<select id="sgMarca"></select></label><label>Tipo<select id="sgTipo"></select></label><label>Versión<select id="sgVer"></select></label><label>Uso<select id="sgUso"></select></label><label id="sgValL">Valor factura <small>(opcional)</small><input id="sgVal" inputmode="numeric" placeholder="Solo si cambia"></label></div></details><div id="sgQ"></div><div id="sgF" style="display:none"></div><div id="sgR"></div><div id="sgPre"><button class="sgbtn" type="button" disabled style="opacity:.5">Emitir</button></div><details class="tvhist" style="margin-top:6px"><summary>Pólizas emitidas</summary><div id="sgH" class="note">Cargando…</div></details></div>`;zObs(b);
   sgSel();sgHist();
   ['sgAnio','sgMarca','sgTipo','sgVer','sgUso'].forEach(id=>{document.getElementById(id).onchange=sgChg});
-  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;if(k==='ine'&&SG.done.ine){SG.av='';SG.noAuto=1;SG.q={anio:'',marca:'',tipo:'',version:'',uso:'Particular',valorCap:''};SG.pk=1;SG.quote=null;sgBuild();return sgSlot(k,fl)}if(k==='factura'&&SG.av&&SG.done.factura){SG.av='';SG.noAuto=1;SG.q={anio:'',marca:'',tipo:'',version:'',uso:'Particular',valorCap:''};SG.pk=1;SG.quote=null;sgBuild();return sgSlot(k,fl)}sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;SG.ineN=0;SG.gen=(SG.gen||0)+1;SG.facAsk=0;SG.fb=0;SG.vfOpen=0;{const vf=document.getElementById('sgVf');if(vf)vf.onclick=()=>{SG.vfOpen=!SG.vfOpen;sgVfDraw()}}const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
+  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;if(k==='ine'&&SG.done.ine){SG.av='';SG.noAuto=1;SG.q={anio:'',marca:'',tipo:'',version:'',uso:'Particular',valorCap:''};SG.pk=1;SG.quote=null;sgBuild();return sgSlot(k,fl)}if(k==='factura'&&SG.av&&SG.done.factura){SG.av='';SG.noAuto=1;SG.q={anio:'',marca:'',tipo:'',version:'',uso:'Particular',valorCap:''};SG.pk=1;SG.quote=null;sgBuild();return sgSlot(k,fl)}sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;SG.ineN=0;SG.gen=(SG.gen||0)+1;SG.facAsk=0;SG.fb=0;SG.vfOpen=0;SG.sinPlan=0;{const vf=document.getElementById('sgVf');if(vf)vf.onclick=()=>{SG.vfOpen=!SG.vfOpen;sgVfDraw()}}const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
   if(!SG.pasteOn){SG.pasteOn=1;document.addEventListener('paste',e=>{if(!document.getElementById('sgw'))return;const cd=e.clipboardData;if(!cd)return;let fs=[...(cd.files||[])];if(!fs.length&&cd.items)for(const it of cd.items){if(it.kind==='file'){const f=it.getAsFile();if(f)fs.push(f)}}
     const pb=document.getElementById('sgPb');
     if(fs.length){e.preventDefault();if(pb)pb.innerHTML='';sgRoute(fs);return}
@@ -3377,7 +3377,7 @@ function sgQuote(){
   const n=++SG.seq;box.innerHTML='<div class="note">Calculando…</div>';
   return api('seg_quote',{anio:q.anio,marca:q.marca,tipo:q.tipo,version:q.version,uso:q.uso,valorCap:q.valorCap}).then(r=>{
     if(n!==SG.seq)return;
-    if(!r||!r.ok||r.valor==null){SG.quote=null;box.innerHTML='<div class="sgerr">Moto fuera de catálogo.</div>';sgSum();sgRdBtn();return}
+    if(!r||!r.ok||r.valor==null){sgSinPlan();sgSum();return}
     SG.quote=r;sgQDraw();sgForm();sgCotApply();
   }).catch(()=>{if(n===SG.seq)box.innerHTML='<div class="sgerr">Sin conexi\u00f3n: no pude cotizar. Intenta de nuevo.</div>'});
 }
@@ -3481,10 +3481,10 @@ function sgField(id,lab,type,ph){return `<label>${lab}<input id="sg_${id}" type=
 function sgSelF(id,lab,html,w){return `<label${w?' style="grid-column:1/-1"':''}>${lab}<select id="sg_${id}">${html}</select><em id="sge_${id}"></em></label>`}
 function sgForm(){
   const f=document.getElementById('sgF');
-  if(f.dataset.built){sgSum();sgRdBtn();f.style.display='';{const pr=document.getElementById('sgPre');if(pr)pr.style.display='none'}return}
-  f.dataset.built='1';f.style.display='';{const pr=document.getElementById('sgPre');if(pr)pr.style.display='none'}
+  if(f.dataset.built){sgSum();sgRdBtn();f.style.display=SG.sinPlan?'none':'';{const pr=document.getElementById('sgPre');if(pr)pr.style.display='none'}return}
+  f.dataset.built='1';f.style.display=SG.sinPlan?'none':'';{const pr=document.getElementById('sgPre');if(pr)pr.style.display='none'}
   const C=SG.cat;
-  f.innerHTML=`<div class="sgc"><div id="sgLd"></div><button type="button" class="sgbtn sec" id="sgChkB">Checar datos</button><div id="sgChk" style="display:none;margin-top:10px"><div id="sgDocs" class="sgdocs"></div><div class="sgg">${sgField('rfc','RFC (completo)')}${sgField('correo','Correo del cliente','email')}<div style="grid-column:1/-1">${sgField('beneficiario','Beneficiario preferente (opcional)')}</div></div><div id="sgRh" class="note" style="margin:6px 0"></div><details id="sgDet" class="sgdet" open><summary>Datos leídos: revisa o corrige</summary><div class="sgg" style="margin-top:10px">${sgField('nombre','Nombre(s)')}${sgField('apP','Apellido paterno')}${sgField('apM','Apellido materno')}${sgSelF('sexo','Sexo',sgOpt(['Femenino','Masculino'],'','Elige'))}${sgField('nacimiento','Fecha de nacimiento','date')}${sgField('cp','Código postal','text')}${sgSelF('estado','Estado de circulación',sgOpt(C.estados,'','Elige'))}${sgField('calle','Calle')}${sgField('numExt','Núm. exterior')}${sgField('numInt','Núm. interior (opcional)')}${sgField('colonia','Colonia')}${sgSelF('regimen','Régimen fiscal','',1)}${sgSelF('usoCfdi','Uso CFDI','',1)}${sgField('serie','Número de serie (17)')}${sgField('motor','Número de motor (opcional)')}${sgField('placas','Placas (opcional)')}${sgField('color','Color')}${sgSelF('servicio','Tipo de placa',sgOpt(C.servicios,'Particular'))}</div></details></div></div><div class="sgc" id="sgEm"><div id="sgS" class="sgs"></div><input type="checkbox" id="sg_autoriza" checked hidden><em id="sge_autoriza"></em><div id="sgM"></div><button id="sgGo" class="sgbtn" type="button">Emitir</button></div>`;
+  f.innerHTML=`<div class="sgc"><div id="sgLd"></div><button type="button" class="sgbtn sec" id="sgChkB">Checar datos</button><div id="sgChk" style="display:none;margin-top:10px"><div id="sgDocs" class="sgdocs"></div><div class="sgg">${sgField('rfc','RFC (completo)')}${sgField('correo','Correo del cliente','email')}<div style="grid-column:1/-1">${sgField('beneficiario','Beneficiario preferente (opcional)')}</div></div><div id="sgRh" class="note" style="margin:6px 0"></div><details id="sgDet" class="sgdet" open><summary>Datos leídos: revisa o corrige</summary><div class="sgg" style="margin-top:10px">${sgField('nombre','Nombre(s)')}${sgField('apP','Apellido paterno')}${sgField('apM','Apellido materno')}${sgSelF('sexo','Sexo',sgOpt(['Femenino','Masculino'],'','Elige'))}${sgField('nacimiento','Fecha de nacimiento','date')}${sgField('cp','Código postal','text')}${sgSelF('estado','Estado de circulación',sgOpt(C.estados,'','Elige'))}${sgField('calle','Calle')}${sgField('numExt','Núm. exterior')}${sgField('numInt','Núm. interior (opcional)')}${sgField('colonia','Colonia')}${sgSelF('regimen','Régimen fiscal','',1)}${sgSelF('usoCfdi','Uso CFDI','',1)}${sgField('serie','Número de serie (17)')}${sgField('motor','Número de motor (opcional)')}${sgField('placas','Placas (opcional)')}${sgField('color','Color')}${sgSelF('servicio','Tipo de placa',sgOpt(C.servicios,'Particular'))}</div></details></div></div><div class="sgc" id="sgEm"><div id="sgS" class="sgs" style="display:none"></div><input type="checkbox" id="sg_autoriza" checked hidden><em id="sge_autoriza"></em><div id="sgM"></div><button id="sgGo" class="sgbtn" type="button">Emitir</button></div>`;
   sgRegs();
   document.getElementById('sg_rfc').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/\s/g,'');sgRegs();sgDefs()};
   document.getElementById('sg_serie').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/\s/g,'')};
@@ -3671,25 +3671,42 @@ async function sgFoto(tipo,file,quiet){
   return true;
 }
 const sgN=x=>String(x==null?'':x).toUpperCase().replace(/[^A-Z0-9]/g,'');
+/* v401: la moto de la factura NUNCA se cambia por otra parecida. Solo vale la del catálogo del mismo año cuyas palabras y números están completos en la factura (KB 250 no es KB 300 ni «KB» a secas si hay KB con número). Si no hay, no hay plan. */
+const sgTk=s=>String(s==null?'':s).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/([A-Z])(\d)/g,'$1 $2').replace(/(\d)([A-Z])/g,'$1 $2').split(/[^A-Z0-9]+/).filter(Boolean);
+const sgNum=t=>t.filter(x=>/^\d{2,}$/.test(x)&&!/^(19|20)\d\d$/.test(x));
 function sgMatch(d){
-  const c=SG.cat.cat,y=Number(d.anio)||0,mk=sgN(d.marca),md=sgN(d.modelo)+mk;
+  const c=SG.cat.cat,y=Number(d.anio)||0,mk=sgN(d.marca);
   if(!mk)return null;
   let L=c.filter(x=>{const m=sgN(x[1]);return m&&(m===mk||mk.indexOf(m)>=0||m.indexOf(mk)>=0)});
-  if(y){const L2=L.filter(x=>Number(x[0])===y);if(L2.length)L=L2}
-  L=L.filter(x=>sgN(x[3])&&md.indexOf(sgN(x[3]))>=0);
+  if(y)L=L.filter(x=>Number(x[0])===y);   // otro año no es la misma moto
+  if(!L.length)return null;
+  const T=new Set(sgTk(d.modelo).concat(sgTk(d.marca))),nf=sgNum(sgTk(d.modelo));
+  const ok=x=>{const v=sgTk(x[3]);if(!v.length||!v.every(t=>T.has(t)))return false;const nv=sgNum(v);
+    if(nv.length)return nf.every(n=>nv.indexOf(n)>=0);                    // mismos números (cilindrada)
+    if(!nf.length)return true;
+    return !L.some(z=>{const w=sgTk(z[3]);return sgNum(w).length&&v.every(t=>w.indexOf(t)>=0)})};   // sin número en el catálogo: solo si no existe esa línea con número
+  L=L.filter(ok);
   if(!L.length)return null;
   const top=Math.max(...L.map(x=>Number(x[0])));if(!y)L=L.filter(x=>Number(x[0])===top);
-  const m=Math.max(...L.map(x=>sgN(x[3]).length));L=L.filter(x=>sgN(x[3]).length===m);
-  return sgUniq(L.map(x=>x[2])).length===1?L[0]:null;
+  const m=Math.max(...L.map(x=>sgTk(x[3]).length));L=L.filter(x=>sgTk(x[3]).length===m);
+  return sgUniq(L.map(x=>x[2]+'|'+x[3])).length===1?L[0]:null;
+}
+function sgSinPlan(){   // sin plan para esa moto: no se ofrece elegir otra
+  SG.quote=null;SG.sinPlan=1;
+  const q=document.getElementById('sgQ'),f=document.getElementById('sgF'),man=document.getElementById('sgMan'),pre=document.getElementById('sgPre');
+  if(man)man.style.display='none';if(f)f.style.display='none';if(pre)pre.style.display='none';
+  if(q){q.style.display='';q.innerHTML='<p style="text-align:center;font-size:17px;line-height:1.4;margin:28px 8px;color:var(--tx)">Seguros Azteca no tiene un plan de seguros para tu moto.<br><b>¡Regresa pronto!</b></p>'}
+  sgRdBtn();
 }
 async function sgMoto(d,notes){
   const e=sgMatch(d),q=SG.q,man=document.getElementById('sgMan');
-  if(!e){if(man){man.style.display='';man.open=true}notes.push('Moto no reconocida: elígela arriba.');return}
+  if(!e){sgSinPlan();return}   // v401: ya no se ofrece elegir otra moto
   if(man)man.style.display='none';
   const same=String(q.anio)===String(e[0])&&q.marca===e[1]&&q.tipo===e[2]&&q.version===e[3],val=Number(e[0])>=2026&&d.total?String(Math.round(Number(d.total))):'';
   if(same&&q.valorCap===val&&SG.quote){sgQDraw();return}   // v397: al volver a abrir con la misma moto los planes no se dibujaban
   q.anio=String(e[0]);q.marca=e[1];q.tipo=e[2];q.version=e[3];q.valorCap=val;
   const cl=document.getElementById('sgCl');if(cl)cl.innerHTML='';
+  if(SG.sinPlan){SG.sinPlan=0;const f=document.getElementById('sgF');if(f&&f.dataset.built)f.style.display=''}
   sgSel();await sgQuote();
 }
 function sgRegs(){
