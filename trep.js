@@ -1362,7 +1362,7 @@ function conRepuesto(api) {
 }
 function montar(el, cfg) {
   cfg = Object.assign({}, cfg, { api: conRepuesto(cfg.api) });
-  if (cfg.sucursales) {   // quien maneja varias sucursales: se queda en la última que eligió
+  if (cfg.sucursales && !cfg.fija) {   // quien maneja varias sucursales: se queda en la última que eligió (v33: con cfg.fija ya no se elige; manda el perfil)
     let g = null; try { g = localStorage.getItem("trp_suc"); } catch (e) { /* sin almacenamiento */ }
     if (g && cfg.sucursales[g] && g !== cfg.sucursal) cfg = Object.assign({}, cfg, { sucursal: g, nombre: cfg.sucursales[g] });
   }
@@ -1400,7 +1400,7 @@ function montar(el, cfg) {
   // ---- botón 1: REPVENTAS (el del CRM o uno nuevo) ----
   async function usarRep(u8, nombre, de) {
     const XLSX = await cargar("XLSX"), b = M.leerBase(XLSX, u8), mia = M.sucursalDe(cfg.nombre || suc);
-    if (b.sucursal && mia && b.sucursal !== mia) throw new Error(`Ese Repventas es de ${bonito(b.sucursal.toUpperCase())}.` + (cfg.sucursales ? " Cambia la sucursal arriba." : ""));
+    if (b.sucursal && mia && b.sucursal !== mia) throw new Error(`Ese Repventas es de ${bonito(b.sucursal.toUpperCase())}.` + (cfg.sucursales && !cfg.fija ? " Cambia la sucursal arriba." : ""));
     S.base = b; S.rep = u8; S.repNombre = nombre; S.repDe = de;
   }
   async function elegirRep(file) {
@@ -1523,22 +1523,22 @@ function montar(el, cfg) {
     const f2 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.(xlsx?|xlsm|docx)$/i, "un reporte de SICAR (Excel o Word)"); e.target.value = ""; fs.length && elegirSicar(fs, "venta"); } });
     const f4 = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => { const fs = tipoOk([...e.target.files], /\.(xlsx?|xlsm)$/i, "un reporte de SICAR en Excel"); e.target.value = ""; fs.length && elegirSicar(fs, "ing"); } });
     const pedirSicar = () => (cfg.elegirSicar ? cfg.elegirSicar() : f2.click());
-    const selector = cfg.sucursales ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => { try { localStorage.setItem("trp_suc", e.target.value); } catch (x) { /* sin almacenamiento */ } montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })); } },
+    const selector = cfg.sucursales && !cfg.fija ? h("select", { class: "tx", "aria-label": "Sucursal", onchange: (e) => { try { localStorage.setItem("trp_suc", e.target.value); } catch (x) { /* sin almacenamiento */ } montar(el, Object.assign({}, cfg, { sucursal: e.target.value, nombre: cfg.sucursales[e.target.value] })); } },
       Object.entries(cfg.sucursales).map(([k, n]) => h("option", { value: k, selected: k === suc }, n))) : null;
     const archivo = (listo, texto, vacio, accion, tocar) => h("div", { class: "ar" },
       h("div", Object.assign({ class: "pl" + (listo ? " ok" : " no") }, listo && tocar ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && tocar() } : {}), h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
       h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
     // el incompleto se ve en el cuadro del Repventas; tocar el nombre lo descarga
     const repCaja = S.inc && S.base ? h("div", { class: "ar" },
-        h("div", { class: "pl ok", title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "Rep ventas incompleto"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, "✓")),
+        h("div", { class: "pl ok", title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "RepVentas incompleto"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, "✓")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f1.click() }, "Cambiar"))
-      : archivo(!!S.base, S.base ? "Repventas " + fechaCorta(S.repSubido || S.base.ultFecha) : "", S.trayendo ? "Repventas…" : "Repventas", () => f1.click(),
+      : archivo(!!S.base, S.base ? "RepVentas " + fechaCorta(S.repSubido || S.base.ultFecha) : "", S.trayendo ? "RepVentas…" : "RepVentas", () => f1.click(),
           () => S.rep && descargar(S.repNombre || M.nombreRep(cfg.nombre || suc, S.repSubido), S.rep));   // v27: tocar el archivo lo descarga
     const sic = S.cargandoCorte ? "…" : "";
     return [selector,
       repCaja, f1,
-      archivo(!!S.df, "Utilidad/Venta" + (S.dfAuto ? " " + S.dfAuto : ""), "Utilidad/Venta" + sic, pedirSicar), f2,
-      archivo(!!S.ing, "Utilidad/Ingreso" + (S.ingAuto ? " " + S.ingAuto : ""), "Utilidad/Ingreso" + sic, () => f4.click()), f4,
+      archivo(!!S.df, "Utilidad/Ven" + (S.dfAuto ? " " + S.dfAuto : ""), "Utilidad/Ven" + sic, pedirSicar), f2,
+      archivo(!!S.ing, "Utilidad/Ing" + (S.ingAuto ? " " + S.ingAuto : ""), "Utilidad/Ing" + sic, () => f4.click()), f4,
       h("div", { class: "ar" },
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3,
