@@ -1293,6 +1293,27 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
  * Hace lo mismo que la pantalla de Tramitar reporte: lo seguro se llena solo y lo demás queda vacío.
  * «completo» = ningún ticket con algo en amarillo (cliente, artículo, asesor y origen en motos, forma de pago, financiera). */
 const NO_COBRA = ["TRASPASO", "REGALO", "CANCELADO"];
+/* v42: vendedor y cómo llegó desde el mensaje de garantía (servidor gar_asig: por serie de la moto).
+ * La venta es de quien ya tenía el número del cliente en su perfil; si nadie, de quien la tramitó. Si llegó por una Ana: PUBLICIDAD. */
+const aplaste = (x) => norm(x).toUpperCase().replace(/[^A-Z]/g, "").replace(/(.)\1+/g, "$1");
+function asesorDe(base, cuenta) {
+  const w = String(cuenta || "").trim().split(/\s+/).pop(), k = aplaste(w); if (k.length < 3) return null;
+  const ops = base.opciones.asesores || [];
+  return ops.find((a) => aplaste(a) === k) || ops.find((a) => { const q = aplaste(a); return q.length >= 3 && (q.startsWith(k) || k.startsWith(q)); }) || null;
+}
+function aplicarAsig(base, movs, resp, asig) {
+  if (!Array.isArray(asig) || !asig.length) return 0;
+  const S = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); let n = 0;
+  for (const o of movs) {
+    if (o.cat !== "MOTO" || !resp[o.id]) continue;
+    const c = S(o.cod || resp[o.id].serie); if (c.length < 6) continue;
+    const a = asig.find((x) => { const z = S(x.serie); return z.length >= 6 && (z === c || z.endsWith(c) || c.endsWith(z)); }); if (!a) continue;
+    const r = resp[o.id], v = asesorDe(base, a.asesor);
+    if (v && !r.asesor) { r.asesor = v; n++; }
+    if (/PUBLI/i.test(a.origen || "") && !r.origen) { const op = (base.opciones.origenes || []).find((x) => /publi|anuncio|face/i.test(x)); if (op) r.origen = op; }
+  }
+  return n;
+}
 function respInicial(base, movs) {
   const resp = {};
   for (const o of movs) {
@@ -1328,7 +1349,7 @@ function hojaCon(XLSX, u8, re) {
   for (const n of wb.SheetNames) { const r = N.hoja2d(XLSX, wb.Sheets[n]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase(); if (re.test(arriba)) return r; }
   return null;
 }
-async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios, previas) {
+async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios, previas, asig) {
   const N = root.NM, b = leerBase(XLSX, rep), mia = sucursalDe(nombreSuc);
   if (b.sucursal && mia && b.sucursal !== mia) return { error: "El Repventas es de otra sucursal (" + b.sucursal + ")." };
   const rv = hojaCon(XLSX, ven, /UTILIDADES POR VENTAS/); if (!rv) return { error: "El archivo de ventas no es «Utilidades por ventas»." };
@@ -1337,14 +1358,14 @@ async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios, previas
   const mal = revisarUtilidad(df, b); if (mal) return { error: mal };
   const lista = (ms) => (mi && Array.isArray(previas) ? ncFaltantes(df, mi, ncNuevas(ms), previas) : null);   // v34: null = no se pudo calcular (sin ingresos o sin la lista anterior): no se toca el aviso
   const movs = nuevos(df, b, mi, precios); if (!movs.length) return { nada: true, maxFolio: b.maxFolio, ncf: lista([]) };
-  const resp = respInicial(b, movs);
+  const resp = respInicial(b, movs); aplicarAsig(b, movs, resp, asig);
   const faltan = movs.filter((o) => o.preguntas.length).map((o) => ({ folio: o.folio, cat: o.cat, f: faltanDe(b, o, resp[o.id]) })).filter((x) => x.f.length);
   const u8 = await escribir(JSZip, rep, b, movs, resp);
   return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio, ncf: lista(movs), ncAplicadas: movs.filter((o) => o.ncFalta).length };
 }
 
 root.TREPM = { hoyMx, diaDe, nombreRep, diaMaestro, nombreMaestro, adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
-  respInicial, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, ncNuevas, finNetos };
+  respInicial, aplicarAsig, asesorDe, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, ncNuevas, finNetos };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -1606,6 +1627,8 @@ function montar(el, cfg) {
     S.movs = M.nuevos(S.df, S.base, S.ing, S.precios); if (S.ordenes.length) M.ligarOrdenes(S.movs, S.ordenes); S.i = 0;
     // Tabla: solo se llena lo seguro (SICAR y un artículo con el mismo precio y costo). Lo demás queda vacío y en amarillo.
     S.resp = M.respInicial(S.base, S.movs);
+    if (!S.asig && S.asigP) await Promise.race([S.asigP, new Promise((ok) => setTimeout(ok, 4000))]);
+    M.aplicarAsig(S.base, S.movs, S.resp, S.asig);   // v42: vendedor y origen del mensaje de garantía
     S.cola = S.movs.filter((o) => o.preguntas.length);
     if (!S.movs.length) { S.err = `No hay ventas nuevas después del folio ${S.base.maxFolio}.`; return pintar(); }
     S.paso = S.cola.length ? "tabla" : "fin"; pintar(); if (!S.cola.length) terminar();
@@ -1786,6 +1809,7 @@ function montar(el, cfg) {
     finally { S.trayendo = false; pintar(); cargarCorte(); }
   }
   traerNc();
+  S.asigP = Promise.resolve(cfg.api("gar_asig", { suc })).then((r) => { S.asig = r && r.ok ? r.l : []; }).catch(() => { S.asig = []; });   // v42
   arranque();
   return { estado: () => S, subirRep: elegirRep, subirSicar: elegirSicar };
 }

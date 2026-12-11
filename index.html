@@ -2327,7 +2327,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v430';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v431';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3119,7 +3119,7 @@ function trepView(){
 }
 function trepLoad(go){
   if(window.TREP){go();return}
-  const sc=document.createElement('script');sc.src='trep.js?v=41';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
+  const sc=document.createElement('script');sc.src='trep.js?v=42';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
 }
 /* Juntar archivos: REPVENTAS de cada sucursal -> libro maestro. Pide contraseña una vez por aparato. */
 const JUNS={tenancingo:'Tenancingo',lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',almoloya:'Almoloya',valle:'Valle de Bravo',aodes:'Aodes'};
@@ -5550,7 +5550,8 @@ function garVin(t){const u=String(t||'').toUpperCase();const m=/(?:SERIE|NIV|VIN
 function garMod(desc){   // MOTOCICLETA TRECK ACORAZADA 150 ROJO SERIE: ... -> Treck Acorazada 150 (sin color, ano ni lo que sigue de la serie)
   const u=String(desc||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\b(?:SERIE|NIV|VIN|MOTOR|CHASIS|COLOR)\b/)[0];
   return u.replace(/[^A-Z0-9\x2F\- ]/g,' ').split(/\s+/).filter(x=>x&&!/^(MOTOCICLETA|MOTO|MARCA|MODELO|TIPO|ANO|NUEVA|NUEVO)$/.test(x)&&!x.split('\x2F').every(y=>TVCOL.has(y))&&!/^20\d\d$/.test(x)).slice(0,5).map(x=>/^[A-Z]{4,}$/.test(x)?x[0]+x.slice(1).toLowerCase():x).join(' ')}
-const garTxt=g=>'Con este mensaje activo mi garantía'+(g.modelo?', moto '+g.modelo:',')+' número de serie '+g.serie+(g.nombre?' a nombre de '+g.nombre:'');
+const garTxt=g=>'Con este mensaje activo mi garantía'+(g.modelo?', moto '+g.modelo:',')+' número de serie '+g.serie+(g.nombre?' a nombre de '+g.nombre:'')+(g.vend?'. Me atendió '+g.vend:'');   // v431: el nombre de quien tramitó (el servidor decide a quién se le da la venta)
+const garVend=()=>{const w=String(ME||'').trim().split(/\s+/).pop();return ME==='Fer'?'':w};
 let QRP=null;
 function qrLib(){return QRP||(QRP=new Promise((res,rej)=>{if(window.qrcode)return res();const sc=document.createElement('script');sc.src='qr.js?v=1';sc.onload=()=>res();sc.onerror=()=>{QRP=null;rej(new Error('qr'))};document.head.appendChild(sc)}))}
 function qrSvg(t){const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:6,margin:4,scalable:true})}
@@ -5567,7 +5568,7 @@ async function tvGarFac(file){   // serie (y modelo, si hace falta) de la factur
 }
 async function tvGarIni(s,file,nom,mod){
   if(!s)return;
-  if(!s.gar){if(GAR.on!==null)return;await garCarga(1);if(TVS!==s||!garOn(s.suc))return;s.gar={st:'prep',serie:'',modelo:mod||'',nombre:garNom(nom),ok:0};tvOkDraw()}
+  if(!s.gar){if(GAR.on!==null)return;await garCarga(1);if(TVS!==s||!garOn(s.suc))return;s.gar={st:'prep',serie:'',modelo:mod||'',nombre:garNom(nom),vend:garVend(),ok:0};tvOkDraw()}
   const g=s.gar;GAR.pend[s.id]=1;
   api('gar_espera',{id:s.id,suc:s.suc,serie:'',modelo:g.modelo,nombre:g.nombre}).catch(()=>{});   // queda apuntada desde ya: si cierran el CRM, la venta sigue sin poder imprimirse
   const f=await tvGarFac(file);

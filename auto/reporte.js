@@ -73,6 +73,8 @@ async function precios() {
   return PRECIOS;
 }
 // lista anterior de la sucursal (null = no se pudo leer: en ese caso el aviso no se toca)
+// v42: vendedor y origen por serie, del mensaje de garantía
+async function asigDe(suc) { try { const r = await api("gar_asig", { suc }); return r && r.ok ? r.l : []; } catch (e) { return []; } }
 async function ncPrevias(suc) {
   try { const r = await api("nc_get", {}); return (r && r.ok && r.nc && r.nc[suc] && r.nc[suc].l) || (r && r.ok ? [] : null); } catch (e) { console.log(`${suc}: no se leyó el aviso de notas de crédito (${e && e.message || e})`); return null; }
 }
@@ -93,7 +95,7 @@ async function unaSucursal(suc) {
   if (!c.ven) return console.log(`${suc}: el corte ${c.corte} no trae «Utilidades por ventas» todavía`);
   const rep = await bajarRep(suc); if (!rep) throw new Error(`${suc}: no hay Repventas en el CRM`);
   const ven = await bajarSicar(suc, c.ven), ing = await bajarSicar(suc, c.ing);
-  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc], await precios(), await ncPrevias(suc));
+  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc], await precios(), await ncPrevias(suc), await asigDe(suc));
   await avisarNc(suc, c.corte, r);
   if (r.ncAplicadas) console.log(`${suc}: ${r.ncAplicadas} ventas nuevas con la nota de crédito aplicada sola`);
   const marcar = async () => { if (!PRUEBA) await api("sicar_hecho", { suc, corte: c.corte }); };
