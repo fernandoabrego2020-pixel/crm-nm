@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v395';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v396';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3261,10 +3261,10 @@ function segView(){
 function sgBuild(){
   const b=document.getElementById('sgb');if(!b)return;
   b.className='';
-  b.innerHTML=`<div class="zz">${zSlot('sgFs','sgIn_factura','Factura (PDF)')}${zSlot('sgIs','sgIn_ine','INE',1)}<div class="note" id="sgCs" style="display:none"></div><div id="sgCl"></div><details id="sgMan" class="sgdet" style="display:none"><summary>Elige la moto</summary><div class="sgg" style="margin-top:10px"><label>Año<select id="sgAnio"></select></label><label>Marca<select id="sgMarca"></select></label><label>Tipo<select id="sgTipo"></select></label><label>Versión<select id="sgVer"></select></label><label>Uso<select id="sgUso"></select></label><label id="sgValL">Valor factura <small>(opcional)</small><input id="sgVal" inputmode="numeric" placeholder="Solo si cambia"></label></div></details><div id="sgQ"></div><div id="sgF" style="display:none"></div><div id="sgR"></div><div id="sgPre"><button class="sgbtn" type="button" disabled style="opacity:.5">Enviar</button></div><details class="tvhist" style="margin-top:6px"><summary>Pólizas emitidas</summary><div id="sgH" class="note">Cargando…</div></details></div>`;zObs(b);
+  b.innerHTML=`<div class="zz">${zSlot('sgIs','sgIn_ine','INE',1)}<div id="sgFacW" style="display:none">${zSlot('sgFs','sgIn_factura','Factura (PDF)')}</div><button type="button" id="sgVf" style="display:none;align-self:center;background:none;border:0;color:var(--mu);font-size:13px;text-decoration:underline;padding:8px;margin:4px auto 0;cursor:pointer"></button><div id="sgVl" style="display:none"></div><div class="note" id="sgCs" style="display:none"></div><div id="sgCl"></div><details id="sgMan" class="sgdet" style="display:none"><summary>Elige la moto</summary><div class="sgg" style="margin-top:10px"><label>Año<select id="sgAnio"></select></label><label>Marca<select id="sgMarca"></select></label><label>Tipo<select id="sgTipo"></select></label><label>Versión<select id="sgVer"></select></label><label>Uso<select id="sgUso"></select></label><label id="sgValL">Valor factura <small>(opcional)</small><input id="sgVal" inputmode="numeric" placeholder="Solo si cambia"></label></div></details><div id="sgQ"></div><div id="sgF" style="display:none"></div><div id="sgR"></div><div id="sgPre"><button class="sgbtn" type="button" disabled style="opacity:.5">Enviar</button></div><details class="tvhist" style="margin-top:6px"><summary>Pólizas emitidas</summary><div id="sgH" class="note">Cargando…</div></details></div>`;zObs(b);
   sgSel();sgHist();
   ['sgAnio','sgMarca','sgTipo','sgVer','sgUso'].forEach(id=>{document.getElementById(id).onchange=sgChg});
-  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;if(k==='factura'&&SG.av&&SG.done.factura){SG.av='';SG.noAuto=1;SG.q={anio:'',marca:'',tipo:'',version:'',uso:'Particular',valorCap:''};SG.pk=1;SG.quote=null;sgBuild();return sgSlot(k,fl)}sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;SG.ineN=0;SG.gen=(SG.gen||0)+1;const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
+  document.getElementById('sgVal').oninput=sgChg;['cot','factura','ine'].forEach(k=>{const el=document.getElementById('sgIn_'+k);if(el)el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;if(k==='factura'&&SG.av&&SG.done.factura){SG.av='';SG.noAuto=1;SG.q={anio:'',marca:'',tipo:'',version:'',uso:'Particular',valorCap:''};SG.pk=1;SG.quote=null;sgBuild();return sgSlot(k,fl)}sgSlot(k,fl)}});SG.done={};SG.nt={};SG.cot=null;SG.ineN=0;SG.gen=(SG.gen||0)+1;SG.facAsk=0;SG.fb=0;SG.vfOpen=0;if(SG.noAuto)sgFacVer();{const vf=document.getElementById('sgVf');if(vf)vf.onclick=()=>{SG.vfOpen=!SG.vfOpen;sgVfDraw()}}const w=document.getElementById('sgw');if(w){w.ondragover=e=>e.preventDefault();w.ondrop=e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)sgRoute(e.dataTransfer.files)}}
   if(!SG.pasteOn){SG.pasteOn=1;document.addEventListener('paste',e=>{if(!document.getElementById('sgw'))return;const cd=e.clipboardData;if(!cd)return;let fs=[...(cd.files||[])];if(!fs.length&&cd.items)for(const it of cd.items){if(it.kind==='file'){const f=it.getAsFile();if(f)fs.push(f)}}
     const pb=document.getElementById('sgPb');
     if(fs.length){e.preventDefault();if(pb)pb.innerHTML='';sgRoute(fs);return}
@@ -3496,6 +3496,7 @@ async function sgPaste(){
   }catch(e){if(ld)ld.innerHTML='<div class="sgerr">No encontré imagen ni PDF copiados. Mejor toca el recuadro de arriba y elige los archivos (Fototeca o Archivos). El Excel solo se puede subir desde Archivos.</div>'}
 }
 async function sgSlot(k,files){
+  if(k==='factura')sgFacVer();
   SG.rd=1;sgRdBtn();
   try{
     sgForm();
@@ -3514,6 +3515,45 @@ async function sgSlot(k,files){
   }catch(e){const ld=document.getElementById('sgCl');if(ld)ld.innerHTML='<div class="sgerr">Algo fall\u00f3 al leer el archivo. Intenta de nuevo.</div>'}
   try{sgSum()}catch(e){}   // v393: el resumen de abajo (nombre, RFC, correo) se actualiza al leer cada archivo
   SG.rd=0;sgRdBtn();
+  if(k==='ine'&&SG.done.ine&&!SG.done.factura&&!SG.cot)sgFacBusca();
+}
+/* v396: Tramitar seguro solo pide la INE. Con su nombre se busca la factura (la de su venta tramitada o la de SICAR a su nombre). Si no aparece se pide: queda puesta la m\u00e1s reciente y \u00abVer facturas\u00bb deja elegir otra */
+function sgFacVer(){const w=document.getElementById('sgFacW');if(w)w.style.display=''}
+async function sgFacBaja(v){
+  const su=TVPRE[String(tvFol(v)).split('-')[0].toUpperCase()];let d=null;
+  for(let k=0;k<2&&!(d&&d.ok);k++){try{d=await api('tvent_doc',{suc:v._suc||su||tvSicSuc(),ticket:v.ticket})}catch(e){d=null}}
+  return d&&d.ok&&d.pdf?new File([Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0))],tvFol(v)+'.pdf',{type:'application\x2Fpdf'}):null;
+}
+function sgVfDraw(){
+  const b=document.getElementById('sgVf'),l=document.getElementById('sgVl'),L=SG.fl||[];if(!b||!l)return;
+  const on=!!SG.facAsk&&L.length>0;b.style.display=on?'':'none';b.textContent=SG.vfOpen?'Ocultar facturas':'Ver facturas ('+L.length+')';
+  l.style.display=on&&SG.vfOpen?'':'none';if(!on||!SG.vfOpen){l.innerHTML='';return}
+  l.innerHTML=L.slice(0,60).map((x,i)=>'<button type="button" class="sgmini" data-vf="'+i+'" style="display:block;width:100%;text-align:left;margin:0 0 6px">'+esc((tvMod(x)||tvFol(x))+' \u00b7 '+String((x.cliente||{}).nombre||'').split(' ').slice(0,2).join(' '))+'</button>').join('');
+  l.onclick=async e=>{const q=e.target.closest&&e.target.closest('[data-vf]');if(!q||SG.rd||SG.busy)return;const v=L[Number(q.dataset.vf)],t=q.textContent,gen=SG.gen;q.disabled=true;q.textContent='Bajando\u2026';
+    const f=await sgFacBaja(v);if(SG.gen!==gen)return;
+    if(!f){q.disabled=false;q.textContent=t;const c=document.getElementById('sgCl');if(c)c.innerHTML='<div class="sgerr">Esa factura no tiene PDF: s\u00fabela con el recuadro.</div>';return}
+    SG.vfOpen=0;sgVfDraw();sgFacVer();await sgSlot('factura',[f])};
+}
+async function sgFacBusca(){
+  if(SG.fb||SG.done.factura||SG.cot)return;SG.fb=1;const gen=SG.gen,vivo=()=>SG.gen===gen&&!!document.getElementById('sgIs')&&!SG.done.factura&&!SG.cot;
+  const n={no:tvIneTok(sgV('sg_nombre')),ap:tvIneTok(sgV('sg_apP')+' '+sgV('sg_apM'))};
+  const casa=nom=>{const c=new Set(tvIneTok(nom));return n.ap.length>0&&n.no.length>0&&c.size>=2&&n.ap.every(x=>c.has(x))&&n.no.some(x=>c.has(x))};
+  const msg=t=>{const e=document.getElementById('sgCl');if(e&&(t||/Buscando factura/.test(e.textContent)))e.innerHTML=t?'<div class="note">'+t+'</div>':''};
+  let file=null;msg('Buscando factura\u2026');
+  try{
+    const sucs=ADMIN?['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya']:[tvSicSuc()];
+    const rs=await Promise.all([api('seg_venta_list',{lite:1}).catch(()=>null)].concat(sucs.map(k=>api('tvent_sicar',{suc:k}).then(a=>(a&&a.ok&&a.ventas?a.ventas:[]).map(x=>(x._suc=k,x))).catch(()=>[]))));
+    if(!vivo())return;
+    const l=rs[0];SG.fl=[].concat.apply([],rs.slice(1)).sort((a,b)=>String(b.fecha||'')<String(a.fecha||'')?-1:1);   // la m\u00e1s nueva primero
+    const v=l&&l.ok&&(l.rows||[]).find(x=>x.id&&casa(x.cliente));
+    if(v){let d=null;try{d=await api('seg_venta_docs',{id:v.id})}catch(e){}if(d&&d.ok&&d.factura&&d.factura.mime==='application\x2Fpdf')file=new File([Uint8Array.from(atob(d.factura.b64),c=>c.charCodeAt(0))],d.factura.name,{type:d.factura.mime})}
+    if(!file&&vivo()){const x=SG.fl.find(y=>casa((y.cliente||{}).nombre));if(x)file=await sgFacBaja(x)}
+    if(!vivo())return;
+    if(!file){SG.facAsk=1;if(SG.fl.length)file=await sgFacBaja(SG.fl[0])}
+    if(!vivo())return;
+    msg('');sgFacVer();sgVfDraw();
+    if(file)await sgSlot('factura',[file]);
+  }catch(e){if(vivo()){SG.facAsk=1;msg('');sgFacVer();sgVfDraw()}}finally{SG.fb=0}
 }
 async function sgRoute(files){
   SG.rd=1;sgRdBtn();
@@ -3521,6 +3561,7 @@ async function sgRoute(files){
   SG.rd=0;sgRdBtn();
 }
 async function sgRoute0(files){
+  sgFacVer();
   const L=[...files],ex=L.filter(f=>/\.xls[mx]$/i.test(f.name||'')),rest=L.filter(f=>ex.indexOf(f)<0);
   sgForm();
   const skip=[];
