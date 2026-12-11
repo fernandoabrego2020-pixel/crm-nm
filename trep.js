@@ -1567,7 +1567,8 @@ function montar(el, cfg) {
     let x = (S.inc && S.inc.extra) || null;
     // v38: el corte bueno más nuevo de Drive «SICAR automatico/<suc>» (trae todo el año hasta ese día). Sin corte válido: aviso y se suben a mano
     S.sinCorte = false;
-    if (!x || !x.ven) { S.cargandoCorte = true; pintar(); try { const c = await cfg.api("sicar_auto", { suc }); x = c && c.ok && c.ven && c.ing && !(c.estado && c.estado.estado === "error") ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } S.cargandoCorte = false; }
+    if (!x || !x.ven) { S.cargandoCorte = true; pintar(); try { const c = await cfg.api("sicar_auto", { suc, ultimoBueno: 1 }); const dC = c && M.diaDe(c.corte), dR = S.base.ultFecha instanceof Date ? S.base.ultFecha : null;
+        x = c && c.ok && c.ven && c.ing && !(c.estado && c.estado.estado === "error") && (!dR || !dC || dC >= new Date(Date.UTC(dR.getUTCFullYear(), dR.getUTCMonth(), dR.getUTCDate()))) ? { ven: c.ven, ing: c.ing, corte: c.corte } : null; } catch (e) { x = null; } S.cargandoCorte = false; }
     if (!x || !x.ven) { if (!S.df && S.paso === "inicio") { S.sinCorte = true; pintar(); } return; }
     S.corteDe = x.corte || "";
     S.cargandoCorte = true; S.corteFalla = false; pintar();
