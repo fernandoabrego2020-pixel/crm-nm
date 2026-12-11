@@ -2328,7 +2328,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v432';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v433';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4172,7 +4172,8 @@ const INVCOL=new Set('ROJO ROJA NEGRO NEGRA BLANCO BLANCA AZUL VERDE GRIS AMARIL
 const INVRUI=new Set('MOTOCICLETA MOTONETA MOTO MOTOS CUATRIMOTO TRECK TRECKMOTORS WINMEX LIFAN SEGWAY AODES CC MODELO NUEVA NUEVO UNIDAD MARCA COLOR ANO ZH PLUS'.split(' '));
 const invTk=s=>(String(s||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').match(/[A-Z]+|\d+/g)||[]);
 // descripción de SICAR → moto de Info (todas las palabras y números del modelo; el color no cuenta). null si no hay o hay dos igual de parecidas
-function invMatch(desc){const t0=invTk(String(desc||'').replace(/\bSERIE\b.*$/i,''));if(t0.length>1&&/^\d$/.test(t0[t0.length-1])&&INVCOL.has(t0[t0.length-2]))t0.pop();
+function invMatch(desc){let t0=invTk(String(desc||'').replace(/\bSERIE\b.*$/i,'')).map(w=>w==='CATT'?'CAT':w);const ic=t0.findIndex((w,i)=>i>0&&INVCOL.has(w));if(ic>0)t0=t0.slice(0,ic);   // v433: lo que va después del color no es del modelo (p. ej. «MARRON 2257»)
+  
   const d=t0.filter(w=>!INVCOL.has(w)&&!INVRUI.has(w)&&!/^20[2-3]\d$/.test(w)),al=d.filter(w=>/[A-Z]/.test(w)),nu=d.filter(w=>!/[A-Z]/.test(w));if(!al.length||!MV.d)return null;const c=[];
   for(const m of MV.d.m){const n=invTk(m.n).filter(w=>w!=='CC'),nn=n.filter(w=>!/[A-Z]/.test(w)),na=n.filter(w=>/[A-Z]/.test(w)),pr=na.slice(1).map((w,i)=>na[i]+w);
     if(!(al.every(w=>na.indexOf(w)>=0||pr.indexOf(w)>=0)||na.indexOf(al.join(''))>=0))continue;
@@ -4183,7 +4184,8 @@ function invMatch(desc){const t0=invTk(String(desc||'').replace(/\bSERIE\b.*$/i,
 function invSuc(k){const x=INV.d&&INV.d[k];if(!x)return null;const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):?(\d{2})/.exec(x.g||'');const t=m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).getTime():0;return t&&Date.now()-t<3*864e5?{t:t,l:x.l}:null}
 function invMap(){const d=MV.d;if(!d||!d.m||!INV.d)return;const key=INV.t+'|'+d.m.length;if(INV.k===key)return;INV.k=key;d.m.forEach(m=>{m.inv=null});
   MSUC.forEach(x=>{const iv=invSuc(x[0]);if(!iv)return;iv.l.forEach(r=>{const n=invMatch(r[0]);if(!n)return;const m=d.m.find(y=>y.n===n);if(!m)return;m.inv=m.inv||{};(m.inv[x[0]]=m.inv[x[0]]||[]).push({c:r[1]||'',a:r[2]||'',n:+r[3]||1})})})}
-function invLoad(f){if(INV.p)return INV.p;if(!f&&Date.now()-INV.t<3e5)return Promise.resolve();INV.p=api('inv_get',{}).then(r=>{if(r&&r.ok&&r.inv){INV.d=r.inv;INV.t=Date.now();INV.k='';dispApply()}}).catch(()=>{}).then(()=>{INV.p=null});return INV.p}
+function invLoad(f){if(INV.p)return INV.p;if(!f&&Date.now()-INV.t<(INV.d&&Object.keys(INV.d).length?12e4:0))return Promise.resolve();   // v433: si vino vacío, se vuelve a pedir; si no, cada 2 min
+  INV.p=api('inv_get',{}).then(r=>{if(r&&r.ok&&r.inv){INV.d=r.inv;INV.t=Date.now();INV.k='';dispApply()}}).catch(()=>{}).then(()=>{INV.p=null});return INV.p}
 const invCap=s=>String(s||'').toLowerCase().replace(/(^|[\s/])\S/g,c=>c.toUpperCase());
 // lo que se ve en la ficha: «Santiago 4» y abajo «Rojo 2026 ×2 · Negro 2025»
 function invHtml(m){if(!m.inv)return'';const L=MSUC.filter(x=>m.inv[x[0]]).map(x=>{const g={};m.inv[x[0]].forEach(u=>{const k=[invCap(u.c),u.a].filter(Boolean).join(' ')||'Sin dato';g[k]=(g[k]||0)+u.n});const tot=Object.values(g).reduce((s,v)=>s+v,0);
@@ -5040,7 +5042,8 @@ function pfDraw4(){
   p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">No hay motos marcadas en esta sucursal</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg'+(low?(G[g].length>3?' hx at0':' hx hx3'):'')+'">'+(low&&G[g].length>3?PFAR[0]:'')+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+(low&&G[g].length>3?PFAR[1]:'')+'</div>').join('')+(low?bar:'');if(low)pfFill(p);pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
 }
 function mxWarm(L){try{(L||[]).forEach(m=>{const k=pfSlug(m.n);const pre=o=>{try{o.vd.forEach(v=>{if(v.del)return;if(v.f)v.url=mxUrl(v);else if(v.l){const x=pfVid(v.l);if(x.k==='dr')mxvGet(x.id)}})}catch(e){}};if(MXD[k])pre(MXD[k]);else mxLoad(k).then(pre)})}catch(e){}}
-function pfShow(v){PFS.v=v;if(v!==3)mxsOff();const m=document.getElementById('menu');if(m)m.scrollTop=0;if(v===1)pfDraw1();else if(v===2)pfDraw2();else if(v===4)pfDraw4();else pfDraw3()}
+function pfShow(v){PFS.v=v;if(v===3&&!PFS.inv){PFS.inv=1;invLoad().then(()=>{PFS.inv=0;if(CUR==='moto'&&PFS.v===3&&document.getElementById('pf'))pfDraw3()})}   // v433: al abrir la ficha se trae el inventario de SICAR
+  if(v!==3)mxsOff();const m=document.getElementById('menu');if(m)m.scrollTop=0;if(v===1)pfDraw1();else if(v===2)pfDraw2();else if(v===4)pfDraw4();else pfDraw3()}
 function pfPickDraw(){const p=document.getElementById('pf');if(!p)return;const o=p.querySelector('.pfpk');if(o)o.remove();if(!PFS.pick||PFS.v===3)return;p.insertAdjacentHTML('afterbegin','<div class="pfpk"><span>Elige la moto para <b>'+esc(PFS.pick.nm||fmt(PFS.pick.tel))+'</b></span><button type="button" data-pfpk="x" aria-label="Cancelar">✕</button></div>')}
 function pfSend(m){const pk=PFS.pick;if(!pk||!pk.tel)return;const k=pfSlug(m.n),u=cliUrl(k,PFS.s||cliSuc()),L=pfLab(m);
   const txt=L[0]+(L[1]?' '+L[1]:'')+': fotos, videos y precio\n'+u;
