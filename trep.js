@@ -1559,7 +1559,7 @@ function montar(el, cfg) {
     });
   }
   // Si ya hay corte de SICAR (el del incompleto, o uno con ventas que el Repventas aún no trae), se carga solo en los dos cuadros con su hora (6:40 / 7:00)
-  const horaCorte = (c) => { const m = /(\d{2})(\d{2})$/.exec(String(c || "")); if (!m) return ""; const hh = +m[1]; return `${hh > 12 ? hh - 12 : hh}:${m[2]}`; };
+  const horaCorte = (c) => { const m = /(\d{2})(\d{2})$/.exec(String(c || "")); if (!m) return ""; const hh = +m[1]; return `${hh > 12 ? hh - 12 : hh}:${m[2]} ${hh >= 12 ? "pm" : "am"}`; };
   async function cargarCorte() {
     if (S.df || S.ing) return;   // v38: para todos los perfiles; sin pisar lo que se subió a mano
     for (let k = 0; S.trayendo && k < 120; k++) await new Promise((ok) => setTimeout(ok, 250));
@@ -1658,16 +1658,16 @@ function montar(el, cfg) {
           () => S.rep && descargar(S.repNombre || M.nombreRep(cfg.nombre || suc, S.repSubido), S.rep));   // v27: tocar el archivo lo descarga
     // v38: sin botones de Utilidad: el corte de SICAR se jala solo; a mano solo si no hay corte (un link chico)
     const dc = M.diaDe(S.corteDe), cort = dc ? fechaCorta(dc) + (horaCorte(S.corteDe) ? " " + horaCorte(S.corteDe) : "") : "";
-    const linea = S.df && S.ing ? h("p", { class: "msg", style: "font-size:13px;margin:2px 0 0" }, "SICAR " + (S.dfAuto ? cort || S.dfAuto : "subido") + " \u2713")
+    const linea = S.df && S.ing ? h("p", { class: "msg", style: "font-size:13px;margin:10px 0 0;align-self:center" }, "SICAR " + (S.dfAuto ? cort || S.dfAuto : "subido") + " \u2713")
       : S.df && !S.ing ? h("button", { class: "lnk", type: "button", onclick: () => f4.click() }, "Falta «Utilidades por ingresos» · Subir")
       : null;
     // v40: sin corte no se dice nada arriba; «Subir a mano» va abajo de Otros (lo pidió Fer)
     const aMano = !S.df && S.sinCorte && !S.cargandoCorte ? h("button", { class: "lnk", type: "button", style: "align-self:center;margin-top:10px", onclick: pedirSicar }, "Subir a mano") : null;
     return [selector,
-      repCaja, f1, linea, f2, f4,
+      repCaja, f1, f2, f4,
       h("div", { class: "ar" },
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
-        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3, aMano,
+        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3, linea, aMano,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…")
         : S.cargandoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Trayendo corte de SICAR…")
         : S.corteFalla && !S.df ? h("button", { class: "lnk", type: "button", style: "color:#c2372b;align-self:center", onclick: () => cargarCorte() }, "No se pudo traer el corte de SICAR · Reintentar") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
