@@ -413,6 +413,7 @@ html.fdv #nav .nv.on{background:#36738f}
 .mtlk{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .mtlk a{flex:1 1 140px;display:block;text-align:center;text-decoration:none;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:12px;padding:11px 10px;font-size:14px;font-weight:700}
 .mtd .mtpr{font-size:22px;font-weight:700}.mtd .mtpr small{font-size:12px;color:var(--mu);font-weight:400;margin-left:6px}
+.invs{margin-top:8px;display:flex;flex-direction:column;gap:6px}.invr b{display:block;font-size:14px}.invr small{display:block;font-size:13px;color:var(--mu);line-height:1.35}
 .mtp{display:inline-block;border:1px solid var(--ln);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mu);margin:0 4px 5px 0}.mtp.on{color:var(--wa);border-color:var(--wa);font-weight:700}.mtp.me{text-decoration:underline}
 .mtd .sg table{width:100%;font-size:13px;margin-top:6px;border-collapse:collapse}.mtd .sg td,.mtd .sg th{padding:3px 4px;text-align:left}.mtd .sg td+td,.mtd .sg th+th{text-align:right}
 .mtl{font-size:12px;color:var(--mu);text-decoration:underline;margin-right:14px}
@@ -2326,7 +2327,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v420';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v421';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4161,7 +4162,32 @@ const MV={sq:0,d:null,t:0,q:'',u:'',s:'',sel:null};
 const PFHIDE={'lifan-kpr-roja-250':1};
 const DSPN={d:{},t:0,p:null};
 (function(){let _d=null;Object.defineProperty(MV,'d',{get:()=>_d,set:v=>{try{if(v&&Array.isArray(v.m))v.m=v.m.filter(m=>!PFHIDE[pfSlug(m.n)])}catch(e){}_d=v;try{dispApply()}catch(e){}},enumerable:true})})();
-function dispApply(){const d=MV.d;if(!d||!d.m)return;d.m.forEach(m=>{const sl=pfSlug(m.n);if(!m.e0)m.e0=m.e?m.e.slice():null;MSUC.forEach((x,i)=>{const o=DSPN.d[x[0]]&&DSPN.d[x[0]][sl];if(o){if(!m.e)m.e=MSUC.map(()=>0);m.e[i]=o.v?1:0}else if(m.e0&&m.e)m.e[i]=m.e0[i]})})}
+function dispApply(){const d=MV.d;if(!d||!d.m)return;invMap();d.m.forEach(m=>{const sl=pfSlug(m.n);if(!m.e0)m.e0=m.e?m.e.slice():null;MSUC.forEach((x,i)=>{const o=DSPN.d[x[0]]&&DSPN.d[x[0]][sl],iv=invSuc(x[0]);
+    // v421: si la sucursal ya sube su inventario de SICAR, manda SICAR; una marca a mano solo gana si es más nueva que ese inventario
+    if(o&&!(iv&&iv.t>(+o.u||0))){if(!m.e)m.e=MSUC.map(()=>0);m.e[i]=o.v?1:0}else if(iv){if(!m.e)m.e=MSUC.map(()=>0);m.e[i]=m.inv&&m.inv[x[0]]?1:0}else if(m.e0&&m.e)m.e[i]=m.e0[i]})})}
+/* v421: inventario de SICAR (lo sube el programa de cada sucursal con su ventas.json): cuántas hay por sucursal, color y año */
+const INV={d:null,t:0,p:null,k:''};
+const INVCOL=new Set('ROJO ROJA NEGRO NEGRA BLANCO BLANCA AZUL VERDE GRIS AMARILLO AMARILLA NARANJA MARRON CAFE PLATA MORADO MORADA ROSA DORADO DORADA ARENA VINO GUINDA BEIGE TITANIO PERLA MATE CAMUFLAJE CAMO LUJO GLOSSY ORANGE RED BLUE BLACK SILVER GRAY GREY WHITE GREEN TITANIUM OBSIDIAN ARTIC DESERT BROWN'.split(' '));
+const INVRUI=new Set('MOTOCICLETA MOTONETA MOTO MOTOS CUATRIMOTO TRECK TRECKMOTORS WINMEX LIFAN SEGWAY AODES CC MODELO NUEVA NUEVO UNIDAD MARCA COLOR ANO ZH PLUS'.split(' '));
+const invTk=s=>(String(s||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').match(/[A-Z]+|\d+/g)||[]);
+// descripción de SICAR → moto de Info (todas las palabras y números del modelo; el color no cuenta). null si no hay o hay dos igual de parecidas
+function invMatch(desc){const t0=invTk(String(desc||'').replace(/\bSERIE\b.*$/i,''));if(t0.length>1&&/^\d$/.test(t0[t0.length-1])&&INVCOL.has(t0[t0.length-2]))t0.pop();
+  const d=t0.filter(w=>!INVCOL.has(w)&&!INVRUI.has(w)&&!/^20[2-3]\d$/.test(w)),al=d.filter(w=>/[A-Z]/.test(w)),nu=d.filter(w=>!/[A-Z]/.test(w));if(!al.length||!MV.d)return null;const c=[];
+  for(const m of MV.d.m){const n=invTk(m.n).filter(w=>w!=='CC'),nn=n.filter(w=>!/[A-Z]/.test(w)),na=n.filter(w=>/[A-Z]/.test(w)),pr=na.slice(1).map((w,i)=>na[i]+w);
+    if(!(al.every(w=>na.indexOf(w)>=0||pr.indexOf(w)>=0)||na.indexOf(al.join(''))>=0))continue;
+    if(!nu.every(w=>nn.indexOf(w)>=0)||!nn.every(w=>nu.indexOf(w)>=0))continue;
+    c.push({n:m.n,x:n.filter(w=>d.indexOf(w)<0&&!INVRUI.has(w)&&al.join('').indexOf(w)<0).length})}
+  if(!c.length)return null;c.sort((a,b)=>a.x-b.x);const b=c.filter(x=>x.x===c[0].x);return b.length===1?b[0].n:null}
+// inventario de una sucursal si es reciente (3 días); t = hora en que se generó
+function invSuc(k){const x=INV.d&&INV.d[k];if(!x)return null;const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):?(\d{2})/.exec(x.g||'');const t=m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).getTime():0;return t&&Date.now()-t<3*864e5?{t:t,l:x.l}:null}
+function invMap(){const d=MV.d;if(!d||!d.m||!INV.d)return;const key=INV.t+'|'+d.m.length;if(INV.k===key)return;INV.k=key;d.m.forEach(m=>{m.inv=null});
+  MSUC.forEach(x=>{const iv=invSuc(x[0]);if(!iv)return;iv.l.forEach(r=>{const n=invMatch(r[0]);if(!n)return;const m=d.m.find(y=>y.n===n);if(!m)return;m.inv=m.inv||{};(m.inv[x[0]]=m.inv[x[0]]||[]).push({c:r[1]||'',a:r[2]||'',n:+r[3]||1})})})}
+function invLoad(f){if(INV.p)return INV.p;if(!f&&Date.now()-INV.t<3e5)return Promise.resolve();INV.p=api('inv_get',{}).then(r=>{if(r&&r.ok&&r.inv){INV.d=r.inv;INV.t=Date.now();INV.k='';dispApply()}}).catch(()=>{}).then(()=>{INV.p=null});return INV.p}
+const invCap=s=>String(s||'').toLowerCase().replace(/(^|[\s/])\S/g,c=>c.toUpperCase());
+// lo que se ve en la ficha: «Santiago 4» y abajo «Rojo 2026 ×2 · Negro 2025»
+function invHtml(m){if(!m.inv)return'';const L=MSUC.filter(x=>m.inv[x[0]]).map(x=>{const g={};m.inv[x[0]].forEach(u=>{const k=[invCap(u.c),u.a].filter(Boolean).join(' ')||'Sin dato';g[k]=(g[k]||0)+u.n});const tot=Object.values(g).reduce((s,v)=>s+v,0);
+    return '<div class="invr"><b>'+esc(x[1])+' '+tot+'</b><small>'+Object.keys(g).sort((a,b)=>g[b]-g[a]).map(k=>esc(k)+(g[k]>1?' \u00d7'+g[k]:'')).join(' \u00b7 ')+'</small></div>'}).join('');
+  return L?'<div class="invs">'+L+'</div>':''}
 function dispLoad(f){if(DSPN.p)return DSPN.p;if(!f&&Date.now()-DSPN.t<6e4)return Promise.resolve();DSPN.p=api('disp_get',{}).then(r=>{if(r&&r.ok&&r.d){DSPN.d=r.d;DSPN.t=Date.now();dispApply()}}).catch(()=>{}).then(()=>{DSPN.p=null});return DSPN.p}
 const MUSOS=['Motoneta','Traslado diario','Trabajo y reparto','Doble propósito','Deportiva','Chopper','Cuatrimoto','UTV','Carga'];
 const MSUC=[['lerma','Lerma'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['valle','Valle'],['aodes','Aodes'],['almoloya','Almoloya']];
@@ -4248,7 +4274,7 @@ function mDetail(m){const sg=mSeg(m.n),own=ACC[ME],u=mUsos(m);
   const seg=sg?`<table><tr><th></th><th>Particular</th><th>Reparto/trabajo</th></tr><tr><td>Mínimo</td><td>${mxn(sg[2])}</td><td>${mxn(sg[5])}</td></tr><tr><td>Recomendado</td><td><b>${mxn(sg[3])}</b></td><td><b>${mxn(sg[6])}</b></td></tr><tr><td>Mayor protección</td><td>${mxn(sg[4])}</td><td>${mxn(sg[7])}</td></tr></table><div class="note" style="margin-top:6px">Prima anual de contado, IVA incluido. Recomendado = Seguros Azteca (robo y pérdida total).</div>`:`<table><tr><th></th><th>Particular</th><th>Reparto/trabajo</th></tr><tr><td>Mínimo</td><td>${mxn(1852)}</td><td>${mxn(2261)}</td></tr></table><div class="note" style="margin-top:6px">El seguro mínimo es el mismo para todas las motos (anual de contado, IVA incluido). Todavía no hay cotización de Recomendado ni Mayor protección para este modelo.</div>`;
   return `<div class="mtd"><button class="mback" data-mb="1" style="margin-bottom:10px">← Motos</button>${mImgs(m)}<div class="mtpr">${esc(m.n)}</div><div class="mtpr" style="font-size:18px;margin-bottom:4px">${m.p?mxn(m.p):'Sin precio'}<small>${esc((u.join(' · ')+mInfo(m)).replace(/^ · /,''))}</small></div>
   <div class="sg" id="mtf" style="margin-top:10px"><b>Ficha t\u00e9cnica</b><div class="note" style="margin-top:6px">Cargando ficha\u2026</div></div>
-  <div class="sg"><b>D\u00f3nde hay</b><div style="margin-top:8px">${ex}</div></div>
+  <div class="sg"><b>D\u00f3nde hay</b><div style="margin-top:8px">${ex}</div>${invHtml(m)}</div>
   <div class="sg"><b>Seguro</b>${seg}</div></div>`}
 function mDraw(){const b=document.getElementById('mtb');if(!b||!MV.d)return;{const t=document.getElementById('mti');if(t)t.classList.toggle('mdet',!!MV.sel)}
   if(MV.sel){const m=MV.d.m.find(x=>x.n===MV.sel);if(m){b.innerHTML=mDetail(m);return}MV.sel=null}
@@ -4283,6 +4309,7 @@ function pfView(){
   if(pfVw()){PFS.v=4;pfDraw4()}else pfDraw1();
   setTimeout(mxSweep,2500);
   dispLoad().then(()=>{if(CUR==='moto'&&(PFS.v===2||PFS.v===4)&&document.getElementById('pf'))pfShow(PFS.v)});
+  invLoad().then(()=>{if(CUR==='moto'&&PFS.v>=2&&document.getElementById('pf'))pfShow(PFS.v);else if(MV.sel&&document.getElementById('mtb'))mDraw()});
   pfJs('pf1.js').then(()=>Promise.all((pfVw()?['pf2.js']:[]).concat(['pf3.js','pf4.js','pf5.js','pf6.js','pf7.js']).map(pfJs))).then(()=>{if(CUR!=='moto'||!document.getElementById('pf'))return;if(PFS.v===1)pfDraw1();else if(PFS.v===4)pfDraw4()});
   if(!MV.d||Date.now()-MV.t>12e4){try{api('motos').then(r=>{if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now()}}).catch(()=>{})}catch(e){}}
 }
@@ -4934,7 +4961,7 @@ function pfDraw3(){
   +'<div class="pfc"><textarea id="mxsv" class="mxsv" rows="4" placeholder="Argumento de venta" aria-label="Argumento de venta"></textarea></div>'
   +mxPago(m)
   +'<div class="pfc mtd"><div class="sg"><b>Seguro</b>'+pfSeg(m)+'</div></div>'
-  +'<div class="pfc"><h4>En sucursales</h4><div class="pfxs">'+ex+'</div></div>';
+  +'<div class="pfc"><h4>En sucursales</h4><div class="pfxs">'+ex+'</div>'+invHtml(m)+'</div>';
   mxsInit(m);mxRender(m);mxOpenM(m);
   pfVids().then(M=>{if(PFS.v!==3||PFS.m!==m.n)return;MXTV={n:m.n,u:M[mnorm(m.n)]||''};mxRender(m)}).catch(()=>{});
   api('ficha',{n:m.n}).then(f=>f,()=>null).then(f=>{if(PFS.v!==3||PFS.m!==m.n)return;const b=document.getElementById('pff');if(b)b.innerHTML=mFicha(f,m.n)})
