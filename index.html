@@ -2327,7 +2327,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v426';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v427';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5504,7 +5504,7 @@ async function tvPoll(){
   tvPollGo();
 }
 async function tvArmar(){
-  if(!TVS)return;const id=TVS.id;TVS.st='armando';TVS.msg='';tvOkDraw();tvPollGo();
+  if(!TVS)return;const id=TVS.id;TVS.st='armando';TVS.t0=Date.now();TVS.msg='';tvOkDraw();tvPollGo();
   let r=null;try{r=await api('seg_venta_armar',{id:id})}catch(e){}
   if(TVS&&TVS.id===id&&r&&r.ok===false){TVS.st='error';TVS.msg=r.err||'';tvOkDraw()}
 }
@@ -5526,7 +5526,7 @@ async function tvSend(){
     const sucV=tvDatos().sucursal,gF=TV.f.factura,gNom=TV.ineNom||TV.v.cliente||'',gMod=TVSIC.sel&&TVSIC.sel.articulos&&TVSIC.sel.articulos[0]?garMod(TVSIC.sel.articulos[0].descripcion):'';const r=await api('seg_venta_save',{datos:tvDatos(),files:files});
     if(r&&r.ok){
       TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.ineN=null;TV.ineF=null;TV.ineSt='';TV.ineHit=0;TV.autoSel=0;TV.pide=0;TV.telV=0;TV.okMis='';TV.ineG=(TV.ineG||0)+1;TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};TV.amar={};TV.sicH='';if(TVSIC.sel)TVSIC.hechas[tvFol(TVSIC.sel)]=1;TVSIC.sel=null;TV.finOtra=0;TV.showSuc=0;TV.sufac=false;TV.sp=null;
-      TVS={id:r.id,suc:sucV,faltan:r.faltan||[],st:'armando',avisos:[],msg:'',tm:0,view:1};
+      TVS={id:r.id,suc:sucV,faltan:r.faltan||[],st:'armando',t0:Date.now(),avisos:[],msg:'',tm:0,view:1};
       if(garOn(sucV))TVS.gar={st:'prep',serie:'',modelo:gMod,nombre:garNom(gNom),ok:0};
       tvBuild();tvHist(1);tvOkDraw();tvArmar();tvGarIni(TVS,gF,gNom,gMod);
       window.scrollTo(0,0);const mm=document.getElementById('menu');if(mm)mm.scrollTop=0;
@@ -5590,12 +5590,16 @@ function tvGarDraw(o,s){
     document.getElementById('tvGb').onclick=()=>tvGarListo(s);
   }else if(g.st==='qr'){
     let q='';try{q=qrSvg('https:\x2F\x2Fwa.me/'+GARWA[s.suc]+'?text='+encodeURIComponent(garTxt(g)))}catch(e){}
-    o.innerHTML='<div class="tvh"><b>Activa la garantía</b><span class="tvsp"></span></div>'+(q?'<div style="max-width:300px;margin:0 auto;background:#fff;border-radius:14px;padding:6px;line-height:0">'+q+'</div>':'<div class="sgerr">No cargó el QR.<br><button type="button" class="sgmini" id="tvGb" style="margin-top:6px">Reintentar</button></div>')+'<div class="note" style="text-align:center;margin-top:10px">El cliente escanea y manda el mensaje.<br>Al llegar se imprime la hoja blanca sola.<br><b>Ya puedes salir de aquí.</b></div>'+er;
+    o.innerHTML='<div class="tvh"><b>Activa la garantía</b>'+tvPctH(s)+'</div>'+(q?'<div style="max-width:300px;margin:0 auto;background:#fff;border-radius:14px;padding:6px;line-height:0">'+q+'</div>':'<div class="sgerr">No cargó el QR.<br><button type="button" class="sgmini" id="tvGb" style="margin-top:6px">Reintentar</button></div>')+'<div class="note" style="text-align:center;margin-top:10px">El cliente escanea y manda el mensaje.<br>Al llegar se imprime la hoja blanca sola.<br><b>Ya puedes salir de aquí.</b></div>'+er;
     const b=document.getElementById('tvGb');if(b)b.onclick=()=>tvGarListo(s);
     tvGarKick(s);
   }else o.innerHTML='<div class="tvh"><b>Garantía</b><span class="tvsp"></span></div><div class="note" style="margin:-6px 0 6px">Preparando el QR…</div>'+er;
   const re=document.getElementById('tvRe');if(re)re.onclick=()=>tvArmar();
 }
+/* v427: en vez de la ruedita, cuánto lleva el armado de las hojas (estimado: tarda ~2 min) */
+const tvPctN=s=>s.st==='lista'?100:Math.max(1,Math.min(95,Math.round((Date.now()-(s.t0||Date.now()))/1200)));
+function tvPctH(s){if(s.st==='error')return '';setTimeout(tvPctTick,1000);return '<span id="tvPct" style="color:#8a949c;font-size:15px;font-weight:500;margin-left:10px">'+tvPctN(s)+'%</span>'}
+function tvPctTick(){const e=document.getElementById('tvPct');if(!e||!TVS)return;e.textContent=tvPctN(TVS)+'%';if(TVS.st==='armando')setTimeout(tvPctTick,1000)}
 function tvGarKick(s){if(s.gar.run)return;s.gar.run=1;tvGarPoll(s)}
 async function tvGarPoll(s){
   if(TVS!==s||!s.gar||s.gar.ok||s.gar.st!=='qr'||!document.getElementById('tvOk')){if(s.gar)s.gar.run=0;return}
