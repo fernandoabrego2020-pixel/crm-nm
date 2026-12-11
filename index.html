@@ -2327,7 +2327,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v421';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v422';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5322,7 +5322,7 @@ function tvCarga(t){TV.msg=t||'';const e=document.getElementById('tvMsg');if(e)e
 function tvBuild(){
   const b=document.getElementById('tvb');if(!b)return;
   if(TVS&&TVS.view){
-    b.innerHTML='<div class="zz"><div id="tvOk"></div><button type="button" class="sgbtn sec" id="tvNew">Nueva venta</button><div id="tvH" style="margin-top:6px"></div></div>';
+    b.innerHTML='<div class="zz"><div id="tvOk"></div><button type="button" class="sgbtn sec" id="tvNew">Nueva venta</button><div id="tvH" style="margin-top:6px;padding-bottom:90px"></div></div>';
     document.getElementById('tvNew').onclick=()=>{if(TVS){clearTimeout(TVS.tm);TVS=null}tvBuild();tvHist(1);window.scrollTo(0,0)};
     return;
   }
@@ -5334,7 +5334,7 @@ function tvBuild(){
   '</div>'+
   '<p class="zmsg" id="tvMsg" style="font-size:13px;min-height:18px;margin:8px 0 0">'+esc(TV.msg||'')+'</p>'+
   '<div id="tvE"></div><button type="button" class="sgbtn" id="tvGo">Enviar</button>'+
-  '<div id="tvH" style="margin-top:14px"></div></div>';zObs(b);
+  '<div id="tvH" style="margin-top:14px;padding-bottom:90px"></div></div>';zObs(b);
   ['factura','ine','pago','financiera'].forEach(k=>{
     const el=document.getElementById('tvf_'+k);if(!el)return;tvSt(k);
     el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;
@@ -5615,6 +5615,7 @@ async function tvGarAbre(id,suc,b){   // desde «Ventas anteriores»: volver a s
 let TVA={},TVQ={};
 async function tvHist(fresh){
   const h=document.getElementById('tvH');if(!h)return;
+  if(!h.innerHTML.trim())h.innerHTML='<div class="note" style="text-align:center;padding:8px">Cargando ventas anteriores\u2026</div>';   // v422: tarda unos segundos; que se vea que viene
   const r=(await Promise.all([tvSvl(fresh),garCarga(fresh)]))[0];
   const h2=document.getElementById('tvH');if(!h2)return;
   if(!r||!r.ok||!r.rows||!r.rows.length){h2.innerHTML='';return}
