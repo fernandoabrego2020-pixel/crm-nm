@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v410';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v411';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5485,7 +5485,7 @@ async function tvSend(){
     for(const f of TV.f.ine)await add('ine',f);
     for(const f of TV.f.pago)await add('pago',f);
     if(!tvCont())for(const f of TV.f.financiera)await add('financiera',f);
-    const sucV=tvDatos().sucursal,gF=TV.f.factura,gNom=TV.ineNom||TV.v.cliente||'',gMod=TVSIC.sel?tvMod(TVSIC.sel):'';const r=await api('seg_venta_save',{datos:tvDatos(),files:files});
+    const sucV=tvDatos().sucursal,gF=TV.f.factura,gNom=TV.ineNom||TV.v.cliente||'',gMod=TVSIC.sel&&TVSIC.sel.articulos&&TVSIC.sel.articulos[0]?garMod(TVSIC.sel.articulos[0].descripcion):'';const r=await api('seg_venta_save',{datos:tvDatos(),files:files});
     if(r&&r.ok){
       TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.ineN=null;TV.ineF=null;TV.ineSt='';TV.ineHit=0;TV.autoSel=0;TV.pide=0;TV.telV=0;TV.ineG=(TV.ineG||0)+1;TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};TV.amar={};TV.sicH='';if(TVSIC.sel)TVSIC.hechas[tvFol(TVSIC.sel)]=1;TVSIC.sel=null;TV.finOtra=0;TV.showSuc=0;TV.sufac=false;TV.sp=null;
       TVS={id:r.id,suc:sucV,faltan:r.faltan||[],st:'armando',avisos:[],msg:'',tm:0,view:1};
@@ -5508,6 +5508,9 @@ const garOn=suc=>!!(suc&&GAR.on&&GAR.on.indexOf(suc)>=0&&GARWA[suc]);
 const garS=x=>String(x==null?'':x).toUpperCase().replace(/[^A-Z0-9]/g,'');
 const garNom=n=>String(n||'').trim().toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase()).slice(0,60);
 function garVin(t){const u=String(t||'').toUpperCase();const m=/(?:SERIE|NIV|VIN|CHASIS)[^A-Z0-9]{0,12}([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/.exec(u);if(m)return m[1];const c=(u.match(/(?:^|[^A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/g)||[]).map(x=>x.replace(/[^A-Z0-9]/g,'')).filter(x=>/[A-Z]/.test(x)&&/\d/.test(x));return c[0]||''}
+function garMod(desc){   // MOTOCICLETA TRECK ACORAZADA 150 ROJO SERIE: ... -> Treck Acorazada 150 (sin color, ano ni lo que sigue de la serie)
+  const u=String(desc||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\b(?:SERIE|NIV|VIN|MOTOR|CHASIS|COLOR)\b/)[0];
+  return u.replace(/[^A-Z0-9\x2F\- ]/g,' ').split(/\s+/).filter(x=>x&&!/^(MOTOCICLETA|MOTO|MARCA|MODELO|TIPO|ANO|NUEVA|NUEVO)$/.test(x)&&!x.split('\x2F').every(y=>TVCOL.has(y))&&!/^20\d\d$/.test(x)).slice(0,5).map(x=>/^[A-Z]{4,}$/.test(x)?x[0]+x.slice(1).toLowerCase():x).join(' ')}
 const garTxt=g=>'Con este mensaje activo mi garantía'+(g.modelo?', moto '+g.modelo:',')+' número de serie '+g.serie+(g.nombre?' a nombre de '+g.nombre:'');
 let QRP=null;
 function qrLib(){return QRP||(QRP=new Promise((res,rej)=>{if(window.qrcode)return res();const sc=document.createElement('script');sc.src='qr.js?v=1';sc.onload=()=>res();sc.onerror=()=>{QRP=null;rej(new Error('qr'))};document.head.appendChild(sc)}))}
@@ -5516,10 +5519,10 @@ async function tvGarFac(file){   // serie (y modelo, si hace falta) de la factur
   const o={serie:'',modelo:''};if(!file)return o;
   try{
     if(/\.xml$/i.test(file.name||'')){const d=new DOMParser().parseFromString(await file.text(),'text\x2Fxml'),cs=[].slice.call(d.getElementsByTagName('*')).filter(e=>/(^|:)Concepto$/.test(e.nodeName));
-      o.serie=garVin(cs.map(e=>(e.getAttribute('Descripcion')||'')+' '+(e.getAttribute('NoIdentificacion')||'')).join(' '));if(cs[0])o.modelo=tvMod({articulos:[{descripcion:cs[0].getAttribute('Descripcion')||''}]})}
+      o.serie=garVin(cs.map(e=>(e.getAttribute('Descripcion')||'')+' '+(e.getAttribute('NoIdentificacion')||'')).join(' '));if(cs[0])o.modelo=garMod(cs[0].getAttribute('Descripcion'))}
     else{const pdf=/\.pdf$/i.test(file.name||'')||file.type==='application\x2Fpdf';let r=null;
       for(let k=0;k<2&&!(r&&r.ok);k++){try{r=pdf?await api('seg_leer',{pdf:await sgRd2(file),tipo:'factura'}):await api('seg_leer',{img:await shrink(file,2400,.9),tipo:'factura'})}catch(e){r=null}}
-      const d=r&&r.ok&&r.d;if(d){o.serie=garS(d.serie);o.modelo=d.descripcion?tvMod({articulos:[{descripcion:d.descripcion}]}):[d.marca,d.modelo||d.version||''].filter(Boolean).join(' ')}}
+      const d=r&&r.ok&&r.d;if(d){o.serie=garS(d.serie);o.modelo=garMod(d.descripcion||[d.marca,d.modelo||d.version||''].filter(Boolean).join(' '))}}
   }catch(e){}
   return o;
 }
@@ -5560,7 +5563,7 @@ async function tvGarPoll(s){
   if(TVS!==s||!s.gar||s.gar.ok||s.gar.st!=='qr'||!document.getElementById('tvOk')){if(s.gar)s.gar.run=0;return}
   let r=null;try{r=await api('gar_chk',{id:s.id})}catch(e){}
   if(TVS!==s){s.gar.run=0;return}
-  if(r&&r.ok&&r.g&&r.g.ok){s.gar.ok=1;s.gar.run=0;delete GAR.pend[s.id];toast('Garantía activada ✓');tvOkDraw();tvHist(1);return}
+  if(r&&r.ok&&r.g&&r.g.ok){s.gar.ok=1;s.gar.run=0;delete GAR.pend[s.id];toast('Garantía activada ✓',1);tvOkDraw();tvHist(1);return}
   setTimeout(()=>tvGarPoll(s),4000);
 }
 async function tvGarAbre(id,suc,b){   // desde «Ventas anteriores»: volver a sacar el QR de una venta que sigue esperando el mensaje
