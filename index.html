@@ -2328,7 +2328,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v434';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v435';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4165,7 +4165,8 @@ const DSPN={d:{},t:0,p:null};
 (function(){let _d=null;Object.defineProperty(MV,'d',{get:()=>_d,set:v=>{try{if(v&&Array.isArray(v.m))v.m=v.m.filter(m=>!PFHIDE[pfSlug(m.n)])}catch(e){}_d=v;try{dispApply()}catch(e){}},enumerable:true})})();
 function dispApply(){const d=MV.d;if(!d||!d.m)return;invMap();d.m.forEach(m=>{const sl=pfSlug(m.n);if(!m.e0)m.e0=m.e?m.e.slice():null;MSUC.forEach((x,i)=>{const o=DSPN.d[x[0]]&&DSPN.d[x[0]][sl],iv=invSuc(x[0]);
     // v421: si la sucursal ya sube su inventario de SICAR, manda SICAR; una marca a mano solo gana si es más nueva que ese inventario
-    if(o&&!(iv&&iv.t>(+o.u||0))){if(!m.e)m.e=MSUC.map(()=>0);m.e[i]=o.v?1:0}else if(iv){if(!m.e)m.e=MSUC.map(()=>0);m.e[i]=m.inv&&m.inv[x[0]]?1:0}else if(m.e0&&m.e)m.e[i]=m.e0[i]})})}
+    // v435: lo que SICAR dice que hay siempre se marca; lo que SICAR no reconoce se queda como lo marcaron a mano (antes se borraba y salía «No hay motos»)
+    if(iv&&m.inv&&m.inv[x[0]]){if(!m.e)m.e=MSUC.map(()=>0);m.e[i]=1}else if(o){if(!m.e)m.e=MSUC.map(()=>0);m.e[i]=o.v?1:0}else if(m.e0&&m.e)m.e[i]=m.e0[i]})})}
 /* v421: inventario de SICAR (lo sube el programa de cada sucursal con su ventas.json): cuántas hay por sucursal, color y año */
 const INV={d:null,t:0,p:null,k:''};
 const INVCOL=new Set('ROJO ROJA NEGRO NEGRA BLANCO BLANCA AZUL VERDE GRIS AMARILLO AMARILLA NARANJA MARRON CAFE PLATA MORADO MORADA ROSA DORADO DORADA ARENA VINO GUINDA BEIGE TITANIO PERLA MATE CAMUFLAJE CAMO LUJO GLOSSY ORANGE RED BLUE BLACK SILVER GRAY GREY WHITE GREEN TITANIUM OBSIDIAN ARTIC DESERT BROWN'.split(' '));
@@ -4179,7 +4180,13 @@ function invMatch(desc){let t0=invTk(String(desc||'').replace(/\bSERIE\b.*$/i,''
     if(!(al.every(w=>na.indexOf(w)>=0||pr.indexOf(w)>=0)||na.indexOf(al.join(''))>=0))continue;
     if(!nu.every(w=>nn.indexOf(w)>=0)||!nn.every(w=>nu.indexOf(w)>=0))continue;
     c.push({n:m.n,x:n.filter(w=>d.indexOf(w)<0&&!INVRUI.has(w)&&al.join('').indexOf(w)<0).length})}
-  if(!c.length)return null;c.sort((a,b)=>a.x-b.x);const b=c.filter(x=>x.x===c[0].x);return b.length===1?b[0].n:null}
+  if(!c.length)return invMatch2(al,nu);c.sort((a,b)=>a.x-b.x);const b=c.filter(x=>x.x===c[0].x);return b.length===1?b[0].n:null}
+// v435: segundo intento más flexible (nombres de SICAR con claves extra, p. ej. «SNARLER AT5 L PREMIUM BLK NRPV»): mismos números, misma familia y gana la que comparte más palabras
+function invMatch2(al,nu){const pa=(a,b)=>a===b||(a.length>=3&&b.length>=3&&(a.startsWith(b)||b.startsWith(a)));const c=[];
+  for(const m of MV.d.m){const n=invTk(m.n).filter(w=>w!=='CC'),nn=n.filter(w=>!/[A-Z]/.test(w)),na=n.filter(w=>/[A-Z]/.test(w));
+    if(!nu.length||!nu.every(w=>nn.indexOf(w)>=0)||!nn.every(w=>nu.indexOf(w)>=0))continue;if(!na.some(w=>pa(w,al[0])))continue;
+    const sc=al.filter(w=>na.some(v=>pa(v,w))).length,ex=na.filter(v=>!al.some(w=>pa(v,w))).length;c.push({n:m.n,sc:sc,ex:ex})}
+  if(!c.length)return null;c.sort((a,b)=>b.sc-a.sc||a.ex-b.ex);const b=c.filter(x=>x.sc===c[0].sc&&x.ex===c[0].ex);return b.length===1?b[0].n:null}
 // inventario de una sucursal si es reciente (3 días); t = hora en que se generó
 function invSuc(k){const x=INV.d&&INV.d[k];if(!x)return null;const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):?(\d{2})/.exec(x.g||'');const t=m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).getTime():0;return t&&Date.now()-t<3*864e5?{t:t,l:x.l}:null}
 function invMap(){const d=MV.d;if(!d||!d.m||!INV.d)return;const key=INV.t+'|'+d.m.length;if(INV.k===key)return;INV.k=key;d.m.forEach(m=>{m.inv=null});
