@@ -2327,7 +2327,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v425';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v426';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5449,6 +5449,7 @@ function tvBtn(n){
 function tvStep(n,t,sub,body,c){return '<div class="gst '+(c||'')+'"><div class="gn">'+n+'</div><div style="flex:1;min-width:0"><div class="gt">'+t+'</div>'+(sub?'<div class="gs">'+sub+'</div>':'')+(body||'')+'</div></div>'}
 function tvOkDraw(){
   const o=document.getElementById('tvOk');if(!o||!TVS)return;
+  {const qr=!!(TVS.gar&&!TVS.gar.ok);['tvNew','tvH'].forEach(k=>{const e=document.getElementById(k);if(e)e.style.display=qr?'none':''})}   // v426: con el QR en pantalla solo se ve el QR
   if(TVS.gar&&!TVS.gar.ok){tvGarDraw(o,TVS);return}   // v410: sin el mensaje de garant\u00eda no hay hojas ni descarga
   const s=TVS,kw=tvKw(s.faltan),bx='☐ ';
   o.innerHTML='<div class="tvh"><b>Descarga e imprime</b>'+(s.st==='armando'?'<span class="tvsp"></span>':'')+'</div>'+
@@ -5498,7 +5499,7 @@ async function tvPoll(){
   if(!TVS||!document.getElementById('tvOk'))return;
   let r=null;try{r=await api('seg_venta_estado',{id:TVS.id})}catch(e){}
   if(!TVS)return;
-  if(r&&r.ok&&r.st==='lista'){TVS.st='lista';TVS.avisos=r.avisos||[];TVS.autoP=1;tvOkDraw();tvHist(1);return}
+  if(r&&r.ok&&r.st==='lista'){TVS.st='lista';TVS.avisos=r.avisos||[];TVS.autoP=TVS.gar?0:1;tvOkDraw();tvHist(1);return}
   if(r&&r.ok&&r.st==='error'){TVS.st='error';TVS.msg=r.msg||'';tvOkDraw();tvHist(1);return}
   tvPollGo();
 }
@@ -5589,7 +5590,7 @@ function tvGarDraw(o,s){
     document.getElementById('tvGb').onclick=()=>tvGarListo(s);
   }else if(g.st==='qr'){
     let q='';try{q=qrSvg('https:\x2F\x2Fwa.me/'+GARWA[s.suc]+'?text='+encodeURIComponent(garTxt(g)))}catch(e){}
-    o.innerHTML='<div class="tvh"><b>Activa la garantía</b><span class="tvsp"></span></div>'+(q?'<div style="max-width:300px;margin:0 auto;background:#fff;border-radius:14px;padding:6px;line-height:0">'+q+'</div>':'<div class="sgerr">No cargó el QR.<br><button type="button" class="sgmini" id="tvGb" style="margin-top:6px">Reintentar</button></div>')+'<div class="note" style="text-align:center;margin-top:10px">El cliente escanea y manda el mensaje.<br>Al llegar se imprimen tus hojas.</div>'+er;
+    o.innerHTML='<div class="tvh"><b>Activa la garantía</b><span class="tvsp"></span></div>'+(q?'<div style="max-width:300px;margin:0 auto;background:#fff;border-radius:14px;padding:6px;line-height:0">'+q+'</div>':'<div class="sgerr">No cargó el QR.<br><button type="button" class="sgmini" id="tvGb" style="margin-top:6px">Reintentar</button></div>')+'<div class="note" style="text-align:center;margin-top:10px">El cliente escanea y manda el mensaje.<br>Al llegar se imprime la hoja blanca sola.<br><b>Ya puedes salir de aquí.</b></div>'+er;
     const b=document.getElementById('tvGb');if(b)b.onclick=()=>tvGarListo(s);
     tvGarKick(s);
   }else o.innerHTML='<div class="tvh"><b>Garantía</b><span class="tvsp"></span></div><div class="note" style="margin:-6px 0 6px">Preparando el QR…</div>'+er;
@@ -5600,7 +5601,7 @@ async function tvGarPoll(s){
   if(TVS!==s||!s.gar||s.gar.ok||s.gar.st!=='qr'||!document.getElementById('tvOk')){if(s.gar)s.gar.run=0;return}
   let r=null;try{r=await api('gar_chk',{id:s.id})}catch(e){}
   if(TVS!==s){s.gar.run=0;return}
-  if(r&&r.ok&&r.g&&r.g.ok){s.gar.ok=1;s.gar.run=0;delete GAR.pend[s.id];toast('Garantía activada ✓',1);tvOkDraw();tvHist(1);return}
+  if(r&&r.ok&&r.g&&r.g.ok){s.gar.ok=1;s.gar.run=0;s.autoP=0;delete GAR.pend[s.id];toast('Garantía activada ✓',1);tvOkDraw();tvHist(1);return}
   setTimeout(()=>tvGarPoll(s),4000);
 }
 async function tvGarAbre(id,suc,b){   // desde «Ventas anteriores»: volver a sacar el QR de una venta que sigue esperando el mensaje
