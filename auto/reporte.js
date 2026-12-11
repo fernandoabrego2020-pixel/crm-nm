@@ -65,6 +65,21 @@ async function alDia(suc, rep) {
   const hoyN = M.nombreRep(NOMBRES[suc]); await subir(suc, hoyN, r.u8); console.log(`${suc}: Repventas al día → ${hoyN}`);
 }
 
+// v34: precios de Info del CRM, para detectar la moto financiada a la que le falta la nota de crédito en SICAR (null = no se pudieron traer)
+let PRECIOS;
+async function precios() {
+  if (PRECIOS !== undefined) return PRECIOS;
+  try { const r = await api("nc_precios", {}); PRECIOS = r && r.m && r.m.length ? r.m : null; } catch (e) { PRECIOS = null; console.log(`sin precios del CRM (${e && e.message || e}): solo se detectan notas por vale`); }
+  return PRECIOS;
+}
+// la lista de notas de crédito que faltan se recalcula completa en cada corte (si ya la metieron en SICAR, sale sola de la lista)
+async function avisarNc(suc, corte, r) {
+  if (!r || !Array.isArray(r.ncf)) return;
+  console.log(`${suc}: ${r.ncf.length ? "faltan " + r.ncf.length + " notas de crédito en SICAR → " + r.ncf.map((x) => `${x.folio} ${x.art} $${x.monto} (${x.tipo})`).join(" · ") : "ninguna nota de crédito pendiente en SICAR"}`);
+  if (PRUEBA) return;
+  try { await api("nc_set", { suc, lista: r.ncf, corte }); } catch (e) { console.log(`${suc}: no se guardó el aviso de notas de crédito (${e && e.message || e})`); }
+}
+
 async function unaSucursal(suc) {
   const c = await api("sicar_auto", { suc, prueba: PRUEBA ? 1 : 0 });
   if (!c || c.nada) return console.log(`${suc}: sin cortes de SICAR`);
@@ -74,7 +89,9 @@ async function unaSucursal(suc) {
   if (!c.ven) return console.log(`${suc}: el corte ${c.corte} no trae «Utilidades por ventas» todavía`);
   const rep = await bajarRep(suc); if (!rep) throw new Error(`${suc}: no hay Repventas en el CRM`);
   const ven = await bajarSicar(suc, c.ven), ing = await bajarSicar(suc, c.ing);
-  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc]);
+  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc], await precios());
+  await avisarNc(suc, c.corte, r);
+  if (r.ncAplicadas) console.log(`${suc}: ${r.ncAplicadas} ventas nuevas con la nota de crédito aplicada sola`);
   const marcar = async () => { if (!PRUEBA) await api("sicar_hecho", { suc, corte: c.corte }); };
   if (r.error) { console.log(`${suc}: no se armó (${r.error})`); await marcar(); process.exitCode = 1; return; }
   if (r.nada) {

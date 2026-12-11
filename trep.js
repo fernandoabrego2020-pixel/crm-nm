@@ -667,9 +667,75 @@ function leerBase(XLSX, buf) {
     cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial, ultimos, factPre, publico, sucursal: sucursalDe((moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0]) || sucursalDe(hv.nombre + " " + hp.nombre) };   // la columna SUC manda; las hojas a veces vienen copiadas de otra sucursal
 }
 
+/* ---------------- nota de crédito que falta en SICAR (v34) ----------------
+ * La factura de una moto financiada sale más alta que su precio; la diferencia es una nota de crédito.
+ * Si el vendedor no la mete en SICAR, la venta se infla. Dos señales, en este orden:
+ *  «vale»   = parte del ticket se pagó con vale (VA) y ese cliente no tiene documento de nota de crédito → monto exacto;
+ *  «precio» = moto financiada, sin vale ni nota, facturada arriba del precio de Info del CRM → factura − precio. */
+const NC_COLORES = new Set("ROJO ROJA NEGRO NEGRA BLANCO BLANCA AZUL VERDE GRIS AMARILLO AMARILLA NARANJA MARRON CAFE PLATA MORADO MORADA ROSA DORADO DORADA ARENA VINO GUINDA BEIGE TITANIO PERLA MATE CAMUFLAJE CAMO".split(" "));
+const NC_RUIDO = new Set("MOTOCICLETA MOTONETA MOTO MOTOS CUATRIMOTO TRECK TRECKMOTORS WINMEX LIFAN SEGWAY AODES CC MODELO NUEVA NUEVO UNIDAD MARCA COLOR ANO".split(" "));
+const NC_MIN = 1000, NC_MAX = 0.3, NC_VALE_MAX = 0.5, NC_DIAS = 45;
+const ncToks = (s) => (String(s || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Z]+|\d+/g) || []);
+// moto como la escribe SICAR → modelo de Info del CRM. lista = [{ n, p }]. Todas las palabras y números del modelo deben coincidir; el color no cuenta.
+function precioDe(lista, desc) {
+  const d = ncToks(String(desc || "").replace(/\bSERIE\b.*$/i, "")).filter((w) => !NC_COLORES.has(w) && !NC_RUIDO.has(w) && !/^20[2-3]\d$/.test(w));
+  const al = d.filter((w) => /[A-Z]/.test(w)), nu = d.filter((w) => !/[A-Z]/.test(w));
+  if (!al.length) return null;
+  const c = [];
+  for (const m of lista || []) {
+    if (!m || !(m.p > 0)) continue;
+    const n = ncToks(m.n).filter((w) => w !== "CC"), nn = n.filter((w) => !/[A-Z]/.test(w));
+    const na = n.filter((w) => /[A-Z]/.test(w)), pares = na.slice(1).map((w, i) => na[i] + w);   // «TIGER CAT» = «TigerCat»
+    if (!(al.every((w) => na.includes(w) || pares.includes(w)) || na.includes(al.join("")))) continue;
+    if (!nu.every((w) => nn.includes(w)) || !nn.every((w) => nu.includes(w))) continue;
+    c.push({ n: m.n, p: m.p, extra: n.filter((w) => !d.includes(w) && !NC_RUIDO.has(w) && !al.join("").includes(w)).length });
+  }
+  if (!c.length) return null;
+  c.sort((a, b) => a.extra - b.extra);
+  const mejores = c.filter((x) => x.extra === c[0].extra);
+  return mejores.every((x) => x.p === mejores[0].p) ? { n: mejores[0].n, p: mejores[0].p } : null;   // dos modelos igual de parecidos con precio distinto: no se adivina
+}
+// tk = { bruto, art } de un ticket de moto SIN nota de crédito ligada; pg = sus pagos de «Utilidades por Ingresos»; conDoc = ese cliente tiene alguna nota de crédito en SICAR
+function faltaNC(tk, pg, conDoc, precios) {
+  if (!pg || !pg.length || conDoc || !(tk.bruto > 0)) return null;
+  const suma = (fp) => pg.filter((x) => x.fp === fp && x.monto > 0.5).reduce((s, x) => s + x.monto, 0);
+  const va = suma("VA");
+  if (va > 0.5) return va <= tk.bruto * NC_VALE_MAX ? { tipo: "vale", monto: Math.round(va * 100) / 100 } : null;   // vale por casi todo el ticket = refacturación o traspaso, no descuento
+  if (!(suma("CH") > 0.5 || suma("TR") >= tk.bruto * 0.5)) return null;   // de contado o con tarjeta: lo cobrado es lo cobrado
+  const m = precioDe(precios, tk.art); if (!m) return null;
+  const falta = Math.round(tk.bruto - m.p);
+  return falta >= NC_MIN && falta <= tk.bruto * NC_MAX ? { tipo: "precio", monto: falta, precio: m.p, modelo: m.n } : null;
+}
+const ncCli = (x) => String(x ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+// ¿el cliente del ticket tiene alguna nota de crédito viva en SICAR? (misma ventana que NM.ligarNC)
+function ncConDoc(ncs, t) {
+  const k = ncCli(t.cliente);
+  return ncs.some((n) => !n.cancelada && ncCli(n.cliente) === k && n.fecha >= t.fecha.getTime() - 7 * MS && n.fecha <= t.fecha.getTime() + 90 * MS);
+}
+// Foto del momento: motos de los últimos 45 días a las que hoy les falta la nota de crédito en SICAR. Se recalcula con cada corte (si ya la metieron, sale de la lista).
+function ncFaltantes(df, ing, precios, hoy) {
+  if (!ing) return [];
+  const tk = df.filter((r) => r.doc === "Tickets"), ncs = df.filter((r) => r.doc === "Notas de Crédito");
+  const fin = hoy || tk.reduce((m, t) => (t.fecha > m ? t.fecha : m), new Date(0)), desde = fin.getTime() - NC_DIAS * MS, out = [];
+  for (const t of tk) {
+    if (t.fecha < desde || t.clase !== R.VENTA || t.nc_aplicada > 0.5 || !(t.venta >= 12000 || (+t.costo || 0) >= 4500)) continue;
+    const it = (t.items || []).filter((x) => x.desc).reduce((m, x) => (!m || x.venta > m.venta ? x : m), null);
+    const fa = faltaNC({ bruto: t.venta, art: it ? it.desc : "" }, ing.get(String(t.folio).trim()), ncConDoc(ncs, t), precios);
+    if (fa) out.push({ folio: Number(t.folio), fecha: NM.fmtDia(t.fecha), art: it ? String(it.desc).trim().slice(0, 40) : "", monto: Math.round(fa.monto), tipo: fa.tipo });
+  }
+  return out.sort((a, b) => a.folio - b.folio);
+}
+// Con nota de crédito, pagos + nota no pueden pasar de la factura: lo que sobre se le quita a la financiera (pagó menos de lo que dice el ticket). Map pago → monto neto.
+function finNetos(o, nc) {
+  const m = new Map(); if (!o.pagosSicar || !(nc > 0.5)) return m;
+  let sobra = o.pagosSicar.reduce((s, x) => s + x.monto, 0) + nc - o.bruto;
+  for (const x of o.pagosSicar.filter((y) => y.fin).sort((a, b) => b.monto - a.monto)) { if (sobra <= 0.5) break; const q = Math.min(sobra, x.monto); m.set(x, Math.round((x.monto - q) * 100) / 100); sobra -= q; }
+  return m;
+}
+
 /* ---------------- tickets nuevos de SICAR ---------------- */
 // df = NM.leerUtilidad(...).df con NM.ligarNC(df) ya aplicado
-function nuevos(df, base, ing) {
+function nuevos(df, base, ing, precios) {
   const dia = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const ncs = df.filter((r) => r.doc === "Notas de Crédito");
   const tk = df.filter((r) => r.doc === "Tickets" && Number(r.folio) > base.maxFolio).sort((a, b) => Number(a.folio) - Number(b.folio));
@@ -709,6 +775,11 @@ function nuevos(df, base, ing) {
         o.preguntas = o.preguntas.filter((q) => q !== "pago");
         if (o.pagosSicar.some((x) => x.fin)) o.preguntas.push("fin");
       }
+    }
+    // v34: nota de crédito que no está en SICAR: se aplica sola para que la venta no salga inflada
+    if (o.cat === "MOTO" && !(ncV > 0.5) && o.pagosSicar) {
+      const fa = faltaNC({ bruto: t.venta, art: o.art }, pg, ncConDoc(ncs, t), precios);
+      if (fa) { o.ncFalta = fa; o.nc = fa.monto; o.venta = red(t.venta - fa.monto); }
     }
     out.push(o);
   }
@@ -822,7 +893,8 @@ function renglones(base, o, r) {
     const finEtq = r.fin ? (r.finId && norm(r.fin) !== norm(base.fpEtq.TR) ? r.fin + " ID " + String(r.finId).trim() : r.fin) : base.fpEtq.TR;
     const conFin = o.pagosSicar.some((x) => x.fin) && r.fin && norm(r.fin) !== norm(base.fpEtq.TR);
     const propios = o.pagosSicar.filter((x) => !x.fin).map((x) => { const tp = base.fpEtq[x.fp] || x.fp; return fila(x.monto, tp, conFin && base.anticipo ? base.anticipo : con(tp), base.operacion, o.bruto); });
-    const fins = o.pagosSicar.filter((x) => x.fin).map((x) => fila(x.monto, finEtq, con(finEtq), base.operacion, o.bruto));
+    const neto = finNetos(o, nc);   // v34
+    const fins = o.pagosSicar.filter((x) => x.fin).map((x) => fila(neto.has(x) ? neto.get(x) : x.monto, finEtq, con(finEtq), base.operacion, o.bruto));
     const ncs = nc > 0.5 ? [fila(nc, base.nc, con(base.nc), base.operacion, o.bruto)] : [];
     return { v, p: propios.concat(ncs, fins) };
   }
@@ -1234,22 +1306,23 @@ function hojaCon(XLSX, u8, re) {
   for (const n of wb.SheetNames) { const r = N.hoja2d(XLSX, wb.Sheets[n]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase(); if (re.test(arriba)) return r; }
   return null;
 }
-async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc) {
+async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios) {
   const N = root.NM, b = leerBase(XLSX, rep), mia = sucursalDe(nombreSuc);
   if (b.sucursal && mia && b.sucursal !== mia) return { error: "El Repventas es de otra sucursal (" + b.sucursal + ")." };
   const rv = hojaCon(XLSX, ven, /UTILIDADES POR VENTAS/); if (!rv) return { error: "El archivo de ventas no es «Utilidades por ventas»." };
   const { df } = N.leerUtilidad(rv); N.ligarNC(df);
   const ri = ing ? hojaCon(XLSX, ing, /UTILIDADES POR INGRESOS/) : null, mi = ri ? N.leerIngresos(ri) : null;
   const mal = revisarUtilidad(df, b); if (mal) return { error: mal };
-  const movs = nuevos(df, b, mi); if (!movs.length) return { nada: true, maxFolio: b.maxFolio };
+  const ncf = mi && precios ? ncFaltantes(df, mi, precios) : null;   // v34: null = no se pudo calcular (sin ingresos o sin precios)
+  const movs = nuevos(df, b, mi, precios); if (!movs.length) return { nada: true, maxFolio: b.maxFolio, ncf };
   const resp = respInicial(b, movs);
   const faltan = movs.filter((o) => o.preguntas.length).map((o) => ({ folio: o.folio, cat: o.cat, f: faltanDe(b, o, resp[o.id]) })).filter((x) => x.f.length);
   const u8 = await escribir(JSZip, rep, b, movs, resp);
-  return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio };
+  return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio, ncf, ncAplicadas: movs.filter((o) => o.ncFalta).length };
 }
 
 root.TREPM = { hoyMx, diaDe, nombreRep, diaMaestro, nombreMaestro, adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
-  respInicial, faltanDe, nombreSalida, hojaCon, autoArmar };
+  respInicial, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, finNetos };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -1321,6 +1394,8 @@ const CSS = `
 .trp .tg th:first-child,.trp .tg td:first-child{position:sticky;left:0;z-index:1;background:var(--trp-card)}.trp .tg th:first-child{z-index:3;background:var(--trp-soft)}
 .trp .tg input{height:38px;border:1.5px solid var(--trp-ln);border-radius:8px;padding:0 8px;font:inherit;font-size:16px;background:var(--trp-card);color:inherit;box-sizing:border-box}
 .trp .tg input.falta{background:#fff6dc;border-color:#f0c36a}
+.trp .ncf{align-self:center;text-align:center}.trp .ncf .lnk{color:#c2372b}.trp .ncf .ncl{font-size:13px;color:var(--trp-mu);line-height:1.8;font-variant-numeric:tabular-nums}.trp .ncf .ncl b{font-weight:600;color:var(--trp-tx)}
+.trp .tg .ncn{display:block;color:#c2372b;font-size:11px;white-space:nowrap;padding:2px 2px 0}
 .trp .tg .pl1{display:flex;gap:4px;align-items:center;margin-bottom:4px}.trp .tg .fxp{color:var(--trp-mu);white-space:nowrap;padding:4px 2px}
 .trp .tg .mas,.trp .tg .x{border:0;background:none;color:var(--trp-ac);font:inherit;font-size:13px;font-weight:600;padding:2px 4px;cursor:pointer}.trp .tg .x{color:var(--trp-mu);font-size:18px}`;
 
@@ -1340,13 +1415,22 @@ const aB64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s
 const deB64 = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 const bonito = (t) => { const s = String(t).trim(); return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
 
+// ---- v34: aviso «Faltan N notas de crédito en SICAR». grupos = [{ nombre?, l: [{ folio, fecha, art, monto }] }]; tocar el aviso enseña cuáles ----
+function ncAviso(grupos, abierto, alTocar) {
+  const gs = (grupos || []).filter((g) => g && g.l && g.l.length), n = gs.reduce((s, g) => s + g.l.length, 0); if (!n) return null;
+  const dia = (f) => { const d = root.TREPM.diaDe(f); return d ? fechaCorta(d) : ""; };
+  return h("div", { class: "ncf" },
+    h("button", { class: "lnk", type: "button", "aria-expanded": abierto ? "true" : "false", onclick: alTocar }, n === 1 ? "Falta 1 nota de crédito en SICAR" : `Faltan ${n} notas de crédito en SICAR`),
+    abierto ? h("div", { class: "ncl" }, gs.map((g) => [g.nombre ? h("div", {}, h("b", {}, g.nombre)) : null, g.l.map((x) => h("div", {}, [x.folio, dia(x.fecha), bonito(x.art || ""), dinero(x.monto)].filter(Boolean).join(" · ")))])) : null);
+}
+
 // ---- copia de los archivos en el aparato (IndexedDB), compartida por Tramitar reporte y Juntar archivos ----
 const cacheDb = () => new Promise((ok, no) => { try { const q = indexedDB.open("trp_juntar", 1); q.onupgradeneeded = () => q.result.createObjectStore("arch"); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } });
 const cacheGet = async (k) => { try { const d = await cacheDb(); return await new Promise((ok) => { const q = d.transaction("arch").objectStore("arch").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e) { return null; } };
 const cachePut = async (k, v) => { try { const d = await cacheDb(); await new Promise((ok) => { const t = d.transaction("arch", "readwrite"); t.objectStore("arch").put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch (e) { /* sin copia local */ } };
 
 // v31: a veces una llamada al CRM se queda colgada sin contestar. Las de solo lectura se repiten solas a los 8 s (25 s si es un archivo grande) y gana la primera que conteste.
-const LEE = /^(trep_info|trep_bajar|sicar_auto|sicar_bajar|jun_estado)$/;
+const LEE = /^(trep_info|trep_bajar|sicar_auto|sicar_bajar|jun_estado|nc_get|motos)$/;
 function conRepuesto(api) {
   if (api._rep) return api;
   const f = (op, p) => {
@@ -1480,9 +1564,20 @@ function montar(el, cfg) {
     if (!S.df && !S.ing && S.paso === "inicio") S.corteFalla = !listo;
     S.cargandoCorte = false; pintar();
   }
-  function empezar() {
+  // v34: precios de Info (para ver a qué moto le falta la nota de crédito) y la lista de las que faltan
+  function traerNc() {
+    if (!S.precios) S.preciosP = cfg.api("motos").then((r) => { if (r && r.m && r.m.length) S.precios = r.m.filter((x) => x && x.p > 0).map((x) => ({ n: String(x.n), p: Number(x.p) })); }).catch(() => { /* sin precios: solo se detectan los vales */ });
+    cfg.api("nc_get", {}).then((r) => { if (r && r.ok && r.nc) { S.ncf = (r.nc[suc] && r.nc[suc].l) || []; if (S.paso !== "tabla") pintar(); } }).catch(() => { /* sin aviso */ });
+  }
+  async function guardarNcf() {   // la lista se recalcula completa con el Utilidad que se acaba de usar; uno viejo no pisa la del corte de hoy
+    if (!S.df || !S.ing || !S.precios || !S.dfFecha || S.dfFecha.getTime() < M.hoyMx().getTime() - 3 * 86400000) return;
+    const l = M.ncFaltantes(S.df, S.ing, S.precios);
+    try { const r = await cfg.api("nc_set", { suc, lista: l, corte: "CRM" }); if (r && r.ok) { S.ncf = l; pintar(); } } catch (e) { /* se actualiza en el siguiente corte */ }
+  }
+  async function empezar() {
     const mal = M.revisarUtilidad(S.df, S.base); if (mal) { S.err = mal; S.df = null; return pintar(); }
-    S.movs = M.nuevos(S.df, S.base, S.ing); if (S.ordenes.length) M.ligarOrdenes(S.movs, S.ordenes); S.i = 0;
+    if (!S.precios && S.preciosP) { S.ocupado = "Cargando…"; pintar(); await Promise.race([S.preciosP, new Promise((ok) => setTimeout(ok, 6000))]); S.ocupado = false; }
+    S.movs = M.nuevos(S.df, S.base, S.ing, S.precios); if (S.ordenes.length) M.ligarOrdenes(S.movs, S.ordenes); S.i = 0;
     // Tabla: solo se llena lo seguro (SICAR y un artículo con el mismo precio y costo). Lo demás queda vacío y en amarillo.
     S.resp = M.respInicial(S.base, S.movs);
     S.cola = S.movs.filter((o) => o.preguntas.length);
@@ -1498,6 +1593,7 @@ function montar(el, cfg) {
       await usarRep(out, nombre, "generado"); S.repSubido = u; S.verRep = (S.verRep || 0) + 1;
       await guardarSalida();
     });
+    guardarNcf();
   }
   async function guardarSalida() {
     S.guardado = false;
@@ -1545,6 +1641,7 @@ function montar(el, cfg) {
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…")
         : S.cargandoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Trayendo corte de SICAR…")
         : S.corteFalla && !S.df ? h("button", { class: "lnk", type: "button", style: "color:#c2372b;align-self:center", onclick: () => cargarCorte() }, "No se pudo traer el corte de SICAR · Reintentar") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      S.ocupado ? null : ncAviso([{ l: S.ncf }], S.ncVer, () => { S.ncVer = !S.ncVer; pintar(); }),
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", disabled: !(S.base && S.df) || !!S.ocupado, onclick: empezar }, "Generar")];
   };
   // ---- tabla tipo Excel: un renglón por ticket; se escribe o se elige de la lista ----
@@ -1591,16 +1688,25 @@ function montar(el, cfg) {
           const quitar = i ? h("button", { type: "button", class: "x", "aria-label": "Quitar pago", onclick: () => { r.pagos.splice(i, 1); pintaPagos(); revisar(); } }, "×") : null;
           return h("div", { class: "pl1" }, t, m, quitar); }),
         h("button", { type: "button", class: "mas", onclick: () => { r.pagos.push({ tipo: "", monto: "" }); pintaPagos(); } }, "+ pago")); };
+      // v34: con nota de crédito, la financiera se enseña ya neta (pagos + nota = factura)
+      const fijos = h("div", { style: "display:contents" }), ncNum = () => (lleno(r.nc) && Number.isFinite(+r.nc) ? +r.nc : 0);
+      const pintaFijos = () => { if (!o.pagosSicar) return; const neto = M.finNetos(o, ncNum());
+        fijos.replaceChildren(...o.pagosSicar.map((x) => h("div", { class: "pl1 fxp" }, (x.fin ? "Financiera" : bonito(b.fpEtq[x.fp] || x.fp)) + " " + dinero(neto.has(x) ? neto.get(x) : x.monto)))); };
+      let ncInp = null, venta = null;
       if (o.pagosSicar) {   // pagos que vienen de SICAR: fijos; si hubo financiera, se escribe cuál y su ID
-        pg.append(...o.pagosSicar.map((x) => h("div", { class: "pl1 fxp" }, (x.fin ? "Financiera" : bonito(b.fpEtq[x.fp] || x.fp)) + " " + dinero(x.monto))));
+        pintaFijos(); pg.append(fijos);
         if (o.preguntas.includes("fin")) {
           const idc = caja(o, "finId", { inputmode: "numeric", placeholder: "ID", style: "width:110px" }, (v) => { r.finId = v.replace(/\D/g, ""); });
-          pg.append(h("div", { class: "pl1" }, caja(o, "fin", { list: "trp-f", placeholder: "Financiera", style: "width:130px" }), idc));
+          // si la «financiera» resultó ser transferencia del cliente, la nota calculada por precio ya no aplica (vuelve si se elige una financiera)
+          const alFin = (v) => { if (!o.ncFalta || o.ncFalta.tipo !== "precio" || r.ncTocada || o.pagosSicar.some((x) => x.fp === "CH")) return;
+            r.nc = v && M.norm(v) === M.norm(b.fpEtq.TR) ? "" : o.ncFalta.monto; if (ncInp) ncInp.value = r.nc; if (venta) venta.textContent = dinero(netaDe(o)); pintaFijos(); };
+          pg.append(h("div", { class: "pl1" }, caja(o, "fin", { list: "trp-f", placeholder: "Financiera", style: "width:130px" }, alFin), idc));
         }
       } else if (cobra(o)) pintaPagos();
-      const venta = h("td", { class: "fx" }, dinero(netaDe(o)));
-      const nc = cobra(o) ? td(h("input", { type: "number", inputmode: "decimal", value: r.nc, placeholder: "0", "aria-label": "Nota de crédito folio " + o.folio, style: "width:84px",
-        oninput: (e) => { r.nc = e.target.value; venta.textContent = dinero(netaDe(o)); const p0 = (r.pagos || [])[0]; if (p0 && !p0.editado && r.pagos.length === 1) { p0.monto = netaDe(o); pintaPagos(); } } })) : fijo("");
+      venta = h("td", { class: "fx" }, dinero(netaDe(o)));
+      ncInp = cobra(o) ? h("input", { type: "number", inputmode: "decimal", value: r.nc, placeholder: "0", "aria-label": "Nota de crédito folio " + o.folio, style: "width:84px",
+        oninput: (e) => { r.nc = e.target.value; r.ncTocada = true; venta.textContent = dinero(netaDe(o)); pintaFijos(); const p0 = (r.pagos || [])[0]; if (p0 && !p0.editado && r.pagos.length === 1) { p0.monto = netaDe(o); pintaPagos(); } } }) : null;
+      const nc = ncInp ? td(ncInp, o.ncFalta ? h("small", { class: "ncn" }, "Falta en SICAR") : null) : fijo("");
       return h("tr", {},
         fijo(h("b", {}, String(o.folio)), h("small", {}, fechaCorta(o.fecha))), venta,
         cobra(o) && o.cat !== "GESTORIA" ? td(caja(o, "cliente", { placeholder: "Cliente", style: "width:190px" })) : fijo(bonito(o.cliente || "")),
@@ -1621,6 +1727,7 @@ function montar(el, cfg) {
         h("span", {}, "Repventas " + fechaCorta(S.salida.fecha)), h("span", { class: "dl", "aria-hidden": "true" }, "↓")) : null,
     !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:120px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
     !S.ocupado && S.salida && !S.guardado ? h("button", { class: "lnk", type: "button", style: "color:#c2372b", onclick: () => trabajar("Guardando…", guardarSalida) }, "No se guardó · Reintentar") : null,
+    S.ocupado ? null : ncAviso([{ l: S.ncf }], S.ncVer, () => { S.ncVer = !S.ncVer; pintar(); }),
     S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
     h("button", { class: "lnk", type: "button", onclick: () => { Object.assign(S, { paso: "inicio", df: null, ing: null, dfAuto: null, ingAuto: null, ordenes: [], movs: [], err: "", msg: "", salida: null }); arranque(); } }, "Otro reporte")];
 
@@ -1646,6 +1753,7 @@ function montar(el, cfg) {
     } catch (e) { /* si no hay, se sube con el botón 1 */ }
     finally { S.trayendo = false; pintar(); cargarCorte(); }
   }
+  traerNc();
   arranque();
   return { estado: () => S, subirRep: elegirRep, subirSicar: elegirSicar };
 }
@@ -1830,6 +1938,7 @@ function juntar(el, cfg) {
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => { fM.value = ""; fM.click(); } }, S.maestro ? "Cambiar" : "Subir")), fM,
       h("div", { class: "ls", style: "padding:2px 12px" }, filas), fR,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : estado(), S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
+      S.ocupado ? null : ncAviso(Object.keys(SUCS).map((k) => ({ nombre: SUCS[k], l: S.ncf && S.ncf[k] && S.ncf[k].l })), S.ncVer, () => { S.ncVer = !S.ncVer; pintar(); }),
       h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:40px", disabled: !(listoM && hay) || !!S.ocupado, onclick: hacer }, "Juntar")];
   };
   P.fin = () => {
@@ -1857,6 +1966,7 @@ function juntar(el, cfg) {
     for (const k of claves) traer(k, info ? (info[k] || null) : undefined);   // sin trep_info: se baja todo, también en segundo plano
     pintar();
     cfg.api("trep_info", { sucs: Object.keys(SUCS).map((k) => k + "_inc") }).then((r2) => { if (r2 && r2.ok && r2.info) { S.incs = r2.info; pintar(); } }).catch(() => { /* sin dato de incompletos */ });
+    if (!cfg.auto) cfg.api("nc_get", { todas: 1 }).then((r3) => { if (r3 && r3.ok && r3.nc) { S.ncf = r3.nc; pintar(); } }).catch(() => { /* sin aviso */ });   // v34
     if (cfg.auto) automatico();
   }
   // modo automático (tarea diaria): espera a que todo esté cargado, junta, guarda el maestro y el Ejecutivo, y avisa el resultado
