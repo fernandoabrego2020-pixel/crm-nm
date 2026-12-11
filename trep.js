@@ -1443,7 +1443,7 @@ function ncAviso(grupos, abierto, alTocar) {
   const dia = (f) => { const d = root.TREPM.diaDe(f); return d ? fechaCorta(d) : ""; };
   return h("div", { class: "ncf" },
     h("button", { class: "lnk", type: "button", "aria-expanded": abierto ? "true" : "false", onclick: alTocar }, n === 1 ? "Falta 1 nota de crédito en SICAR" : `Faltan ${n} notas de crédito en SICAR`),
-    abierto ? h("div", { class: "ncl" }, gs.map((g) => [g.nombre ? h("div", {}, h("b", {}, g.nombre)) : null, g.l.map((x) => h("div", {}, [x.folio, dia(x.fecha), bonito(x.art || ""), dinero(x.monto)].filter(Boolean).join(" · ")))])) : null);
+    abierto ? h("div", { class: "ncl" }, gs.flatMap((g) => [g.nombre ? h("div", {}, h("b", {}, g.nombre)) : null].concat(g.l.map((x) => h("div", {}, [x.folio, dia(x.fecha), bonito(x.art || ""), dinero(x.monto)].filter(Boolean).join(" · ")))))) : null);
 }
 
 // ---- copia de los archivos en el aparato (IndexedDB), compartida por Tramitar reporte y Juntar archivos ----
