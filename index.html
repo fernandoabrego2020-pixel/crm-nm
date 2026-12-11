@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v393';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v394';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5051,7 +5051,7 @@ async function tvSicCargar(){
     // con los folios que este cel ya sabía tramitados se elige la factura al momento; la lista fresca (lenta) llega después y corrige
     let ch=null,auto=null;try{ch=JSON.parse(lget('crm-tvh')||'null')}catch(e){}
     if(ch&&ch.suc===suc&&Array.isArray(ch.f)){TVSIC.busca=0;TVSIC.hechas={};ch.f.forEach(k=>{TVSIC.hechas[k]=1});
-      if(!TV.f.factura&&!TVSIC.sel){auto=TVSIC.l.find(x=>!TVSIC.hechas[tvFol(x)])||null;if(auto)await tvSicUsar(auto)}}
+      }
     tvSicPinta();
     const h=await hp;TVSIC.busca=0;if(!h){tvSicPinta();return}
     TVSIC.hechas={};const hr=(h&&h.rows)||[];hr.forEach(x=>{if(x.sicar)TVSIC.hechas[String(x.sicar).split('|')[0]]=1});
@@ -5062,9 +5062,8 @@ async function tvSicCargar(){
     lset('crm-tvh',JSON.stringify({suc:suc,f:Object.keys(TVSIC.hechas).slice(0,400)}));
     // la que se eligió sola resultó ya tramitada (desde otro cel): pasa a la siguiente
     if(auto&&TVSIC.sel===auto&&TVSIC.hechas[tvFol(auto)]&&!TV.busy&&!TVS){TVSIC.sel=null;TV.f.factura=null}
-    if(!TV.f.factura&&!TVSIC.sel){const v=TVSIC.l.find(x=>!TVSIC.hechas[tvFol(x)]);if(v){await tvSicUsar(v);return}}
     tvSicPinta();
-  }finally{TVSIC.cargando=0;if(TV.msg==='Cargando facturas…')tvCarga('')}
+  }finally{TVSIC.cargando=0;if(TV.msg==='Cargando facturas…')tvCarga('');if(!tvIneBusca())tvPide()}
 }
 function tvSicPinta(){   // v370: una sola caja «Factura»: la venta de SICAR o el archivo que se suba
   const c=document.getElementById('tvSic'),m=document.getElementById('tvFacM');if(!c)return;
@@ -5101,13 +5100,13 @@ async function tvSicUsar(v){
   TV.sicH=[tr?'Financiera '+mxn(tr):'',va?'Vales '+mxn(va)+' (nota de crédito)':''].concat(otr.map(x=>x.forma+' '+mxn(Number(x.monto)))).filter(Boolean).join(' · ');
   TV.f.factura=null;if(TV.ineAuto){TV.f.ine=[];TV.ineAuto=0}tvBuild();tvIneAuto(v);
   const e=document.getElementById('tvs_factura');if(e)e.textContent='Bajando…';tvCarga('Bajando factura…');
-  try{let d=null;for(let k=0;k<3&&!(d&&d.ok);k++){if(k)await new Promise(r=>setTimeout(r,1500));try{d=await api('tvent_doc',{suc:su||tvSicSuc(),ticket:v.ticket})}catch(x){d=null}}
+  try{let d=null;for(let k=0;k<3&&!(d&&d.ok);k++){if(k)await new Promise(r=>setTimeout(r,1500));try{d=await api('tvent_doc',{suc:v._suc||su||tvSicSuc(),ticket:v.ticket})}catch(x){d=null}}
     if(TVSIC.sel!==v)return;
     if(d&&d.ok&&d.pdf){const b=Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0));TV.f.factura=new File([b],fol+'.pdf',{type:'application\x2Fpdf'})}
     else if(d&&d.ok&&d.xml)TV.f.factura=new File([d.xml],fol+'.xml',{type:'text\x2Fxml'});
   }catch(x){}
   if(TV.msg==='Bajando factura…')tvCarga('');
-  if(TVSIC.sel===v){TV.sufac=!!su;TVSIC.err=!TV.f.factura;tvSt('factura')}
+  if(TVSIC.sel===v){TV.sufac=!!su;TVSIC.err=!TV.f.factura;tvSt('factura');tvPide()}
 }
 function tvTimbre(){   // v375: al abrir, el servidor le pide a la compu de la sucursal que suba sus facturas ya; volvemos a revisar a los 35 y 80 s
   [35e3,80e3].forEach(t=>setTimeout(()=>{if(document.getElementById('tvSic')&&!TV.busy&&!TVS)tvSicCargar()},t));}
@@ -5166,9 +5165,10 @@ function tvBuild(){
     return;
   }
   b.innerHTML='<div class="zz"><div class="sgc" id="tvSuc"'+(TV.showSuc?'':' style="display:none"')+'><div class="tvlab" role="group" aria-label="Sucursal que tramita">Sucursal que tramita<div class="tvchs tvsu" id="tvSu">'+tvSuc()+'</div></div></div>'+
-  '<div class="zf" id="tvSic" style="display:none"></div>'+
-  '<div id="tvFacM">'+tvSlot('factura','Factura','Elegir',false,true)+'</div>'+tvSlot('ine','INE','Elegir',true)+
-  '<div class="sgg zin" style="align-items:end;margin-top:6px">'+tvInp('telefono','Teléfono','tel',true)+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
+  tvSlot('ine','INE','Elegir',true)+
+  '<div id="tvFacW" style="display:none"><div class="zf" id="tvSic" style="display:none"></div>'+
+  '<div id="tvFacM">'+tvSlot('factura','Factura','Elegir',false,true)+'</div></div>'+
+  '<div class="sgg zin" style="align-items:end;margin-top:6px">'+tvInp('telefono','Teléfono','tel',true).replace('<label','<label id="tvTelW"')+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
   '</div>'+
   '<p class="zmsg" id="tvMsg" style="font-size:13px;min-height:18px;margin:8px 0 0">'+esc(TV.msg||'')+'</p>'+
   '<div id="tvE"></div><button type="button" class="sgbtn" id="tvGo">Enviar</button>'+
@@ -5177,7 +5177,7 @@ function tvBuild(){
     const el=document.getElementById('tvf_'+k);if(!el)return;tvSt(k);
     el.onchange=e=>{const fl=[...e.target.files];e.target.value='';if(!fl.length)return;
       const er=document.getElementById('tvE');if(er)er.innerHTML='';
-      if(k==='pago'||k==='financiera'||k==='ine'){const ok=fl.filter(f=>esImg(f)||esPdf(f));if(ok.length<fl.length&&er)er.innerHTML='<div class="sgerr">'+(fl.length-ok.length)+(fl.length-ok.length===1?' archivo no se puede leer':' archivos no se pueden leer')+': sirven fotos o PDF.</div>';if(!ok.length)return;if(k==='ine'&&!TV.ineAuto&&Array.isArray(TV.f.ine)&&TV.f.ine.length===1&&!esPdf(TV.f.ine[0]))TV.f.ine=TV.f.ine.concat(ok);else TV.f[k]=ok;if(k==='ine')TV.ineAuto=0}
+      if(k==='pago'||k==='financiera'||k==='ine'){const ok=fl.filter(f=>esImg(f)||esPdf(f));if(ok.length<fl.length&&er)er.innerHTML='<div class="sgerr">'+(fl.length-ok.length)+(fl.length-ok.length===1?' archivo no se puede leer':' archivos no se pueden leer')+': sirven fotos o PDF.</div>';if(!ok.length)return;if(k==='ine'&&!TV.ineAuto&&Array.isArray(TV.f.ine)&&TV.f.ine.length===1&&!esPdf(TV.f.ine[0]))TV.f.ine=TV.f.ine.concat(ok);else TV.f[k]=ok;if(k==='ine'){TV.ineAuto=0;tvSt('ine');tvIneLee();return}}
       else if(k==='factura'&&!esPdf(fl[0])&&!/\.xml$/i.test(fl[0].name||'')){if(er)er.innerHTML='<div class="sgerr">La factura debe ser el PDF o el XML'+(esImg(fl[0])?', no una foto':'')+'.</div>';return}
       else if(k==='factura'&&/\.xml$/i.test(fl[0].name||'')){TV.f.factura=fl[0];tvSicSuelta();fl[0].text().then(t=>{const m=/\bSerie="([A-Z]{2,4})"/.exec(t),su=m&&TVPRE[m[1]];if(su)tvSetSuc(su,1);else{TV.showSuc=1;tvSucVer()}})}
       else{TV.f[k]=fl[0];if(k==='factura'){const f=fl[0];TV.sufac=false;tvSicSuelta();TV.sp=tvSucFac(f).then(su=>{if(TV.f.factura!==f)return;if(su)tvSetSuc(su,1);else{TV.showSuc=1;tvSucVer()}})}}
@@ -5193,7 +5193,54 @@ function tvBuild(){
   document.getElementById('tv_origen').onchange=e=>{TV.v.origen=e.target.value};
   document.getElementById('tvMa').onclick=()=>{TV.m.push({medio:'',monto:'',detalle:''});tvMed()};}
   document.getElementById('tvGo').onclick=tvSend;
-  tvMed();
+  tvMed();tvPide();
+}
+/* v394: Tramitar venta empieza por la INE. Con el nombre de la INE se busca la factura en las de SICAR (y de ah\u00ed sale el tel\u00e9fono); la factura y el tel\u00e9fono solo se piden si no aparecen */
+const tvIneTok=s=>tvTk(s).filter(x=>x.length>1&&['DE','DEL','LA','LAS','LOS','SAN','MA'].indexOf(x)<0);
+function tvIneCasa(v){   // la factura es de la persona de la INE: sus apellidos completos y al menos un nombre
+  const n=TV.ineN;if(!n||!n.ap.length||!n.no.length)return 0;
+  const c=new Set(tvIneTok((v.cliente||{}).nombre));if(c.size<2)return 0;
+  return n.ap.every(x=>c.has(x))&&n.no.some(x=>c.has(x))?1:0;
+}
+function tvPide(){   // qu\u00e9 se ve: la factura cuando ya hay una o ya se busc\u00f3 sin suerte; el tel\u00e9fono solo si falta
+  const fw=document.getElementById('tvFacW'),tw=document.getElementById('tvTelW');if(!fw)return;
+  const hay=!!(TV.f.factura||TVSIC.sel),ya=TV.ineSt==='ya'&&!TVSIC.cargando&&!TV.ineOt;
+  fw.style.display=hay||ya||TV.pide?'':'none';
+  if((ya&&!hay)||TV.pide||(hay&&!TVSIC.sel)||(TVSIC.sel&&TV.f.factura&&!String(TV.v.telefono||'').trim()))TV.telV=1;
+  if(tw)tw.style.display=TV.telV?'':'none';
+  if(TV.ineSt==='ya'&&!hay&&(TVSIC.cargando||TV.ineOt)){if(!TV.msg)tvCarga('Buscando factura\u2026')}else if(TV.msg==='Buscando factura\u2026')tvCarga('');
+}
+function tvIneBusca(){   // elige sola la factura que coincide con la INE (la m\u00e1s nueva sin tramitar)
+  if(!TV.ineN||TVSIC.sel||TV.f.factura||TV.busy||TVS)return false;
+  const v=TVSIC.l.find(x=>!TVSIC.hechas[tvFol(x)]&&tvIneCasa(x));
+  if(v){TV.ineHit=1;tvSicUsar(v);return true}
+  return false;
+}
+async function tvIneOtras(){   // Fer: la venta puede ser de cualquier sucursal
+  if(!ADMIN||TV.ineOt||!TV.ineN)return;const g=TV.ineG,mia=tvSicSuc();TV.ineOt=1;tvPide();
+  try{
+    const sucs=['lerma','atlacomulco','santiago','tenancingo','valle','aodes','almoloya'].filter(k=>k!==mia);
+    const rs=await Promise.all(sucs.map(k=>api('tvent_sicar',{suc:k}).then(a=>(a&&a.ok&&a.ventas?a.ventas:[]).slice().reverse().map(x=>(x._suc=k,x))).catch(()=>[])));
+    if(TV.ineG!==g||TVSIC.sel||TV.f.factura)return;
+    const v=[].concat.apply([],rs).find(x=>!TVSIC.hechas[tvFol(x)]&&tvIneCasa(x));
+    if(v){TVSIC.l.unshift(v);TV.ineOt=0;TV.ineHit=1;tvSicUsar(v)}
+  }catch(e){}finally{TV.ineOt=0;tvPide()}
+}
+async function tvIneLee(){
+  const fl=(TV.f.ine||[]).slice(0,2);if(!fl.length){TV.ineN=null;TV.ineSt='';tvPide();return}
+  if(TV.ineN&&fl.indexOf(TV.ineF)>=0){if(!tvIneBusca())tvPide();return}   // solo se agreg\u00f3 la vuelta
+  const g=TV.ineG=(TV.ineG||0)+1;
+  if(TV.ineHit&&TVSIC.sel){TV.ineHit=0;TV.f.factura=null;tvSicSuelta()}   // se cambi\u00f3 la INE: se suelta la factura que se hab\u00eda elegido con la anterior
+  TV.ineN=null;TV.ineF=null;TV.ineSt='lee';tvPide();tvCarga('Leyendo INE\u2026');
+  for(const f of fl){
+    let r=null;try{r=esPdf(f)?await api('seg_leer',{pdf:await sgRd2(f),tipo:'ine'}):await api('seg_leer',{img:await shrink(f,2400,.9),tipo:'ine',tiles:await sgTiles(f)})}catch(e){}
+    if(TV.ineG!==g)return;
+    const d=r&&r.ok&&r.d;if(d){const n={no:tvIneTok(d.nombre),ap:tvIneTok((d.apP||'')+' '+(d.apM||''))};if(n.no.length&&n.ap.length){TV.ineN=n;TV.ineF=f;break}}
+  }
+  if(TV.msg==='Leyendo INE\u2026')tvCarga('');
+  TV.ineSt='ya';
+  if(tvIneBusca())return;
+  tvPide();if(TV.ineN)tvIneOtras();
 }
 function tvMed(){
   const b=document.getElementById('tvM');if(!b)return;
@@ -5291,7 +5338,7 @@ async function tvArmar(){
 async function tvSend(){
   if(TV.busy)return;
   const er=document.getElementById('tvE'),bt=document.getElementById('tvGo');
-  if(!TV.f.factura){er.innerHTML='<div class="sgerr">Sube la factura (PDF o XML)</div>';return}
+  if(!TV.f.factura){if(TV.ineSt==='lee'){er.innerHTML='<div class="sgerr">Espera: estoy leyendo la INE</div>';return}TV.pide=1;tvPide();er.innerHTML='<div class="sgerr">'+(TV.f.ine.length||TVSIC.sel?'Elige o sube la factura (PDF o XML)':'Sube la INE')+'</div>';return}
   if(!TV.v.sucursal&&TV.sp){try{await TV.sp}catch(e){}}
   if(!TV.v.sucursal){TV.showSuc=1;tvSucVer();er.innerHTML='<div class="sgerr">No pude leer la sucursal de la factura: elígela arriba</div>';const su=document.getElementById('tvSuc');if(su)su.scrollIntoView({block:'center'});return}
   TV.busy=true;bt.disabled=true;bt.textContent='Subiendo…';er.innerHTML='';
@@ -5304,7 +5351,7 @@ async function tvSend(){
     if(!tvCont())for(const f of TV.f.financiera)await add('financiera',f);
     const sucV=tvDatos().sucursal;const r=await api('seg_venta_save',{datos:tvDatos(),files:files});
     if(r&&r.ok){
-      TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};TV.amar={};TV.sicH='';if(TVSIC.sel)TVSIC.hechas[tvFol(TVSIC.sel)]=1;TVSIC.sel=null;TV.finOtra=0;TV.showSuc=0;TV.sufac=false;TV.sp=null;
+      TV.f={factura:null,ine:[],pago:[],financiera:[]};TV.ineN=null;TV.ineF=null;TV.ineSt='';TV.ineHit=0;TV.pide=0;TV.telV=0;TV.ineG=(TV.ineG||0)+1;TV.m=[{medio:'Efectivo',monto:'',detalle:''}];TV.v={responsable:'',financiera:'',origen:'',sucursal:''};TV.amar={};TV.sicH='';if(TVSIC.sel)TVSIC.hechas[tvFol(TVSIC.sel)]=1;TVSIC.sel=null;TV.finOtra=0;TV.showSuc=0;TV.sufac=false;TV.sp=null;
       TVS={id:r.id,suc:sucV,faltan:r.faltan||[],st:'armando',avisos:[],msg:'',tm:0,view:1};
       tvBuild();tvHist(1);tvOkDraw();tvArmar();
       window.scrollTo(0,0);const mm=document.getElementById('menu');if(mm)mm.scrollTop=0;
