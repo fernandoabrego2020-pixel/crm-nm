@@ -2325,7 +2325,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v399';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v400';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3123,14 +3123,70 @@ function trepLoad(go){
 const JUNS={tenancingo:'Tenancingo',lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',almoloya:'Almoloya',valle:'Valle de Bravo',aodes:'Aodes'};
 /* Tramitar facturas: mismo estilo que Tramitar reporte (pantalla en trep.js) */
 /* v370: Tramitar compra (próximamente): últimos 4 del número de serie o fotos de las series de las motos que llegaron */
+/* v400: Tramitar compra. «Comprar» despierta al Claude de la compu de Fer (tarea «Tramitar compra (SICAR)»), que da de alta la compra en SICAR con las facturas del grupo Traspasos. Mientras tanto esta pantalla es un chat con ese Claude: el pedido y lo que escribe Fer van en torre/tcomp|<cuenta>; lo que escribe el Claude de la compu, en torre/tcompr|<cuenta>. */
+const TC={p:null,r:null,tm:0};
+const tcK=()=>String(ME).replace(/[^\w\-]/g,'-'),tcP=()=>'torre/tcomp|'+tcK(),tcR=()=>'torre/tcompr|'+tcK();
 function tcompView(){
-  const m=document.getElementById('menu');
-  m.innerHTML='<div class="in" id="tvw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="trpb">Próximamente</div><div class="zz">'+
-    zSlot('tcs','tcf','Fotos de series',true)+
-    '<div class="sgg zin" style="margin-top:6px"><label style="grid-column:1\x2F-1">Últimos 4 dígitos<input id="tc4" type="text" inputmode="numeric" placeholder="1234, 5678" autocomplete="off"></label></div>'+
-    '<button type="button" class="sgbtn" disabled>Próximamente</button></div></div>';m.style.display='block';m.scrollTop=0;
-  const z=m.querySelector('.zz');zObs(z);
-  document.getElementById('tcf').onchange=e=>{const n=[...e.target.files].length;document.getElementById('tcs').textContent=n?'✓ '+n+(n===1?' foto':' fotos'):'Elegir'};
+  const m=document.getElementById('menu');clearTimeout(TC.tm);
+  m.innerHTML='<div class="in" id="tvw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="zz" id="tcb"><p class="zmsg">Cargando…</p></div></div>';m.style.display='block';m.scrollTop=0;
+  tcCarga();
+}
+async function tcCarga(){
+  let a=null,b=null;try{[a,b]=await Promise.all([api('doc',{op:'doc_get',path:tcP()}),api('doc',{op:'doc_get',path:tcR()})])}catch(e){}
+  if(!document.getElementById('tcb'))return;
+  TC.p=a&&a.exists&&a.data||null;TC.r=b&&b.exists&&b.data||null;
+  if(TC.p&&TC.p.id&&!TC.p.fin&&Date.now()-(TC.p.at||0)<6*36e5)tcChat();else tcForm();
+}
+function tcForm(){
+  const b=document.getElementById('tcb');if(!b)return;clearTimeout(TC.tm);
+  b.innerHTML='<div class="sgg zin" style="margin-top:6px"><label style="grid-column:1\x2F-1">Últimos 4 dígitos<input id="tc4" type="text" inputmode="numeric" placeholder="1234, 5678" autocomplete="off"></label></div><div id="tcE"></div><button type="button" class="sgbtn" id="tcGo">Comprar</button>';
+  document.getElementById('tcGo').onclick=tcPedir;
+}
+async function tcPedir(){
+  const g=document.getElementById('tcGo'),er=document.getElementById('tcE'),dg=(document.getElementById('tc4').value||'').trim();er.innerHTML='';
+  if(ME!=='Fer'){er.innerHTML='<div class="sgerr">Por ahora solo Fer compra desde aquí.</div>';return}
+  g.disabled=true;g.textContent='Avisando…';
+  const p={id:'C'+Date.now(),at:Date.now(),digitos:dg,msgs:[]};
+  let r=null;try{const w=await api('doc',{op:'doc_set',path:tcP(),data:p});if(w&&w.ok!==false)r=await api('tvent_compra',{id:p.id,digitos:dg})}catch(e){}
+  if(!document.getElementById('tcb'))return;
+  if(r&&r.ok&&Number(r.fire)>=200&&Number(r.fire)<300){TC.p=p;TC.r=null;tcChat();return}
+  try{p.fin=1;await api('doc',{op:'doc_set',path:tcP(),data:p})}catch(e){}
+  const g2=document.getElementById('tcGo');if(g2){g2.disabled=false;g2.textContent='Comprar'}
+  if(r&&r.ok&&r.fire==='sin llave'){tcLlave();return}
+  const e2=document.getElementById('tcE');if(e2)e2.innerHTML='<div class="sgerr">'+(r&&r.ok?'No respondió la tarea de compras ('+esc(String(r.fire))+').':r&&r.err==='perm'?'Solo Fer compra desde aquí.':'Sin conexión. Intenta de nuevo.')+'</div>';
+}
+function tcLlave(){   // Fer: pegar una vez la llave de la tarea «Tramitar compra (SICAR)»
+  const b=document.getElementById('tcb');if(!b||document.getElementById('tcLl'))return;
+  const d=document.createElement('div');d.id='tcLl';
+  d.innerHTML='<p class="zmsg" style="margin-top:18px">Llave de la tarea de compras</p><div class="sgg zin"><label style="grid-column:1\x2F-1"><input id="tcLlT" type="text" placeholder="Pega aquí" autocomplete="off"></label></div><button type="button" class="sgbtn sec" id="tcLlG">Guardar llave</button>';
+  b.appendChild(d);document.getElementById('tcLlG').onclick=async()=>{const t=document.getElementById('tcLlT').value.trim();if(!t)return;let r=null;try{r=await api('tvent_compra_tok',{tok:t})}catch(e){}
+    if(r&&r.ok){d.remove();toast('Llave guardada ✓ pica Comprar',1)}else toast('Falta la llave o la liga de la tarea',1)};
+}
+function tcChat(){
+  const b=document.getElementById('tcb');if(!b)return;
+  b.innerHTML='<p class="zmsg" id="tcH" style="margin:0 0 10px"></p><div id="tcM"></div><div class="sgg zin" style="margin-top:10px"><label style="grid-column:1\x2F-1"><input id="tcT" type="text" placeholder="Responder" autocomplete="off"></label></div><button type="button" class="sgbtn sec" id="tcS">Enviar</button><button type="button" id="tcN" style="align-self:center;background:none;border:0;color:var(--mu);font-size:13px;text-decoration:underline;padding:8px;margin:6px auto 0;cursor:pointer">Nueva compra</button>';
+  document.getElementById('tcS').onclick=tcDecir;document.getElementById('tcT').onkeydown=e=>{if(e.key==='Enter')tcDecir()};
+  document.getElementById('tcN').onclick=async e=>{const n=e.currentTarget;if(n.dataset.ok!=='1'){n.dataset.ok='1';n.textContent='¿Cerrar este chat? Pica otra vez';setTimeout(()=>{if(n.isConnected){n.dataset.ok='';n.textContent='Nueva compra'}},5000);return}
+    clearTimeout(TC.tm);if(TC.p){TC.p.fin=1;try{await api('doc',{op:'doc_set',path:tcP(),data:TC.p})}catch(x){}}tcForm()};
+  tcPinta();tcPoll();
+}
+function tcPinta(){
+  const e=document.getElementById('tcM'),hd=document.getElementById('tcH');if(!e||!TC.p)return;
+  const r=TC.r&&TC.r.id===TC.p.id?TC.r:null,L=(TC.p.msgs||[]).map(x=>({t:x.t,x:x.x,yo:1})).concat(r?(r.msgs||[]).map(x=>({t:x.t,x:x.x,yo:0})):[]).sort((a,b)=>a.t-b.t);
+  if(hd)hd.textContent=r&&r.estado==='lista'?'Compra lista ✓':r&&r.estado==='error'?'No se pudo: lee el chat.':'Mantente leyendo este chat. Tu compra estará lista en breve.';
+  const h=L.length?L.map(m=>'<div style="display:flex;justify-content:'+(m.yo?'flex-end':'flex-start')+';margin:6px 0"><div style="max-width:86%;padding:9px 12px;border-radius:14px;font-size:15px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere;'+(m.yo?'background:#1b9dda;color:#fff':'background:var(--card,#fff);color:var(--tx);border:1px solid var(--ln)')+'">'+esc(m.x)+'</div></div>').join(''):'<p class="zmsg">Abriendo Claude en la compu…</p>';
+  if(e._h!==h){e._h=h;e.innerHTML=h;const mm=document.getElementById('menu');if(mm)mm.scrollTop=mm.scrollHeight}
+}
+async function tcPoll(){
+  clearTimeout(TC.tm);if(!document.getElementById('tcM'))return;
+  try{const b=await api('doc',{op:'doc_get',path:tcR()});if(b&&b.ok!==false)TC.r=b.exists?b.data:null}catch(e){}
+  if(!document.getElementById('tcM'))return;
+  tcPinta();TC.tm=setTimeout(tcPoll,document.hidden?15000:5000);
+}
+async function tcDecir(){
+  const i=document.getElementById('tcT'),t=(i&&i.value||'').trim();if(!t||!TC.p)return;i.value='';
+  TC.p.msgs=(TC.p.msgs||[]).concat([{t:Date.now(),x:t.slice(0,600)}]);tcPinta();
+  try{await api('doc',{op:'doc_set',path:tcP(),data:TC.p})}catch(e){toast('No se envió: sin conexión',1)}
 }
 /* v372: Reporte diario de cambaceo (como el Excel REPORTE DIARIO): solo se llena hoy; los días pasados se ven en las gráficas y ya no se cambian */
 const RDF=[['pros','Prospectos'],['cont','Contactos efectivos'],['cal','Calificados'],['proc','En proceso'],['ven','Ventas'],['seg','Venta de seguros']];
@@ -6560,7 +6616,7 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
 (function casaBoot(){if(!ready||!TOK){setTimeout(casaBoot,3000);return}casaGet()})();
 setInterval(()=>{if(Date.now()-lastAct<12e4)casaPing()},120000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)casaPush();else setTimeout(casaPing,2000)});
-function chkVer(){try{if(REG.on||document.body.classList.contains('mxon')||document.getElementById('mxup')||document.getElementById('agw')||document.getElementById('casaw')||['tvent','seg','asis','trep','junt','tfac'].indexOf(CUR)>=0||document.getElementById('p2chat')||document.getElementById('asc')||sheet)return;{const pm=document.getElementById('pm');if(pm&&pm.style.display==='flex')return}const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
+function chkVer(){try{if(REG.on||document.body.classList.contains('mxon')||document.getElementById('mxup')||document.getElementById('agw')||document.getElementById('casaw')||['tvent','seg','asis','trep','junt','tfac','tcomp'].indexOf(CUR)>=0||document.getElementById('p2chat')||document.getElementById('asc')||sheet)return;{const pm=document.getElementById('pm');if(pm&&pm.style.display==='flex')return}const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
   // v370: solo se revisa un archivo chiquito (version.txt) y máximo cada 10 min; y nunca se recarga a media pantalla
   {const mn=document.getElementById('menu');if(mn&&mn.style.display==='block')return}
   if(Date.now()-CHKV<6e5)return;CHKV=Date.now();
