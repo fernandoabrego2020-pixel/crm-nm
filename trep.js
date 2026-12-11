@@ -1943,13 +1943,19 @@ function juntar(el, cfg) {
     if (c.length) return h("p", { class: "msg", style: "font-size:13px" }, "Trayendo " + c.map(nom).join(", ") + "…");
     return null;
   };
+  // v36: si hay un «incompleto» más nuevo (el día que se enseña es el suyo), se descarga ese: trae el Repventas bueno más las ventas del último corte
+  async function bajaRep(k, r) {
+    const x = S.incs && S.incs[k + "_inc"], fi = x && x.fecha ? String(x.fecha) : "", fb = S.info && S.info[k] && S.info[k].fecha ? String(S.info[k].fecha) : "";
+    if (fi && fi > fb) { try { const i = await bajar(k + "_inc"); if (i && i.u8 && i.u8.length) return descargar(i.nombre, i.u8); } catch (e) { /* se baja el bueno */ } }
+    descargar(r.nombre, r.u8);
+  }
   const P = {};
   P.inicio = () => {
     const fM = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirMaestro(e.target.files[0]) });
     const fR = h("input", { type: "file", accept: ".xlsx", hidden: true, onchange: (e) => e.target.files[0] && elegirRep(e.target.files[0], S.para) });
     const filas = Object.entries(SUCS).map(([k, n]) => {
       const r = S.reps[k], txt = r ? fc(subido(k) || r.fecha) : S.carga[k] ? "…" : "—";   // día en que se subió el Repventas (azul si es de hoy o trae algo nuevo)
-      const baja = r ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && descargar(r.nombre, r.u8) } : {};   // v27: tocar la sucursal descarga su Repventas
+      const baja = r ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && bajaRep(k, r) } : {};   // v27: tocar la sucursal descarga su Repventas
       return h("div", { class: "it", style: "min-height:46px;padding:4px 0 4px 4px;cursor:default;gap:6px" },
         h("span", Object.assign({ class: "tx1" }, baja), h("b", { style: "font-weight:500" }, n)),
         h("small", Object.assign({}, baja, { style: "margin:0;flex:none;" + (r ? "cursor:pointer;" : "") + "color:" + (nuevo(k) || alDia(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }), txt),
