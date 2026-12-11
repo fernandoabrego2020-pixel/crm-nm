@@ -72,7 +72,11 @@ async function precios() {
   try { const r = await api("nc_precios", {}); PRECIOS = r && r.m && r.m.length ? r.m : null; } catch (e) { PRECIOS = null; console.log(`sin precios del CRM (${e && e.message || e}): solo se detectan notas por vale`); }
   return PRECIOS;
 }
-// la lista de notas de crédito que faltan se recalcula completa en cada corte (si ya la metieron en SICAR, sale sola de la lista)
+// lista anterior de la sucursal (null = no se pudo leer: en ese caso el aviso no se toca)
+async function ncPrevias(suc) {
+  try { const r = await api("nc_get", {}); return (r && r.ok && r.nc && r.nc[suc] && r.nc[suc].l) || (r && r.ok ? [] : null); } catch (e) { console.log(`${suc}: no se leyó el aviso de notas de crédito (${e && e.message || e})`); return null; }
+}
+// la lista de notas de crédito que faltan se rehace en cada corte (si ya la metieron en SICAR, sale sola de la lista)
 async function avisarNc(suc, corte, r) {
   if (!r || !Array.isArray(r.ncf)) return;
   console.log(`${suc}: ${r.ncf.length ? "faltan " + r.ncf.length + " notas de crédito en SICAR → " + r.ncf.map((x) => `${x.folio} ${x.art} $${x.monto} (${x.tipo})`).join(" · ") : "ninguna nota de crédito pendiente en SICAR"}`);
@@ -89,7 +93,7 @@ async function unaSucursal(suc) {
   if (!c.ven) return console.log(`${suc}: el corte ${c.corte} no trae «Utilidades por ventas» todavía`);
   const rep = await bajarRep(suc); if (!rep) throw new Error(`${suc}: no hay Repventas en el CRM`);
   const ven = await bajarSicar(suc, c.ven), ing = await bajarSicar(suc, c.ing);
-  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc], await precios());
+  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc], await precios(), await ncPrevias(suc));
   await avisarNc(suc, c.corte, r);
   if (r.ncAplicadas) console.log(`${suc}: ${r.ncAplicadas} ventas nuevas con la nota de crédito aplicada sola`);
   const marcar = async () => { if (!PRUEBA) await api("sicar_hecho", { suc, corte: c.corte }); };

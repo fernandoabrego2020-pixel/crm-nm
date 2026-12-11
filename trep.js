@@ -671,7 +671,8 @@ function leerBase(XLSX, buf) {
  * La factura de una moto financiada sale más alta que su precio; la diferencia es una nota de crédito.
  * Si el vendedor no la mete en SICAR, la venta se infla. Dos señales, en este orden:
  *  «vale»   = parte del ticket se pagó con vale (VA) y ese cliente no tiene documento de nota de crédito → monto exacto;
- *  «precio» = moto financiada, sin vale ni nota, facturada arriba del precio de Info del CRM → factura − precio. */
+ *  «precio» = moto financiada, sin vale ni nota, facturada arriba del precio de Info del CRM → factura − precio.
+ *             Se aplica sola si SICAR dice financiera (CH); si el pago grande fue transferencia (puede ser del cliente), solo cuando en la tabla se elige una financiera. */
 const NC_COLORES = new Set("ROJO ROJA NEGRO NEGRA BLANCO BLANCA AZUL VERDE GRIS AMARILLO AMARILLA NARANJA MARRON CAFE PLATA MORADO MORADA ROSA DORADO DORADA ARENA VINO GUINDA BEIGE TITANIO PERLA MATE CAMUFLAJE CAMO".split(" "));
 const NC_RUIDO = new Set("MOTOCICLETA MOTONETA MOTO MOTOS CUATRIMOTO TRECK TRECKMOTORS WINMEX LIFAN SEGWAY AODES CC MODELO NUEVA NUEVO UNIDAD MARCA COLOR ANO".split(" "));
 const NC_MIN = 1000, NC_MAX = 0.3, NC_VALE_MAX = 0.5, NC_DIAS = 45;
@@ -701,10 +702,11 @@ function faltaNC(tk, pg, conDoc, precios) {
   const suma = (fp) => pg.filter((x) => x.fp === fp && x.monto > 0.5).reduce((s, x) => s + x.monto, 0);
   const va = suma("VA");
   if (va > 0.5) return va <= tk.bruto * NC_VALE_MAX ? { tipo: "vale", monto: Math.round(va * 100) / 100 } : null;   // vale por casi todo el ticket = refacturación o traspaso, no descuento
-  if (!(suma("CH") > 0.5 || suma("TR") >= tk.bruto * 0.5)) return null;   // de contado o con tarjeta: lo cobrado es lo cobrado
+  const ch = suma("CH") > 0.5;
+  if (!(ch || suma("TR") >= tk.bruto * 0.5)) return null;   // de contado o con tarjeta: lo cobrado es lo cobrado
   const m = precioDe(precios, tk.art); if (!m) return null;
   const falta = Math.round(tk.bruto - m.p);
-  return falta >= NC_MIN && falta <= tk.bruto * NC_MAX ? { tipo: "precio", monto: falta, precio: m.p, modelo: m.n } : null;
+  return falta >= NC_MIN && falta <= tk.bruto * NC_MAX ? { tipo: "precio", monto: falta, precio: m.p, modelo: m.n, seguro: ch } : null;
 }
 const ncCli = (x) => String(x ?? "").toUpperCase().replace(/\s+/g, " ").trim();
 // ¿el cliente del ticket tiene alguna nota de crédito viva en SICAR? (misma ventana que NM.ligarNC)
@@ -712,18 +714,37 @@ function ncConDoc(ncs, t) {
   const k = ncCli(t.cliente);
   return ncs.some((n) => !n.cancelada && ncCli(n.cliente) === k && n.fecha >= t.fecha.getTime() - 7 * MS && n.fecha <= t.fecha.getTime() + 90 * MS);
 }
-// Foto del momento: motos de los últimos 45 días a las que hoy les falta la nota de crédito en SICAR. Se recalcula con cada corte (si ya la metieron, sale de la lista).
-function ncFaltantes(df, ing, precios, hoy) {
+// Lista de motos de los últimos 45 días a las que hoy les falta la nota de crédito en SICAR. Se rehace en cada corte: si ya la metieron, sale sola.
+//  «vale»:   se recalcula completa con SICAR.
+//  «precio»: solo las que el reporte aplicó al capturar el ticket (nuevas) más las de antes (previas) que siguen sin nota; no se revisan tickets viejos con el precio de hoy.
+function ncFaltantes(df, ing, nuevas, previas, hoy) {
   if (!ing) return [];
   const tk = df.filter((r) => r.doc === "Tickets"), ncs = df.filter((r) => r.doc === "Notas de Crédito");
-  const fin = hoy || tk.reduce((m, t) => (t.fecha > m ? t.fecha : m), new Date(0)), desde = fin.getTime() - NC_DIAS * MS, out = [];
+  const fin = hoy || tk.reduce((m, t) => (t.fecha > m ? t.fecha : m), new Date(0)), desde = fin.getTime() - NC_DIAS * MS, out = new Map();
+  const viva = (t) => t && t.fecha >= desde && t.clase === R.VENTA && !(t.nc_aplicada > 0.5);
   for (const t of tk) {
-    if (t.fecha < desde || t.clase !== R.VENTA || t.nc_aplicada > 0.5 || !(t.venta >= 12000 || (+t.costo || 0) >= 4500)) continue;
+    if (!viva(t) || !(t.venta >= 12000 || (+t.costo || 0) >= 4500)) continue;
     const it = (t.items || []).filter((x) => x.desc).reduce((m, x) => (!m || x.venta > m.venta ? x : m), null);
-    const fa = faltaNC({ bruto: t.venta, art: it ? it.desc : "" }, ing.get(String(t.folio).trim()), ncConDoc(ncs, t), precios);
-    if (fa) out.push({ folio: Number(t.folio), fecha: NM.fmtDia(t.fecha), art: it ? String(it.desc).trim().slice(0, 40) : "", monto: Math.round(fa.monto), tipo: fa.tipo });
+    const fa = faltaNC({ bruto: t.venta, art: it ? it.desc : "" }, ing.get(String(t.folio).trim()), ncConDoc(ncs, t), null);
+    if (fa) out.set(Number(t.folio), { folio: Number(t.folio), fecha: NM.fmtDia(t.fecha), art: it ? String(it.desc).trim().slice(0, 40) : "", monto: Math.round(fa.monto), tipo: "vale" });
   }
-  return out.sort((a, b) => a.folio - b.folio);
+  const porFolio = new Map(tk.map((t) => [Number(t.folio), t]));
+  for (const x of (previas || []).filter((y) => y && y.tipo === "precio").concat(nuevas || [])) {
+    const f = Number(x.folio), t = porFolio.get(f);
+    if (!f || out.has(f) || !viva(t) || ncConDoc(ncs, t) || !(x.monto > 0.5)) continue;
+    out.set(f, { folio: f, fecha: String(x.fecha || NM.fmtDia(t.fecha)).slice(0, 10), art: String(x.art || "").trim().slice(0, 40), monto: Math.round(x.monto), tipo: "precio" });
+  }
+  return [...out.values()].sort((a, b) => a.folio - b.folio);
+}
+// de los tickets recién capturados: motos con una nota que SICAR no trae (calculada por precio o escrita en la tabla). r = respuestas de la tabla (sin r = lo que se aplicó solo)
+function ncNuevas(movs, resp) {
+  const out = [];
+  for (const o of movs || []) {
+    if (o.cat !== "MOTO" || o.ncSicar > 0.5 || (o.ncFalta && o.ncFalta.tipo === "vale")) continue;
+    const r = resp ? resp[o.id] : null, nc = r ? (r.nc !== undefined && r.nc !== null && String(r.nc).trim() !== "" && Number.isFinite(+r.nc) ? +r.nc : 0) : o.nc;
+    if (nc > 0.5) out.push({ folio: o.folio, fecha: NM.fmtDia(o.fecha), art: o.art || (r && r.art) || "", monto: nc });
+  }
+  return out;
 }
 // Con nota de crédito, pagos + nota no pueden pasar de la factura: lo que sobre se le quita a la financiera (pagó menos de lo que dice el ticket). Map pago → monto neto.
 function finNetos(o, nc) {
@@ -748,7 +769,7 @@ function nuevos(df, base, ing, precios) {
     const nc = ncs.filter((n) => String(n.nc_ticket) === String(t.folio));
     const ncV = nc.reduce((s, n) => s + n.venta, 0), ncC = nc.reduce((s, n) => s + n.costo, 0);
     // la nota de crédito baja la venta; el costo se queda completo, como lo capturan las sucursales
-    const o = { id: "T" + f, folio: f, fecha: dia(t.fecha), cliente: String(t.cliente ?? "").trim(), fact: t.folio_f || (base.factPre ? base.factPre + f : null), bruto: red(t.venta), nc: ncV, venta: red(t.venta - ncV), costo: red(t.costo), costoSicar: t.costo };
+    const o = { id: "T" + f, folio: f, fecha: dia(t.fecha), cliente: String(t.cliente ?? "").trim(), fact: t.folio_f || (base.factPre ? base.factPre + f : null), bruto: red(t.venta), nc: ncV, ncSicar: ncV, venta: red(t.venta - ncV), costo: red(t.costo), costoSicar: t.costo };
     if (t.clase === R.TRASPASO) Object.assign(o, { cat: "TRASPASO", venta: base.traspasoIgual ? t.costo : 0, preguntas: ["art"] });
     else if (t.clase === R.REGALO) Object.assign(o, { cat: "REGALO", venta: 0, preguntas: ["art", "asesor"] });
     else if (t.clase === R.GESTORIA) Object.assign(o, { cat: "GESTORIA", art: "GESTORIA DE PLACAS", preguntas: ["asesor", "pago"] });
@@ -779,7 +800,8 @@ function nuevos(df, base, ing, precios) {
     // v34: nota de crédito que no está en SICAR: se aplica sola para que la venta no salga inflada
     if (o.cat === "MOTO" && !(ncV > 0.5) && o.pagosSicar) {
       const fa = faltaNC({ bruto: t.venta, art: o.art }, pg, ncConDoc(ncs, t), precios);
-      if (fa) { o.ncFalta = fa; o.nc = fa.monto; o.venta = red(t.venta - fa.monto); }
+      if (fa && (fa.tipo === "vale" || fa.seguro)) { o.ncFalta = fa; o.nc = fa.monto; o.venta = red(t.venta - fa.monto); }
+      else if (fa) o.ncSug = fa;   // el pago grande fue transferencia: se propone en la tabla al elegir una financiera
     }
     out.push(o);
   }
@@ -1306,23 +1328,23 @@ function hojaCon(XLSX, u8, re) {
   for (const n of wb.SheetNames) { const r = N.hoja2d(XLSX, wb.Sheets[n]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase(); if (re.test(arriba)) return r; }
   return null;
 }
-async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios) {
+async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios, previas) {
   const N = root.NM, b = leerBase(XLSX, rep), mia = sucursalDe(nombreSuc);
   if (b.sucursal && mia && b.sucursal !== mia) return { error: "El Repventas es de otra sucursal (" + b.sucursal + ")." };
   const rv = hojaCon(XLSX, ven, /UTILIDADES POR VENTAS/); if (!rv) return { error: "El archivo de ventas no es «Utilidades por ventas»." };
   const { df } = N.leerUtilidad(rv); N.ligarNC(df);
   const ri = ing ? hojaCon(XLSX, ing, /UTILIDADES POR INGRESOS/) : null, mi = ri ? N.leerIngresos(ri) : null;
   const mal = revisarUtilidad(df, b); if (mal) return { error: mal };
-  const ncf = mi && precios ? ncFaltantes(df, mi, precios) : null;   // v34: null = no se pudo calcular (sin ingresos o sin precios)
-  const movs = nuevos(df, b, mi, precios); if (!movs.length) return { nada: true, maxFolio: b.maxFolio, ncf };
+  const lista = (ms) => (mi && Array.isArray(previas) ? ncFaltantes(df, mi, ncNuevas(ms), previas) : null);   // v34: null = no se pudo calcular (sin ingresos o sin la lista anterior): no se toca el aviso
+  const movs = nuevos(df, b, mi, precios); if (!movs.length) return { nada: true, maxFolio: b.maxFolio, ncf: lista([]) };
   const resp = respInicial(b, movs);
   const faltan = movs.filter((o) => o.preguntas.length).map((o) => ({ folio: o.folio, cat: o.cat, f: faltanDe(b, o, resp[o.id]) })).filter((x) => x.f.length);
   const u8 = await escribir(JSZip, rep, b, movs, resp);
-  return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio, ncf, ncAplicadas: movs.filter((o) => o.ncFalta).length };
+  return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio, ncf: lista(movs), ncAplicadas: movs.filter((o) => o.ncFalta).length };
 }
 
 root.TREPM = { hoyMx, diaDe, nombreRep, diaMaestro, nombreMaestro, adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
-  respInicial, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, finNetos };
+  respInicial, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, ncNuevas, finNetos };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -1569,9 +1591,9 @@ function montar(el, cfg) {
     if (!S.precios) S.preciosP = cfg.api("motos").then((r) => { if (r && r.m && r.m.length) S.precios = r.m.filter((x) => x && x.p > 0).map((x) => ({ n: String(x.n), p: Number(x.p) })); }).catch(() => { /* sin precios: solo se detectan los vales */ });
     cfg.api("nc_get", {}).then((r) => { if (r && r.ok && r.nc) { S.ncf = (r.nc[suc] && r.nc[suc].l) || []; if (S.paso !== "tabla") pintar(); } }).catch(() => { /* sin aviso */ });
   }
-  async function guardarNcf() {   // la lista se recalcula completa con el Utilidad que se acaba de usar; uno viejo no pisa la del corte de hoy
-    if (!S.df || !S.ing || !S.precios || !S.dfFecha || S.dfFecha.getTime() < M.hoyMx().getTime() - 3 * 86400000) return;
-    const l = M.ncFaltantes(S.df, S.ing, S.precios);
+  async function guardarNcf() {   // la lista se rehace con el Utilidad que se acaba de usar; uno viejo no pisa la del corte de hoy, y sin la lista anterior no se toca
+    if (!S.df || !S.ing || !Array.isArray(S.ncf) || !S.dfFecha || S.dfFecha.getTime() < M.hoyMx().getTime() - 3 * 86400000) return;
+    const l = M.ncFaltantes(S.df, S.ing, M.ncNuevas(S.movs, S.resp), S.ncf);
     try { const r = await cfg.api("nc_set", { suc, lista: l, corte: "CRM" }); if (r && r.ok) { S.ncf = l; pintar(); } } catch (e) { /* se actualiza en el siguiente corte */ }
   }
   async function empezar() {
@@ -1693,20 +1715,22 @@ function montar(el, cfg) {
       const pintaFijos = () => { if (!o.pagosSicar) return; const neto = M.finNetos(o, ncNum());
         fijos.replaceChildren(...o.pagosSicar.map((x) => h("div", { class: "pl1 fxp" }, (x.fin ? "Financiera" : bonito(b.fpEtq[x.fp] || x.fp)) + " " + dinero(neto.has(x) ? neto.get(x) : x.monto)))); };
       let ncInp = null, venta = null;
+      const ncNota = h("small", { class: "ncn" }, "Falta en SICAR"), marcaNc = () => { ncNota.style.display = (o.ncFalta || o.ncSug) && ncNum() > 0.5 ? "block" : "none"; };
       if (o.pagosSicar) {   // pagos que vienen de SICAR: fijos; si hubo financiera, se escribe cuál y su ID
         pintaFijos(); pg.append(fijos);
         if (o.preguntas.includes("fin")) {
           const idc = caja(o, "finId", { inputmode: "numeric", placeholder: "ID", style: "width:110px" }, (v) => { r.finId = v.replace(/\D/g, ""); });
           // si la «financiera» resultó ser transferencia del cliente, la nota calculada por precio ya no aplica (vuelve si se elige una financiera)
-          const alFin = (v) => { if (!o.ncFalta || o.ncFalta.tipo !== "precio" || r.ncTocada || o.pagosSicar.some((x) => x.fp === "CH")) return;
-            r.nc = v && M.norm(v) === M.norm(b.fpEtq.TR) ? "" : o.ncFalta.monto; if (ncInp) ncInp.value = r.nc; if (venta) venta.textContent = dinero(netaDe(o)); pintaFijos(); };
+          const alFin = (v) => { if (!o.ncSug || r.ncTocada) return;
+            r.nc = v && M.norm(v) !== M.norm(b.fpEtq.TR) ? o.ncSug.monto : ""; if (ncInp) ncInp.value = r.nc; if (venta) venta.textContent = dinero(netaDe(o)); pintaFijos(); marcaNc(); };
           pg.append(h("div", { class: "pl1" }, caja(o, "fin", { list: "trp-f", placeholder: "Financiera", style: "width:130px" }, alFin), idc));
         }
       } else if (cobra(o)) pintaPagos();
       venta = h("td", { class: "fx" }, dinero(netaDe(o)));
       ncInp = cobra(o) ? h("input", { type: "number", inputmode: "decimal", value: r.nc, placeholder: "0", "aria-label": "Nota de crédito folio " + o.folio, style: "width:84px",
-        oninput: (e) => { r.nc = e.target.value; r.ncTocada = true; venta.textContent = dinero(netaDe(o)); pintaFijos(); const p0 = (r.pagos || [])[0]; if (p0 && !p0.editado && r.pagos.length === 1) { p0.monto = netaDe(o); pintaPagos(); } } }) : null;
-      const nc = ncInp ? td(ncInp, o.ncFalta ? h("small", { class: "ncn" }, "Falta en SICAR") : null) : fijo("");
+        oninput: (e) => { r.nc = e.target.value; r.ncTocada = true; venta.textContent = dinero(netaDe(o)); pintaFijos(); marcaNc(); const p0 = (r.pagos || [])[0]; if (p0 && !p0.editado && r.pagos.length === 1) { p0.monto = netaDe(o); pintaPagos(); } } }) : null;
+      marcaNc();
+      const nc = ncInp ? td(ncInp, ncNota) : fijo("");
       return h("tr", {},
         fijo(h("b", {}, String(o.folio)), h("small", {}, fechaCorta(o.fecha))), venta,
         cobra(o) && o.cat !== "GESTORIA" ? td(caja(o, "cliente", { placeholder: "Cliente", style: "width:190px" })) : fijo(bonito(o.cliente || "")),
