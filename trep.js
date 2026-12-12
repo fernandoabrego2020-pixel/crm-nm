@@ -1919,7 +1919,26 @@ function juntar(el, cfg) {
       guardar(k, f.name, u8);   // también lo usa Tramitar reporte de esa sucursal
     });
   }
+  // v46: en el celular el maestro es muy pesado (Safari se queda sin memoria y recarga la página): sube lo pendiente y le pide al robot de GitHub que junte
+  const CEL = !cfg.auto && typeof navigator !== "undefined" && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "") || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || "")));
+  async function hacerRobot() {
+    await trabajar("Subiendo…", async () => {
+      const espera = (ms) => new Promise((ok) => setTimeout(ok, ms)), t1 = Date.now() + 5 * 60e3;
+      await Promise.allSettled(Object.values(pend));
+      while (Object.keys(S.guarda).length && Date.now() < t1) await espera(1000);
+      const fal = Object.keys(S.falla); if (fal.length) throw new Error("No se subió " + fal.map((k) => SUCS[k] || k).join(", ") + ". Intenta otra vez.");
+      const f0 = async () => { try { const r = await cfg.api("trep_info", { sucs: ["maestro"] }); return r && r.ok && r.info && r.info.maestro && r.info.maestro.fecha ? String(r.info.maestro.fecha) : ""; } catch (e) { return null; } };
+      const antes = (await f0()) || "";
+      const d = await cfg.api("jun_disparar", {}).catch(() => null);
+      if (d && d.err === "perm") throw new Error("Solo Fer puede juntar.");
+      S.ocupado = "Juntando… (unos 5 min)"; pintar();
+      const t2 = Date.now() + 15 * 60e3;
+      while (Date.now() < t2) { await espera(20000); const f = await f0(); if (f && f > antes) { S.robotOk = f; S.resumen = []; S.salida = null; S.paso = "fin"; return; } }
+      throw new Error("Sigue juntando. Revisa en unos minutos.");
+    });
+  }
   async function hacer() {
+    if (CEL) return hacerRobot();
     await trabajar("Juntando…", async () => {
       if (Object.keys(pend).length) { S.ocupado = "Terminando de traer archivos…"; pintar(); await Promise.allSettled(Object.values(pend)); }
       if (!S.maestro) throw new Error("Falta el maestro.");
@@ -2009,7 +2028,7 @@ function juntar(el, cfg) {
         h("button", { class: "cb", type: "button", style: "min-height:40px;font-size:14px;padding:0 0 0 8px", disabled: !!S.ocupado, onclick: () => { S.para = k; fR.value = ""; fR.click(); } }, r ? "Cambiar" : "Subir"));
     });
     const hay = Object.keys(S.reps).length > 0 || Object.keys(S.carga).length > 0;
-    const listoM = !!S.maestro || !!S.carga.maestro;
+    const listoM = !!S.maestro || !!S.carga.maestro || CEL;
     return [h("div", { class: "ar" },
         h("div", Object.assign({ class: "pl" + (S.maestro ? " ok" : " no") }, S.maestro ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && descargar(S.maestro.nombre, S.maestro.u8) } : {}), h("span", {}, "Maestro" + (S.maestro && /(\d{1,2}) ([A-Za-z]{3})\.xlsx$/.test(S.maestro.nombre) ? " " + RegExp.$1 + " " + RegExp.$2.toLowerCase() : "")), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.maestro ? "✓" : S.carga.maestro ? "…" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => { fM.value = ""; fM.click(); } }, S.maestro ? "Cambiar" : "Subir")), fM,
@@ -2025,7 +2044,7 @@ function juntar(el, cfg) {
         h("span", {}, "Maestro " + fechaCorta(S.salida.fecha)), h("span", { class: "dl", "aria-hidden": "true" }, "↓")) : null,
       con.length ? h("div", { class: "ls", style: "padding:2px 12px" }, con.map((x) => h("div", { class: "it", style: "min-height:40px;padding:6px 4px;cursor:default" },
         h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, SUCS[x.suc] || x.archivo)),
-        h("small", { style: "margin:0;color:" + (x.error || x.raros ? "#c2372b" : "inherit") }, x.error || `+${x.ventas} ventas` + (x.raros ? ` · ${x.raros} con falta` : ""))))) : h("p", { class: "msg" }, "Ya estaba al día."),
+        h("small", { style: "margin:0;color:" + (x.error || x.raros ? "#c2372b" : "inherit") }, x.error || `+${x.ventas} ventas` + (x.raros ? ` · ${x.raros} con falta` : ""))))) : h("p", { class: "msg" }, S.robotOk ? "Maestro actualizado ✓" : "Ya estaba al día."),
       con.length ? h("p", { class: "msg" }, "Lo nuevo va en amarillo.") : null,
       !S.ocupado && S.salida ? h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:40px", onclick: () => descargar(S.salida.nombre, S.salida.u8) }, "Descargar") : null,
       S.ocupado ? null : estado(), ejLinea(), S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
@@ -2040,7 +2059,7 @@ function juntar(el, cfg) {
     S.buscando = true; pintar();
     try { const r = await cfg.api("trep_info", { sucs: claves }); if (r && r.ok && r.info) info = r.info; } catch (e) { info = null; }
     S.buscando = false; S.info = info;
-    for (const k of claves) traer(k, info ? (info[k] || null) : undefined);   // sin trep_info: se baja todo, también en segundo plano
+    for (const k of claves) { if (k === "maestro" && CEL) continue; traer(k, info ? (info[k] || null) : undefined); }   // sin trep_info: se baja todo, también en segundo plano (v46: en el cel no se baja el maestro: no le alcanza la memoria)
     pintar();
     cfg.api("trep_info", { sucs: Object.keys(SUCS).map((k) => k + "_inc") }).then((r2) => { if (r2 && r2.ok && r2.info) { S.incs = r2.info; pintar(); } }).catch(() => { /* sin dato de incompletos */ });
     if (!cfg.auto) cfg.api("nc_get", { todas: 1 }).then((r3) => { if (r3 && r3.ok && r3.nc) { S.ncf = r3.nc; pintar(); } }).catch(() => { /* sin aviso */ });   // v34
