@@ -1659,7 +1659,8 @@ body.vxon{overflow:hidden}
 .p2sw{height:36px;padding:0 14px;border-radius:10px;border:1px solid #1F262B;background:transparent;color:#4E5A62;font-size:18px;font-weight:700;gap:6px}
 .p2sw .p2sv{color:#4E5A62}.p2sw .cv{font-size:8px;color:#3A444B}
 .p2h .tbq.sm{width:44px;height:44px}.p2h .tbq.sm svg{width:22px;height:22px;stroke:#3E4950}
-.p2t{padding-top:28px}
+.p2t{padding-top:28px;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;column-gap:8px}
+.p2t .p2c{flex:none;width:auto;min-width:0;margin:0;padding:0;display:flex;align-items:center;justify-content:center;text-align:center}
 .p2t .p2c{height:44px;border-bottom:0!important;box-shadow:inset 0 -3px 0 transparent}
 .p2t .p2c span{font-size:13px;font-weight:500;color:#8F9BA3}
 .p2t .p2c.on{box-shadow:inset 0 -3px 0 #2E6F8E}.p2t .p2c.on span{color:#fff;font-weight:600}
@@ -2367,7 +2368,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v453';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v454';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
