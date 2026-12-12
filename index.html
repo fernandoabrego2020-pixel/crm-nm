@@ -2328,7 +2328,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v445';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v446';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3120,7 +3120,7 @@ function trepView(){
 }
 function trepLoad(go){
   if(window.TREP){go();return}
-  const sc=document.createElement('script');sc.src='trep.js?v=44';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
+  const sc=document.createElement('script');sc.src='trep.js?v=45';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
 }
 /* Juntar archivos: REPVENTAS de cada sucursal -> libro maestro. Pide contraseña una vez por aparato. */
 const JUNS={tenancingo:'Tenancingo',lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',almoloya:'Almoloya',valle:'Valle de Bravo',aodes:'Aodes'};
@@ -5281,7 +5281,8 @@ async function tvSicUsar(v){
   const e=document.getElementById('tvs_factura');if(e)e.textContent='Bajando…';tvCarga('Bajando factura…');
   try{let d=null;for(let k=0;k<3&&!(d&&d.ok);k++){if(k)await new Promise(r=>setTimeout(r,1500));try{d=await api('tvent_doc',{suc:v._suc||su||tvSicSuc(),ticket:v.ticket})}catch(x){d=null}}
     if(TVSIC.sel!==v)return;
-    if(TV.doc&&TV.doc.v===v){if(d&&d.ok&&d.pdf)TV.doc.pdf=d.pdf;if(d&&d.ok&&d.xml)TV.doc.xml=d.xml;TV.doc.listo=1}tvDlDraw();   // v436: lo que ya llegó no se borraif(TV.doc&&TV.doc.v===v&&(!TV.doc.pdf||!TV.doc.xml))tvDocOtra(v,v._suc||su||tvSicSuc(),0);
+    if(TV.doc&&TV.doc.v===v){if(d&&d.ok&&d.pdf)TV.doc.pdf=d.pdf;if(d&&d.ok&&d.xml)TV.doc.xml=d.xml;TV.doc.listo=1}tvDlDraw();   // v436: lo que ya llegó no se borra
+    if(TV.doc&&TV.doc.v===v&&(!TV.doc.pdf||!TV.doc.xml))tvDocOtra(v,v._suc||su||tvSicSuc(),0);
     if(d&&d.ok&&d.pdf){const b=Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0));TV.f.factura=new File([b],fol+'.pdf',{type:'application\x2Fpdf'})}
     else if(d&&d.ok&&d.xml)TV.f.factura=new File([d.xml],fol+'.xml',{type:'text\x2Fxml'});
   }catch(x){}
@@ -5293,7 +5294,7 @@ function tvDlDraw(){
   const w=document.getElementById('tvDl');if(!w)return;const d=TV.doc;
   if(!d||TVSIC.sel!==d.v){w.innerHTML='';return}
   const fac=TV.f&&TV.f.factura&&esPdf(TV.f.factura)?TV.f.factura:null;   // v436: si ya se bajó la factura para la venta, de ahí sale el PDF
-  const ok=k=>!d.listo||!!d[k]||(k==='pdf'&&!!fac),bt=(k,t)=>'<button type="button" class="tvdl'+(ok(k)?'':' off')+'" data-dl="'+k+'"'+(ok(k)?'':' disabled')+'>'+(ok(k)?'\u2B07 '+t:'Preparando\u2026')+'</button>';
+  const ok=k=>!d.listo||!!d.fin||!!d[k]||(k==='pdf'&&!!fac),bt=(k,t)=>'<button type="button" class="tvdl'+(ok(k)?'':' off')+'" data-dl="'+k+'"'+(ok(k)?'':' disabled')+'>'+(ok(k)?'\u2B07 '+t:'Preparando\u2026')+'</button>';
   w.innerHTML=bt('pdf','Descargar factura')+bt('xml','Descargar XML');
   w.querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{const k=b.dataset.dl;
     if(k==='pdf'&&!d.pdf&&fac){try{const u=new Uint8Array(await fac.arrayBuffer());let bs='';for(let i=0;i<u.length;i+=32768)bs+=String.fromCharCode.apply(null,u.subarray(i,i+32768));d.pdf=btoa(bs)}catch(e){}}
@@ -5302,7 +5303,7 @@ function tvDlDraw(){
     if(k==='pdf')sgDl(d.pdf,d.fol+' factura.pdf','application\x2Fpdf');else sgDl(btoa(unescape(encodeURIComponent(d.xml))),d.fol+' factura.xml','application\x2Fxml')});
 }
 async function tvDocOtra(v,su,n){   // si la compu todavía no sube el PDF o el XML, se vuelve a buscar cada 20 s (hasta 5 min)
-  if(n>=15)return;await new Promise(r=>setTimeout(r,20000));
+  if(n>=15){if(TV.doc&&TV.doc.v===v){TV.doc.fin=1;tvDlDraw()}return}await new Promise(r=>setTimeout(r,20000));
   if(TVSIC.sel!==v||!TV.doc||TV.doc.v!==v)return;
   let d=null;try{d=await api('tvent_doc',{suc:su,ticket:v.ticket})}catch(e){}
   if(TVSIC.sel!==v||!TV.doc||TV.doc.v!==v)return;

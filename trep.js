@@ -1583,7 +1583,7 @@ function montar(el, cfg) {
   const horaCorte = (c) => { const m = /(\d{2})(\d{2})$/.exec(String(c || "")); if (!m) return ""; const hh = +m[1]; return `${hh > 12 ? hh - 12 : hh}:${m[2]} ${hh >= 12 ? "pm" : "am"}`; };
   async function esperaCorte(antes, hoyK, bueno) {
     S.pidiendoCorte = true; pintar();
-    for (let k = 0; k < 12; k++) { await new Promise((ok) => setTimeout(ok, 8500)); if (S.paso !== "inicio" || (S.df && !S.dfAuto)) break;
+    for (let k = 0; k < 8; k++) { await new Promise((ok) => setTimeout(ok, 5000)); if (S.paso !== "inicio" || (S.df && !S.dfAuto)) break;
       let c1 = null; try { c1 = await cfg.api("sicar_auto", { suc }); } catch (e) { c1 = null; }
       if (bueno(c1) && String(c1.corte || "") > antes && String(c1.corte).slice(0, 10) >= hoyK) { S.pidiendoCorte = false; S.df = null; S.ing = null; S.dfAuto = null; S.ingAuto = null; if (S.inc && S.inc.extra) S.inc.extra = null; return cargarCorte(); } }
     S.pidiendoCorte = false; pintar();
@@ -1706,7 +1706,7 @@ function montar(el, cfg) {
         h("div", { class: "pl" + (S.ordenes.length ? " ok" : " no") }, h("span", {}, S.ordenes.length ? `Otros · ${S.ordenes.length}` : "Otros (Opcional)"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.ordenes.length ? "✓" : "+")),
         h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f3.click() }, "Subir")), f3, linea, aMano,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.trayendo ? h("p", { class: "msg", style: "font-size:13px" }, S.base ? "Buscando uno más nuevo…" : "Trayendo Repventas…")
-        : S.pidiendoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Buscando un corte más nuevo…")
+        // v45: ya no se dice «Buscando un corte más nuevo…»: se espera callado y, si llega, se cambia solo (Fer: se veía como que nunca terminaba)
         : S.cargandoCorte ? h("p", { class: "msg", style: "font-size:13px" }, "Trayendo corte de SICAR…")
         : S.corteFalla && !S.df ? h("button", { class: "lnk", type: "button", style: "color:#c2372b;align-self:center", onclick: () => cargarCorte() }, "No se pudo traer el corte de SICAR · Reintentar") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       S.ocupado ? null : ncAviso([{ l: S.ncf }], S.ncVer, () => { S.ncVer = !S.ncVer; pintar(); }),
