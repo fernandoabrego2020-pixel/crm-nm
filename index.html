@@ -5300,8 +5300,47 @@ function tvDlDraw(){
   w.querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{const k=b.dataset.dl;
     if(k==='pdf'&&!d.pdf&&fac){try{const u=new Uint8Array(await fac.arrayBuffer());let bs='';for(let i=0;i<u.length;i+=32768)bs+=String.fromCharCode.apply(null,u.subarray(i,i+32768));d.pdf=btoa(bs)}catch(e){}}
     if(!d[k]){const t=b.textContent;b.disabled=true;b.textContent='Descargando\u2026';let r=null;try{r=await api('tvent_doc',{suc:d.su,ticket:d.v.ticket})}catch(e){}
-      if(r&&r.ok){if(r.pdf)d.pdf=r.pdf;if(r.xml)d.xml=r.xml}b.disabled=false;b.textContent=t;if(!d[k]){toast(k==='pdf'?'La compu de la sucursal todavía no sube el PDF. Usa el XML o intenta en unos minutos.':'Todavía no sale el XML de SICAR',1);return}}
+      if(r&&r.ok){if(r.pdf)d.pdf=r.pdf;if(r.xml)d.xml=r.xml}b.disabled=false;b.textContent=t;
+      if(k==='pdf'&&!d.pdf&&d.xml){b.disabled=true;b.textContent='Armando PDF\u2026';try{d.pdf=await tvPdfXml(d.xml)}catch(e){}b.disabled=false;b.textContent=t}
+     if(!d[k]){toast(k==='pdf'?'La compu de la sucursal todavía no sube el PDF. Usa el XML o intenta en unos minutos.':'Todavía no sale el XML de SICAR',1);return}}
     if(k==='pdf')sgDl(d.pdf,d.fol+' factura.pdf','application\x2Fpdf');else sgDl(btoa(unescape(encodeURIComponent(d.xml))),d.fol+' factura.xml','application\x2Fxml')});
+}
+/* v447: PDF de la factura armado del XML timbrado (representación impresa del CFDI), para cuando la compu de la sucursal no sube el PDF */
+var JSPDFP=null;
+function jspdfLib(){return JSPDFP||(JSPDFP=new Promise((res,rej)=>{if(window.jspdf)return res();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>res();sc.onerror=()=>{JSPDFP=null;rej(new Error('jspdf'))};document.head.appendChild(sc)}))}
+async function tvPdfXml(xml){
+  await jspdfLib();await qrLib();
+  const X=new DOMParser().parseFromString(xml,'text/xml'),q=(t,r)=>(r||X).getElementsByTagNameNS('*',t),a=(e,n)=>e?(e.getAttribute(n)||''):'';
+  const C=q('Comprobante')[0],E=q('Emisor')[0],R=q('Receptor')[0],T=q('TimbreFiscalDigital')[0];if(!C)throw new Error('xml');
+  const mx=v=>'$'+Number(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=216,M=14;let y=16;
+  const tx=(t,x,yy,o)=>{doc.setFont('helvetica',o&&o.b?'bold':'normal');doc.setFontSize(o&&o.s||9);const l=doc.splitTextToSize(String(t),o&&o.w||W-2*M);doc.text(l,x,yy,o&&o.r?{align:'right'}:undefined);return l.length*((o&&o.s||9)*0.42)};
+  tx(a(E,'Nombre'),M,y,{b:1,s:12,w:120});tx('FACTURA '+a(C,'Serie')+'-'+a(C,'Folio'),W-M,y,{b:1,s:12,r:1});y+=6;
+  tx('RFC '+a(E,'Rfc')+' · Régimen '+a(E,'RegimenFiscal')+' · Lugar de expedición '+a(C,'LugarExpedicion'),M,y);y+=5;
+  tx('Fecha '+a(C,'Fecha').replace('T',' ')+' · Folio fiscal (UUID) '+a(T,'UUID'),M,y);y+=8;
+  doc.setDrawColor(200);doc.line(M,y-4,W-M,y-4);
+  tx('Cliente',M,y,{b:1});y+=5;tx(a(R,'Nombre'),M,y);y+=4.5;
+  tx('RFC '+a(R,'Rfc')+' · C.P. '+a(R,'DomicilioFiscalReceptor')+' · Régimen '+a(R,'RegimenFiscalReceptor')+' · Uso CFDI '+a(R,'UsoCFDI'),M,y);y+=8;
+  doc.line(M,y-4,W-M,y-4);
+  const cols=[[M,'Cant.'],[M+14,'Clave'],[M+34,'Descripción'],[W-M-38,'P. unitario'],[W-M,'Importe']];
+  cols.forEach((c,i)=>tx(c[1],c[0],y,{b:1,r:i>=3}));y+=5;
+  [...q('Concepto')].forEach(c=>{const h=tx(a(c,'Descripcion')+(a(c,'NoIdentificacion')?' · '+a(c,'NoIdentificacion'):''),M+34,y,{w:W-2*M-34-60});
+    tx(a(c,'Cantidad'),M,y);tx(a(c,'ClaveProdServ'),M+14,y);tx(mx(a(c,'ValorUnitario')),W-M-38,y,{r:1});tx(mx(a(c,'Importe')),W-M,y,{r:1});y+=Math.max(h,4)+2;if(y>230){doc.addPage();y=16}});
+  y+=2;doc.line(M,y-4,W-M,y-4);
+  const imp=[...q('Traslado')].filter(t=>t.parentNode&&t.parentNode.parentNode===q('Impuestos',C).item(q('Impuestos',C).length-1));
+  tx('Subtotal',W-M-38,y,{r:1});tx(mx(a(C,'SubTotal')),W-M,y,{r:1});y+=4.5;
+  (imp.length?imp:[...q('Traslado')].slice(-1)).forEach(t=>{tx('IVA '+(Number(a(t,'TasaOCuota'))*100||'')+'%',W-M-38,y,{r:1});tx(mx(a(t,'Importe')),W-M,y,{r:1});y+=4.5});
+  tx('Total',W-M-38,y,{r:1,b:1});tx(mx(a(C,'Total')),W-M,y,{r:1,b:1});y+=6;
+  tx('Forma de pago '+a(C,'FormaPago')+' · Método '+a(C,'MetodoPago')+' · Moneda '+a(C,'Moneda')+' · Tipo '+a(C,'TipoDeComprobante'),M,y);y+=9;
+  if(y>200){doc.addPage();y=16}
+  const sc=a(C,'Sello'),url='https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id='+a(T,'UUID')+'&re='+a(E,'Rfc')+'&rr='+a(R,'Rfc')+'&tt='+a(C,'Total')+'&fe='+sc.slice(-8);
+  const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount(),z=34/n;doc.setFillColor(0);
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))doc.rect(M+c*z,y+r*z,z,z,'F');
+  const x2=M+40,w2=W-M-x2-6;let y2=y;
+  [['Certificado emisor',a(C,'NoCertificado')],['Certificado SAT',a(T,'NoCertificadoSAT')],['Fecha de timbrado',a(T,'FechaTimbrado').replace('T',' ')],['Sello digital del CFDI',a(T,'SelloCFD')],['Sello del SAT',a(T,'SelloSAT')],
+   ['Cadena original del timbre','||1.1|'+a(T,'UUID')+'|'+a(T,'FechaTimbrado')+'|'+a(T,'RfcProvCertif')+'|'+a(T,'SelloCFD')+'|'+a(T,'NoCertificadoSAT')+'||']].forEach(p=>{tx(p[0],x2,y2,{b:1,s:7});y2+=3;y2+=tx(p[1],x2,y2,{s:6,w:w2})+1.5});
+  tx('Este documento es una representación impresa de un CFDI',M,Math.max(y+40,y2)+4,{s:7});
+  return doc.output('datauristring').split(',')[1];
 }
 async function tvDocOtra(v,su,n){   // si la compu todavía no sube el PDF o el XML, se vuelve a buscar cada 20 s (hasta 5 min)
   if(n>=15){if(TV.doc&&TV.doc.v===v){TV.doc.fin=1;tvDlDraw()}return}await new Promise(r=>setTimeout(r,20000));
