@@ -2375,7 +2375,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v457';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v458';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5370,6 +5370,7 @@ async function tvDocOtra(v,su,n){   // si la compu todavía no sube el PDF o el 
   let d=null;try{d=await api('tvent_doc',{suc:su,ticket:v.ticket})}catch(e){}
   if(TVSIC.sel!==v||!TV.doc||TV.doc.v!==v)return;
   if(d&&d.ok){if(d.pdf)TV.doc.pdf=d.pdf;if(d.xml)TV.doc.xml=d.xml}tvDlDraw()
+  if(d&&d.ok&&d.pdf&&TVSIC.sel===v&&!(TV.f.factura&&esPdf(TV.f.factura))){try{const b=Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0));TV.f.factura=new File([b],tvFol(v)+'.pdf',{type:'application\x2Fpdf'});TVSIC.err=0;tvSt('factura')}catch(e){}}   // v458: ya lleg\u00f3 el PDF real de SICAR: ese es la factura
   if(!TV.doc.pdf||!TV.doc.xml)tvDocOtra(v,su,n+1);
 }
 function tvTimbre(){   // v375: al abrir, el servidor le pide a la compu de la sucursal que suba sus facturas ya; volvemos a revisar a los 35 y 80 s
@@ -5435,7 +5436,7 @@ function tvBuild(){
   '<div class="sgg zin" style="align-items:end;margin-top:6px">'+tvInp('telefono','Teléfono','tel',true).replace('<label','<label id="tvTelW"')+tvInp('precio_real','Precio real','decimal')+tvInp('enganche_real','Enganche real','decimal')+
   '</div><div id="tvDl" class="tvdlw"></div>'+
   '<p class="zmsg" id="tvMsg" style="font-size:13px;min-height:18px;margin:8px 0 0">'+esc(TV.msg||'')+'</p>'+
-  '<div id="tvE"></div><button type="button" class="sgbtn" id="tvGo">Enviar</button>'+
+  '<div id="tvE"></div><button type="button" class="sgbtn" id="tvGo" disabled>Enviar</button><p class="zmsg" id="tvFalta" style="font-size:13px;text-align:center;margin:8px 0 0"></p>'+
   '<div id="tvH" style="margin-top:14px;padding-bottom:90px"></div></div>';zObs(b);tvDlDraw();
   ['factura','ine','pago','financiera'].forEach(k=>{
     const el=document.getElementById('tvf_'+k);if(!el)return;tvSt(k);
@@ -5457,8 +5458,23 @@ function tvBuild(){
   document.getElementById('tv_origen').onchange=e=>{TV.v.origen=e.target.value};
   document.getElementById('tvMa').onclick=()=>{TV.m.push({medio:'',monto:'',detalle:''});tvMed()};}
   document.getElementById('tvGo').onclick=tvSend;
-  tvMed();tvPide();
+  tvMed();tvPide();tvListoGo();
 }
+/* v458: Enviar se queda apagado hasta que todo est\u00e1 listo (Fer: para evitar errores) */
+function tvFaltan(){const f=[],v=TV.v,fac=TV.f.factura,sel=TVSIC.sel;
+  if(!(TV.f.ine||[]).length)f.push('Sube la INE');else if(TV.ineSt==='lee')f.push('Leyendo la INE\u2026');
+  if(!fac)f.push(TVSIC.cargando||TVSIC.busca?'Buscando la factura\u2026':'Falta la factura');
+  else if(!esPdf(fac))f.push(sel?'Esperando el PDF de SICAR\u2026':'La factura debe ser el PDF');
+  if(String(v.telefono||'').replace(/\D/g,'').length!==10)f.push('Falta el tel\u00e9fono (10 d\u00edgitos)');
+  if(!(tvNum(v.precio_real)>0))f.push('Falta el precio real');
+  return f}
+function tvMismo(){const sel=TVSIC.sel;return !(TV.ineN&&sel&&!tvIneCasa(sel)&&TV.okMis!==tvFol(sel))}
+function tvListo(){const b=document.getElementById('tvGo'),m=document.getElementById('tvFalta');if(!b||TV.busy)return;
+  const f=tvFaltan(),mis=!f.length&&!tvMismo();b.disabled=!!f.length||mis;
+  if(!m)return;let h=f.length?esc(f[0]):'';
+  if(mis)h='La INE es de '+esc(TV.ineNom)+' y la factura de '+esc(garNom((TVSIC.sel.cliente||{}).nombre))+'.<br><a href="#" id="tvMisOk" style="color:#2E6F8E">Es correcto, enviar as\u00ed</a>';
+  if(m.innerHTML!==h){m.innerHTML=h;const a=document.getElementById('tvMisOk');if(a)a.onclick=e=>{e.preventDefault();TV.okMis=tvFol(TVSIC.sel);tvListo()}}}
+function tvListoGo(){clearInterval(TV.lt);TV.lt=setInterval(()=>{if(!document.getElementById('tvGo')){clearInterval(TV.lt);return}tvListo()},600);tvListo()}
 /* v394: Tramitar venta empieza por la INE. Con el nombre de la INE se busca la factura en las de SICAR (y de ah\u00ed sale el tel\u00e9fono); la factura y el tel\u00e9fono solo se piden si no aparecen */
 const tvIneTok=s=>tvTk(s).filter(x=>x.length>1&&['DE','DEL','LA','LAS','LOS','SAN','MA'].indexOf(x)<0);
 function tvIneCasa(v){   // la factura es de la persona de la INE: sus apellidos completos y al menos un nombre
@@ -5612,7 +5628,7 @@ async function tvArmar(){
   if(TVS&&TVS.id===id&&r&&r.ok===false){TVS.st='error';TVS.msg=r.err||'';tvOkDraw()}
 }
 async function tvSend(){
-  if(TV.busy)return;
+  if(TV.busy)return;if(tvFaltan().length||!tvMismo()){tvListo();return}
   const er=document.getElementById('tvE'),bt=document.getElementById('tvGo');
   if(!TV.f.factura){if(TV.ineSt==='lee'){er.innerHTML='<div class="sgerr">Espera: estoy leyendo la INE</div>';return}TV.pide=1;tvPide();er.innerHTML='<div class="sgerr">'+(TV.f.ine.length||TVSIC.sel?'Elige o sube la factura (PDF o XML)':'Sube la INE')+'</div>';return}
   if(TV.ineN&&TVSIC.sel&&!tvIneCasa(TVSIC.sel)&&TV.okMis!==tvFol(TVSIC.sel)){TV.okMis=tvFol(TVSIC.sel);er.innerHTML='<div class="sgerr">La INE es de '+esc(TV.ineNom)+' y la factura de '+esc(garNom((TVSIC.sel.cliente||{}).nombre))+'.<br>Si es correcto, pica Enviar otra vez.</div>';return}   // v412
