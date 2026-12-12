@@ -81,7 +81,7 @@ async function ncPrevias(suc) {
 // la lista de notas de crédito que faltan se rehace en cada corte (si ya la metieron en SICAR, sale sola de la lista)
 async function avisarNc(suc, corte, r) {
   if (!r || !Array.isArray(r.ncf)) return;
-  console.log(`${suc}: ${r.ncf.length ? "faltan " + r.ncf.length + " notas de crédito en SICAR → " + r.ncf.map((x) => `${x.folio} ${x.art} $${x.monto} (${x.tipo})`).join(" · ") : "ninguna nota de crédito pendiente en SICAR"}`);
+  console.log(`${suc}: ${r.ncf.length ? "faltan " + r.ncf.length + " notas de crédito en SICAR (el detalle va al CRM, no al log público)" : "ninguna nota de crédito pendiente en SICAR"}`);
   if (PRUEBA) return;
   try { await api("nc_set", { suc, lista: r.ncf, corte }); } catch (e) { console.log(`${suc}: no se guardó el aviso de notas de crédito (${e && e.message || e})`); }
 }
