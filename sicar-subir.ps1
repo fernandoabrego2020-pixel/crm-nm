@@ -8,6 +8,7 @@
 # - Si la compu no tiene SICAR, sale en silencio (vuelve a buscar una vez al dia).
 # - Si no encuentra el MySQL de SICAR, no reintenta hasta 6 horas despues.
 # - Lee cfg.json de su carpeta: {tok, suc}. Opcionales: url, dias, sicar (carpeta db\sicar).
+param([switch]$Corte)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Aqui   = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -30,6 +31,36 @@ function L($t) {
 function Reciente($f, $horas) { (Test-Path $f) -and ((Get-Date) - (Get-Item $f).LastWriteTime).TotalHours -lt $horas }
 function Marca($f, $t) { New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, $t, $Utf8) }
 
+# ---- 0) Claude de escritorio: si alguien lo cerro, se vuelve a abrir (el agente corre esto cada 5 min) ----
+# Nunca detiene lo demas; deja una linea en el log solo cuando lo abre o si falla. Se apaga con "abrir_claude": false en cfg.json.
+try {
+  $cfg0 = $null; try { $cfg0 = Get-Content -Raw (Join-Path $Aqui 'cfg.json') | ConvertFrom-Json } catch {}
+  if (-not ($cfg0 -and $cfg0.abrir_claude -eq $false)) {
+    if (-not (Get-Process -Name 'claude' -ErrorAction SilentlyContinue)) {
+      $exe = $null
+      foreach ($c in @((Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\Claude\Claude.exe'), (Join-Path $env:ProgramFiles 'Claude\Claude.exe'))) { if (Test-Path $c) { $exe = $c; break } }
+      if ($exe) { Start-Process -FilePath $exe; $script:abriClaude = $true; L 'Claude estaba cerrado: lo abri' }
+      else {
+        $pk = Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($pk) {
+          $app = ((Get-AppxPackageManifest $pk).Package.Applications.Application | Select-Object -First 1).Id
+          Start-Process -FilePath 'explorer.exe' -ArgumentList ('shell:AppsFolder\' + $pk.PackageFamilyName + '!' + $app)
+          $script:abriClaude = $true; L 'Claude estaba cerrado: lo abri'
+        }
+      }
+    }
+  }
+  # si lo acabo de abrir: lo minimizo para que no estorbe (queda en la barra de tareas)
+  if ($script:abriClaude) {
+    Add-Type -Namespace NM -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int n);'
+    for ($i = 0; $i -lt 30; $i++) {
+      Start-Sleep -Milliseconds 500
+      $w = Get-Process -Name 'claude' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+      if ($w) { Start-Sleep -Seconds 2; [void][NM.Win]::ShowWindowAsync($w.MainWindowHandle, 6); break }
+    }
+  }
+} catch { L ('No pude abrir Claude: ' + $_.Exception.Message) }
+
 New-Item -ItemType Directory -Force -Path $Trabajo | Out-Null
 $SinSicar = Join-Path $Trabajo 'sin-sicar.txt'
 $FalloMaria = Join-Path $Trabajo 'mysql-fallo.txt'
@@ -45,6 +76,26 @@ try {
   if (-not $cfg.tok -and -not $cfg.prueba) { throw 'cfg.json sin tok' }
   $Url  = if ($cfg.url) { $cfg.url } else { 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec' }
   $Dias = if ($cfg.dias) { [int]$cfg.dias } else { 45 }
+
+  # ---- 7) subir al CRM (sin Invoke-RestMethod: no depende de Internet Explorer y sigue a mano la redireccion de Google) ----
+  function Subir($reqIn) {
+    $req = [ordered]@{ crm = 1; req = $reqIn }
+    $body = $Utf8.GetBytes(($req | ConvertTo-Json -Depth 4 -Compress))
+    $q = [Net.WebRequest]::Create($Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $body.Length
+    $st = $q.GetRequestStream(); $st.Write($body, 0, $body.Length); $st.Close()
+    $rp = $q.GetResponse(); $cod = [int]$rp.StatusCode; $loc = $rp.Headers['Location']
+    if ($cod -ge 300 -and $cod -lt 400 -and $loc) { $rp.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $rp = $q.GetResponse() }
+    $rd = New-Object IO.StreamReader($rp.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $rp.Close()
+    return $t
+  }
+
+  # ---- 0b) el CRM pide un corte (alguien abrio Tramitar reporte): op sic_corte responde {corte:1} una sola vez por pedido ----
+  if (-not $cfg.prueba -and -not $Corte) {
+    try { if ((Subir ([ordered]@{ op = 'sic_corte'; impr = $cfg.tok })) -match '"corte"\s*:\s*1') { $Corte = $true; L 'El CRM pidio un corte' } } catch { }
+  }
+  # corte pedido a mano: archivo sicar-trabajo\corte-pedido.txt (se borra solo)
+  $CortePedido = Join-Path $Trabajo 'corte-pedido.txt'
+  if (-not $Corte -and (Test-Path $CortePedido)) { $Corte = $true; Remove-Item $CortePedido -Force -ErrorAction SilentlyContinue; L 'Corte pedido a mano' }
 
   # ---- 1) encontrar la base de SICAR ----
   $cache = Join-Path $Trabajo 'sicar-ruta.txt'
@@ -72,7 +123,8 @@ try {
   }
   $firmaTodo = ($firmas.Values -join ';') + ";$Dias;" + (Get-Date).ToString('yyyy-MM-dd')
   $UltSubida = Join-Path $Trabajo 'ultima-subida.txt'
-  if (-not $cfg.prueba -and (Test-Path $UltSubida) -and ((Get-Content -Raw $UltSubida).Trim() -eq $firmaTodo)) { exit 0 }
+  $PdfReintentar = Join-Path $Trabajo 'pdf-reintentar.txt'
+  if (-not $Corte -and -not $cfg.prueba -and -not (Reciente $PdfReintentar 3) -and (Test-Path $UltSubida) -and ((Get-Content -Raw $UltSubida).Trim() -eq $firmaTodo)) { exit 0 }
 
   # ---- 3) el MySQL 5.6 que trae el propio SICAR (no se baja nada) ----
   $SicarDir = Split-Path (Split-Path $Src -Parent) -Parent
@@ -155,8 +207,10 @@ try {
     $in = [IO.File]::Open($de, 'Open', 'Read', 'ReadWrite')
     try { $out = [IO.File]::Create($a); try { $in.CopyTo($out) } finally { $out.Close() } } finally { $in.Close() }
   }
-  $cambiadas = @($TABLAS | Where-Object { -not $hay.ContainsKey($_) -or $estado[$_] -ne $firmas[$_] })
-  foreach ($t in $cambiadas) {
+  function Firma($t) { $f = Get-Item (Join-Path $Src "$t.ibd"); '{0}|{1}' -f $f.LastWriteTimeUtc.Ticks, $f.Length }
+  function ImportarTablas($tbls) {
+    $cam = @($tbls | Where-Object { Test-Path (Join-Path $Src "$_.ibd") } | Where-Object { -not $hay.ContainsKey($_) -or $estado[$_] -ne (Firma $_) })
+    foreach ($t in $cam) {
     if (-not $hay.ContainsKey($t)) {
       # primera vez: la estructura sale del .frm haciendolo pasar por tabla MEMORY
       Copiar (Join-Path $Src "$t.frm") (Join-Path $Copia "$t.frm")
@@ -173,10 +227,13 @@ try {
     Copiar (Join-Path $Src "$t.ibd") (Join-Path $Copia "$t.ibd")
     Q "alter table ``$t`` discard tablespace" 's' | Out-Null
     Copy-Item (Join-Path $Copia "$t.ibd") (Join-Path $Data "s\$t.ibd") -Force
-    try { Q "alter table ``$t`` import tablespace" 's' | Out-Null; $estado[$t] = $firmas[$t] }
+    try { Q "alter table ``$t`` import tablespace" 's' | Out-Null; $estado[$t] = (Firma $t); $hay[$t] = 1 }
     catch { L "Aviso import ${t}: $($_.Exception.Message)"; $estado.Remove($t) }
+    }
+    [IO.File]::WriteAllText($EstadoF, ($estado | ConvertTo-Json -Compress), $Utf8)
+    return , $cam
   }
-  [IO.File]::WriteAllText($EstadoF, ($estado | ConvertTo-Json -Compress), $Utf8)
+  $cambiadas = ImportarTablas $TABLAS
 
   # ---- 6) ventas.json (mismo formato que ventas_facturadas.py) ----
   function N($x) { if ($null -eq $x -or $x -eq '') { return 0.0 }; [math]::Round([double]::Parse($x, $Inv), 2) }
@@ -257,22 +314,222 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
   L "Ventas: $($lista.Count) en $Dias dias, $nFact facturadas; inventario: $($invLista.Count) articulos ($(@($invLista | Where-Object { $_.es_moto }).Count) motos)"
 
 
+  # ---- 8) corte (RepUtilidadVen.xlsx + RepUtilidadIng.xlsx), igual que generar_utilidades.py; solo con -Corte o en prueba ----
+  function XCol([int]$n) { $s = ''; while ($n -gt 0) { $m0 = ($n - 1) % 26; $s = [string][char](65 + $m0) + $s; $n = [int](($n - $m0 - 1) / 26) }; $s }
+  function XHoja { return , (New-Object 'Collections.Generic.SortedDictionary[int,object]') }
+  function XPon($h, [int]$fil, [int]$col, $val) {
+    if ($null -eq $val) { return }
+    if (-not $h.ContainsKey($fil)) { $h[$fil] = New-Object 'Collections.Generic.SortedDictionary[int,object]' }
+    $h[$fil][$col] = $val
+  }
+  function XGuardar([string]$ruta, [string]$hojaNom, $h) {
+    Add-Type -AssemblyName System.IO.Compression
+    $sb = New-Object Text.StringBuilder
+    [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>')
+    foreach ($fil in $h.Keys) {
+      [void]$sb.Append("<row r=""$fil"">")
+      foreach ($col in $h[$fil].Keys) {
+        $val = $h[$fil][$col]; $ref = (XCol $col) + $fil
+        if ($val -is [datetime]) { [void]$sb.Append("<c r=""$ref"" s=""1""><v>" + $val.ToOADate().ToString($Inv) + '</v></c>') }
+        elseif ($val -is [double] -or $val -is [int] -or $val -is [decimal]) { [void]$sb.Append("<c r=""$ref""><v>" + ([double]$val).ToString('R', $Inv) + '</v></c>') }
+        else { [void]$sb.Append("<c r=""$ref"" t=""inlineStr""><is><t xml:space=""preserve"">" + [Security.SecurityElement]::Escape([string]$val) + '</t></is></c>') }
+      }
+      [void]$sb.Append('</row>')
+    }
+    [void]$sb.Append('</sheetData></worksheet>')
+    $partes = [ordered]@{
+      '[Content_Types].xml' = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'
+      '_rels/.rels' = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+      'xl/workbook.xml' = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + $hojaNom + '" sheetId="1" r:id="rId1"/></sheets></workbook>'
+      'xl/_rels/workbook.xml.rels' = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'
+      'xl/styles.xml' = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd h:mm:ss"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>'
+      'xl/worksheets/sheet1.xml' = $sb.ToString()
+    }
+    if (Test-Path $ruta) { Remove-Item $ruta -Force }
+    $fs = [IO.File]::Open($ruta, [IO.FileMode]::Create)
+    try {
+      $zip = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
+      foreach ($k in $partes.Keys) {
+        $en = $zip.CreateEntry($k); $es = $en.Open(); $by = $Utf8.GetBytes($partes[$k]); $es.Write($by, 0, $by.Length); $es.Close()
+      }
+      $zip.Dispose()
+    } finally { $fs.Close() }
+  }
+  function HacerCorte([string]$dirSalida) {
+    $hoyC = Get-Date
+    $desdeC = $hoyC.ToString('yyyy') + '-01-01 00:00:00'; $hastaC = $hoyC.ToString('yyyy-MM-dd') + ' 23:59:59'
+    $din = { param($x) $d = 0.0; if ($null -ne $x -and $x -ne '') { $d = [double]::Parse([string]$x, $Inv) }; [string]::Format($Inv, '$ {0:N2}', $d) }
+    $dbl = { param($x) if ($null -eq $x -or $x -eq '') { 0.0 } else { [double]::Parse([string]$x, $Inv) } }
+    $fec = { param($s) [datetime]::ParseExact([string]$s, 'yyyy-MM-dd HH:mm:ss', $Inv) }
+    $enc = {
+      param($h, $titulo, $l3, $l4, $cols)
+      XPon $h 1 1 $titulo; XPon $h 1 8 'Periodo:'; XPon $h 1 10 (& $fec $desdeC); XPon $h 1 13 '-'; XPon $h 1 15 (& $fec $hastaC)
+      foreach ($p in $l3) { XPon $h 3 $p[0] $p[1] }
+      foreach ($p in $l4) { XPon $h 4 $p[0] $p[1] }
+      foreach ($p in $cols) { XPon $h 5 $p[0] $p[1] }
+    }
+    # ----- Utilidades por ventas -----
+    $hv = XHoja
+    & $enc $hv 'Reporte de Utilidades por Ventas' `
+      @(@(1, 'Caja:'), @(2, ' Todas'), @(5, 'Usuario:'), @(6, ' Todos'), @(9, 'Orden:'), @(10, ' Fecha'), @(13, 'Detalle:'), @(14, ' Si')) `
+      @(@(1, 'Vendedor:'), @(2, ' Todos'), @(5, 'Cliente:'), @(6, ' Todos')) `
+      @(@(1, 'Documento'), @(5, 'Fecha'), @(8, 'Folio'), @(10, 'Cliente'), @(13, 'Caja'), @(15, 'Usuario'), @(17, 'Folio F.'), @(20, 'Total Ven.'), @(25, 'Total Com.'), @(29, 'Utilidad'))
+    $tks = Q @"
+select v.ven_id, v.tic_id, v.fecha, coalesce(c.nombre,''), coalesce(cj.nombre,'Caja 1'), v.total, v.totalCompra, v.totalUtilidad,
+  (select f.serieFolio from facturacfdiven x join facturacfdi f on f.fcf_id=x.fcf_id where x.ven_id=v.ven_id order by x.status desc, f.fcf_id desc limit 1)
+  from venta v left join ticket t on t.tic_id=v.tic_id left join cliente c on c.cli_id=t.cli_id left join caja cj on cj.caj_id=v.caj_id
+  where v.status=1 and v.tic_id is not null and v.fecha between '$desdeC' and '$hastaC' order by v.fecha, v.ven_id
+"@ 's'
+    $detC = @{}
+    foreach ($d in (Q "select d.ven_id, d.cantidad, d.clave, d.descripcion, d.importeCon, d.importeCompra from detallev d join venta v on v.ven_id=d.ven_id where v.status=1 and v.fecha between '$desdeC' and '$hastaC' order by d.ven_id, d.orden" 's')) {
+      if (-not $detC.ContainsKey($d[0])) { $detC[$d[0]] = New-Object Collections.Generic.List[object] }
+      $detC[$d[0]].Add($d)
+    }
+    $script:filaC = 6; $tv = 0.0; $tc = 0.0
+    $docC = {
+      param($nombre, $f, $folio, $cliN, $caja, $ff, $ven, $com, $uti, $its)
+      $fl = $script:filaC
+      XPon $hv $fl 1 $nombre; XPon $hv $fl 5 $f; XPon $hv $fl 8 $folio; XPon $hv $fl 10 $cliN; XPon $hv $fl 13 $caja; XPon $hv $fl 15 'venta'
+      if ($ff) { XPon $hv $fl 17 $ff }
+      XPon $hv $fl 20 (& $din $ven); XPon $hv $fl 25 (& $din $com); XPon $hv $fl 29 (& $din $uti); $fl++
+      foreach ($it in $its) {
+        XPon $hv $fl 3 (& $dbl $it[1]); XPon $hv $fl 7 $it[2]; XPon $hv $fl 11 $it[3]
+        XPon $hv $fl 20 (& $din $it[4]); XPon $hv $fl 25 (& $din $it[5]); XPon $hv $fl 29 (& $din ((& $dbl $it[4]) - (& $dbl $it[5]))); $fl++
+      }
+      $script:filaC = $fl
+    }
+    foreach ($tk in $tks) {
+      $its = @(); if ($detC.ContainsKey($tk[0])) { $its = $detC[$tk[0]] }
+      $cliN = if ($tk[3]) { $tk[3] } else { 'Público en General' }
+      & $docC 'Tickets' (& $fec $tk[2]) $tk[1] $cliN $tk[4] $tk[8] $tk[5] $tk[6] $tk[7] $its
+      $tv += (& $dbl $tk[5]); $tc += (& $dbl $tk[6])
+    }
+    $ncs = Q "select n.ncr_id, n.fecha, coalesce(n.nombreC, c.nombre), n.serieFolio, n.total, n.totalCompra, n.totalUtilidad, n.status from notacredito n left join cliente c on c.cli_id=n.cli_id where n.status=1 and n.fecha between '$desdeC' and '$hastaC' order by n.fecha" 's'
+    if ($ncs.Count) {
+      XPon $hv $script:filaC 1 'Notas de Crédito'; $script:filaC++
+      foreach ($n in $ncs) {
+        $serie = ([string]$n[3]).TrimEnd('0123456789'.ToCharArray())
+        & $docC 'Notas de Crédito' (& $fec $n[1]) $null $n[2] 'Caja 1' $serie $n[4] $n[5] $n[6] @()
+        $tv -= (& $dbl $n[4]); $tc -= (& $dbl $n[5])
+      }
+    }
+    $fl = $script:filaC + 1
+    XPon $hv $fl 16 'TOTALES'; $fl++
+    XPon $hv $fl 16 'Ventas'; XPon $hv $fl 23 'Compra'; XPon $hv $fl 27 'Utilidad'; $fl++
+    XPon $hv $fl 16 (& $din $tv); XPon $hv $fl 23 (& $din $tc); XPon $hv $fl 27 (& $din ($tv - $tc))
+    $rutaV = Join-Path $dirSalida 'RepUtilidadVen.xlsx'; XGuardar $rutaV 'RepUtilidadVen' $hv
+    # ----- Utilidades por ingresos -----
+    $hi = XHoja
+    & $enc $hi 'Reporte de Utilidades por Ingresos' `
+      @(@(1, 'Caja:'), @(2, ' Todas'), @(5, 'Usuario:'), @(6, ' Todos'), @(9, 'Detalle:'), @(10, ' Si')) `
+      @(@(1, 'Cliente:'), @(2, ' Todos'), @(5, 'Vendedor:'), @(6, ' Todos')) `
+      @(@(1, 'Entrada'), @(5, 'FP'), @(7, 'Fecha'), @(9, 'Mov'), @(11, 'Caja'), @(13, 'Usuario'), @(15, 'Doc Ori'), @(16, 'Folio'), @(18, 'Fecha Doc'), @(21, 'Total Ven.'), @(24, 'Folio F.'), @(26, 'Fecha'), @(29, 'Utilidad'))
+    $mvs = Q @"
+select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
+  (select f.folio from facturacfdiven x join facturacfdi f on f.fcf_id=x.fcf_id where x.ven_id=v.ven_id order by x.status desc, f.fcf_id desc limit 1),
+  (select f.fecha from facturacfdiven x join facturacfdi f on f.fcf_id=x.fcf_id where x.ven_id=v.ven_id order by x.status desc, f.fcf_id desc limit 1)
+  from movimiento m join venta v on v.ven_id=m.ven_id left join tipopago tp on tp.tpa_id=m.tpa_id
+  where v.status=1 and m.status=1 and v.tic_id is not null and v.fecha between '$desdeC' and '$hastaC' order by v.fecha, m.mov_id
+"@ 's'
+    $fl = 6
+    foreach ($mv in $mvs) {
+      $tot = & $dbl $mv[4]; $pr = if ($tot) { (& $dbl $mv[0]) / $tot } else { 0 }
+      XPon $hi $fl 1 (& $din $mv[0]); XPon $hi $fl 5 $mv[1]; XPon $hi $fl 7 (& $fec $mv[2]); XPon $hi $fl 9 'VEN'
+      XPon $hi $fl 11 'Caja 1'; XPon $hi $fl 13 'venta'; XPon $hi $fl 15 'TIC'; XPon $hi $fl 16 $mv[3]
+      XPon $hi $fl 18 (& $fec $mv[2]); XPon $hi $fl 21 (& $din $mv[4]); XPon $hi $fl 24 $mv[7]
+      if ($mv[8]) { XPon $hi $fl 26 (& $fec $mv[8]) }
+      XPon $hi $fl 29 (& $din ((& $dbl $mv[5]) * $pr)); $fl++
+      $its = @(); if ($detC.ContainsKey($mv[6])) { $its = $detC[$mv[6]] }
+      foreach ($it in $its) {
+        XPon $hi $fl 3 (& $dbl $it[1]); XPon $hi $fl 7 $it[2]; XPon $hi $fl 11 $it[3]
+        XPon $hi $fl 21 (& $din $it[4]); XPon $hi $fl 24 (& $din $it[5]); XPon $hi $fl 29 (& $din ((& $dbl $it[4]) - (& $dbl $it[5]))); $fl++
+      }
+    }
+    $rutaI = Join-Path $dirSalida 'RepUtilidadIng.xlsx'; XGuardar $rutaI 'RepUtilidadIng' $hi
+    $ult = $null; if ($tks.Count) { $ult = $tks[$tks.Count - 1] }
+    return [ordered]@{
+      sucursal = $cfg.suc; corte = $hoyC.ToString('HHmm'); origen = 'agente'; generado = $hoyC.ToString('yyyy-MM-dd HH:mm')
+      desde = $desdeC; hasta = $hastaC
+      ultimo_ticket = $(if ($ult) { [int]$ult[1] } else { $null }); ultimo_ticket_fecha = $(if ($ult) { $ult[2] } else { $null })
+      tickets = $tks.Count; notas_credito = $ncs.Count; cobros = $mvs.Count; sicar_abierto_al_copiar = $true
+      rutaV = $rutaV; rutaI = $rutaI
+    }
+  }
+
+
+  # ---- 9) PDF de facturas de moto (mismo motor de SICAR: su propio Java y librerias; plantilla y ajustes de esta compu) ----
+  function HacerPdfs([bool]$subir) {
+    $hace = (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')
+    $hechosF = Join-Path $Trabajo 'pdf-subidos.txt'
+    $hechos = @{}; if (Test-Path $hechosF) { foreach ($x in (Get-Content $hechosF)) { if ($x) { $hechos[$x.Trim()] = 1 } } }
+    $pend = @($lista | Where-Object { $_.es_moto -and $_.factura -and $_.factura.serie_folio -and ([string]$_.fecha) -ge $hace -and -not $hechos.ContainsKey($_.factura.serie_folio) } | ForEach-Object { $_.factura.serie_folio })
+    if (-not $pend.Count) { return }
+    Marca (Join-Path $Trabajo 'pdf-reintentar.txt') 'pendientes'   # si algo falla, la siguiente corrida lo vuelve a intentar (hasta 3 h)
+    $okTodos = $true
+    $java = Join-Path $SicarDir 'jre8\bin\java.exe'
+    if (-not (Test-Path $java)) { L "PDF: no encontre $java"; return }
+    $PDFTABLAS = 'aboclipadre abonocliente abonoproveedor abopropadre abrircajon accesodenegado accesomembresia accion address ajusteinventario ajusteinventarioactivos ajusteinventarioactivosarticulo ajusteinventarioarticulo ajusteinventarioparcial ajustelote antifrauderpm apisicar archivobancario articulo articuloimagen articuloimpuesto articulotag atributo autofacturacfg autotransporte banco banner caja categoria cfdiexp cliente configuracion creditocliente creditoclientenotcre departamento detallen detallev detallevimpuesto detallevlote detallevpromo domicilio empresa estado facturacfdi facturacfdiimp facturacfdiven formato impuesto localidad lote mail metodopago moneda movimiento municipio nota notacredito pais pedimento regimenfiscal remision reporte reportesconf sellodigital seriecfdi servidormail sipa ticket tipopago unidad usuario vendedor venta ventaconf ventaimp ventanotacredito ventatipopago xmlcfdi'.Split(' ')
+    [void](ImportarTablas $PDFTABLAS)
+    $genDir = Join-Path $Trabajo 'gen'; New-Item -ItemType Directory -Force -Path $genDir | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $genDir 'Gen.class'), [Convert]::FromBase64String('yv66vgAAADQBVwoAHgB+CAB/CgAvAIAIAIEHAIIKAAUAfggAgwgAhAgAhQoAhgCHCwCIAIkIAIoIAIsIAIwIAI0IAI4IAI8IAJAIAJEIAJIIAJMKAJQAlQgAlgoAGgCXCACYBwCZBwCaCgAaAJsKAJwAnQcAngoAnACfBwCgCAChCgAgAKIHAKMKACMAfgcApAoAJQCiCgAjAKUKAKYApwcAqAoAKQCpCgAjAKoLAKsArAsArQCuCwCtAK8HALAIALEKAC8AsgoALwCzCgAvALQKACMAtQcAtgoANQB+CAC3CgA1ALgKAC8AuQoAugC7CgA1ALwKADUAvQoAGgC+CgCcAL8KAC8AwAoAnADBCgCcAMIJAEMAwwcAxAoAQwDFCgBDAMYJAEcAwwcAxwoARwDICgBHAMkHAMoKAC8AywoALwDMCwAbAM0IAM4LAM8A0AgA0QsA0gDTCwDSANQHANUHANYLAM8A1woA2ADZCgDaANsLANwA3QcA3ggA3woAWQDgCgBZAOEKAOIA4wsAzwCnCQCGAOQIAOUKAOYA5wgA6AgA6QoANQDqCgCGAOsHAOwBAAY8aW5pdD4BAAMoKVYBAARDb2RlAQAPTGluZU51bWJlclRhYmxlAQAEbWFpbgEAFihbTGphdmEvbGFuZy9TdHJpbmc7KVYBAA1TdGFja01hcFRhYmxlBwDtBwCwBwDuBwCaBwDvBwCgBwCjBwDwBwCoBwDxBwDyBwCZBwDKAQAKRXhjZXB0aW9ucwEAClNvdXJjZUZpbGUBAAhHZW4uamF2YQwAZwBoAQABLAwA8wD0AQATcHJpbnRlcnMucHJvcGVydGllcwEAEWphdmEvdXRpbC9IYXNoTWFwAQAaamF2YXgucGVyc2lzdGVuY2UuamRiYy51cmwBAAlzaWNhci51cmwBAGZqZGJjOm15c3FsOi8vMTI3LjAuMC4xOjMzMDcvcz91c2VTU0w9ZmFsc2UmemVyb0RhdGVUaW1lQmVoYXZpb3I9Y29udmVydFRvTnVsbCZjaGFyYWN0ZXJFbmNvZGluZz1sYXRpbjEHAPUMAPYA9wcA7gwA+AD5AQAbamF2YXgucGVyc2lzdGVuY2UuamRiYy51c2VyAQAKc2ljYXIudXNlcgEAAWcBAB9qYXZheC5wZXJzaXN0ZW5jZS5qZGJjLnBhc3N3b3JkAQAKc2ljYXIucGFzcwEAHWphdmF4LnBlcnNpc3RlbmNlLmpkYmMuZHJpdmVyAQAVY29tLm15c3FsLmpkYmMuRHJpdmVyAQAZZWNsaXBzZWxpbmsubG9nZ2luZy5sZXZlbAEAB1dBUk5JTkcBAAdTaWNhclBVBwD6DAD7APwBABtzaWNhci5zeXN0ZW0uQ3VycmVuY3lTeXN0ZW0MAP0A/gEABGluaXQBAA9qYXZhL2xhbmcvQ2xhc3MBACZqYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyRmFjdG9yeQwA/wEABwDvDAEBAQIBABBqYXZhL2xhbmcvT2JqZWN0DAEDAQQBAB5zaWNhci9zbW9kdWxvcy9wcmludC9JbXByZXNvcmEBAAtmYWN0dXJhY2ZkaQwAZwEFAQAUamF2YS91dGlsL1Byb3BlcnRpZXMBABdqYXZhL2lvL0ZpbGVJbnB1dFN0cmVhbQwBBgEHBwDwDAEIAGgBABNqYXZhL2xhbmcvVGhyb3dhYmxlDAEJAQoMAQsBDAcBDQwBDgEPBwDxDAEQAREMARIBEwEAEGphdmEvbGFuZy9TdHJpbmcBAAxmYWN0dXJhY2ZkaS4MARQBFQwBFgEXDAEYARkMAPYBGgEAF2phdmEvbGFuZy9TdHJpbmdCdWlsZGVyAQADc2V0DAEbARwMAR0BHgcBHwwBIAEhDAEbASIMASMBJAwBJQEmDAEnASQMASgBKQwBKgEXDAErASwMAS0BLgEAEWphdmEvbGFuZy9Cb29sZWFuDAEvARUMATABMQEAEWphdmEvbGFuZy9JbnRlZ2VyDAEyATMMATABNAEAE2phdmEvbGFuZy9FeGNlcHRpb24MATUBJAwBNgERDAE3ATgBADNzZWxlY3QgZiBmcm9tIEZhY3R1cmFjZmRpIGYgd2hlcmUgZi5zZXJpZUZvbGlvID0gOnMHATkMAToBOwEAAXMHATwMAT0BPgwBPwETAQAec2ljYXIvc21vZHVsb3MvanBhL0ZhY3R1cmFjZmRpAQAcc2ljYXIvc21vZHVsb3MvanBhL1ZlbnRhQ29uZgwBQAFBBwFCDAFDAUQHAUUMAUYBRwcBSAwBSQFKAQAMamF2YS9pby9GaWxlAQAMIGZhY3R1cmEucGRmDABnAUsMAUwBJAcBTQwBTgFPDAFQAVEBAANPSyAHAVIMAVMBBQEABkVSUk9SIAEAASAMARsBVAwBVQFWAQADR2VuAQATW0xqYXZhL2xhbmcvU3RyaW5nOwEADWphdmEvdXRpbC9NYXABABhqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2QBABNqYXZhL2lvL0lucHV0U3RyZWFtAQASamF2YS91dGlsL0l0ZXJhdG9yAQAbW0xqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQAFc3BsaXQBACcoTGphdmEvbGFuZy9TdHJpbmc7KVtMamF2YS9sYW5nL1N0cmluZzsBABBqYXZhL2xhbmcvU3lzdGVtAQALZ2V0UHJvcGVydHkBADgoTGphdmEvbGFuZy9TdHJpbmc7TGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nOwEAA3B1dAEAOChMamF2YS9sYW5nL09iamVjdDtMamF2YS9sYW5nL09iamVjdDspTGphdmEvbGFuZy9PYmplY3Q7AQAdamF2YXgvcGVyc2lzdGVuY2UvUGVyc2lzdGVuY2UBABpjcmVhdGVFbnRpdHlNYW5hZ2VyRmFjdG9yeQEASyhMamF2YS9sYW5nL1N0cmluZztMamF2YS91dGlsL01hcDspTGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXJGYWN0b3J5OwEAB2Zvck5hbWUBACUoTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvQ2xhc3M7AQARZ2V0RGVjbGFyZWRNZXRob2QBAEAoTGphdmEvbGFuZy9TdHJpbmc7W0xqYXZhL2xhbmcvQ2xhc3M7KUxqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQANc2V0QWNjZXNzaWJsZQEABChaKVYBAAZpbnZva2UBADkoTGphdmEvbGFuZy9PYmplY3Q7W0xqYXZhL2xhbmcvT2JqZWN0OylMamF2YS9sYW5nL09iamVjdDsBABUoTGphdmEvbGFuZy9TdHJpbmc7KVYBAARsb2FkAQAYKExqYXZhL2lvL0lucHV0U3RyZWFtOylWAQAFY2xvc2UBAA1hZGRTdXBwcmVzc2VkAQAYKExqYXZhL2xhbmcvVGhyb3dhYmxlOylWAQATc3RyaW5nUHJvcGVydHlOYW1lcwEAESgpTGphdmEvdXRpbC9TZXQ7AQANamF2YS91dGlsL1NldAEACGl0ZXJhdG9yAQAWKClMamF2YS91dGlsL0l0ZXJhdG9yOwEAB2hhc05leHQBAAMoKVoBAARuZXh0AQAUKClMamF2YS9sYW5nL09iamVjdDsBAApzdGFydHNXaXRoAQAVKExqYXZhL2xhbmcvU3RyaW5nOylaAQAGbGVuZ3RoAQADKClJAQAJc3Vic3RyaW5nAQAVKEkpTGphdmEvbGFuZy9TdHJpbmc7AQAmKExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzsBAAZhcHBlbmQBAC0oTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAAZjaGFyQXQBAAQoSSlDAQATamF2YS9sYW5nL0NoYXJhY3RlcgEAC3RvVXBwZXJDYXNlAQAEKEMpQwEAHChDKUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAAh0b1N0cmluZwEAFCgpTGphdmEvbGFuZy9TdHJpbmc7AQAKZ2V0TWV0aG9kcwEAHSgpW0xqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQAHZ2V0TmFtZQEABmVxdWFscwEAFShMamF2YS9sYW5nL09iamVjdDspWgEAEWdldFBhcmFtZXRlckNvdW50AQARZ2V0UGFyYW1ldGVyVHlwZXMBABQoKVtMamF2YS9sYW5nL0NsYXNzOwEABFRZUEUBABFMamF2YS9sYW5nL0NsYXNzOwEADHBhcnNlQm9vbGVhbgEAB3ZhbHVlT2YBABYoWilMamF2YS9sYW5nL0Jvb2xlYW47AQAIcGFyc2VJbnQBABUoTGphdmEvbGFuZy9TdHJpbmc7KUkBABYoSSlMamF2YS9sYW5nL0ludGVnZXI7AQAEdHJpbQEAB2lzRW1wdHkBABNjcmVhdGVFbnRpdHlNYW5hZ2VyAQAjKClMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlcjsBAB9qYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyAQALY3JlYXRlUXVlcnkBAC0oTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZheC9wZXJzaXN0ZW5jZS9RdWVyeTsBABdqYXZheC9wZXJzaXN0ZW5jZS9RdWVyeQEADHNldFBhcmFtZXRlcgEAPyhMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL09iamVjdDspTGphdmF4L3BlcnNpc3RlbmNlL1F1ZXJ5OwEAD2dldFNpbmdsZVJlc3VsdAEABGZpbmQBADcoTGphdmEvbGFuZy9DbGFzcztMamF2YS9sYW5nL09iamVjdDspTGphdmEvbGFuZy9PYmplY3Q7AQAXc2ljYXIvc2VzZWxsb3NjZmRpL0NGREkBABJvYnRlbmVyRmFjdHVyYUNGREkBAHwoTHNpY2FyL3Ntb2R1bG9zL2pwYS9GYWN0dXJhY2ZkaTtMc2ljYXIvc21vZHVsb3MvcHJpbnQvSW1wcmVzb3JhO0xzaWNhci9zbW9kdWxvcy9qcGEvVmVudGFDb25mOylMc2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGU7AQAac2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGUBAAVzZXRFbQEAJChMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlcjspVgEAG3NpY2FyL3NyZXBvcnRlc2xpYi9JUmVwb3J0ZQEAEmdlbmVyYXJKYXNwZXJQcmludAEAbyhMc2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGU7TGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXJGYWN0b3J5OylMbmV0L3NmL2phc3BlcnJlcG9ydHMvZW5naW5lL0phc3BlclByaW50OwEAJyhMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL1N0cmluZzspVgEAB2dldFBhdGgBAC9uZXQvc2YvamFzcGVycmVwb3J0cy9lbmdpbmUvSmFzcGVyRXhwb3J0TWFuYWdlcgEAFWV4cG9ydFJlcG9ydFRvUGRmRmlsZQEAPihMbmV0L3NmL2phc3BlcnJlcG9ydHMvZW5naW5lL0phc3BlclByaW50O0xqYXZhL2xhbmcvU3RyaW5nOylWAQADb3V0AQAVTGphdmEvaW8vUHJpbnRTdHJlYW07AQATamF2YS9pby9QcmludFN0cmVhbQEAB3ByaW50bG4BAC0oTGphdmEvbGFuZy9PYmplY3Q7KUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAARleGl0AQAEKEkpVgAhAGYAHgAAAAAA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'))
+    $outDir = Join-Path $Trabajo 'pdf'; New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    $jars = @(foreach ($sub in 'modulos', 'bundle', 'lib') { Get-ChildItem -Path (Join-Path $SicarDir $sub) -Filter *.jar -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } })
+    $cp = (($jars + $genDir) -join ';')
+    $props = Join-Path $SicarDir 'printers.properties'
+    $jdbc = "jdbc:mysql://127.0.0.1:$Puerto/s?useSSL=false&zeroDateTimeBehavior=convertToNull&characterEncoding=latin1"
+    $pi = New-Object Diagnostics.ProcessStartInfo
+    $pi.FileName = $java; $pi.WorkingDirectory = $SicarDir
+    $pi.Arguments = ('-javaagent:"{0}" -Djava.awt.headless=true "-Dsicar.url={1}" -Dsicar.user=root "-Dsicar.pass=" -cp "{2}" Gen {3} "{4}" "{5}"' -f (Join-Path $SicarDir 'lib\eclipselink.jar'), $jdbc, $cp, ($pend -join ','), $outDir, $props)
+    $pi.UseShellExecute = $false; $pi.CreateNoWindow = $true; $pi.RedirectStandardOutput = $true; $pi.RedirectStandardError = $true
+    $pi.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker'   # el java de SICAR viene marcado 'ejecutar como admin'; sin elevar basta para leer
+    $pr = [Diagnostics.Process]::Start($pi)
+    $so = $pr.StandardOutput.ReadToEndAsync(); $se = $pr.StandardError.ReadToEndAsync()
+    if (-not $pr.WaitForExit(300000)) { $pr.Kill(); L 'PDF: Java tardo mas de 5 min; lo detuve'; return }
+    foreach ($ln in ($so.Result -split "`r?`n")) {
+      if ($ln -match '^OK (.+)$') {
+        $fol = $Matches[1].Trim(); $ruta = Join-Path $outDir "$fol factura.pdf"
+        # XML timbrado tal cual lo guardo SICAR (para la financiera junto con el PDF)
+        $rutaX = Join-Path $outDir "$fol factura.xml"
+        $xr = Q ("select c.cfdi from facturacfdi f join xmlcfdi c on c.xcf_id=f.xcf_id where f.serieFolio='" + ($fol -replace "'", "") + "' order by f.fcf_id desc limit 1") 's'
+        if ($xr.Count -and $xr[0][0]) { [IO.File]::WriteAllText($rutaX, [string]$xr[0][0], $Utf8) } else { $rutaX = $null }
+        if (-not $subir) { L "PDF prueba: $fol listo ($ruta)$(if ($rutaX) { ' + XML' })"; continue }
+        if ($rutaX) {
+          $tx = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = "$fol factura.xml"; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($rutaX)) })
+          if ($tx -notmatch '"ok"\s*:\s*true') { L "XML ${fol}: el CRM no lo acepto: $tx" }
+        }
+        $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'pdf'; nombre = "$fol factura.pdf"; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($ruta)) })
+        if ($tr -match '"ok"\s*:\s*true') { Add-Content -Path $hechosF -Value $fol; L "PDF ${fol}: $tr" } else { $okTodos = $false; L "PDF ${fol}: el CRM no lo acepto: $tr" }
+      } elseif ($ln -match '^ERROR ') { $okTodos = $false; L "PDF: $ln" }
+    }
+    if ($okTodos -and $subir -and $pr.ExitCode -eq 0) { Remove-Item (Join-Path $Trabajo 'pdf-reintentar.txt') -ErrorAction SilentlyContinue }
+    if ($pr.ExitCode -ne 0) { L ('PDF: Java salio con ' + $pr.ExitCode + ': ' + ($se.Result -split "`r?`n" | Where-Object { $_ -match 'Exception|Error' } | Select-Object -First 3) -join ' | ') }
+  }
+
   if ($cfg.prueba) {
     [IO.File]::WriteAllText((Join-Path $Trabajo 'ventas-prueba.json'), $json, $Utf8)
-    L ("PRUEBA: ventas-prueba.json guardado, sin subir ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds)
+    $ec = HacerCorte $Trabajo
+    $ec.Remove('rutaV'); $ec.Remove('rutaI')
+    [IO.File]::WriteAllText((Join-Path $Trabajo 'estado-prueba.json'), ($ec | ConvertTo-Json -Compress), $Utf8)
+    try { HacerPdfs $false } catch { L ('PDF: ' + $_.Exception.Message) }
+    L ("PRUEBA: ventas-prueba.json + RepUtilidadVen/Ing.xlsx + estado-prueba.json guardados, sin subir ({0} tickets, {1:N1} s)" -f $ec.tickets, ((Get-Date) - $T0).TotalSeconds)
     exit 0
   }
-  # ---- 7) subir al CRM ----
-  $req = [ordered]@{ crm = 1; req = [ordered]@{ op = 'sic_subir'; impr = $cfg.tok; b64 = [Convert]::ToBase64String($Utf8.GetBytes($json)) } }
-  $body = $Utf8.GetBytes(($req | ConvertTo-Json -Depth 4 -Compress))
-  # (CRM) sin Invoke-RestMethod: no depende de Internet Explorer y sigue a mano la redireccion de Google
-  $q = [Net.WebRequest]::Create($Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $body.Length
-  $st = $q.GetRequestStream(); $st.Write($body, 0, $body.Length); $st.Close()
-  $rp = $q.GetResponse(); $cod = [int]$rp.StatusCode; $loc = $rp.Headers['Location']
-  if ($cod -ge 300 -and $cod -lt 400 -and $loc) { $rp.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $rp = $q.GetResponse() }
-  $rd = New-Object IO.StreamReader($rp.GetResponseStream(), [Text.Encoding]::UTF8); $txtResp = $rd.ReadToEnd(); $rd.Close(); $rp.Close()
+  $txtResp = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; b64 = [Convert]::ToBase64String($Utf8.GetBytes($json)) })
   L ('CRM: ' + $txtResp + (" ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds))
   if ($txtResp -match '"err"') { exit 2 }
+  if ($Corte) {
+    $ec = HacerCorte $Trabajo
+    $pref = (Get-Date).ToString('yyyy-MM-dd') + ' ' + $ec.corte + ' '
+    $nomV = $pref + 'RepUtilidadVen.xlsx'; $nomI = $pref + 'RepUtilidadIng.xlsx'
+    foreach ($par in @(@($ec.rutaV, $nomV), @($ec.rutaI, $nomI))) {
+      $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = $par[1]; reemplazar = 1; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($par[0])) })
+      if ($tr -match '"err"') { throw "corte: el CRM no acepto $($par[1]): $tr" }
+    }
+    $ec.Remove('rutaV'); $ec.Remove('rutaI'); $ec['archivos'] = @($nomV, $nomI)
+    $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = ($pref + 'estado.json'); reemplazar = 1; b64 = [Convert]::ToBase64String($Utf8.GetBytes(($ec | ConvertTo-Json -Compress))) })
+    L ("Corte {0}: {1} tickets, ultimo {2}; CRM: {3}" -f $ec.corte, $ec.tickets, $ec.ultimo_ticket, $tr)
+  }
+  try { HacerPdfs $true } catch { L ('PDF: ' + $_.Exception.Message) }
   Marca $UltSubida $firmaTodo
 }
 catch {
