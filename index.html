@@ -2328,7 +2328,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v448';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v449';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4191,7 +4191,8 @@ function invMatch2(al,nu){const l1=(a,b)=>{if(Math.abs(a.length-b.length)>1||a.l
   if(!c.length)return null;c.sort((a,b)=>b.sc-a.sc||a.ex-b.ex);const b=c.filter(x=>x.sc===c[0].sc&&x.ex===c[0].ex);return b.length===1?b[0].n:null}
 // inventario de una sucursal si es reciente (3 días); t = hora en que se generó
 function invSuc(k){const x=INV.d&&INV.d[k];if(!x)return null;const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):?(\d{2})/.exec(x.g||'');const t=m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).getTime():0;return t&&Date.now()-t<3*864e5?{t:t,l:x.l}:null}
-function invMap(){const d=MV.d;if(!d||!d.m||!INV.d)return;const key=INV.t+'|'+d.m.length;if(INV.k===key)return;INV.k=key;d.m.forEach(m=>{m.inv=null});
+function invMap(){const d=MV.d;if(!d||!d.m||!INV.d)return;const key=INV.t+'|'+d.m.length;if(INV.k===key&&INV.ref===d)return;INV.k=key;INV.ref=d;   /* v449: si se volvió a bajar la lista de motos (cada 2 min), se empareja otra vez; antes se quedaban en cero y salía «no tiene motos» */
+  d.m.forEach(m=>{m.inv=null});
   MSUC.forEach(x=>{const iv=invSuc(x[0]);if(!iv)return;iv.l.forEach(r=>{const n=invMatch(r[0]);if(!n)return;const m=d.m.find(y=>y.n===n);if(!m)return;m.inv=m.inv||{};(m.inv[x[0]]=m.inv[x[0]]||[]).push({c:r[1]||'',a:r[2]||'',n:+r[3]||1})})})}
 function invLoad(f){if(INV.p)return INV.p;if(!f&&Date.now()-INV.t<(INV.d&&Object.keys(INV.d).length?12e4:0))return Promise.resolve();   // v433: si vino vacío, se vuelve a pedir; si no, cada 2 min
   INV.p=api('inv_get',{}).then(r=>{if(r&&r.ok&&r.inv){INV.d=r.inv;INV.t=Date.now();INV.k='';dispApply()}}).catch(()=>{}).then(()=>{INV.p=null});return INV.p}
@@ -5046,7 +5047,9 @@ function pfDraw4(){
   const p=document.getElementById('pf');if(!p)return;const I=window.PFI||{};p.className='pf pf2';const d=MV.d;
   if(!d||!d.m){p.innerHTML='<div class="pfem">Cargando motos\u2026</div>';api('motos').then(r=>{if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now();INV.k='';dispApply();if(PFS.v===4)pfDraw4()}}).catch(()=>{});return}
   if(!PFS.inv4&&(!INV.d||Date.now()-INV.t>12e4)&&Date.now()-(PFS.inv4t||0)>6e4){PFS.inv4=1;PFS.inv4t=Date.now();invLoad().then(()=>{PFS.inv4=0;dispApply();if(PFS.v===4&&document.getElementById('pf'))pfDraw4()})}   // v439: la lista por sucursal sale del inventario de SICAR (antes se pintaba sin cargarlo)
-  const si4=PFS.s?MSUC.findIndex(x=>x[0]===PFS.s):-1,G={};d.m.forEach(m=>{if(si4>=0&&!(m.e&&m.e[si4]))return;const g=pfGrp(m);(G[g]=G[g]||[]).push(m)});
+  dispApply();let si4=PFS.s?MSUC.findIndex(x=>x[0]===PFS.s):-1;
+  if(si4>=0&&!d.m.some(m=>m.e&&m.e[si4]))si4=-1;   /* v449: Fer: nunca debe salir sin motos; si la sucursal se queda en cero, se ve el catálogo completo */
+  const G={};d.m.forEach(m=>{if(si4>=0&&!(m.e&&m.e[si4]))return;const g=pfGrp(m);(G[g]=G[g]||[]).push(m)});
   /* v295: en la vista por sucursal, las categorias que no llenan una fila de 3 se juntan en "Otras" */
   if(pfVw()){const sm=Object.keys(G).filter(g=>G[g].length<3);if(sm.length>=2){G.__o=[];sm.forEach(g=>{G.__o=G.__o.concat(G[g]);delete G[g]})}}
   const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return ((a==='__o')-(b==='__o'))||(Math.min(3,G[b].length)-Math.min(3,G[a].length))||(i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
@@ -5294,56 +5297,17 @@ function tvDlDraw(){
   const w=document.getElementById('tvDl');if(!w)return;const d=TV.doc;
   if(!d||TVSIC.sel!==d.v){w.innerHTML='';return}
   const fac=TV.f&&TV.f.factura&&esPdf(TV.f.factura)?TV.f.factura:null;   // v436: si ya se bajó la factura para la venta, de ahí sale el PDF
-  const ok=k=>true,   // v447: ya no hay «Preparando…» (se quedaba así cuando la compu de la sucursal no sube el PDF); al picar se busca y, si no hay, se avisa
-  bt=(k,t)=>'<button type="button" class="tvdl'+(ok(k)?'':' off')+'" data-dl="'+k+'"'+(ok(k)?'':' disabled')+'>'+(ok(k)?'\u2B07 '+t:'Preparando\u2026')+'</button>';
+  /* v449: Fer: la factura solo es el PDF real de SICAR o nada (nada armado a mano, nada de «Preparando…»): cada botón sale solo cuando ya está su archivo; se sigue buscando cada 20 s */
+  const ok=k=>!!d[k]||(k==='pdf'&&!!fac),bt=(k,t)=>ok(k)?'<button type="button" class="tvdl" data-dl="'+k+'">\u2B07 '+t+'</button>':'';
   w.innerHTML=bt('pdf','Descargar factura')+bt('xml','Descargar XML');
   w.querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{const k=b.dataset.dl;
     if(k==='pdf'&&!d.pdf&&fac){try{const u=new Uint8Array(await fac.arrayBuffer());let bs='';for(let i=0;i<u.length;i+=32768)bs+=String.fromCharCode.apply(null,u.subarray(i,i+32768));d.pdf=btoa(bs)}catch(e){}}
     if(!d[k]){const t=b.textContent;b.disabled=true;b.textContent='Descargando\u2026';let r=null;try{r=await api('tvent_doc',{suc:d.su,ticket:d.v.ticket})}catch(e){}
-      if(r&&r.ok){if(r.pdf)d.pdf=r.pdf;if(r.xml)d.xml=r.xml}b.disabled=false;b.textContent=t;
-      if(k==='pdf'&&!d.pdf&&d.xml){b.disabled=true;b.textContent='Armando PDF\u2026';try{d.pdf=await tvPdfXml(d.xml)}catch(e){}b.disabled=false;b.textContent=t}
-     if(!d[k]){toast(k==='pdf'?'La compu de la sucursal todavía no sube el PDF. Usa el XML o intenta en unos minutos.':'Todavía no sale el XML de SICAR',1);return}}
+      if(r&&r.ok){if(r.pdf)d.pdf=r.pdf;if(r.xml)d.xml=r.xml}b.disabled=false;b.textContent=t;if(!d[k]){toast('Todavía no sale de SICAR',1);return}}
     if(k==='pdf')sgDl(d.pdf,d.fol+' factura.pdf','application\x2Fpdf');else sgDl(btoa(unescape(encodeURIComponent(d.xml))),d.fol+' factura.xml','application\x2Fxml')});
 }
-/* v447: PDF de la factura armado del XML timbrado (representación impresa del CFDI), para cuando la compu de la sucursal no sube el PDF */
-var JSPDFP=null;
-function jspdfLib(){return JSPDFP||(JSPDFP=new Promise((res,rej)=>{if(window.jspdf)return res();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>res();sc.onerror=()=>{JSPDFP=null;rej(new Error('jspdf'))};document.head.appendChild(sc)}))}
-async function tvPdfXml(xml){
-  await jspdfLib();await qrLib();
-  const X=new DOMParser().parseFromString(xml,'text/xml'),q=(t,r)=>(r||X).getElementsByTagNameNS('*',t),a=(e,n)=>e?(e.getAttribute(n)||''):'';
-  const C=q('Comprobante')[0],E=q('Emisor')[0],R=q('Receptor')[0],T=q('TimbreFiscalDigital')[0];if(!C)throw new Error('xml');
-  const mx=v=>'$'+Number(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const doc=new window.jspdf.jsPDF({unit:'mm',format:'letter'}),W=216,M=14;let y=16;
-  const tx=(t,x,yy,o)=>{doc.setFont('helvetica',o&&o.b?'bold':'normal');doc.setFontSize(o&&o.s||9);const l=doc.splitTextToSize(String(t),o&&o.w||W-2*M);doc.text(l,x,yy,o&&o.r?{align:'right'}:undefined);return l.length*((o&&o.s||9)*0.42)};
-  tx(a(E,'Nombre'),M,y,{b:1,s:12,w:120});tx('FACTURA '+a(C,'Serie')+'-'+a(C,'Folio'),W-M,y,{b:1,s:12,r:1});y+=6;
-  tx('RFC '+a(E,'Rfc')+' · Régimen '+a(E,'RegimenFiscal')+' · Lugar de expedición '+a(C,'LugarExpedicion'),M,y);y+=5;
-  tx('Fecha '+a(C,'Fecha').replace('T',' ')+' · Folio fiscal (UUID) '+a(T,'UUID'),M,y);y+=8;
-  doc.setDrawColor(200);doc.line(M,y-4,W-M,y-4);
-  tx('Cliente',M,y,{b:1});y+=5;tx(a(R,'Nombre'),M,y);y+=4.5;
-  tx('RFC '+a(R,'Rfc')+' · C.P. '+a(R,'DomicilioFiscalReceptor')+' · Régimen '+a(R,'RegimenFiscalReceptor')+' · Uso CFDI '+a(R,'UsoCFDI'),M,y);y+=8;
-  doc.line(M,y-4,W-M,y-4);
-  const cols=[[M,'Cant.'],[M+14,'Clave'],[M+34,'Descripción'],[W-M-38,'P. unitario'],[W-M,'Importe']];
-  cols.forEach((c,i)=>tx(c[1],c[0],y,{b:1,r:i>=3}));y+=5;
-  [...q('Concepto')].forEach(c=>{const h=tx(a(c,'Descripcion')+(a(c,'NoIdentificacion')?' · '+a(c,'NoIdentificacion'):''),M+34,y,{w:W-2*M-34-60});
-    tx(a(c,'Cantidad'),M,y);tx(a(c,'ClaveProdServ'),M+14,y);tx(mx(a(c,'ValorUnitario')),W-M-38,y,{r:1});tx(mx(a(c,'Importe')),W-M,y,{r:1});y+=Math.max(h,4)+2;if(y>230){doc.addPage();y=16}});
-  y+=2;doc.line(M,y-4,W-M,y-4);
-  const imp=[...q('Traslado')].filter(t=>t.parentNode&&t.parentNode.parentNode===q('Impuestos',C).item(q('Impuestos',C).length-1));
-  tx('Subtotal',W-M-38,y,{r:1});tx(mx(a(C,'SubTotal')),W-M,y,{r:1});y+=4.5;
-  (imp.length?imp:[...q('Traslado')].slice(-1)).forEach(t=>{tx('IVA '+(Number(a(t,'TasaOCuota'))*100||'')+'%',W-M-38,y,{r:1});tx(mx(a(t,'Importe')),W-M,y,{r:1});y+=4.5});
-  tx('Total',W-M-38,y,{r:1,b:1});tx(mx(a(C,'Total')),W-M,y,{r:1,b:1});y+=6;
-  tx('Forma de pago '+a(C,'FormaPago')+' · Método '+a(C,'MetodoPago')+' · Moneda '+a(C,'Moneda')+' · Tipo '+a(C,'TipoDeComprobante'),M,y);y+=9;
-  if(y>200){doc.addPage();y=16}
-  const sc=a(C,'Sello'),url='https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id='+a(T,'UUID')+'&re='+a(E,'Rfc')+'&rr='+a(R,'Rfc')+'&tt='+a(C,'Total')+'&fe='+sc.slice(-8);
-  const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount(),z=34/n;doc.setFillColor(0);
-  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))doc.rect(M+c*z,y+r*z,z,z,'F');
-  const x2=M+40,w2=W-M-x2-6;let y2=y;
-  [['Certificado emisor',a(C,'NoCertificado')],['Certificado SAT',a(T,'NoCertificadoSAT')],['Fecha de timbrado',a(T,'FechaTimbrado').replace('T',' ')],['Sello digital del CFDI',a(T,'SelloCFD')],['Sello del SAT',a(T,'SelloSAT')],
-   ['Cadena original del timbre','||1.1|'+a(T,'UUID')+'|'+a(T,'FechaTimbrado')+'|'+a(T,'RfcProvCertif')+'|'+a(T,'SelloCFD')+'|'+a(T,'NoCertificadoSAT')+'||']].forEach(p=>{tx(p[0],x2,y2,{b:1,s:7});y2+=3;y2+=tx(p[1],x2,y2,{s:6,w:w2})+1.5});
-  tx('Este documento es una representación impresa de un CFDI',M,Math.max(y+40,y2)+4,{s:7});
-  return doc.output('datauristring').split(',')[1];
-}
-async function tvDocOtra(v,su,n){   // si la compu todavía no sube el PDF o el XML, se vuelve a buscar cada 20 s (hasta 5 min)
-  if(n>=15){if(TV.doc&&TV.doc.v===v){TV.doc.fin=1;tvDlDraw()}return}await new Promise(r=>setTimeout(r,20000));
+async function tvDocOtra(v,su,n){   // si la compu todavía no sube el PDF o el XML, se vuelve a buscar cada 20 s (hasta 15 min)
+  if(n>=45)return;await new Promise(r=>setTimeout(r,20000));
   if(TVSIC.sel!==v||!TV.doc||TV.doc.v!==v)return;
   let d=null;try{d=await api('tvent_doc',{suc:su,ticket:v.ticket})}catch(e){}
   if(TVSIC.sel!==v||!TV.doc||TV.doc.v!==v)return;
