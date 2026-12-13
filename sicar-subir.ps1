@@ -479,7 +479,7 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
     $jdbc = "jdbc:mysql://127.0.0.1:$Puerto/s?useSSL=false&zeroDateTimeBehavior=convertToNull&characterEncoding=latin1"
     $pi = New-Object Diagnostics.ProcessStartInfo
     $pi.FileName = $java; $pi.WorkingDirectory = $SicarDir
-    $pi.Arguments = ('-javaagent:"{0}" -Djava.awt.headless=true "-Dsicar.url={1}" -Dsicar.user=root "-Dsicar.pass=" -cp "{2}" Gen {3} "{4}" "{5}"' -f (Join-Path $SicarDir 'lib\eclipselink.jar'), $jdbc, $cp, ($pend -join ','), $outDir, $props)
+    $pi.Arguments = ('-javaagent:"{0}" -Djava.awt.headless=true "-Dsicar.url={1}" -Dsicar.user=root "-Dsicar.pass=" -cp "{2}" Gen "{3}" "{4}" "{5}"' -f (Join-Path $SicarDir 'lib\eclipselink.jar'), $jdbc, $cp, ($pend -join ','), $outDir, $props)
     $pi.UseShellExecute = $false; $pi.CreateNoWindow = $true; $pi.RedirectStandardOutput = $true; $pi.RedirectStandardError = $true
     $pi.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker'   # el java de SICAR viene marcado 'ejecutar como admin'; sin elevar basta para leer
     $pr = [Diagnostics.Process]::Start($pi)
