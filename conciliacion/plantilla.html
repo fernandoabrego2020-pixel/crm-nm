@@ -668,7 +668,7 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
     return { l: l, ok: ok, n: ks.length };
   }
   function renderArch() {
-    $("ar-dl").hidden = !(A.xl && A.xl.b);
+    $("ar-dl").hidden = !(A.xl && A.xl.n);
     var e = archEstado(), mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha);
     $("ar-hero").innerHTML = e ? '<div class="big ' + (e.ok === e.n ? "good" : "warn") + '">' + e.ok + " de " + e.n + "</div>" + '<div class="l2"><span>Sucursales al día</span><span>Maestro ' + esc(mf) + "</span></div>"
       : '<div class="big">' + esc(mf || "—") + "</div>" + '<div class="l2"><span>Maestro juntado</span></div>';
@@ -865,7 +865,7 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 
     // ---- los 7 temas de Fer (14-dic): cifras arriba, cada uno abre su página ----
     var t0r = G.main[0], rr0 = t0r && t0r.p ? t0r.r / t0r.p : NaN;
-    var XL = A.xl && A.xl.b ? A.xl : null;
+    var XL = A.xl && A.xl.n ? A.xl : null;
     var K = [
       tile("leads", "cli", "Leads ayer", V.leads ? units(LT) : "—", V.leads ? chip("hoy " + units(LH)) : chip(PRONTO)),
       tile("aprob", "cli", "Aprobados y contado ayer", AP ? units(AP.length) : "—", AP ? "" : chip(V.aprob ? "En revisión" : PRONTO, V.aprob ? "warn" : "")),
@@ -904,15 +904,25 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
       '<div class="g3">' + bCli + bEsp + bQue + "</div>" +
       '<div class="g3">' + bRk + bInv + bArc + "</div></div>";
   }
-  // descarga del maestro (sin hoja de precios); lo arma juntar.js
-  function bajarMaestro() {
-    if (!A.xl || !A.xl.b) return;
-    var bin = atob(A.xl.b), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    var url = URL.createObjectURL(new Blob([u], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
-    a.href = url; a.download = /\.xlsx?$/i.test(A.xl.n || "") ? A.xl.n : (A.xl.n || "maestro") + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  // descarga del maestro (sin hoja de precios): juntar.js lo guarda cifrado en el CRM y aquí se baja y se abre con la misma llave
+  var EXU = "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec";
+  function llaveGuardada() { return new Promise(function (res, rej) { var o = indexedDB.open("nm-ejec", 1); o.onupgradeneeded = function () { o.result.createObjectStore("k"); };
+    o.onsuccess = function () { var d = o.result, q = d.transaction("k", "readonly").objectStore("k").get("key"); q.onsuccess = function () { d.close(); q.result ? res(q.result) : rej(new Error("sin llave")); }; q.onerror = function () { d.close(); rej(q.error); }; }; o.onerror = function () { rej(o.error); }; }); }
+  function parteXl(i) { return fetch(EXU, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "ejec_bajar", f: "xl", i: i } }) }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.n || !j.parte) throw new Error("sin"); return j; }); }
+  var bajando = false;
+  function bajarMaestro(btn) {
+    if (bajando || !A.xl || !A.xl.n) return; bajando = true;
+    var txt = btn ? btn.textContent : ""; if (btn) btn.textContent = "Descargando…";
+    Promise.all([llaveGuardada(), parteXl(0).then(function (p) { var ps = [Promise.resolve(p)]; for (var i = 1; i < p.n; i++) ps.push(parteXl(i)); return Promise.all(ps); })]).then(function (r) {
+      var s = atob(r[1].map(function (p) { return p.parte; }).join("")), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(16, 28) }, r[0], b.slice(28));
+    }).then(function (pt) {
+      var url = URL.createObjectURL(new Blob([pt], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
+      a.href = url; a.download = /\.xlsx?$/i.test(A.xl.n) ? A.xl.n : A.xl.n + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000); if (btn) btn.textContent = txt;
+    }).catch(function () { if (btn) btn.textContent = "No se pudo, intenta de nuevo"; setTimeout(function () { if (btn) btn.textContent = txt; }, 4000); }).then(function () { bajando = false; });
   }
-  document.addEventListener("click", function (e) { var b = e.target.closest("[data-dl]"); if (b) { e.stopPropagation(); bajarMaestro(); } }, true);
+  document.addEventListener("click", function (e) { var b = e.target.closest("[data-dl]"); if (b) { e.stopPropagation(); bajarMaestro(b); } }, true);
 
   /* ---------- NAVEGACIÓN: panel -> pestaña (con flecha y con el botón atrás del cel) ---------- */
   var TIT = { panel: "Ejecutivo", ventas: "Ventas", ranking: "Ranking", quejas: "Quejas", corte: "Esperando respuesta", leads: "Leads nuevos", chats: "Leads nuevos", aprob: "Aprobados y contado", inv: "Inventario", resultados: "Utilidad", tendencia: "Tendencia", arch: "Archivo maestro", hojas: "Hojas del Excel" };

@@ -76,7 +76,7 @@ async function maestroSinPrecios(u8) {
 async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
   if (extra) Object.assign(g.app, extra);
-  if (extra && extra.xln) { try { const b64 = Buffer.from(await maestroSinPrecios(maestro)).toString("base64"); if (b64.length <= 3e6) { g.app.xl = { n: extra.xln, b: b64 }; console.log("Maestro para descargar: " + extra.xln + " (" + Math.round(b64.length / 1024) + " KB)"); } else console.log("Maestro para descargar: muy pesado para meterlo al Ejecutivo (" + Math.round(b64.length / 1024) + " KB); va aparte cuando el CRM lo sirva"); } catch (e) { console.log("Maestro para descargar: " + (e && e.message || e)); } delete g.app.xln; }   // v464: clientes en vivo (quejas, corte 7 pm, leads, aprobados, inventario) y fechas de los Repventas
+  const xln = extra && extra.xln; delete g.app.xln;
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
@@ -85,6 +85,17 @@ async function ejecutivo(maestro, extra) {
   if (!act) act = new Uint8Array(fs.readFileSync(path.join(__dirname, "..", "conciliacion", "data.enc")));
   const salt = act.slice(0, 16), key = await E.llave(pw, salt);
   try { await E.descifrar(key, act); } catch (e) { return "la contraseña del Ejecutivo no coincide"; }
+  // v7: el maestro para descargar va aparte (pesa ~14 MB), cifrado con la misma llave: salt|iv|AES-GCM(xlsx sin hoja de precios)
+  if (xln) {
+    try {
+      const xu8 = await maestroSinPrecios(maestro), iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, xu8)), out = new Uint8Array(28 + ct.length);
+      out.set(salt, 0); out.set(iv, 16); out.set(ct, 28);
+      const r = await subir("ejecxl", xln, out, "ejecxl");
+      if (r && r.ok !== false) { g.app.xl = { n: xln }; console.log("Maestro para descargar: " + xln + " (" + Math.round(out.length / 1024) + " KB)"); }
+      else console.log("Maestro para descargar: el CRM no lo guardó (" + ((r && r.err) || "sin respuesta") + ")");
+    } catch (e) { console.log("Maestro para descargar: " + (e && e.message || e)); }
+  }
   const plantilla = fs.readFileSync(path.join(__dirname, "..", "conciliacion", "plantilla.html"), "utf8");
   const enc = await E.cifrar(key, salt, E.armar(plantilla, g.app, g.sheets));
   await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
