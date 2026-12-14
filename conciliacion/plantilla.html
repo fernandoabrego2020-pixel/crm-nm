@@ -209,6 +209,36 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 .btn { height: 54px; border: 0; background: none; color: var(--accent); font-size: 17px; }
 .btn svg { stroke: var(--accent); }
 .foot { font-size: 13px; }
+
+/* v4 (14-dic, Fer): panel con los datos a la vista, una tarjeta por tema; tocar abre su pestaña */
+#v-panel.on { justify-content: flex-start; gap: 10px; min-height: 0; }
+.pc { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pc:active { opacity: .6; }
+.pc .ph { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.pc .pl { font-size: 14px; font-weight: 600; color: var(--muted); }
+.pc .pv { font-size: 28px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pc .pd { font-size: 15px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc.s-off .pv { color: #b5bec4; }
+.pc.s-off .pd { color: #a9b3ba; }
+.prk { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.prk span { display: grid; grid-template-columns: 22px 1fr auto; align-items: baseline; gap: 6px; font-size: 15px; }
+.prk i { font-style: normal; font-weight: 700; color: var(--muted); }
+.prk b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prk em { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pmore { display: flex; gap: 8px; margin-top: 4px; }
+.pmore button { flex: 1; padding: 11px 4px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+
+/* semáforo por tarjeta + resumen arriba */
+.pc { border-left: 5px solid var(--line); }
+.pc.s-bad { border-left-color: var(--bad); } .pc.s-bad .pv { color: var(--bad); }
+.pc.s-warn { border-left-color: var(--warn); } .pc.s-warn .pv { color: var(--warn); }
+.pc.s-good { border-left-color: var(--good); }
+.pc.s-off { border-left-color: var(--line); }
+.pst { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 2px 6px; }
+.pst:before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--good); flex: none; }
+.pst.s-bad:before { background: var(--bad); } .pst.s-warn:before { background: var(--warn); }
+.pst b { font-size: 20px; font-weight: 700; }
+.pst span { font-size: 15px; color: var(--muted); }
 </style>
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json">
@@ -470,18 +500,20 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 
   /* ---------- SIN RESPUESTA en el corte de las 7 pm ---------- */
   function renderCorte() {
-    var c = V.corte;
-    if (!c) { $("ct-hero").hidden = true; $("ct-suc").hidden = true; $("ct-list").innerHTML = soon(); return; }
-    var l = c.l || [], n = {}, ct = ts(c.d);
-    l.forEach(function (x) { var k = ck(x.s); n[k] = (n[k] || 0) + 1; });
-    $("ct-hero").innerHTML = '<div class="big ' + (l.length ? "warn" : "good") + '">' + l.length + "</div>" +
-      '<div class="l2"><span>Esperando respuesta</span><span>Corte 7 pm · ' + esc(isFinite(ct) ? cuando(c.d).replace(/ \d.*$/, "") : "") + "</span></div>";
-    var sl = Object.keys(n).filter(Boolean).sort(function (a, b) { return n[b] - n[a]; });
+    var c = V.corte, E = V.esp;
+    if (!c && !E) { $("ct-hero").hidden = true; $("ct-suc").hidden = true; $("ct-list").innerHTML = soon(); return; }
+    var l = (c && c.l) || [], n = {}, ct = c ? ts(c.d) : NaN, tot = 0;
+    if (E) Object.keys(E).forEach(function (k) { var x = ck(k); if (x) { n[x] = (n[x] || 0) + (+E[k] || 0); tot += +E[k] || 0; } });
+    else { l.forEach(function (x) { var k = ck(x.s); if (k) { n[k] = (n[k] || 0) + 1; tot++; } }); }
+    $("ct-hero").innerHTML = '<div class="big ' + (tot ? "warn" : "good") + '">' + tot + "</div>" +
+      '<div class="l2"><span>' + (E ? "Esta semana, por etiqueta" : "Corte 7 pm · " + esc(isFinite(ct) ? cuando(c.d).replace(/ \d.*$/, "") : "")) + "</span></div>";
+    var sl = Object.keys(n).filter(function (k) { return n[k] > 0; }).sort(function (a, b) { return n[b] - n[a]; });
     $("ct-suc").hidden = !sl.length;
     $("ct-suc").innerHTML = rows(sl.map(function (k) { return { k: k, n: NAMES[k], v: n[k], main: n[k], on: S.cts === k }; }));
     $("ct-suc").onclick = function (e) { var b = e.target.closest(".rk"); if (b) { S.cts = S.cts === b.dataset.k ? "" : b.dataset.k; renderCorte(); } };
     var f = l.filter(function (x) { return !S.cts || ck(x.s) === S.cts; }).sort(function (a, b) { return (ts(a.d) || 0) - (ts(b.d) || 0); });
-    $("ct-list").innerHTML = f.length ? f.map(function (x) { return item(x, isFinite(ct) && isFinite(ts(x.d)) ? dur((ct - ts(x.d)) / 36e5) : "", primera(x.x), x.x); }).join("") : none("Nadie esperando");
+    $("ct-list").hidden = !c;
+    $("ct-list").innerHTML = f.length ? f.map(function (x) { return item(x, isFinite(ts(x.d)) ? dur(((isFinite(ct) ? ct : Date.now()) - ts(x.d)) / 36e5) : "", primera(x.x), x.x); }).join("") : none("Nadie esperando");
   }
 
   /* ---------- LEADS NUEVOS por agencia -> sus chats ---------- */
@@ -506,8 +538,8 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
   function aprobados() { return (V.aprob || []).filter(function (x) { return hrs(x.d) <= 24 * 7; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); }); }
   function renderAprob() {
     if (!V.aprob) { $("ap-hero").hidden = true; $("ap-list").innerHTML = soon(); return; }
-    var l = aprobados(), hoy = dayKey(Date.now()), nh = l.filter(function (x) { return dayKey(ts(x.d)) === hoy; }).length;
-    $("ap-hero").innerHTML = '<div class="big good">' + l.length + "</div>" + '<div class="l2"><span>Últimos 7 días</span><span>Hoy ' + nh + "</span></div>";
+    var l = aprobados(), ayk = dayKey(Date.now() - 864e5), nh = l.filter(function (x) { return dayKey(ts(x.d)) === ayk; }).length;
+    $("ap-hero").innerHTML = '<div class="big good">' + l.length + "</div>" + '<div class="l2"><span>Últimos 7 días</span><span>Ayer ' + nh + "</span></div>";
     $("ap-list").innerHTML = l.length ? l.map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") : none("Ninguno esta semana");
   }
 
@@ -726,32 +758,76 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 
   
   /* ---------- PANEL PRINCIPAL ---------- */
-  function tile(v, label, o) {
-    o = o || {};
-    var n = o.n > 0 ? '<i class="nbg' + (o.blue ? " blue" : "") + '">' + (o.n > 99 ? "99+" : o.n) + "</i>" : "";
-    return '<button type="button" class="tile' + (o.dim ? " dim" : "") + '" data-go="' + v + '">' + n + "<span>" + esc(label) + "</span></button>";
+  /* ---------- PANEL PRINCIPAL: lo más importante de cada tema, ya a la vista (v4, Fer 14-dic) ---------- */
+  function short(k) { return (NAMES[k] || "").split(" ")[0]; }
+  function porAg(m, n) {   // {clave: cuenta} -> "Lerma 12 · Atlacomulco 9" (las n mayores)
+    return Object.keys(m).filter(function (k) { return m[k] > 0; }).sort(function (a, b) { return m[b] - m[a]; }).slice(0, n || 3)
+      .map(function (k) { return short(k) + " " + m[k]; }).join(" · ");
   }
+  // semáforo: bad = pide atención ya, warn = vigilar, good = bien; lo urgente sube
+  var ORD = { bad: 0, warn: 1, good: 2, "": 2, off: 3 };
+  function card(v, label, val, det, o) {
+    o = o || {}; var st = o.off ? "off" : (o.st || "");
+    return { st: st, html: '<button type="button" class="pc ' + (st ? "s-" + st : "") + '" data-go="' + v + '"><span class="ph"><span class="pl">' + esc(label) + "</span>" +
+      '<span class="pv">' + esc(val) + "</span></span>" + (o.html || (det ? '<span class="pd">' + esc(det) + "</span>" : "")) + "</button>" };
+  }
+  var PRONTO = "Se conecta pronto";
   function renderPanel() {
-    var h = "", t;
-    // clientes (en vivo del CRM): el globo rojo es lo que pide atención
-    h += V.quejas ? tile("quejas", "Quejas", { n: quejas().filter(function (q) { return q.h >= 24; }).length }) : tile("quejas", "Quejas", { dim: 1 });
-    h += V.corte ? tile("corte", "Sin respuesta", { n: (V.corte.l || []).length }) : tile("corte", "Sin respuesta", { dim: 1 });
-    if (V.leads) { t = 0; Object.keys(V.leads).forEach(function (k) { t += +V.leads[k].h || 0; }); h += tile("leads", "Leads nuevos", { n: t, blue: 1 }); }
-    else h += tile("leads", "Leads nuevos", { dim: 1 });
-    h += V.aprob ? tile("aprob", "Aprobados", { n: aprobados().length, blue: 1 }) : tile("aprob", "Aprobados", { dim: 1 });
-    var hc = '<div class="gh">Clientes</div><div class="tiles">' + h + "</div>";
-    // negocio (del maestro)
-    h = tile("ventas", "Ventas") + tile("ranking", "Ranking");
-    h += V.inv ? tile("inv", "Inventario", { n: faltan().length }) : tile("inv", "Inventario", { dim: 1 });
-    h += tile("resultados", "Utilidad") + tile("tendencia", "Tendencia");
-    var e = archEstado();
-    h += tile("arch", "Archivos", { n: e ? e.n - e.ok : 0 });
-    $("v-panel").innerHTML = hc + '<div class="gh">Negocio</div><div class="tiles">' + h + "</div>";
+    var C = [], ay = dayKey(Date.now() - 864e5), m, t;
+    // ventas del mes contra lo que ya debería llevar
+    var tot = T.total, r = tot.ri[LAST], pp = tot.pi[LAST], ra = pp ? r / pp : NaN, vs = cls(ra / teo());
+    C.push(card("ventas", "Ventas " + MESES[LAST].toLowerCase(), pct(ra), AV.habiles ? "del presupuesto · día " + AV.trans + " de " + AV.habiles : "del presupuesto", { st: vs === "bad" ? "bad" : vs === "warn" ? "warn" : "good" }));
+    // utilidad del mes contra presupuesto
+    var U = PL.total.ua, ur = U.r[LAST], up = U.p[LAST];
+    C.push(card("resultados", "Utilidad " + MESES[LAST].toLowerCase(), money(ur), up ? pct(ur / up) + " del presupuesto" : "", { st: ur < 0 ? "bad" : up && ur / up < teo() * .85 ? "warn" : "good" }));
+    // quejas sin atender
+    if (V.quejas) {
+      var q = quejas().sort(function (a, b) { return (b.h || 0) - (a.h || 0); }), q0 = q[0];
+      C.push(card("quejas", "Quejas sin atender", q.length, q.length ? "La más vieja: " + dur(q0.h) + (ck(q0.s) ? " · " + short(ck(q0.s)) : "") : "Ninguna", { st: !q.length ? "good" : q0.h >= 24 ? "bad" : "warn" }));
+    } else C.push(card("quejas", "Quejas sin atender", "—", PRONTO, { off: 1 }));
+    // agencias con «Esperando respuesta» esta semana
+    if (V.esp || V.corte) {
+      m = {}; t = 0;
+      if (V.esp) Object.keys(V.esp).forEach(function (k) { var c = ck(k); if (c) { m[c] = (m[c] || 0) + (+V.esp[k] || 0); t += +V.esp[k] || 0; } });
+      else (V.corte.l || []).forEach(function (x) { var c = ck(x.s); if (c) { m[c] = (m[c] || 0) + 1; t++; } });
+      C.push(card("corte", "Esperando respuesta", t, t ? porAg(m, 3) : "Nadie esperando", { st: t ? "warn" : "good" }));
+    } else C.push(card("corte", "Esperando respuesta", "—", PRONTO, { off: 1 }));
+    // leads nuevos de ayer (y cómo va hoy)
+    if (V.leads) {
+      m = {}; t = 0; var th = 0; Object.keys(V.leads).forEach(function (k) { var c = ck(k); if (c) { m[c] = +V.leads[k].a || 0; t += m[c]; th += +V.leads[k].h || 0; } });
+      C.push(card("leads", "Leads nuevos ayer", t, (porAg(m, 2) || "Ninguno") + " · hoy " + th, { st: t ? "good" : "warn" }));
+    } else C.push(card("leads", "Leads nuevos ayer", "—", PRONTO, { off: 1 }));
+    // aprobados o de contado nuevos de ayer
+    if (V.aprob) {
+      var ap = (V.aprob || []).filter(function (x) { return dayKey(ts(x.d)) === ay; }), m2 = {};
+      ap.forEach(function (x) { var c = ck(x.s); if (c) m2[c] = (m2[c] || 0) + 1; });
+      C.push(card("aprob", "Aprobados y contado ayer", ap.length, ap.length ? porAg(m2, 3) : "Ninguno", { st: ap.length ? "good" : "" }));
+    } else C.push(card("aprob", "Aprobados y contado ayer", "—", PRONTO, { off: 1 }));
+    // ranking del mes (mismas cifras que el Ranking del CRM)
+    var g = agencias().main.slice(0, 3);
+    C.push(card("ranking", "Ranking " + MESES[LAST].toLowerCase(), "", "", { html: g.length ? '<span class="prk">' + g.map(function (x, i) {
+      return '<span><i>' + (i + 1) + "</i><b>" + esc(x.n) + "</b><em>" + pct(x.p ? x.r / x.p : NaN) + "</em></span>"; }).join("") + "</span>" : '<span class="pd">Sin datos</span>' }));
+    // lo que se vende y no hay, por agencia
+    if (V.inv) {
+      var F = faltan(); m = {}; F.forEach(function (x) { m[x.k] = (m[x.k] || 0) + 1; });
+      C.push(card("inv", "Se vende y no hay", F.length, F.length ? porAg(m, 3) : "Todo tiene existencia", { st: F.length ? "warn" : "good" }));
+    } else C.push(card("inv", "Se vende y no hay", "—", PRONTO, { off: 1 }));
+    // archivo maestro más reciente
+    var e = archEstado(), mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha), at = e ? e.l.filter(function (x) { return !x.al; }) : [];
+    C.push(card("arch", "Archivo maestro", mf || "—", e ? (at.length ? "Atrasadas: " + at.map(function (x) { return short(CK[x.k]); }).join(", ") : "Todas las sucursales al día") : "", { st: at.length ? "warn" : e ? "good" : "" }));
+    // lo urgente arriba (el orden de cada nivel se respeta)
+    C = C.map(function (c, i) { c.i = i; return c; }).sort(function (a, b) { return ORD[a.st] - ORD[b.st] || a.i - b.i; });
+    var nb = C.filter(function (c) { return c.st === "bad"; }).length, nw = C.filter(function (c) { return c.st === "warn"; }).length;
+    var head = nb ? '<div class="pst s-bad"><b>' + nb + (nb === 1 ? " cosa pide" : " cosas piden") + " atención</b>" + (nw ? "<span>" + nw + " por vigilar</span>" : "") + "</div>"
+      : nw ? '<div class="pst s-warn"><b>' + nw + " por vigilar</b><span>Nada urgente</span></div>"
+      : '<div class="pst s-good"><b>Todo en orden</b></div>';
+    $("v-panel").innerHTML = head + C.map(function (c) { return c.html; }).join("") +
+      '<div class="pmore"><button type="button" data-go="tendencia">Tendencia del año</button></div>';
   }
 
 
   /* ---------- NAVEGACIÓN: panel -> pestaña (con flecha y con el botón atrás del cel) ---------- */
-  var TIT = { panel: "Ejecutivo", ventas: "Ventas", ranking: "Ranking", quejas: "Quejas", corte: "Sin respuesta", leads: "Leads nuevos", chats: "Leads nuevos", aprob: "Aprobados", inv: "Inventario", resultados: "Utilidad", tendencia: "Tendencia", arch: "Juntar archivos", hojas: "Hojas del Excel" };
+  var TIT = { panel: "Ejecutivo", ventas: "Ventas", ranking: "Ranking", quejas: "Quejas", corte: "Esperando respuesta", leads: "Leads nuevos", chats: "Leads nuevos", aprob: "Aprobados y contado", inv: "Inventario", resultados: "Utilidad", tendencia: "Tendencia", arch: "Juntar archivos", hojas: "Hojas del Excel" };
   var PARENT = { chats: "leads", hojas: "arch" };
   var FILT = { ventas: 1, resultados: 1, tendencia: 1 };
   function opt(v, t) { return '<option value="' + esc(v) + '">' + esc(t) + "</option>"; }
@@ -788,7 +864,7 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
   function back() { var p = PARENT[S.view] || "panel"; if (history.length > 1 && S.prev === p) history.back(); else go(p); }
   window.addEventListener("hashchange", function () { S.prev = S.view; show(location.hash.slice(1)); });
   $("btn-back").addEventListener("click", back);
-  $("v-panel").addEventListener("click", function (e) { var b = e.target.closest(".tile"); if (b) { S.prev = "panel"; go(b.dataset.go); } });
+  $("v-panel").addEventListener("click", function (e) { var b = e.target.closest("[data-go]"); if (b) { S.prev = "panel"; go(b.dataset.go); } });
   $("ar-xl").addEventListener("click", function () { go("hojas"); });
   sync();
   show(location.hash.slice(1) || "panel");
