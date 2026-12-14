@@ -121,17 +121,17 @@
         const v = num(r[13]), c = num(r[16]); if (!v && !txt(r[8])) continue;
         if (/TRASPASO/i.test(txt(r[6]) + " " + txt(r[1]) + " " + txt(r[8]))) continue;   // v374: un traspaso entre sucursales no es venta (Almoloya salía con $55,678 de 2 traspasos)
         const asesor = titulo(txt(r[1])), tipo = txt(r[6]).toUpperCase();
-        crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c)]);
+        crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c), mes.d.getUTCDate()]);   // v8: + día, para «ventas de ayer»
         const kk = k === "san" && INSTITUCIONAL.test(txt(r[1])) ? "ins" : k;
         const a = ((real[kk] = real[kk] || {})[mes.m] = real[kk][mes.m] || { u: 0, v: 0, c: 0 });
         a.v += v; a.c += c; if (tipo.startsWith("MOTO") && v > 0) a.u++;
       }
     }
     const M = Math.max(...crudo.filter((x) => x[5] || x[6]).map((x) => x[2]));   // mes abierto: el último con ventas
-    const ventas = crudo.map(([k, a, m, t, art, v, c]) => {
+    const ventas = crudo.map(([k, a, m, t, art, v, c, dd]) => {
       a = FIX[a] || a; if (NOP.has(a)) a = "Sin asesor";
       const ct = catDe(t), mod = ct === 0 ? art.toUpperCase().replace(COL, "").replace(/\s+/g, " ").trim() : "";
-      return [k, a, m, ct, mod, v, c];
+      return [k, a, m, ct, mod, v, c, dd];
     });
 
     /* --- cobros (Pagos) --- */

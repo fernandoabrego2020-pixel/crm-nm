@@ -243,7 +243,6 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 #v-panel.view { max-width: 1440px; padding: 4px 28px 28px; }
 .db { display: flex; flex-direction: column; gap: 16px; }
 .dbh { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); }
-.dbx { margin: -6px 0 12px; justify-content: center; }
 .dbh button { background: none; border: 0; font: inherit; font-size: 13px; color: #1b9dda; cursor: pointer; padding: 0; }
 .tls { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
 .tl { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; border: 0; border-radius: 10px; padding: 14px 16px 16px; cursor: pointer; font: inherit; color: var(--ink); min-width: 0; }
@@ -289,54 +288,53 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 .ag7 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1200px) { .tls { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .g3 { grid-template-columns: 1fr; } #v-panel.view { padding: 4px 12px 20px; } }
-/* 5 diseños para escoger (Fer 14-dic) */
-.dsn { display: flex; gap: 6px; align-items: center; justify-content: center; margin: 0 0 18px; font-size: 13px; color: var(--muted); }
-.dsn span { margin-right: 6px; }
-.dsn button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
-.dsn button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
-.tls.t8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-.s-good { --sc: #2e9e5b; } .s-warn { --sc: #e8962e; } .s-bad { --sc: #d9534f; } .s-n { --sc: #1b9dda; } .s-x { --sc: #b9c3c9; }
-.d1, .d3, .d5 { font-variant-numeric: tabular-nums; }
-.d1 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.k1, .k2, .k3, .k3s, .k5 { font: inherit; color: var(--ink); cursor: pointer; text-align: left; border: 1px solid var(--line); background: var(--card); }
-.k1 { display: flex; flex-direction: column; gap: 10px; min-height: 170px; padding: 22px 24px; border-radius: 14px; border-top: 5px solid var(--sc); }
-.k1 span, .k3 span, .k3s span, .k5 span { font-size: 14px; font-weight: 600; color: #4b5963; }
-.k1 b { font-size: 52px; line-height: 1; font-weight: 700; }
-.k1 small, .k3 small, .k3s small, .k2 small { font-size: 13px; color: var(--muted); }
-.k1:hover, .k2:hover, .k3:hover, .k3s:hover, .k5:hover { border-color: #b9c3c9; }
-.d2 { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.k2 { display: grid; grid-template-columns: 14px 1fr auto auto 16px; align-items: center; gap: 16px; padding: 20px 26px; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-.k2:first-child { border-top: 0; }
-.k2 i { width: 12px; height: 12px; border-radius: 50%; background: var(--sc); }
-.k2 span { font-size: 17px; font-weight: 600; }
-.k2 b { font-size: 26px; font-weight: 700; min-width: 70px; text-align: right; }
-.k2 em { font-style: normal; color: var(--muted); font-size: 20px; }
-.d3 { display: flex; flex-direction: column; gap: 16px; }
-.d3a { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.d3b { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.k3 { display: flex; flex-direction: column; gap: 12px; min-height: 220px; padding: 26px 28px; border: 0; border-radius: 16px; justify-content: center; }
-.k3 b { font-size: 72px; line-height: 1; font-weight: 700; }
-.k3s { display: flex; flex-direction: column; gap: 8px; padding: 18px 22px; border-radius: 14px; border-left: 5px solid var(--sc); }
-.k3s b { font-size: 32px; line-height: 1; font-weight: 700; }
-.d4 { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: auto; }
-.d4 table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
-.d4 th, .d4 td { padding: 14px 18px; text-align: center; border-top: 1px solid var(--line); white-space: nowrap; }
-.d4 thead th { border-top: 0; }
-.d4 tbody th { text-align: left; font-weight: 600; color: #4b5963; }
-.d4 thead button { background: none; border: 0; font: inherit; font-size: 13px; font-weight: 600; color: #4b5963; cursor: pointer; padding: 0; }
-.d4 thead button:hover { color: #1b9dda; }
-.d4 .tt th, .d4 .tt td { font-weight: 700; font-size: 18px; background: #f5f7f7; }
-.d4 td.z-good { color: #2e9e5b; font-weight: 700; } .d4 td.z-warn { background: #fcefdc; } .d4 td.z-bad { background: #fbe3e3; }
-.d4 .tt td.z-warn { background: #f5f7f7; color: #e8962e; } .d4 .tt td.z-bad { background: #f5f7f7; color: #d9534f; } .d4 .tt td.z-good { background: #f5f7f7; }
-.d5 { display: flex; flex-direction: column; gap: 16px; }
-.d5a { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
-.k5 { display: flex; flex-direction: column; gap: 8px; padding: 18px 18px 20px; border-radius: 12px; border-bottom: 4px solid var(--sc); }
-.k5 b { font-size: 34px; line-height: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.k5.on { background: var(--ink); border-color: var(--ink); } .k5.on span, .k5.on b { color: #fff; }
-.d5b { position: relative; max-width: 900px; width: 100%; margin: 0 auto; }
-.d5b .bx { padding: 20px 26px 22px; }
-.d5m { position: absolute; top: 18px; right: 24px; background: none; border: 0; font: inherit; font-size: 14px; color: #1b9dda; cursor: pointer; }
-@media (max-width: 1100px) { .d1, .d3b { grid-template-columns: repeat(2, minmax(0, 1fr)); } .d3a { grid-template-columns: 1fr; } .d5a { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* v8: diseño que escogió Fer (14-dic) */
+body.pnl #top { display: none; }
+#v-panel.view.p8v, body.pnl #v-panel.view { max-width: 1200px; padding: 0; }
+.p8 { background: #EEF2F5; color: #1f2933; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.p8 button { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.p8top { background: linear-gradient(90deg, #0B4F6C, #0E7490); color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.p8top h1 { margin: 0; font-size: 22px; } .p8top span { font-size: 13px; }
+.p8in { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.p8row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.p8c5 { grid-column: span 5; display: flex; flex-direction: column; gap: 12px; } .p8c7 { grid-column: span 7; display: flex; flex-direction: column; }
+.p8c8 { grid-column: span 8; } .p8c4 { grid-column: span 4; display: flex; flex-direction: column; }
+.p8g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.p8col { display: flex; flex-direction: column; gap: 12px; }
+.p8s { border: 0; border-radius: 4px; padding: 18px; display: flex; flex-direction: column; gap: 4px; justify-content: center; flex: 1; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.p8s span { font-size: 13px; color: #323f4b; } .p8s b { font-size: 52px; font-weight: 700; line-height: 1.05; }
+.p8q { background: #FAD9D9; } .p8e { background: #FCE7CF; }
+.p8b { background: #fff; border: 0; border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.12); min-width: 0; display: block; width: 100%; }
+.p8c7 .p8b { flex: 1; }
+.p8h { font-size: 16px; font-weight: 700; background: none; border: 0; padding: 0; }
+button.p8h:hover { color: #0E7490; }
+.p8l { font-size: 13px; color: #52606d; }
+.p8rs { display: flex; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.p8r { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 0; text-align: center !important; }
+.p8r > span:not(.p8c) { font-size: 13px; color: #52606d; text-align: center; } .p8r small { font-size: 12px; color: #B42318; }
+.p8c { width: 120px; height: 120px; border-radius: 50%; border: 16px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.p8c b { font-size: 28px; }
+.p8a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; color: #52606d; } .p8a span { font-size: 24px; }
+.p8k { border: 1px solid #E4E7EB; border-radius: 14px; padding: 8px 6px; margin-top: 10px; } .p8k2 { margin-top: 12px; }
+.p8t { display: grid; grid-template-columns: minmax(0, 1fr) 78px 86px; column-gap: 8px; align-items: center; font-size: 14px; padding: 10px 12px; border-bottom: 1px solid #E4E7EB; font-variant-numeric: tabular-nums; }
+.p8th { font-size: 13px; font-weight: 600; color: #6B7785; padding: 4px 12px 10px; border-bottom: 2px solid #E4E7EB; }
+.p8tt { padding: 11px 12px; background: #EBEEF0; border-radius: 10px; margin-top: 6px; border-bottom: 0; }
+.neg { color: #B42318; } .pos { color: #0F7B3F; } .p8t .pos { color: #1F7A3F; }
+.p8u { display: flex; flex-direction: column; gap: 6px; }
+.p8u > div:first-of-type { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.p8u b { font-size: 34px; font-weight: 700; line-height: 1.05; } .p8u em { font-style: normal; font-size: 14px; font-weight: 700; }
+.p8g { margin-top: auto; padding-top: 16px; }
+.p8m { display: flex; height: 250px; margin-top: 8px; }
+.p8m > div { display: flex; flex-direction: column; min-width: 0; }
+.p8m > div > div { border: 2px solid #fff; padding: 6px 8px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.p8m b { font-size: 13px; } .p8m span { font-size: 12px; }
+.p8f { margin-top: 6px; }
+.p8f > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; padding: 9px 0; border-top: 1px solid #E4E7EB; }
+.p8f span span { font-size: 13px; }
+.p8o { font-size: 14px !important; font-weight: 700; color: #fff !important; background: #0B5CAD; border: 0; padding: 9px 20px; border-radius: 6px; text-align: center !important; }
+.p8o:hover { filter: brightness(1.1); }
+.p8 .em { font-size: 14px; color: #52606d; padding: 6px 0; }
+@media (max-width: 1000px) { .p8c5, .p8c7, .p8c8, .p8c4 { grid-column: span 12; } .p8g2 { grid-template-columns: 1fr; } }
 </style>
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json">
@@ -886,229 +884,101 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
         '</span><span class="hv">' + esc(r.v) + (r.v2 != null ? '<small>' + esc(r.v2) + "</small>" : "") + "</span></div>";
     }).join("") + "</div>" + (o.leg ? '<div class="lg">' + o.leg + "</div>" : "");
   }
-  // diseño anterior (v6, con ventas y utilidad), para comparar con ?d=6
-  function renderPanel6() {
-    var ay = dayKey(Date.now() - 864e5), t0 = teo(), mes = MESES[LAST].toLowerCase();
-    var ROWS = ["ler", "atl", "san", "ten", "val", "alm", "off"], A2 = {};
-    ROWS.forEach(function (k) { A2[k] = { r: 0, p: 0, q: 0, l: 0, ap: 0, fa: 0 }; });
-    // ventas por agencia (Institucional se suma a Santiago)
-    var G = agencias();
-    G.main.concat(G.off).forEach(function (x) { var k = agKey(x.n); if (A2[k]) { A2[k].r += x.r; A2[k].p += x.p; } });
-    // quejas
-    var Q = V.quejas ? quejas() : null, QM = Q ? diaMasivo(Q) : "";
-    if (Q) { Q.forEach(function (q) { if (QM && dayKey(ts(q.d)) === QM) q.h = NaN; var k = ck(q.s); if (A2[k]) A2[k].q++; }); Q.sort(function (a, b) { return (isFinite(b.h) ? b.h : -1) - (isFinite(a.h) ? a.h : -1); }); }
-    var q0 = Q && Q.length && isFinite(Q[0].h) ? Q[0] : null;
-    // leads y aprobados de ayer
-    var LT = 0, LH = 0;
-    if (V.leads) Object.keys(V.leads).forEach(function (s) { var k = ck(s); if (!A2[k]) return; A2[k].l = +V.leads[s].a || 0; LT += A2[k].l; LH += +V.leads[s].h || 0; });
-    var AM = V.aprob ? diaMasivo(V.aprob.filter(function (x) { return hrs(x.d) <= 24 * 8; })) : "";
-    var AP = V.aprob && AM !== ay ? V.aprob.filter(function (x) { return dayKey(ts(x.d)) === ay; }) : null;
-    (AP || []).forEach(function (x) { var k = ck(x.s); if (A2[k]) A2[k].ap++; });
-    var ET = null; if (V.esp) { ET = 0; Object.keys(V.esp).forEach(function (s) { ET += +V.esp[s] || 0; }); }
-    // inventario
-    var I = V.inv ? inv() : null, F = I ? faltan() : null, MT = 0;
-    (F || []).forEach(function (x) { if (A2[x.k]) A2[x.k].fa++; });
-    if (I) ROWS.forEach(function (k) { var m = I[k] || {}, n = 0; Object.keys(m).forEach(function (x) { n += m[x].n; }); A2[k].mo = n; MT += n; });
-    // archivos
-    var E = archEstado(), EA = {}, late = 0; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; if (!x.al) late++; });
-    var mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha);
-
-    // ---- fila de cifras (color por tema) ----
-    var tot = T.total, r = tot.ri[LAST], pp = tot.pi[LAST], ra = pp ? r / pp : NaN, vs = cls(ra / t0);
-    var U = PL.total.ua, ur = U.r[LAST], up = U.p[LAST], us = ur < 0 ? "bad" : up && ur / up < t0 * .85 ? "warn" : "good";
-    var K = [
-      tile("ventas", "ven", "Ventas " + mes, pct(ra), chip("meta hoy " + pct(t0), vs)),
-      tile("resultados", "ven", "Utilidad " + mes, money(ur), up ? chip(pct(ur / up), us) : ""),
-      tile("leads", "cli", "Leads ayer", V.leads ? units(LT) : "—", V.leads ? chip("hoy " + units(LH)) : chip(PRONTO)),
-      tile("aprob", "cli", "Aprobados ayer", AP ? units(AP.length) : "—", AP ? "" : chip(V.aprob ? "En revisión" : PRONTO, V.aprob ? "warn" : "")),
-      tile("corte", "cli", "Esperando", ET == null ? "—" : units(ET), ET == null ? chip(PRONTO) : chip("semana", ET ? "warn" : "good")),
-      tile("quejas", "srv", "Quejas", Q ? units(Q.length) : "—", Q ? (q0 ? chip(dur(q0.h), q0.h >= 24 ? "bad" : "warn") : QM ? chip("En revisión", "warn") : chip("0", "good")) : chip(PRONTO)),
-      tile("inv", "inv", "Falta", F ? units(F.length) : "—", F ? chip(units(MT) + " motos") : chip(PRONTO)),
-      tile("arch", "arc", "Maestro", mf || "—", E ? chip(late ? late + " atrasadas" : "al día", late ? "warn" : "good") : "")
-    ];
-
-    // ---- bloques por tema ----
-    // Ranking: ventas contra presupuesto por agencia, ordenadas (mismas cifras que el Ranking del CRM), con la marca de lo que ya debería ir
-    var vr = G.main.concat(G.off).filter(function (x) { return x.p; }).map(function (x) { var rr = x.r / x.p; return { n: x.n === "Valle de Bravo" ? "Valle" : x.n, v: pct(rr), w: rr / 1.2, tick: t0 / 1.2, st: cls(rr / t0), o: rr }; })
-      .sort(function (a, b) { return b.o - a.o; });
-    var bVen = box("ranking", "Ranking " + mes, vr.length ? hbar(vr, { leg: '<i class="lt"></i>meta hoy' }) : '<div class="em">Sin datos</div>');
-    // Utilidad del mes por agencia
-    var uk = KEYS.filter(function (k) { return PL[k] && PL[k].ua && (PL[k].ua.r[LAST] || PL[k].ua.p[LAST]); }), umx = 1;
-    uk.forEach(function (k) { umx = Math.max(umx, Math.abs(PL[k].ua.r[LAST] || 0)); });
-    var bUti = box("resultados", "Utilidad " + mes, uk.length ? hbar(uk.map(function (k) { var x = PL[k].ua, rr = x.r[LAST] || 0, pq = x.p[LAST];
-      return { n: short(k), v: money(rr), w: Math.max(0, rr) / umx, st: rr < 0 ? "bad" : pq ? cls(rr / pq / t0) : "" }; }).sort(function (a, b) { return b.w - a.w; })) : '<div class="em">Sin datos</div>');
-    // Clientes: leads y aprobados de ayer por agencia
-    var mx = 1; ROWS.forEach(function (k) { mx = Math.max(mx, A2[k].l, A2[k].ap); });
-    var bCli = box("leads", "Clientes ayer", V.leads ? hbar(ROWS.map(function (k) {
-      var a = A2[k]; return { n: short(k), v: units(a.l), w: a.l / mx, w2: AP ? a.ap / mx : null, v2: AP ? units(a.ap) : null };
-    }), { c: "f-blue", c2: "f-green", leg: '<i class="lb"></i>Leads' + (AP ? '<i class="la"></i>Aprobados' : "") }) : '<div class="em">' + PRONTO + "</div>");
-    // Quejas: por agencia + la más vieja
-    var mq = 1; ROWS.forEach(function (k) { mq = Math.max(mq, A2[k].q); });
-    var bQue = box("quejas", "Quejas abiertas", Q ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].q), w: A2[k].q / mq }; }), { c: "f-red" }) +
-      (q0 ? '<div class="ft">Más vieja <b>' + dur(q0.h) + "</b> · " + esc(short(ck(q0.s))) + "</div>" : "") + (QM ? '<div class="ft">Fechas en revisión</div>' : "") : '<div class="em">' + PRONTO + "</div>");
-    // Inventario: motos por agencia y lo que se vende y falta
-    var mm = 1; ROWS.forEach(function (k) { mm = Math.max(mm, A2[k].mo || 0); });
-    var bInv = box("inv", "Inventario", I ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].mo || 0), w: (A2[k].mo || 0) / mm, v2: A2[k].fa ? "falta " + A2[k].fa : null }; }), { c: "f-gray" }) : '<div class="em">' + PRONTO + "</div>");
-    // Archivos: cada sucursal y su último Repventas
-    var bArc = box("arch", "Archivos", E ? '<div class="ag7">' + ROWS.map(function (k) { var x = EA[k]; return '<span class="' + (x && x.al ? "c-good" : "c-bad") + '"><b>' + esc(short(k)) + "</b>" + (x && x.f ? fechaCorta(x.f) : "—") + "</span>"; }).join("") + "</div>" : '<div class="em">Maestro ' + esc(mf || "—") + "</div>");
-    $("v-panel").innerHTML = '<div class="db">' +
-      '<div class="dbh"><span>' + (V.at ? "Actualizado " + esc(cuando(V.at)) : "Ventas al " + esc(fechaCorta(AV.fecha))) + '</span><button type="button" data-go="tendencia">Tendencia del año</button></div>' +
-      '<div class="tls t8">' + K.join("") + "</div>" +
-      '<div class="g3">' + bVen + bUti + bCli + "</div>" +
-      '<div class="g3">' + bQue + bInv + bArc + "</div></div>";
+  /* ---------- PANEL PRINCIPAL v8 (Fer 14-dic, diseño que él escogió): quejas, esperando, ayer, ranking, utilidad, inventario, RepVentas ---------- */
+  function nf(v) { return Math.round(Math.abs(v)).toLocaleString("es-MX"); }
+  function sg(v) { return (v < 0 ? "−" : "+") + nf(v); }
+  function ring(v, n, l, c, nada) {
+    return '<button type="button" class="p8r" data-go="' + v + '"><span class="p8c" style="border-color:' + c + '"><b>' + esc(n) + "</b></span><span>" + esc(l) + "</span>" + (nada ? "<small>" + esc(nada) + "</small>" : "") + "</button>";
   }
-
-  /* ---------- 5 DISEÑOS PARA ESCOGER (Fer 14-dic): ?d=1..5, ?d=6 el anterior con utilidad; sin ?d queda el actual ---------- */
-  var DSN = ((location.search.match(/[?&]d=(\w+)/) || [])[1] || ""), X5 = "";
-  function selDsn() {
-    var L = [["0", "Actual"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "Anterior"]];
-    return '<nav class="dsn"><span>Diseño</span>' + L.map(function (x) { return '<button type="button" data-dsn="' + x[0] + '"' + ((DSN || "0") === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>"; }).join("") + "</nav>";
+  function flecha(a, b) { return '<div class="p8a"><span>→</span>' + (a > 0 && b != null ? pct(b / a) : "") + "</div>"; }
+  function rkTabla(l, tit) {
+    var tr = 0, tt = 0, t0 = teo();
+    var f = l.map(function (x) { var d = x.r - x.p * t0; tr += x.r; tt += d; return '<div class="p8t"><span>' + esc(x.n) + "</span><b>" + nf(x.r) + '</b><b class="' + (d < 0 ? "neg" : "pos") + '">' + sg(d) + "</b></div>"; }).join("");
+    return { h: '<div class="p8k"><div class="p8t p8th"><span></span><span>Real venta</span><span>Vs teórico</span></div>' + f, r: tr, d: tt };
   }
-  function items(D) {
-    var t0r = D.G.main[0], rr0 = t0r && t0r.p ? t0r.r / t0r.p : NaN, Q = D.Q, q0 = D.q0;
-    return [
-      { v: "leads", t: "cli", l: "Leads ayer", n: V.leads ? units(D.LT) : "—", s: V.leads ? "" : "x", c: V.leads ? "" : PRONTO },
-      { v: "aprob", t: "cli", l: "Aprobados y contado", n: D.AP ? units(D.AP.length) : "—", s: D.AP ? "" : "x", c: D.AP ? "" : (V.aprob ? "En revisión" : PRONTO) },
-      { v: "corte", t: "cli", l: "Esperando respuesta", n: D.ET == null ? "—" : units(D.ET), s: D.ET == null ? "x" : D.ET ? "warn" : "good", c: D.ET == null ? PRONTO : "" },
-      { v: "quejas", t: "srv", l: "Quejas sin atender", n: Q ? units(Q.length) : "—", s: !Q ? "x" : !Q.length ? "good" : q0 && q0.h >= 24 ? "bad" : "warn", c: Q ? (q0 ? "más vieja " + dur(q0.h) : D.QM ? "En revisión" : "") : PRONTO },
-      { v: "ranking", t: "ven", l: "Ranking " + D.mes, n: t0r ? (t0r.n === "Valle de Bravo" ? "Valle" : t0r.n) : "—", s: t0r ? cls(rr0 / D.t0) : "x", c: t0r ? "1º · " + pct(rr0) : "" },
-      { v: "inv", t: "inv", l: "Falta inventario", n: D.F ? units(D.F.length) : "—", s: !D.F ? "x" : D.F.length ? "warn" : "good", c: D.F ? units(D.MT) + " motos" : PRONTO },
-      { v: "arch", t: "arc", l: "Archivo maestro", n: D.mf || "—", s: D.E ? (D.late ? "warn" : "good") : "x", c: D.E ? (D.late ? D.late + " atrasadas" : "al día") : "" }
-    ];
-  }
-  function sub(c) { return c ? '<small>' + esc(c) + "</small>" : ""; }
-  var DIS = {
-    // 1. Mosaico: 7 tarjetas grandes, número y nombre
-    "1": function (D) {
-      return '<div class="d1">' + items(D).map(function (x) {
-        return '<button type="button" class="k1 s-' + (x.s || "n") + '" data-go="' + x.v + '"><span>' + esc(x.l) + "</span><b>" + esc(x.n) + "</b>" + sub(x.c) + "</button>";
-      }).join("") + "</div>";
-    },
-    // 2. Semáforo: una lista, un renglón por tema
-    "2": function (D) {
-      return '<div class="d2">' + items(D).map(function (x) {
-        return '<button type="button" class="k2" data-go="' + x.v + '"><i class="s-' + (x.s || "n") + '"></i><span>' + esc(x.l) + "</span>" + sub(x.c) + "<b>" + esc(x.n) + "</b><em>›</em></button>";
-      }).join("") + "</div>";
-    },
-    // 3. Destacados: 3 grandes (clientes y quejas) y 4 chicos
-    "3": function (D) {
-      var it = items(D), big = [it[0], it[1], it[3]], sm = [it[2], it[4], it[5], it[6]];
-      function k(x, c) { return '<button type="button" class="' + c + " s-" + (x.s || "n") + '" data-go="' + x.v + '"><span>' + esc(x.l) + "</span><b>" + esc(x.n) + "</b>" + sub(x.c) + "</button>"; }
-      return '<div class="d3"><div class="d3a">' + big.map(function (x) { return k(x, "k3 t-" + x.t); }).join("") + '</div><div class="d3b">' + sm.map(function (x) { return k(x, "k3s"); }).join("") + "</div></div>";
-    },
-    // 4. Por agencia: una tabla, agencias contra temas
-    "4": function (D) {
-      var H = [["leads", "Leads ayer"], ["aprob", "Aprobados"], ["corte", "Esperando"], ["quejas", "Quejas"], ["ranking", "Ranking"], ["inv", "Falta"], ["arch", "Maestro"]];
-      function td(v, st) { return '<td class="' + (st ? "z-" + st : "") + '">' + esc(v) + "</td>"; }
-      var it = items(D), tot = "<tr class=\"tt\"><th>Todas</th>" + it.map(function (x) { return td(x.n, x.s === "x" ? "" : x.s); }).join("") + "</tr>";
-      var rows = D.ROWS.map(function (k) {
-        var a = D.A2[k], rr = a.p ? a.r / a.p : NaN, e = D.EA[k];
-        return "<tr><th>" + esc(short(k)) + "</th>" +
-          td(V.leads ? units(a.l) : "—") + td(D.AP ? units(a.ap) : "—") +
-          td(V.esp ? units(D.EA2[k] || 0) : "—", D.EA2[k] ? "warn" : "") +
-          td(D.Q ? units(a.q) : "—", a.q ? "bad" : "") +
-          td(isFinite(rr) ? pct(rr) : "—", isFinite(rr) ? cls(rr / D.t0) : "") +
-          td(D.F ? units(a.fa) : "—", a.fa ? "warn" : "") +
-          td(e && e.f ? fechaCorta(e.f) : "—", D.E ? (e && e.al ? "good" : "bad") : "") + "</tr>";
-      }).join("");
-      return '<div class="d4"><table><thead><tr><th></th>' + H.map(function (h) { return '<th><button type="button" data-go="' + h[0] + '">' + h[1] + "</button></th>"; }).join("") +
-        "</tr></thead><tbody>" + tot + rows + "</tbody></table></div>";
-    },
-    // 5. Desplegable: solo números; al picar uno se abre su detalle abajo
-    "5": function (D) {
-      var it = items(D);
-      return '<div class="d5"><div class="d5a">' + it.map(function (x) {
-        return '<button type="button" class="k5 s-' + (x.s || "n") + (X5 === x.v ? " on" : "") + '" data-x="' + x.v + '"><span>' + esc(x.l) + "</span><b>" + esc(x.n) + "</b></button>";
-      }).join("") + "</div>" +
-        (X5 && D.box[X5 === "aprob" ? "leads" : X5] ? '<div class="d5b">' + D.box[X5 === "aprob" ? "leads" : X5] + '<button type="button" class="d5m" data-go="' + X5 + '">Ver completo ›</button></div>' : "") + "</div>";
-    }
-  };
   function renderPanel() {
-    if (DSN === "6") { renderPanel6(); $("v-panel").insertAdjacentHTML("afterbegin", selDsn()); return; }
-    var ay = dayKey(Date.now() - 864e5), t0 = teo(), mes = MESES[LAST].toLowerCase();
+    var ay = Date.now() - 864e5, ayk = dayKey(ay), ayd = new Date(ay), mes = MESES[LAST].toLowerCase();
     var ROWS = ["ler", "atl", "san", "ten", "val", "alm", "off"], A2 = {};
-    ROWS.forEach(function (k) { A2[k] = { r: 0, p: 0, q: 0, l: 0, ap: 0, fa: 0 }; });
-    // ventas por agencia (Institucional se suma a Santiago)
-    var G = agencias();
-    G.main.concat(G.off).forEach(function (x) { var k = agKey(x.n); if (A2[k]) { A2[k].r += x.r; A2[k].p += x.p; } });
-    // quejas
+    ROWS.forEach(function (k) { A2[k] = { mo: 0, fa: 0 }; });
+    // quejas sin atender (las de una carga masiva no cuentan para "la más vieja")
     var Q = V.quejas ? quejas() : null, QM = Q ? diaMasivo(Q) : "";
-    if (Q) { Q.forEach(function (q) { if (QM && dayKey(ts(q.d)) === QM) q.h = NaN; var k = ck(q.s); if (A2[k]) A2[k].q++; }); Q.sort(function (a, b) { return (isFinite(b.h) ? b.h : -1) - (isFinite(a.h) ? a.h : -1); }); }
+    if (Q) { Q.forEach(function (q) { if (QM && dayKey(ts(q.d)) === QM) q.h = NaN; }); Q.sort(function (a, b) { return (isFinite(b.h) ? b.h : -1) - (isFinite(a.h) ? a.h : -1); }); }
     var q0 = Q && Q.length && isFinite(Q[0].h) ? Q[0] : null;
-    // leads y aprobados de ayer
-    var LT = 0, LH = 0;
-    if (V.leads) Object.keys(V.leads).forEach(function (s) { var k = ck(s); if (!A2[k]) return; A2[k].l = +V.leads[s].a || 0; LT += A2[k].l; LH += +V.leads[s].h || 0; });
-    var AM = V.aprob ? diaMasivo(V.aprob.filter(function (x) { return hrs(x.d) <= 24 * 8; })) : "";
-    var AP = V.aprob && AM !== ay ? V.aprob.filter(function (x) { return dayKey(ts(x.d)) === ay; }) : null;
-    (AP || []).forEach(function (x) { var k = ck(x.s); if (A2[k]) A2[k].ap++; });
+    // esperando respuesta esta semana
     var ET = null; if (V.esp) { ET = 0; Object.keys(V.esp).forEach(function (s) { ET += +V.esp[s] || 0; }); }
-    // inventario
-    var I = V.inv ? inv() : null, F = I ? faltan() : null, MT = 0;
+    // ayer: leads, aprobados/contado que entraron al CRM, ventas de motos (del maestro)
+    var LT = null; if (V.leads) { LT = 0; Object.keys(V.leads).forEach(function (s) { LT += +V.leads[s].a || 0; }); }
+    var AM = V.aprob ? diaMasivo(V.aprob.filter(function (x) { return hrs(x.d) <= 24 * 8; })) : "";
+    var AP = V.aprob && AM !== ayk ? V.aprob.filter(function (x) { return dayKey(ts(x.d)) === ayk; }).length : null;
+    var VD = (A.ventas || []).some(function (x) { return x.length > 7; }), VA = null;
+    if (VD && AV.fecha && String(AV.fecha).slice(0, 10) >= ayk) { VA = 0; (A.ventas || []).forEach(function (x) { if (x[2] === ayd.getMonth() && x[7] === ayd.getDate() && x[3] === 0 && x[5] > 0) VA++; }); }
+    // inventario por agencia
+    var I = V.inv ? inv() : null, F = I ? faltan() : null;
     (F || []).forEach(function (x) { if (A2[x.k]) A2[x.k].fa++; });
-    if (I) ROWS.forEach(function (k) { var m = I[k] || {}, n = 0; Object.keys(m).forEach(function (x) { n += m[x].n; }); A2[k].mo = n; MT += n; });
+    if (I) ROWS.forEach(function (k) { var m = I[k] || {}; Object.keys(m).forEach(function (x) { A2[k].mo += m[x].n; }); });
     // archivos
-    var E = archEstado(), EA = {}, late = 0; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; if (!x.al) late++; });
-    var mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha);
+    var E = archEstado(), EA = {}; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; });
 
-    // ---- los 7 temas de Fer (14-dic): cifras arriba, cada uno abre su página ----
-    var t0r = G.main[0], rr0 = t0r && t0r.p ? t0r.r / t0r.p : NaN;
-    var XL = A.xl && A.xl.n ? A.xl : null;
-    var K = [
-      tile("leads", "cli", "Leads ayer", V.leads ? units(LT) : "—", V.leads ? chip("hoy " + units(LH)) : chip(PRONTO)),
-      tile("aprob", "cli", "Aprobados y contado ayer", AP ? units(AP.length) : "—", AP ? "" : chip(V.aprob ? "En revisión" : PRONTO, V.aprob ? "warn" : "")),
-      tile("corte", "cli", "Esperando respuesta", ET == null ? "—" : units(ET), ET == null ? chip(PRONTO) : chip("semana", ET ? "warn" : "good")),
-      tile("quejas", "srv", "Quejas sin atender", Q ? units(Q.length) : "—", Q ? (q0 ? chip(dur(q0.h), q0.h >= 24 ? "bad" : "warn") : QM ? chip("En revisión", "warn") : chip("0", "good")) : chip(PRONTO)),
-      tile("ranking", "ven", "Ranking " + mes, t0r ? (t0r.n === "Valle de Bravo" ? "Valle" : t0r.n) : "—", t0r ? chip("1º · " + pct(rr0), cls(rr0 / t0)) : ""),
-      tile("inv", "inv", "Falta inventario", F ? units(F.length) : "—", F ? chip(units(MT) + " motos") : chip(PRONTO)),
-      tile("arch", "arc", "Maestro", mf || "—", E ? chip(late ? late + " atrasadas" : "al día", late ? "warn" : "good") : "")
-    ];
-    // Clientes nuevos de ayer: leads y aprobados/contado por agencia
-    var mx = 1; ROWS.forEach(function (k) { mx = Math.max(mx, A2[k].l, A2[k].ap); });
-    var bCli = box("leads", "Nuevos ayer", V.leads ? hbar(ROWS.map(function (k) {
-      var a = A2[k]; return { n: short(k), v: units(a.l), w: a.l / mx, w2: AP ? a.ap / mx : null, v2: AP ? units(a.ap) : null };
-    }), { c: "f-blue", c2: "f-green", leg: '<i class="lb"></i>Leads' + (AP ? '<i class="la"></i>Aprobados y contado' : "") }) : '<div class="em">' + PRONTO + "</div>");
-    // Esperando respuesta esta semana, por agencia
-    var EA2 = {}, me = 1; if (V.esp) Object.keys(V.esp).forEach(function (s) { var k = ck(s); if (A2[k]) { EA2[k] = (EA2[k] || 0) + (+V.esp[s] || 0); me = Math.max(me, EA2[k]); } });
-    var bEsp = box("corte", "Esperando respuesta", V.esp ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(EA2[k] || 0), w: (EA2[k] || 0) / me }; }), { c: "f-amber" }) : '<div class="em">' + PRONTO + "</div>");
-    // Quejas sin atender por agencia + la más vieja
-    var mq = 1; ROWS.forEach(function (k) { mq = Math.max(mq, A2[k].q); });
-    var bQue = box("quejas", "Quejas sin atender", Q ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].q), w: A2[k].q / mq }; }), { c: "f-red" }) +
-      (q0 ? '<div class="ft">Más vieja <b>' + dur(q0.h) + "</b> · " + esc(short(ck(q0.s))) + "</div>" : "") + (QM ? '<div class="ft">Fechas en revisión</div>' : "") : '<div class="em">' + PRONTO + "</div>");
-    // Ranking: ventas contra presupuesto, ordenadas (mismas cifras que el Ranking del CRM), con la marca de lo que ya debería ir
-    var vr = G.main.concat(G.off).filter(function (x) { return x.p; }).map(function (x) { var rr = x.r / x.p; return { n: x.n === "Valle de Bravo" ? "Valle" : x.n, v: pct(rr), w: rr / 1.2, tick: t0 / 1.2, st: cls(rr / t0), o: rr }; })
-      .sort(function (a, b) { return b.o - a.o; });
-    var bRk = box("ranking", "Ranking " + mes, vr.length ? hbar(vr, { leg: '<i class="lt"></i>meta hoy' }) : '<div class="em">Sin datos</div>');
-    // Inventario: motos por agencia y lo que se vende y falta
-    var mm = 1; ROWS.forEach(function (k) { mm = Math.max(mm, A2[k].mo || 0); });
-    var bInv = box("inv", "Inventario", I ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].mo || 0), w: (A2[k].mo || 0) / mm, v2: A2[k].fa ? "falta " + A2[k].fa : null }; }), { c: "f-gray" }) : '<div class="em">' + PRONTO + "</div>");
-    // Archivo maestro: descargar + cada sucursal y su último Repventas
-    var bArc = box("arch", "Archivo maestro", (XL ? '<button type="button" class="dl" data-dl="1">Descargar · ' + esc(mf || "") + "</button>" : '<div class="em">Descarga pronto</div>') +
-      (E ? '<div class="ag7">' + ROWS.map(function (k) { var x = EA[k]; return '<span class="' + (x && x.al ? "c-good" : "c-bad") + '"><b>' + esc(short(k)) + "</b>" + (x && x.f ? fechaCorta(x.f) : "—") + "</span>"; }).join("") + "</div>" : ""));
+    var hQ = '<button type="button" class="p8s p8q" data-go="quejas"><span>Quejas sin atender</span><b>' + (Q ? units(Q.length) : "—") + "</b><span>" +
+      (Q ? (q0 ? "la más vieja " + dur(q0.h) : QM ? "fechas en revisión" : "al día") : "se conecta pronto") + "</span></button>";
+    var hE = '<button type="button" class="p8s p8e" data-go="corte"><span>Esperando respuesta</span><b>' + (ET == null ? "—" : units(ET)) + "</b><span>" +
+      (ET == null ? "se conecta pronto" : "esta semana · el cliente preguntó y nadie contestó") + "</span></button>";
+    var hA = '<section class="p8b"><b class="p8h">Ayer</b><div class="p8rs">' +
+      ring("leads", LT == null ? "—" : units(LT), "Leads nuevos totales", "#0E7490", LT == null ? "se conecta pronto" : "") + flecha(LT, AP) +
+      ring("aprob", AP == null ? "—" : units(AP), "Aprobados nuevos en el CRM", "#E8890C", AP == null ? (V.aprob ? "en revisión" : "se conecta pronto") : "") + flecha(AP, VA) +
+      ring("ventas", VA == null ? "—" : units(VA), "Ventas", "#0F7B3F", VA == null ? (VD ? "falta el reporte de ayer" : "se conecta pronto") : "") + "</div></section>";
+    // ranking: real venta contra lo que ya debería ir (teórico al día)
+    var G = agencias(), m1 = rkTabla(G.main), m2 = rkTabla(G.off);
+    var tot = function (n, r, d) { return '<div class="p8t p8tt"><span>' + n + "</span><b>" + nf(r) + '</b><b class="' + (d < 0 ? "neg" : "pos") + '">' + sg(d) + "</b></div>"; };
+    var hR = '<section class="p8b"><button type="button" class="p8h" data-go="ranking">Ranking ' + mes + "</button>" + (G.main.length ?
+      m1.h + tot("Total", m1.r, m1.d) + "</div>" + (G.off.length ? m2.h.replace('class="p8k"', 'class="p8k p8k2"') + tot("Gran total", m1.r + m2.r, m1.d + m2.d) + "</div>" : "") : '<div class="em">Sin datos</div>') + "</section>";
+    // utilidad neta del mes + línea del año
+    var U = PL.total && PL.total.ua, ur = U ? U.r[LAST] || 0 : 0, up = U ? U.p[LAST] : 0, uc = !up ? "" : ur / up >= teo() ? "pos" : "neg";
+    var pts = U ? U.r.slice(0, LAST + 1).map(function (v) { return +v || 0; }) : [], svg = "";
+    if (pts.length > 1) {
+      var mn = Math.min.apply(null, pts.concat(0)), mx = Math.max.apply(null, pts), sp = mx - mn || 1;
+      var xy = pts.map(function (v, i) { return (2 + i * 216 / (pts.length - 1)).toFixed(1) + "," + (86 - (v - mn) / sp * 80).toFixed(1); }).join(" ");
+      svg = '<svg aria-hidden="true" width="100%" height="90" viewBox="0 0 220 90" preserveAspectRatio="none"><polygon points="2,90 ' + xy + ' 218,90" fill="#0F7B3F" fill-opacity=".15"/><polyline points="' + xy + '" fill="none" stroke="#0F7B3F" stroke-width="2"/></svg>';
+    }
+    var hU = '<button type="button" class="p8b p8u" data-go="resultados"><span class="p8l">Utilidad neta</span><div><b>' + (U ? full(ur) : "—") + "</b>" +
+      (up ? '<em class="' + uc + '">' + pct(ur / up) + " de la meta</em>" : "") + '</div><span class="p8l">mes al ' + esc(fechaCorta(AV.fecha)) + '</span><div class="p8g">' + svg + "</div></button>";
+    // inventario: tamaño = motos, color = lo que falta
+    var it = ROWS.filter(function (k) { return A2[k].mo > 0; }).sort(function (a, b) { return A2[b].mo - A2[a].mo; });
+    var cols = [it.slice(0, 1), it.slice(1, 3), it.slice(3)].filter(function (c) { return c.length; });
+    var cel = function (k) { var a = A2[k], c = !a.fa ? "#C6DAF5" : a.fa >= 4 ? "#F4B6B2" : "#F9D9A8";
+      return '<div style="flex:' + a.mo + ";background:" + c + '"><b>' + esc(short(k)) + "</b><span>" + units(a.mo) + " motos · " + (a.fa ? "faltan " + a.fa : "completo") + "</span></div>"; };
+    var hI = '<button type="button" class="p8b" data-go="inv"><b class="p8h">Inventario por agencia</b> <span class="p8l">tamaño = motos · color = lo que falta</span>' +
+      (it.length ? '<div class="p8m">' + cols.map(function (c) { var s = 0; c.forEach(function (k) { s += A2[k].mo; }); return '<div style="flex:' + s + '">' + c.map(cel).join("") + "</div>"; }).join("") + "</div>" : '<div class="em">Se conecta pronto</div>') + "</button>";
+    // RepVentas por agencia + archivo maestro
+    var XR = A.xr || {};
+    var hF = '<section class="p8b"><button type="button" class="p8h" data-go="arch">RepVentas</button><br><span class="p8l">el más actualizado</span><div class="p8f">' +
+      ROWS.map(function (k) { var x = EA[k];
+        return '<div><span><b>' + esc(short(k) === "Valle" ? "Valle" : short(k)) + '</b><br><span class="' + (x && x.al ? "pos" : "neg") + '">' + (x && x.f ? fechaCorta(x.f) : "sin subir") + "</span></span>" +
+          '<button type="button" class="p8o" ' + (XR[k] ? 'data-dl="' + k + '"' : 'data-suc="' + k + '"') + ">Abrir</button></div>"; }).join("") +
+      '<div><b>Archivo maestro</b><button type="button" class="p8o" ' + (A.xl && A.xl.n ? 'data-dl="1"' : 'data-go="hojas"') + ">Abrir</button></div></div></section>";
 
-    var D = { ROWS: ROWS, A2: A2, EA2: EA2, EA: EA, AP: AP, Q: Q, q0: q0, QM: QM, LT: LT, LH: LH, ET: ET, F: F, MT: MT, I: I, E: E, late: late, mf: mf, t0: t0, mes: mes, G: G,
-      box: { leads: bCli, corte: bEsp, quejas: bQue, ranking: bRk, inv: bInv, arch: bArc } };
-    if (DIS[DSN]) { $("v-panel").innerHTML = selDsn() + '<div class="dbh dbx"><span>' + (V.at ? "Actualizado " + esc(cuando(V.at)) : "") + "</span></div>" + DIS[DSN](D); return; }
-    $("v-panel").innerHTML = (DSN ? selDsn() : "") + '<div class="db">' +
-      '<div class="dbh"><span>' + (V.at ? "Actualizado " + esc(cuando(V.at)) : "") + "</span></div>" +
-      '<div class="tls">' + K.join("") + "</div>" +
-      '<div class="g3">' + bCli + bEsp + bQue + "</div>" +
-      '<div class="g3">' + bRk + bInv + bArc + "</div></div>";
+    $("v-panel").innerHTML = '<div class="p8">' +
+      '<div class="p8top"><h1>Ejecutivo</h1><span>Al ' + esc(fechaCorta(AV.fecha)) + (V.at ? " · clientes " + esc(cuando(V.at)) : "") + "</span></div>" +
+      '<div class="p8in"><div class="p8row"><div class="p8c5">' + hQ + hE + '</div><div class="p8c7">' + hA + "</div></div>" +
+      '<div class="p8row"><div class="p8c8"><div class="p8g2">' + hR + '<div class="p8col">' + hU + hI + "</div></div></div>" +
+      '<div class="p8c4">' + hF + "</div></div></div></div>";
   }
   // descarga del maestro (sin hoja de precios): juntar.js lo guarda cifrado en el CRM y aquí se baja y se abre con la misma llave
   var EXU = "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec";
   function llaveGuardada() { return new Promise(function (res, rej) { var o = indexedDB.open("nm-ejec", 1); o.onupgradeneeded = function () { o.result.createObjectStore("k"); };
     o.onsuccess = function () { var d = o.result, q = d.transaction("k", "readonly").objectStore("k").get("key"); q.onsuccess = function () { d.close(); q.result ? res(q.result) : rej(new Error("sin llave")); }; q.onerror = function () { d.close(); rej(q.error); }; }; o.onerror = function () { rej(o.error); }; }); }
-  function parteXl(i) { return fetch(EXU, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "ejec_bajar", f: "xl", i: i } }) }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.n || !j.parte) throw new Error("sin"); return j; }); }
+  function parteXl(i, k) { return fetch(EXU, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: k ? { op: "ejec_bajar", f: "xr", s: k, i: i } : { op: "ejec_bajar", f: "xl", i: i } }) }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.n || !j.parte) throw new Error("sin"); return j; }); }
   var bajando = false;
   function bajarMaestro(btn) {
-    if (bajando || !A.xl || !A.xl.n) return; bajando = true;
+    var k = btn && btn.dataset.dl !== "1" ? btn.dataset.dl : "", meta = k ? (A.xr || {})[k] : A.xl;
+    if (bajando || !meta || !meta.n) return; bajando = true;
     var txt = btn ? btn.textContent : ""; if (btn) btn.textContent = "Descargando…";
-    Promise.all([llaveGuardada(), parteXl(0).then(function (p) { var ps = [Promise.resolve(p)]; for (var i = 1; i < p.n; i++) ps.push(parteXl(i)); return Promise.all(ps); })]).then(function (r) {
+    Promise.all([llaveGuardada(), parteXl(0, k).then(function (p) { var ps = [Promise.resolve(p)]; for (var i = 1; i < p.n; i++) ps.push(parteXl(i, k)); return Promise.all(ps); })]).then(function (r) {
       var s = atob(r[1].map(function (p) { return p.parte; }).join("")), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
       return crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(16, 28) }, r[0], b.slice(28));
     }).then(function (pt) {
       var url = URL.createObjectURL(new Blob([pt], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
-      a.href = url; a.download = /\.xlsx?$/i.test(A.xl.n) ? A.xl.n : A.xl.n + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = /\.xlsx?$/i.test(meta.n) ? meta.n : meta.n + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000); if (btn) btn.textContent = txt;
     }).catch(function () { if (btn) btn.textContent = "No se pudo, intenta de nuevo"; setTimeout(function () { if (btn) btn.textContent = txt; }, 4000); }).then(function () { bajando = false; });
   }
@@ -1136,6 +1006,7 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
     if (v === "chats" && !p[1]) v = "leads";
     if (!R[v] && v !== "chats") v = "panel";
     S.view = v; arg = p[1] || "";
+    document.body.classList.toggle("pnl", v === "panel");
     var sec = v === "chats" ? "leads" : v;
     document.querySelectorAll(".view").forEach(function (s) { s.classList.toggle("on", s.id === "v-" + sec); });
     $("btn-back").hidden = v === "panel";
@@ -1153,8 +1024,7 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
   window.addEventListener("hashchange", function () { S.prev = S.view; show(location.hash.slice(1)); });
   $("btn-back").addEventListener("click", back);
   $("v-panel").addEventListener("click", function (e) {
-    var d = e.target.closest("[data-dsn]"); if (d) { DSN = d.dataset.dsn; X5 = ""; try { history.replaceState(null, "", "?d=" + DSN + location.hash); } catch (er) {} renderPanel(); return; }
-    var x = e.target.closest("[data-x]"); if (x) { X5 = X5 === x.dataset.x ? "" : x.dataset.x; renderPanel(); return; }
+    var su = e.target.closest("[data-suc]"); if (su) { S.suc = su.dataset.suc; S.per = LAST; sync(); S.prev = "panel"; go("ventas"); return; }
     var b = e.target.closest("[data-go]"); if (b) { S.prev = "panel"; go(b.dataset.go); }
   });
   $("ar-xl").addEventListener("click", function () { go("hojas"); });
