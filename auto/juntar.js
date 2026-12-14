@@ -58,12 +58,24 @@ async function ejecutivo(maestro, extra) {
   await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
   return "al día";
 }
+// Solo conteos (sin nombres ni teléfonos): para revisar que lo en vivo tenga sentido.
+function resumenVivo(v) {
+  try {
+    const dk = (d) => { const t = typeof d === "number" ? d : Date.parse(d); return isFinite(t) ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) : "sin-fecha"; };
+    const hist = (l) => { const m = {}; (l || []).forEach((x) => { const k = dk(x && x.d); m[k] = (m[k] || 0) + 1; }); return JSON.stringify(m); };
+    const campos = (l) => Object.keys(Object.assign({}, ...(l || []).slice(0, 20)));
+    console.log("Vivo llaves: " + Object.keys(v).join(","));
+    ["aprob", "quejas"].forEach((k) => { if (Array.isArray(v[k])) console.log("Vivo " + k + ": " + v[k].length + " · campos " + campos(v[k]).join(",") + " · por día " + hist(v[k])); });
+    if (Array.isArray(v.aprob)) { const f = {}; v.aprob.forEach((x) => { const k = (x && x.f) || "(vacío)"; f[k] = (f[k] || 0) + 1; }); console.log("Vivo aprob por f: " + JSON.stringify(f)); }
+    if (v.leads) console.log("Vivo leads: " + JSON.stringify(v.leads));
+  } catch (e) { console.log("Resumen vivo: " + (e && e.message || e)); }
+}
 // v464: lo «en vivo» para el panel de Sergio sale de una sola op del CRM (ejec_vivo, con el mismo OIDC). Si aún no existe, el Ejecutivo sale sin eso y el panel dice «Se conecta pronto».
 async function vivoCRM() {
   try {
     const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "ejec_vivo", oidc: await oidc() } }) });
     const j = JSON.parse(await r.text());
-    if (j && j.ok && j.vivo && typeof j.vivo === "object") { if (!j.vivo.at) j.vivo.at = new Date().toISOString(); return j.vivo; }
+    if (j && j.ok && j.vivo && typeof j.vivo === "object") { if (!j.vivo.at) j.vivo.at = new Date().toISOString(); resumenVivo(j.vivo); return j.vivo; }
     console.log("Clientes en vivo: " + ((j && j.err) || "sin datos"));
   } catch (e) { console.log("Clientes en vivo: " + (e && e.message || e)); }
   return null;
