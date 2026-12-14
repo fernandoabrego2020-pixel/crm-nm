@@ -239,6 +239,56 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 .pst.s-bad:before { background: var(--bad); } .pst.s-warn:before { background: var(--warn); }
 .pst b { font-size: 20px; font-weight: 700; }
 .pst span { font-size: 15px; color: var(--muted); }
+/* v5: tablero de escritorio (Fer 14-dic): todo a la vista, cada cosa siempre en el mismo lugar */
+#v-panel.view { max-width: 1440px; padding: 8px 28px 28px; }
+.db { display: flex; flex-direction: column; gap: 16px; }
+.dbh { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dbh .pst { padding: 0; }
+.upd { font-size: 13px; color: var(--muted); }
+.kps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.kp { display: flex; flex-direction: column; gap: 6px; text-align: left; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 14px; padding: 14px 16px; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
+.kp:hover { border-color: #c9d2cf; }
+.kp.s-bad { border-top-color: var(--bad); } .kp.s-warn { border-top-color: var(--warn); } .kp.s-good { border-top-color: var(--good); }
+.kl { font-size: 13px; color: var(--muted); font-weight: 600; }
+.kv { font-size: 34px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp.s-bad .kv { color: var(--bad); } .kp.s-warn .kv { color: var(--warn); }
+.kp.s-off .kv { color: var(--muted); }
+.ks { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dbg { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.sd { display: flex; flex-direction: column; gap: 16px; }
+.bx { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; min-width: 0; }
+.agt { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.agt thead th { text-align: center; padding: 0 4px 8px; vertical-align: bottom; }
+.agt thead th:first-child { text-align: left; }
+.agt thead button, .bt { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; text-align: inherit; }
+.agt thead button:hover, .bt:hover { color: var(--acc, #1b9dda); }
+.agt tbody th, .agt tfoot th { text-align: left; font-weight: 600; font-size: 15px; padding: 10px 4px; white-space: nowrap; }
+.agt td { text-align: center; font-size: 17px; font-weight: 600; padding: 10px 4px; white-space: nowrap; }
+.agt tbody tr { border-top: 1px solid var(--line); }
+.agt tfoot tr { border-top: 2px solid var(--ink); }
+.agt tfoot td, .agt tfoot th { font-size: 14px; color: var(--muted); }
+.agt td small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
+.agt .c-bad { color: var(--bad); } .agt .c-warn { color: var(--warn); } .agt .c-good { color: var(--good); }
+.rkn { font-style: normal; display: inline-block; width: 18px; font-weight: 700; color: var(--muted); }
+.li b.good { color: var(--good); }
+.agt th i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: var(--sf2, #eff3f4); }
+.agt th i.rk1 { background: #fdf0c8; color: #8a6400; }
+.vb { display: flex; align-items: center; gap: 10px; justify-content: center; }
+.vbb { position: relative; width: 120px; height: 8px; border-radius: 4px; background: var(--sf2, #eff3f4); }
+.vbb span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: currentColor; }
+.vbb em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); opacity: .45; }
+.vb b { min-width: 44px; text-align: right; }
+.nt { font-size: 12px; color: var(--muted); padding-top: 8px; }
+.bt { display: block; font-size: 13px; margin-bottom: 6px; }
+.li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li small { color: var(--muted); margin-left: 6px; font-size: 12px; }
+.li b { flex: none; font-weight: 600; } .li b.bad { color: var(--bad); } .li b.warn { color: var(--warn); }
+.em { font-size: 14px; color: var(--muted); padding: 6px 0; }
+.lk { display: flex; flex-direction: column; gap: 2px; }
+.lk button { background: none; border: 0; padding: 7px 0; text-align: left; font: inherit; font-size: 14px; color: var(--acc, #1b9dda); cursor: pointer; }
+@media (max-width: 1100px) { .kps { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dbg { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { #v-panel.view { padding: 8px 12px 20px; } .kps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bx:first-child { overflow-x: auto; } }
 </style>
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json">
@@ -538,8 +588,9 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
   function aprobados() { return (V.aprob || []).filter(function (x) { return hrs(x.d) <= 24 * 7; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); }); }
   function renderAprob() {
     if (!V.aprob) { $("ap-hero").hidden = true; $("ap-list").innerHTML = soon(); return; }
-    var l = aprobados(), ayk = dayKey(Date.now() - 864e5), nh = l.filter(function (x) { return dayKey(ts(x.d)) === ayk; }).length;
-    $("ap-hero").innerHTML = '<div class="big good">' + l.length + "</div>" + '<div class="l2"><span>Últimos 7 días</span><span>Ayer ' + nh + "</span></div>";
+    var l = aprobados(), ayk = dayKey(Date.now() - 864e5), nh = l.filter(function (x) { return dayKey(ts(x.d)) === ayk; }).length, mz = diaMasivo(l);
+    $("ap-hero").innerHTML = mz ? '<div class="big">—</div><div class="l2"><span>Fechas en revisión</span><span>' + l.length + " en la lista</span></div>"
+      : '<div class="big good">' + l.length + "</div>" + '<div class="l2"><span>Últimos 7 días</span><span>Ayer ' + nh + "</span></div>";
     $("ap-list").innerHTML = l.length ? l.map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") : none("Ninguno esta semana");
   }
 
@@ -757,72 +808,96 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
   
 
   
-  /* ---------- PANEL PRINCIPAL ---------- */
-  /* ---------- PANEL PRINCIPAL: lo más importante de cada tema, ya a la vista (v4, Fer 14-dic) ---------- */
+  /* ---------- PANEL PRINCIPAL: tablero de escritorio, cada cosa siempre en el mismo lugar (v5, Fer 14-dic) ---------- */
   function short(k) { return (NAMES[k] || "").split(" ")[0]; }
-  function porAg(m, n) {   // {clave: cuenta} -> "Lerma 12 · Atlacomulco 9" (las n mayores)
-    return Object.keys(m).filter(function (k) { return m[k] > 0; }).sort(function (a, b) { return m[b] - m[a]; }).slice(0, n || 3)
-      .map(function (k) { return short(k) + " " + m[k]; }).join(" · ");
-  }
-  // semáforo: bad = pide atención ya, warn = vigilar, good = bien; lo urgente sube
-  var ORD = { bad: 0, warn: 1, good: 2, "": 2, off: 3 };
-  function card(v, label, val, det, o) {
-    o = o || {}; var st = o.off ? "off" : (o.st || "");
-    return { st: st, html: '<button type="button" class="pc ' + (st ? "s-" + st : "") + '" data-go="' + v + '"><span class="ph"><span class="pl">' + esc(label) + "</span>" +
-      '<span class="pv">' + esc(val) + "</span></span>" + (o.html || (det ? '<span class="pd">' + esc(det) + "</span>" : "")) + "</button>" };
-  }
   var PRONTO = "Se conecta pronto";
+  var AGK = { "valle de bravo": "val", "valle de bravo off road": "off", institucional: "san", zinacantepec: "alm" };   // Institucional = Santiago (se suman al comparar sucursales)
+  function agKey(n) { var l = String(n || "").toLowerCase().trim(); return AGK[l] || ck(l); }
+  function kpi(v, label, val, sub, st) {
+    return '<button type="button" class="kp ' + (st ? "s-" + st : "") + '" data-go="' + v + '"><span class="kl">' + esc(label) + '</span><span class="kv">' + esc(val) + '</span><span class="ks">' + esc(sub || "") + "</span></button>";
+  }
+  function cell(v, st, title) { return '<td class="' + (st ? "c-" + st : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + v + "</td>"; }
+  // Fechas en revisión: si una carga masiva del CRM sobrescribió fechas, un solo día junta casi todo. No lo mostramos como real.
+  function diaMasivo(l) {
+    var m = {}, n = (l || []).length; (l || []).forEach(function (x) { var k = dayKey(ts(x.d)); m[k] = (m[k] || 0) + 1; });
+    var ks = Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }), top = ks[0];
+    if (!top || m[top] < 10) return "";
+    var resto = ks.slice(1).map(function (k) { return m[k]; }), prom = resto.length ? resto.reduce(function (a, b) { return a + b; }, 0) / resto.length : 0;
+    return m[top] >= n * .6 && m[top] > 4 * Math.max(1, prom) ? top : "";
+  }
   function renderPanel() {
-    var C = [], ay = dayKey(Date.now() - 864e5), m, t;
-    // ventas del mes contra lo que ya debería llevar
-    var tot = T.total, r = tot.ri[LAST], pp = tot.pi[LAST], ra = pp ? r / pp : NaN, vs = cls(ra / teo());
-    C.push(card("ventas", "Ventas " + MESES[LAST].toLowerCase(), pct(ra), AV.habiles ? "del presupuesto · día " + AV.trans + " de " + AV.habiles : "del presupuesto", { st: vs === "bad" ? "bad" : vs === "warn" ? "warn" : "good" }));
-    // utilidad del mes contra presupuesto
-    var U = PL.total.ua, ur = U.r[LAST], up = U.p[LAST];
-    C.push(card("resultados", "Utilidad " + MESES[LAST].toLowerCase(), money(ur), up ? pct(ur / up) + " del presupuesto" : "", { st: ur < 0 ? "bad" : up && ur / up < teo() * .85 ? "warn" : "good" }));
-    // quejas sin atender
-    if (V.quejas) {
-      var q = quejas().sort(function (a, b) { return (b.h || 0) - (a.h || 0); }), q0 = q[0];
-      C.push(card("quejas", "Quejas sin atender", q.length, q.length ? "La más vieja: " + dur(q0.h) + (ck(q0.s) ? " · " + short(ck(q0.s)) : "") : "Ninguna", { st: !q.length ? "good" : q0.h >= 24 ? "bad" : "warn" }));
-    } else C.push(card("quejas", "Quejas sin atender", "—", PRONTO, { off: 1 }));
-    // agencias con «Esperando respuesta» esta semana
-    if (V.esp || V.corte) {
-      m = {}; t = 0;
-      if (V.esp) Object.keys(V.esp).forEach(function (k) { var c = ck(k); if (c) { m[c] = (m[c] || 0) + (+V.esp[k] || 0); t += +V.esp[k] || 0; } });
-      else (V.corte.l || []).forEach(function (x) { var c = ck(x.s); if (c) { m[c] = (m[c] || 0) + 1; t++; } });
-      C.push(card("corte", "Esperando respuesta", t, t ? porAg(m, 3) : "Nadie esperando", { st: t ? "warn" : "good" }));
-    } else C.push(card("corte", "Esperando respuesta", "—", PRONTO, { off: 1 }));
-    // leads nuevos de ayer (y cómo va hoy)
-    if (V.leads) {
-      m = {}; t = 0; var th = 0; Object.keys(V.leads).forEach(function (k) { var c = ck(k); if (c) { m[c] = +V.leads[k].a || 0; t += m[c]; th += +V.leads[k].h || 0; } });
-      C.push(card("leads", "Leads nuevos ayer", t, (porAg(m, 2) || "Ninguno") + " · hoy " + th, { st: t ? "good" : "warn" }));
-    } else C.push(card("leads", "Leads nuevos ayer", "—", PRONTO, { off: 1 }));
-    // aprobados o de contado nuevos de ayer
-    if (V.aprob) {
-      var ap = (V.aprob || []).filter(function (x) { return dayKey(ts(x.d)) === ay; }), m2 = {};
-      ap.forEach(function (x) { var c = ck(x.s); if (c) m2[c] = (m2[c] || 0) + 1; });
-      C.push(card("aprob", "Aprobados y contado ayer", ap.length, ap.length ? porAg(m2, 3) : "Ninguno", { st: ap.length ? "good" : "" }));
-    } else C.push(card("aprob", "Aprobados y contado ayer", "—", PRONTO, { off: 1 }));
-    // ranking del mes (mismas cifras que el Ranking del CRM)
-    var g = agencias().main.slice(0, 3);
-    C.push(card("ranking", "Ranking " + MESES[LAST].toLowerCase(), "", "", { html: g.length ? '<span class="prk">' + g.map(function (x, i) {
-      return '<span><i>' + (i + 1) + "</i><b>" + esc(x.n) + "</b><em>" + pct(x.p ? x.r / x.p : NaN) + "</em></span>"; }).join("") + "</span>" : '<span class="pd">Sin datos</span>' }));
-    // lo que se vende y no hay, por agencia
-    if (V.inv) {
-      var F = faltan(); m = {}; F.forEach(function (x) { m[x.k] = (m[x.k] || 0) + 1; });
-      C.push(card("inv", "Se vende y no hay", F.length, F.length ? porAg(m, 3) : "Todo tiene existencia", { st: F.length ? "warn" : "good" }));
-    } else C.push(card("inv", "Se vende y no hay", "—", PRONTO, { off: 1 }));
-    // archivo maestro más reciente
-    var e = archEstado(), mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha), at = e ? e.l.filter(function (x) { return !x.al; }) : [];
-    C.push(card("arch", "Archivo maestro", mf || "—", e ? (at.length ? "Atrasadas: " + at.map(function (x) { return short(CK[x.k]); }).join(", ") : "Todas las sucursales al día") : "", { st: at.length ? "warn" : e ? "good" : "" }));
-    // lo urgente arriba (el orden de cada nivel se respeta)
-    C = C.map(function (c, i) { c.i = i; return c; }).sort(function (a, b) { return ORD[a.st] - ORD[b.st] || a.i - b.i; });
-    var nb = C.filter(function (c) { return c.st === "bad"; }).length, nw = C.filter(function (c) { return c.st === "warn"; }).length;
-    var head = nb ? '<div class="pst s-bad"><b>' + nb + (nb === 1 ? " cosa pide" : " cosas piden") + " atención</b>" + (nw ? "<span>" + nw + " por vigilar</span>" : "") + "</div>"
-      : nw ? '<div class="pst s-warn"><b>' + nw + " por vigilar</b><span>Nada urgente</span></div>"
-      : '<div class="pst s-good"><b>Todo en orden</b></div>';
-    $("v-panel").innerHTML = head + C.map(function (c) { return c.html; }).join("") +
-      '<div class="pmore"><button type="button" data-go="tendencia">Tendencia del año</button></div>';
+    var ay = dayKey(Date.now() - 864e5), t0 = teo(), st = { bad: 0, warn: 0 };
+    function mark(s) { if (s === "bad" || s === "warn") st[s]++; return s; }
+    // ---- por agencia ----
+    var A2 = {}, ROWS = ["ler", "atl", "san", "ten", "val", "alm", "off"];
+    ROWS.forEach(function (k) { A2[k] = { q: 0, qh: 0, l: null, ap: 0, esp: null, fa: 0 }; });
+    var G = agencias();
+    G.main.concat(G.off).forEach(function (x) { var k = agKey(x.n); if (!k) return; if (!A2[k]) { A2[k] = { q: 0, qh: 0, l: null, ap: 0, esp: null, fa: 0 }; ROWS.push(k); } A2[k].r = (A2[k].r || 0) + x.r; A2[k].p = (A2[k].p || 0) + x.p; });
+    var Q = V.quejas ? quejas() : null, QM = Q ? diaMasivo(Q) : "";
+    if (Q) { Q.forEach(function (q) { q.bk = !!QM && dayKey(ts(q.d)) === QM; if (q.bk) q.h = NaN; }); Q.sort(function (a, b) { return (isFinite(b.h) ? b.h : -1) - (isFinite(a.h) ? a.h : -1); }); }
+    var q0h = Q && Q.length && isFinite(Q[0].h) ? Q[0].h : NaN;
+    (Q || []).forEach(function (q) { var k = ck(q.s); if (A2[k]) { A2[k].q++; if (isFinite(q.h)) A2[k].qh = Math.max(A2[k].qh, q.h); } });
+    var LT = 0, LH = 0;
+    if (V.leads) Object.keys(V.leads).forEach(function (s) { var k = ck(s); if (!A2[k]) return; A2[k].l = +V.leads[s].a || 0; LT += A2[k].l; LH += +V.leads[s].h || 0; });
+    var AM = V.aprob ? diaMasivo(V.aprob.filter(function (x) { return hrs(x.d) <= 24 * 8; })) : "";
+    var AP = V.aprob && AM !== ay ? V.aprob.filter(function (x) { return dayKey(ts(x.d)) === ay; }) : null;
+    (AP || []).forEach(function (x) { var k = ck(x.s); if (A2[k]) A2[k].ap++; });
+    var ESP = V.esp ? V.esp : null, ET = 0;
+    if (ESP) Object.keys(ESP).forEach(function (s) { var k = ck(s); if (A2[k]) { A2[k].esp = (A2[k].esp || 0) + (+ESP[s] || 0); ET += +ESP[s] || 0; } });
+    var F = V.inv ? faltan() : null;
+    (F || []).forEach(function (x) { if (A2[x.k]) A2[x.k].fa++; });
+    var E = archEstado(), EA = {}; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; });
+    // ---- cifras grandes ----
+    var tot = T.total, r = tot.ri[LAST], pp = tot.pi[LAST], ra = pp ? r / pp : NaN, vs = cls(ra / t0);
+    var U = PL.total.ua, ur = U.r[LAST], up = U.p[LAST], us = ur < 0 ? "bad" : up && ur / up < t0 * .85 ? "warn" : "good";
+    var mes = MESES[LAST].toLowerCase();
+    var K = [
+      kpi("ventas", "Ventas " + mes, pct(ra), AV.habiles ? "del presupuesto · debería ir " + pct(t0) : "del presupuesto", mark(vs)),
+      kpi("resultados", "Utilidad " + mes, money(ur), up ? pct(ur / up) + " del presupuesto" : "", mark(us)),
+      V.leads ? kpi("leads", "Leads nuevos ayer", units(LT), "hoy van " + units(LH), "") : kpi("leads", "Leads nuevos ayer", "—", PRONTO, "off"),
+      AP ? kpi("aprob", "Aprobados y contado ayer", units(AP.length), V.aprob.some(function (x) { return /contado/i.test(x.f || ""); }) ? "" : "contado se conecta pronto", "") : kpi("aprob", "Aprobados y contado ayer", "—", V.aprob ? "En revisión" : PRONTO, "off"),
+      Q ? kpi("quejas", "Quejas sin atender", units(Q.length), !Q.length ? "ninguna" : (isFinite(q0h) ? "la más vieja " + dur(q0h) : "") + (QM ? (isFinite(q0h) ? " · " : "") + "fechas en revisión" : ""), mark(!Q.length ? "good" : q0h >= 24 ? "bad" : "warn")) : kpi("quejas", "Quejas sin atender", "—", PRONTO, "off")
+    ];
+    // ---- tabla de agencias (orden fijo) ----
+    var SL = { ler: 1, atl: 1, san: 1, ten: 1, val: 1, alm: 1, off: 1 };
+    var body = ROWS.filter(function (k) { return SL[k] || A2[k].p; }).map(function (k) {
+      var a = A2[k], rr = a.p ? a.r / a.p : NaN, s1 = a.p ? cls(rr / t0) : "", w = isFinite(rr) ? Math.max(0, Math.min(1, rr)) : 0;
+      var ex = EA[k], s8 = ex ? (ex.al ? "good" : "bad") : "";
+      return "<tr>" +
+        '<th><span class="ag">' + esc(NAMES[k]) + "</span></th>" +
+        cell(a.p ? '<span class="vb"><span class="vbb"><span style="width:' + Math.round(w * 100) + '%"></span><em style="left:' + Math.round(Math.min(1, t0) * 100) + '%"></em></span><b>' + pct(rr) + "</b></span>" : "—", s1) +
+        cell(a.l == null ? "—" : units(a.l), "") +
+        cell(AP ? units(a.ap) : "—", "") +
+        cell(Q ? (a.q ? units(a.q) + (a.qh ? "<small>" + dur(a.qh) + "</small>" : "") : "0") : "—", Q ? (a.q ? (a.qh >= 24 || QM ? "bad" : "warn") : "good") : "") +
+        cell(ESP ? units(a.esp || 0) : "—", ESP ? (a.esp ? "warn" : "good") : "") +
+        cell(F ? units(a.fa) : "—", F ? (a.fa ? "warn" : "good") : "") +
+        cell(ex ? (ex.f ? fechaCorta(ex.f) : "Sin subir") : "—", s8) + "</tr>";
+    }).join("");
+    var foot = '<tr class="tt"><th>Total</th>' + cell(pct(ra), "") + cell(V.leads ? units(LT) : "—", "") + cell(AP ? units(AP.length) : "—", "") + cell(Q ? units(Q.length) : "—", "") + cell(ESP ? units(ET) : "—", "") + cell(F ? units(F.length) : "—", "") +
+      cell(AR && AR.maestro ? "Maestro " + fechaCorta(AR.maestro) : fechaCorta(AV.fecha) ? "Maestro " + fechaCorta(AV.fecha) : "—", "") + "</tr>";
+    var H = [["arch", "Agencia"], ["ranking", "Ventas vs presupuesto"], ["leads", "Leads ayer"], ["aprob", "Aprobados ayer"], ["quejas", "Quejas"], ["corte", "Esperando respuesta"], ["inv", "Se vende y no hay"], ["arch", "Archivo"]];
+    var tab = '<table class="agt"><thead><tr>' + H.map(function (h) { return '<th><button type="button" data-go="' + h[0] + '">' + h[1] + "</button></th>"; }).join("") + "</tr></thead><tbody>" + body + "</tbody><tfoot>" + foot + "</tfoot></table>" +
+      (ESP ? "" : '<div class="nt">Esperando respuesta: se conecta pronto</div>');
+    // ---- listas a la derecha ----
+    var lq = !Q ? '<div class="em">' + PRONTO + "</div>" : !Q.length ? '<div class="em">Ninguna</div>' : Q.slice(0, 6).map(function (q) {
+      return '<div class="li"><span>' + esc(nom(q)) + "<small>" + esc(short(ck(q.s))) + '</small></span><b class="' + (!isFinite(q.h) ? "" : q.h >= 24 ? "bad" : "warn") + '">' + (isFinite(q.h) ? dur(q.h) : "fecha en revisión") + "</b></div>"; }).join("");
+    var lf = !F ? '<div class="em">' + PRONTO + "</div>" : !F.length ? '<div class="em">Todo lo que se vende tiene existencia</div>' : F.slice(0, 6).map(function (x) {
+      return '<div class="li"><span>' + esc(x.n) + "<small>" + esc(short(x.k)) + " · vendió " + x.m + '</small></span><b class="' + (x.en.length ? "" : "bad") + '">' + (x.en.length ? "Hay en " + esc(short(x.en[0].k)) : "No hay") + "</b></div>"; }).join("");
+    // semáforo por tema (no por celda): inventario, archivo y esperando respuesta
+    if (F && F.length) mark("warn");
+    if (E && E.l.some(function (x) { return !x.al; })) mark("warn");
+    if (ESP && ET) mark("warn");
+    var lr = G.main.length ? G.main.slice(0, 3).map(function (x, i) { var rr = x.p ? x.r / x.p : NaN;
+      return '<div class="li"><span><i class="rkn">' + (i + 1) + "</i>" + esc(x.n) + '</span><b class="' + cls(rr / t0) + '">' + pct(rr) + "</b></div>"; }).join("") : '<div class="em">Sin datos</div>';
+    var nb = st.bad, nw = st.warn;
+    var head = '<div class="dbh"><div class="pst ' + (nb ? "s-bad" : nw ? "s-warn" : "s-good") + '"><b>' + (nb ? nb + (nb === 1 ? " cosa pide" : " cosas piden") + " atención" : nw ? nw + " por vigilar" : "Todo en orden") + "</b>" + (nb && nw ? "<span>" + nw + " por vigilar</span>" : "") + "</div>" +
+      '<div class="upd">' + (V.at ? "Actualizado " + esc(cuando(V.at)) + " · " : "") + "Ventas al " + esc(fechaCorta(AV.fecha)) + (AV.habiles ? " · día " + AV.trans + " de " + AV.habiles : "") + "</div></div>";
+    $("v-panel").innerHTML = '<div class="db">' + head + '<div class="kps">' + K.join("") + "</div>" +
+      '<div class="dbg"><section class="bx">' + tab + "</section>" +
+      '<div class="sd"><section class="bx"><button type="button" class="bt" data-go="quejas">Quejas más viejas</button>' + lq + "</section>" +
+      '<section class="bx"><button type="button" class="bt" data-go="ranking">Ranking ' + esc(mes) + "</button>" + lr + "</section>" +
+      '<section class="bx"><button type="button" class="bt" data-go="inv">Se vende y no hay</button>' + lf + "</section>" +
+      '<section class="bx lk"><button type="button" data-go="tendencia">Tendencia del año</button><button type="button" data-go="ventas">Ventas por mes</button><button type="button" data-go="resultados">Estado de resultados</button></section></div></div></div>';
   }
 
 
