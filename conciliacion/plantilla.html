@@ -281,6 +281,11 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 .rkl div:first-child { border-top: 0; }
 .rkl i { font-style: normal; font-weight: 700; color: var(--muted); }
 .rkl b { font-variant-numeric: tabular-nums; } .rkl .c-good { color: #2e9e5b; } .rkl .c-warn { color: #e8962e; } .rkl .c-bad { color: #d9534f; }
+.tls { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.hf.f-amber { background: #e8962e; }
+.dl { display: block; width: 100%; margin-bottom: 12px; padding: 12px 14px; border: 0; border-radius: 10px; background: #1b9dda; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; text-align: center; }
+.dl:hover { filter: brightness(.95); }
+.ag7 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1200px) { .tls { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .g3 { grid-template-columns: 1fr; } #v-panel.view { padding: 4px 12px 20px; } }
 </style>
@@ -363,6 +368,7 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
   <section class="view" id="v-arch" aria-label="Archivos">
     <div class="card hero" id="ar-hero"></div>
     <div class="card" id="ar-list"></div>
+    <button type="button" class="btn" data-dl="1" id="ar-dl" hidden>Descargar maestro</button>
     <button type="button" class="btn" id="ar-xl"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>Ver hojas del Excel</button>
   </section>
 
@@ -662,6 +668,7 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
     return { l: l, ok: ok, n: ks.length };
   }
   function renderArch() {
+    $("ar-dl").hidden = !(A.xl && A.xl.b);
     var e = archEstado(), mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha);
     $("ar-hero").innerHTML = e ? '<div class="big ' + (e.ok === e.n ? "good" : "warn") + '">' + e.ok + " de " + e.n + "</div>" + '<div class="l2"><span>Sucursales al día</span><span>Maestro ' + esc(mf) + "</span></div>"
       : '<div class="big">' + esc(mf || "—") + "</div>" + '<div class="l2"><span>Maestro juntado</span></div>';
@@ -856,54 +863,59 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
     var E = archEstado(), EA = {}, late = 0; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; if (!x.al) late++; });
     var mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha);
 
-    // ---- fila de cifras (color por tema) ----
-    var tot = T.total, r = tot.ri[LAST], pp = tot.pi[LAST], ra = pp ? r / pp : NaN, vs = cls(ra / t0);
-    var U = PL.total.ua, ur = U.r[LAST], up = U.p[LAST], us = ur < 0 ? "bad" : up && ur / up < t0 * .85 ? "warn" : "good";
+    // ---- los 7 temas de Fer (14-dic): cifras arriba, cada uno abre su página ----
+    var t0r = G.main[0], rr0 = t0r && t0r.p ? t0r.r / t0r.p : NaN;
+    var XL = A.xl && A.xl.b ? A.xl : null;
     var K = [
-      tile("ventas", "ven", "Ventas " + mes, pct(ra), chip("meta hoy " + pct(t0), vs)),
-      tile("resultados", "ven", "Utilidad " + mes, money(ur), up ? chip(pct(ur / up), us) : ""),
       tile("leads", "cli", "Leads ayer", V.leads ? units(LT) : "—", V.leads ? chip("hoy " + units(LH)) : chip(PRONTO)),
-      tile("aprob", "cli", "Aprobados ayer", AP ? units(AP.length) : "—", AP ? "" : chip(V.aprob ? "En revisión" : PRONTO, V.aprob ? "warn" : "")),
-      tile("corte", "cli", "Esperando", ET == null ? "—" : units(ET), ET == null ? chip(PRONTO) : chip("semana", ET ? "warn" : "good")),
-      tile("quejas", "srv", "Quejas", Q ? units(Q.length) : "—", Q ? (q0 ? chip(dur(q0.h), q0.h >= 24 ? "bad" : "warn") : QM ? chip("En revisión", "warn") : chip("0", "good")) : chip(PRONTO)),
-      tile("inv", "inv", "Falta", F ? units(F.length) : "—", F ? chip(units(MT) + " motos") : chip(PRONTO)),
+      tile("aprob", "cli", "Aprobados y contado ayer", AP ? units(AP.length) : "—", AP ? "" : chip(V.aprob ? "En revisión" : PRONTO, V.aprob ? "warn" : "")),
+      tile("corte", "cli", "Esperando respuesta", ET == null ? "—" : units(ET), ET == null ? chip(PRONTO) : chip("semana", ET ? "warn" : "good")),
+      tile("quejas", "srv", "Quejas sin atender", Q ? units(Q.length) : "—", Q ? (q0 ? chip(dur(q0.h), q0.h >= 24 ? "bad" : "warn") : QM ? chip("En revisión", "warn") : chip("0", "good")) : chip(PRONTO)),
+      tile("ranking", "ven", "Ranking " + mes, t0r ? (t0r.n === "Valle de Bravo" ? "Valle" : t0r.n) : "—", t0r ? chip("1º · " + pct(rr0), cls(rr0 / t0)) : ""),
+      tile("inv", "inv", "Falta inventario", F ? units(F.length) : "—", F ? chip(units(MT) + " motos") : chip(PRONTO)),
       tile("arch", "arc", "Maestro", mf || "—", E ? chip(late ? late + " atrasadas" : "al día", late ? "warn" : "good") : "")
     ];
-
-    // ---- bloques por tema ----
-    // Ranking: ventas contra presupuesto por agencia, ordenadas (mismas cifras que el Ranking del CRM), con la marca de lo que ya debería ir
+    // Clientes nuevos de ayer: leads y aprobados/contado por agencia
+    var mx = 1; ROWS.forEach(function (k) { mx = Math.max(mx, A2[k].l, A2[k].ap); });
+    var bCli = box("leads", "Nuevos ayer", V.leads ? hbar(ROWS.map(function (k) {
+      var a = A2[k]; return { n: short(k), v: units(a.l), w: a.l / mx, w2: AP ? a.ap / mx : null, v2: AP ? units(a.ap) : null };
+    }), { c: "f-blue", c2: "f-green", leg: '<i class="lb"></i>Leads' + (AP ? '<i class="la"></i>Aprobados y contado' : "") }) : '<div class="em">' + PRONTO + "</div>");
+    // Esperando respuesta esta semana, por agencia
+    var EA2 = {}, me = 1; if (V.esp) Object.keys(V.esp).forEach(function (s) { var k = ck(s); if (A2[k]) { EA2[k] = (EA2[k] || 0) + (+V.esp[s] || 0); me = Math.max(me, EA2[k]); } });
+    var bEsp = box("corte", "Esperando respuesta", V.esp ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(EA2[k] || 0), w: (EA2[k] || 0) / me }; }), { c: "f-amber" }) : '<div class="em">' + PRONTO + "</div>");
+    // Quejas sin atender por agencia + la más vieja
+    var mq = 1; ROWS.forEach(function (k) { mq = Math.max(mq, A2[k].q); });
+    var bQue = box("quejas", "Quejas sin atender", Q ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].q), w: A2[k].q / mq }; }), { c: "f-red" }) +
+      (q0 ? '<div class="ft">Más vieja <b>' + dur(q0.h) + "</b> · " + esc(short(ck(q0.s))) + "</div>" : "") + (QM ? '<div class="ft">Fechas en revisión</div>' : "") : '<div class="em">' + PRONTO + "</div>");
+    // Ranking: ventas contra presupuesto, ordenadas (mismas cifras que el Ranking del CRM), con la marca de lo que ya debería ir
     var vr = G.main.concat(G.off).filter(function (x) { return x.p; }).map(function (x) { var rr = x.r / x.p; return { n: x.n === "Valle de Bravo" ? "Valle" : x.n, v: pct(rr), w: rr / 1.2, tick: t0 / 1.2, st: cls(rr / t0), o: rr }; })
       .sort(function (a, b) { return b.o - a.o; });
-    var bVen = box("ranking", "Ranking " + mes, vr.length ? hbar(vr, { leg: '<i class="lt"></i>meta hoy' }) : '<div class="em">Sin datos</div>');
-    // Utilidad del mes por agencia
-    var uk = KEYS.filter(function (k) { return PL[k] && PL[k].ua && (PL[k].ua.r[LAST] || PL[k].ua.p[LAST]); }), umx = 1;
-    uk.forEach(function (k) { umx = Math.max(umx, Math.abs(PL[k].ua.r[LAST] || 0)); });
-    var bUti = box("resultados", "Utilidad " + mes, uk.length ? hbar(uk.map(function (k) { var x = PL[k].ua, rr = x.r[LAST] || 0, pq = x.p[LAST];
-      return { n: short(k), v: money(rr), w: Math.max(0, rr) / umx, st: rr < 0 ? "bad" : pq ? cls(rr / pq / t0) : "" }; }).sort(function (a, b) { return b.w - a.w; })) : '<div class="em">Sin datos</div>');
-    // Clientes: leads y aprobados de ayer por agencia
-    var mx = 1; ROWS.forEach(function (k) { mx = Math.max(mx, A2[k].l, A2[k].ap); });
-    var bCli = box("leads", "Clientes ayer", V.leads ? hbar(ROWS.map(function (k) {
-      var a = A2[k]; return { n: short(k), v: units(a.l), w: a.l / mx, w2: AP ? a.ap / mx : null, v2: AP ? units(a.ap) : null };
-    }), { c: "f-blue", c2: "f-green", leg: '<i class="lb"></i>Leads' + (AP ? '<i class="la"></i>Aprobados' : "") }) : '<div class="em">' + PRONTO + "</div>");
-    // Quejas: por agencia + la más vieja
-    var mq = 1; ROWS.forEach(function (k) { mq = Math.max(mq, A2[k].q); });
-    var bQue = box("quejas", "Quejas abiertas", Q ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].q), w: A2[k].q / mq }; }), { c: "f-red" }) +
-      (q0 ? '<div class="ft">Más vieja <b>' + dur(q0.h) + "</b> · " + esc(short(ck(q0.s))) + "</div>" : "") + (QM ? '<div class="ft">Fechas en revisión</div>' : "") : '<div class="em">' + PRONTO + "</div>");
+    var bRk = box("ranking", "Ranking " + mes, vr.length ? hbar(vr, { leg: '<i class="lt"></i>meta hoy' }) : '<div class="em">Sin datos</div>');
     // Inventario: motos por agencia y lo que se vende y falta
     var mm = 1; ROWS.forEach(function (k) { mm = Math.max(mm, A2[k].mo || 0); });
     var bInv = box("inv", "Inventario", I ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].mo || 0), w: (A2[k].mo || 0) / mm, v2: A2[k].fa ? "falta " + A2[k].fa : null }; }), { c: "f-gray" }) : '<div class="em">' + PRONTO + "</div>");
-    // Archivos: cada sucursal y su último Repventas
-    var bArc = box("arch", "Archivos", E ? '<div class="ag7">' + ROWS.map(function (k) { var x = EA[k]; return '<span class="' + (x && x.al ? "c-good" : "c-bad") + '"><b>' + esc(short(k)) + "</b>" + (x && x.f ? fechaCorta(x.f) : "—") + "</span>"; }).join("") + "</div>" : '<div class="em">Maestro ' + esc(mf || "—") + "</div>");
-    $("v-panel").innerHTML = '<div class="db">' +
-      '<div class="dbh"><span>' + (V.at ? "Actualizado " + esc(cuando(V.at)) : "Ventas al " + esc(fechaCorta(AV.fecha))) + '</span><button type="button" data-go="tendencia">Tendencia del año</button></div>' +
-      '<div class="tls">' + K.join("") + "</div>" +
-      '<div class="g3">' + bVen + bUti + bCli + "</div>" +
-      '<div class="g3">' + bQue + bInv + bArc + "</div></div>";
-  }
+    // Archivo maestro: descargar + cada sucursal y su último Repventas
+    var bArc = box("arch", "Archivo maestro", (XL ? '<button type="button" class="dl" data-dl="1">Descargar · ' + esc(mf || "") + "</button>" : '<div class="em">Descarga pronto</div>') +
+      (E ? '<div class="ag7">' + ROWS.map(function (k) { var x = EA[k]; return '<span class="' + (x && x.al ? "c-good" : "c-bad") + '"><b>' + esc(short(k)) + "</b>" + (x && x.f ? fechaCorta(x.f) : "—") + "</span>"; }).join("") + "</div>" : ""));
 
+    $("v-panel").innerHTML = '<div class="db">' +
+      '<div class="dbh"><span>' + (V.at ? "Actualizado " + esc(cuando(V.at)) : "") + "</span></div>" +
+      '<div class="tls">' + K.join("") + "</div>" +
+      '<div class="g3">' + bCli + bEsp + bQue + "</div>" +
+      '<div class="g3">' + bRk + bInv + bArc + "</div></div>";
+  }
+  // descarga del maestro (sin hoja de precios); lo arma juntar.js
+  function bajarMaestro() {
+    if (!A.xl || !A.xl.b) return;
+    var bin = atob(A.xl.b), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([u], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
+    a.href = url; a.download = /\.xlsx?$/i.test(A.xl.n || "") ? A.xl.n : (A.xl.n || "maestro") + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  document.addEventListener("click", function (e) { var b = e.target.closest("[data-dl]"); if (b) { e.stopPropagation(); bajarMaestro(); } }, true);
 
   /* ---------- NAVEGACIÓN: panel -> pestaña (con flecha y con el botón atrás del cel) ---------- */
-  var TIT = { panel: "Ejecutivo", ventas: "Ventas", ranking: "Ranking", quejas: "Quejas", corte: "Esperando respuesta", leads: "Leads nuevos", chats: "Leads nuevos", aprob: "Aprobados y contado", inv: "Inventario", resultados: "Utilidad", tendencia: "Tendencia", arch: "Juntar archivos", hojas: "Hojas del Excel" };
+  var TIT = { panel: "Ejecutivo", ventas: "Ventas", ranking: "Ranking", quejas: "Quejas", corte: "Esperando respuesta", leads: "Leads nuevos", chats: "Leads nuevos", aprob: "Aprobados y contado", inv: "Inventario", resultados: "Utilidad", tendencia: "Tendencia", arch: "Archivo maestro", hojas: "Hojas del Excel" };
   var PARENT = { chats: "leads", hojas: "arch" };
   var FILT = { ventas: 1, resultados: 1, tendencia: 1 };
   function opt(v, t) { return '<option value="' + esc(v) + '">' + esc(t) + "</option>"; }

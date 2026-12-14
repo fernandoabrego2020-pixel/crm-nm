@@ -42,9 +42,41 @@ async function subir(suc, nombre, u8, tipo) {
   for (let i = 0; i < n; i++) fids.push((await api("trep_parte", { suc, id, i, n, parte: b64.slice(i * PARTE, (i + 1) * PARTE) })).fid);
   return api("trep_guardar", { suc, id, n, nombre, tipo, fids });
 }
+// v6 (Fer 14-dic): el Ejecutivo trae el maestro para descargar, sin la hoja de precios (Sergio no ve precios).
+// Quita las hojas «PRECIO…»; en las demás, las fórmulas que las usaban se quedan con su último valor.
+async function maestroSinPrecios(u8) {
+  const z = await JSZip.loadAsync(u8), wbP = "xl/workbook.xml", relP = "xl/_rels/workbook.xml.rels";
+  let wb = await z.file(wbP).async("string"), rel = await z.file(relP).async("string"), ct = await z.file("[Content_Types].xml").async("string");
+  const ent = (x) => x.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const quitar = [];
+  wb = wb.replace(/<sheet\b[^>]*\/>/g, (tag) => {
+    const n = ent((tag.match(/\bname="([^"]*)"/) || [])[1] || ""), id = (tag.match(/\br:id="([^"]*)"/) || [])[1];
+    if (!/precio/i.test(n)) return tag; quitar.push({ n, id }); return "";
+  });
+  if (!quitar.length) return u8;
+  for (const q of quitar) {
+    const m = rel.match(new RegExp('<Relationship\\b[^>]*\\bId="' + q.id + '"[^>]*/>'));
+    if (m) { const tgt = (m[0].match(/\bTarget="([^"]*)"/) || [])[1] || ""; const f = tgt.startsWith("/") ? tgt.slice(1) : "xl/" + tgt;
+      z.remove(f); z.remove(f.replace(/worksheets\/(sheet\d+\.xml)$/, "worksheets/_rels/$1.rels"));
+      ct = ct.replace(new RegExp('<Override\\b[^>]*PartName="/' + f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + '"[^>]*/>'), ""); rel = rel.replace(m[0], ""); }
+  }
+  // nombres definidos que apuntan a las hojas quitadas
+  wb = wb.replace(/<definedName\b[^>]*>([^<]*)<\/definedName>/g, (t, v) => quitar.some((q) => ent(v).includes(q.n)) ? "" : t).replace(/<definedNames>\s*<\/definedNames>/, "");
+  // la cadena de cálculo se rehace sola
+  if (z.file("xl/calcChain.xml")) { z.remove("xl/calcChain.xml"); rel = rel.replace(/<Relationship\b[^>]*calcChain[^>]*\/>/, ""); ct = ct.replace(/<Override\b[^>]*calcChain[^>]*\/>/, ""); }
+  // fórmulas de otras hojas que leían precios: se quedan con su valor
+  for (const f of Object.keys(z.files).filter((f) => /^xl\/worksheets\/sheet\d+\.xml$/.test(f))) {
+    const x = await z.file(f).async("string"); let c = 0;
+    const y = x.replace(/<f\b[^>]*>([^<]*)<\/f>/g, (t, v) => quitar.some((q) => /precio/i.test(ent(v))) ? (c++, "") : t);
+    if (c) z.file(f, y);
+  }
+  z.file(wbP, wb); z.file(relP, rel); z.file("[Content_Types].xml", ct);
+  return new Uint8Array(await z.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
+}
 async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
-  if (extra) Object.assign(g.app, extra);   // v464: clientes en vivo (quejas, corte 7 pm, leads, aprobados, inventario) y fechas de los Repventas
+  if (extra) Object.assign(g.app, extra);
+  if (extra && extra.xln) { try { g.app.xl = { n: extra.xln, b: Buffer.from(await maestroSinPrecios(maestro)).toString("base64") }; console.log("Maestro para descargar: " + extra.xln + " (" + Math.round(g.app.xl.b.length / 1024) + " KB)"); } catch (e) { console.log("Maestro para descargar: " + (e && e.message || e)); } delete g.app.xln; }   // v464: clientes en vivo (quejas, corte 7 pm, leads, aprobados, inventario) y fechas de los Repventas
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
@@ -107,7 +139,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
     if (!vivo) return;
     // v464: aunque no haya Repventas nuevos, el panel de Sergio se refresca con lo en vivo del CRM
     const m0 = await bajar("maestro"); if (!m0) throw new Error("no se pudo bajar el maestro");
-    const ej0 = await ejecutivo(m0.u8, { vivo, arch: archDe(fm, SUCS, fe, usaInc) }); console.log("Ejecutivo (clientes en vivo): " + ej0);
+    const ej0 = await ejecutivo(m0.u8, { vivo, arch: archDe(fm, SUCS, fe, usaInc), xln: m0.nombre }); console.log("Ejecutivo (clientes en vivo): " + ej0);
     if (ej0 !== "al día") process.exitCode = 1;
     return;
   }
@@ -129,7 +161,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   }
   const g = await subir("maestro", nombre, r.u8, "maestro");
   console.log("Maestro guardado: " + g.nombre + " " + g.fecha);
-  const extra = { arch: archDe(g.fecha || nombre, SUCS, fe, usaInc) }; if (vivo) extra.vivo = vivo;
+  const extra = { arch: archDe(g.fecha || nombre, SUCS, fe, usaInc), xln: g.nombre || nombre }; if (vivo) extra.vivo = vivo;
   const ej = await ejecutivo(r.u8, extra); console.log("Ejecutivo: " + ej);
   if (ej !== "al día") process.exitCode = 1;   // GitHub avisa por correo cuando falla
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
