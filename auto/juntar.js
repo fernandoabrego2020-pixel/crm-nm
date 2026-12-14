@@ -76,7 +76,7 @@ async function maestroSinPrecios(u8) {
 async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
   if (extra) Object.assign(g.app, extra);
-  if (extra && extra.xln) { try { g.app.xl = { n: extra.xln, b: Buffer.from(await maestroSinPrecios(maestro)).toString("base64") }; console.log("Maestro para descargar: " + extra.xln + " (" + Math.round(g.app.xl.b.length / 1024) + " KB)"); } catch (e) { console.log("Maestro para descargar: " + (e && e.message || e)); } delete g.app.xln; }   // v464: clientes en vivo (quejas, corte 7 pm, leads, aprobados, inventario) y fechas de los Repventas
+  if (extra && extra.xln) { try { const b64 = Buffer.from(await maestroSinPrecios(maestro)).toString("base64"); if (b64.length <= 3e6) { g.app.xl = { n: extra.xln, b: b64 }; console.log("Maestro para descargar: " + extra.xln + " (" + Math.round(b64.length / 1024) + " KB)"); } else console.log("Maestro para descargar: muy pesado para meterlo al Ejecutivo (" + Math.round(b64.length / 1024) + " KB); va aparte cuando el CRM lo sirva"); } catch (e) { console.log("Maestro para descargar: " + (e && e.message || e)); } delete g.app.xln; }   // v464: clientes en vivo (quejas, corte 7 pm, leads, aprobados, inventario) y fechas de los Repventas
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
