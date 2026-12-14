@@ -239,56 +239,50 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
 .pst.s-bad:before { background: var(--bad); } .pst.s-warn:before { background: var(--warn); }
 .pst b { font-size: 20px; font-weight: 700; }
 .pst span { font-size: 15px; color: var(--muted); }
-/* v5: tablero de escritorio (Fer 14-dic): todo a la vista, cada cosa siempre en el mismo lugar */
-#v-panel.view { max-width: 1440px; padding: 8px 28px 28px; }
+/* v6: agrupado por tema, rejilla fija (Fer 14-dic) */
+#v-panel.view { max-width: 1440px; padding: 4px 28px 28px; }
 .db { display: flex; flex-direction: column; gap: 16px; }
-.dbh { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.dbh .pst { padding: 0; }
-.upd { font-size: 13px; color: var(--muted); }
-.kps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.kp { display: flex; flex-direction: column; gap: 6px; text-align: left; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 14px; padding: 14px 16px; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
-.kp:hover { border-color: #c9d2cf; }
-.kp.s-bad { border-top-color: var(--bad); } .kp.s-warn { border-top-color: var(--warn); } .kp.s-good { border-top-color: var(--good); }
-.kl { font-size: 13px; color: var(--muted); font-weight: 600; }
-.kv { font-size: 34px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kp.s-bad .kv { color: var(--bad); } .kp.s-warn .kv { color: var(--warn); }
-.kp.s-off .kv { color: var(--muted); }
-.ks { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dbg { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-.sd { display: flex; flex-direction: column; gap: 16px; }
-.bx { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; min-width: 0; }
-.agt { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.agt thead th { text-align: center; padding: 0 4px 8px; vertical-align: bottom; }
-.agt thead th:first-child { text-align: left; }
-.agt thead button, .bt { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; text-align: inherit; }
-.agt thead button:hover, .bt:hover { color: var(--acc, #1b9dda); }
-.agt tbody th, .agt tfoot th { text-align: left; font-weight: 600; font-size: 15px; padding: 10px 4px; white-space: nowrap; }
-.agt td { text-align: center; font-size: 17px; font-weight: 600; padding: 10px 4px; white-space: nowrap; }
-.agt tbody tr { border-top: 1px solid var(--line); }
-.agt tfoot tr { border-top: 2px solid var(--ink); }
-.agt tfoot td, .agt tfoot th { font-size: 14px; color: var(--muted); }
-.agt td small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
-.agt .c-bad { color: var(--bad); } .agt .c-warn { color: var(--warn); } .agt .c-good { color: var(--good); }
-.rkn { font-style: normal; display: inline-block; width: 18px; font-weight: 700; color: var(--muted); }
-.li b.good { color: var(--good); }
-.agt th i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: var(--sf2, #eff3f4); }
-.agt th i.rk1 { background: #fdf0c8; color: #8a6400; }
-.vb { display: flex; align-items: center; gap: 10px; justify-content: center; }
-.vbb { position: relative; width: 120px; height: 8px; border-radius: 4px; background: var(--sf2, #eff3f4); }
-.vbb span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: currentColor; }
-.vbb em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); opacity: .45; }
-.vb b { min-width: 44px; text-align: right; }
-.nt { font-size: 12px; color: var(--muted); padding-top: 8px; }
-.bt { display: block; font-size: 13px; margin-bottom: 6px; }
-.li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
-.li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.li small { color: var(--muted); margin-left: 6px; font-size: 12px; }
-.li b { flex: none; font-weight: 600; } .li b.bad { color: var(--bad); } .li b.warn { color: var(--warn); }
+.dbh { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); }
+.dbh button { background: none; border: 0; font: inherit; font-size: 13px; color: #1b9dda; cursor: pointer; padding: 0; }
+.tls { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
+.tl { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; border: 0; border-radius: 10px; padding: 14px 16px 16px; cursor: pointer; font: inherit; color: var(--ink); min-width: 0; }
+.tl:hover { filter: brightness(.97); }
+.t-ven { background: #dcefe1; } .t-cli { background: #dbe8f8; } .t-srv { background: #f8dede; } .t-inv { background: #fbe9d6; } .t-arc { background: #e6e9e8; }
+.tll { font-size: 13px; font-weight: 600; color: #4b5963; }
+.tlv { font-size: 30px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ch { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: rgba(31, 42, 51, .12); color: var(--ink); white-space: nowrap; }
+.ch.c-good { background: #2e9e5b; color: #fff; } .ch.c-warn { background: #e8962e; color: #fff; } .ch.c-bad { background: #d9534f; color: #fff; }
+.g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.bx { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px 16px; min-width: 0; }
+.bt { display: block; background: none; border: 0; padding: 0; margin-bottom: 12px; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
+.bt:hover { color: #1b9dda; }
+.hb { display: flex; flex-direction: column; gap: 9px; }
+.hr { display: grid; grid-template-columns: 92px minmax(0, 1fr) 76px; align-items: center; gap: 10px; font-size: 14px; }
+.hn { color: #4b5963; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht { position: relative; height: 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.hf { display: block; height: 12px; border-radius: 3px; background: #1b9dda; min-width: 2px; }
+.ht .h2 { height: 7px; } .ht:has(.h2) .hf:first-child { height: 7px; } .ht:has(.h2) { height: 16px; }
+.hf.f-good { background: #2e9e5b; } .hf.f-warn { background: #e8962e; } .hf.f-bad { background: #d9534f; }
+.hf.f-blue { background: #2f6fbf; } .hf.f-green { background: #5cb85c; } .hf.f-red { background: #d9534f; } .hf.f-gray { background: #8d9aa3; }
+.ht em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .55; }
+.hv { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hv small { margin-left: 6px; font-weight: 600; color: #5cb85c; }
+.lg { display: flex; gap: 14px; justify-content: center; margin-top: 12px; font-size: 12px; color: var(--muted); align-items: center; }
+.lg i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
+.lg .lb { background: #2f6fbf; } .lg .la { background: #5cb85c; } .lg .lt { width: 2px; height: 12px; background: var(--ink); opacity: .55; }
+.ft { margin-top: 12px; font-size: 13px; color: var(--muted); } .ft b { color: #d9534f; }
 .em { font-size: 14px; color: var(--muted); padding: 6px 0; }
-.lk { display: flex; flex-direction: column; gap: 2px; }
-.lk button { background: none; border: 0; padding: 7px 0; text-align: left; font: inherit; font-size: 14px; color: var(--acc, #1b9dda); cursor: pointer; }
-@media (max-width: 1100px) { .kps { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dbg { grid-template-columns: 1fr; } }
-@media (max-width: 700px) { #v-panel.view { padding: 8px 12px 20px; } .kps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bx:first-child { overflow-x: auto; } }
+.ag7 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ag7 span { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ag7 b { font-size: 12px; color: #4b5963; }
+.ag7 .c-good { background: #dcefe1; } .ag7 .c-bad { background: #f8dede; }
+.rkl { display: flex; flex-direction: column; }
+.rkl div { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.rkl div:first-child { border-top: 0; }
+.rkl i { font-style: normal; font-weight: 700; color: var(--muted); }
+.rkl b { font-variant-numeric: tabular-nums; } .rkl .c-good { color: #2e9e5b; } .rkl .c-warn { color: #e8962e; } .rkl .c-bad { color: #d9534f; }
+@media (max-width: 1200px) { .tls { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .g3 { grid-template-columns: 1fr; } #v-panel.view { padding: 4px 12px 20px; } }
 </style>
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json">
@@ -808,15 +802,11 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
   
 
   
-  /* ---------- PANEL PRINCIPAL: tablero de escritorio, cada cosa siempre en el mismo lugar (v5, Fer 14-dic) ---------- */
+  /* ---------- PANEL PRINCIPAL v6 (Fer 14-dic): agrupado por tema, rejilla fija, mínimas palabras ---------- */
   function short(k) { return (NAMES[k] || "").split(" ")[0]; }
-  var PRONTO = "Se conecta pronto";
+  var PRONTO = "Pronto";
   var AGK = { "valle de bravo": "val", "valle de bravo off road": "off", institucional: "san", zinacantepec: "alm" };   // Institucional = Santiago (se suman al comparar sucursales)
   function agKey(n) { var l = String(n || "").toLowerCase().trim(); return AGK[l] || ck(l); }
-  function kpi(v, label, val, sub, st) {
-    return '<button type="button" class="kp ' + (st ? "s-" + st : "") + '" data-go="' + v + '"><span class="kl">' + esc(label) + '</span><span class="kv">' + esc(val) + '</span><span class="ks">' + esc(sub || "") + "</span></button>";
-  }
-  function cell(v, st, title) { return '<td class="' + (st ? "c-" + st : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + v + "</td>"; }
   // Fechas en revisión: si una carga masiva del CRM sobrescribió fechas, un solo día junta casi todo. No lo mostramos como real.
   function diaMasivo(l) {
     var m = {}, n = (l || []).length; (l || []).forEach(function (x) { var k = dayKey(ts(x.d)); m[k] = (m[k] || 0) + 1; });
@@ -825,79 +815,90 @@ body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; 
     var resto = ks.slice(1).map(function (k) { return m[k]; }), prom = resto.length ? resto.reduce(function (a, b) { return a + b; }, 0) / resto.length : 0;
     return m[top] >= n * .6 && m[top] > 4 * Math.max(1, prom) ? top : "";
   }
+  function chip(t, st) { return t === "" || t == null ? "" : '<span class="ch' + (st ? " c-" + st : "") + '">' + esc(t) + "</span>"; }
+  function tile(v, tema, label, val, ch) {
+    return '<button type="button" class="tl t-' + tema + '" data-go="' + v + '"><span class="tll">' + esc(label) + '</span><span class="tlv">' + esc(val) + "</span>" + (ch || "") + "</button>";
+  }
+  function box(v, title, body, cls2) { return '<section class="bx ' + (cls2 || "") + '"><button type="button" class="bt" data-go="' + v + '">' + esc(title) + "</button>" + body + "</section>"; }
+  function hbar(rows, o) {   // rows: [{n, v, w (0-1), st, tick, v2, w2}]
+    o = o || {};
+    return '<div class="hb">' + rows.map(function (r) {
+      return '<div class="hr"><span class="hn">' + esc(r.n) + '</span><span class="ht">' +
+        '<span class="hf ' + (r.st ? "f-" + r.st : o.c || "") + '" style="width:' + Math.round(Math.max(0, Math.min(1, r.w || 0)) * 100) + '%"></span>' +
+        (r.w2 != null ? '<span class="hf h2 ' + (o.c2 || "") + '" style="width:' + Math.round(Math.max(0, Math.min(1, r.w2)) * 100) + '%"></span>' : "") +
+        (r.tick != null ? '<em style="left:' + Math.round(Math.max(0, Math.min(1, r.tick)) * 100) + '%"></em>' : "") +
+        '</span><span class="hv">' + esc(r.v) + (r.v2 != null ? '<small>' + esc(r.v2) + "</small>" : "") + "</span></div>";
+    }).join("") + "</div>" + (o.leg ? '<div class="lg">' + o.leg + "</div>" : "");
+  }
   function renderPanel() {
-    var ay = dayKey(Date.now() - 864e5), t0 = teo(), st = { bad: 0, warn: 0 };
-    function mark(s) { if (s === "bad" || s === "warn") st[s]++; return s; }
-    // ---- por agencia ----
-    var A2 = {}, ROWS = ["ler", "atl", "san", "ten", "val", "alm", "off"];
-    ROWS.forEach(function (k) { A2[k] = { q: 0, qh: 0, l: null, ap: 0, esp: null, fa: 0 }; });
+    var ay = dayKey(Date.now() - 864e5), t0 = teo(), mes = MESES[LAST].toLowerCase();
+    var ROWS = ["ler", "atl", "san", "ten", "val", "alm", "off"], A2 = {};
+    ROWS.forEach(function (k) { A2[k] = { r: 0, p: 0, q: 0, l: 0, ap: 0, fa: 0 }; });
+    // ventas por agencia (Institucional se suma a Santiago)
     var G = agencias();
-    G.main.concat(G.off).forEach(function (x) { var k = agKey(x.n); if (!k) return; if (!A2[k]) { A2[k] = { q: 0, qh: 0, l: null, ap: 0, esp: null, fa: 0 }; ROWS.push(k); } A2[k].r = (A2[k].r || 0) + x.r; A2[k].p = (A2[k].p || 0) + x.p; });
+    G.main.concat(G.off).forEach(function (x) { var k = agKey(x.n); if (A2[k]) { A2[k].r += x.r; A2[k].p += x.p; } });
+    // quejas
     var Q = V.quejas ? quejas() : null, QM = Q ? diaMasivo(Q) : "";
-    if (Q) { Q.forEach(function (q) { q.bk = !!QM && dayKey(ts(q.d)) === QM; if (q.bk) q.h = NaN; }); Q.sort(function (a, b) { return (isFinite(b.h) ? b.h : -1) - (isFinite(a.h) ? a.h : -1); }); }
-    var q0h = Q && Q.length && isFinite(Q[0].h) ? Q[0].h : NaN;
-    (Q || []).forEach(function (q) { var k = ck(q.s); if (A2[k]) { A2[k].q++; if (isFinite(q.h)) A2[k].qh = Math.max(A2[k].qh, q.h); } });
+    if (Q) { Q.forEach(function (q) { if (QM && dayKey(ts(q.d)) === QM) q.h = NaN; var k = ck(q.s); if (A2[k]) A2[k].q++; }); Q.sort(function (a, b) { return (isFinite(b.h) ? b.h : -1) - (isFinite(a.h) ? a.h : -1); }); }
+    var q0 = Q && Q.length && isFinite(Q[0].h) ? Q[0] : null;
+    // leads y aprobados de ayer
     var LT = 0, LH = 0;
     if (V.leads) Object.keys(V.leads).forEach(function (s) { var k = ck(s); if (!A2[k]) return; A2[k].l = +V.leads[s].a || 0; LT += A2[k].l; LH += +V.leads[s].h || 0; });
     var AM = V.aprob ? diaMasivo(V.aprob.filter(function (x) { return hrs(x.d) <= 24 * 8; })) : "";
     var AP = V.aprob && AM !== ay ? V.aprob.filter(function (x) { return dayKey(ts(x.d)) === ay; }) : null;
     (AP || []).forEach(function (x) { var k = ck(x.s); if (A2[k]) A2[k].ap++; });
-    var ESP = V.esp ? V.esp : null, ET = 0;
-    if (ESP) Object.keys(ESP).forEach(function (s) { var k = ck(s); if (A2[k]) { A2[k].esp = (A2[k].esp || 0) + (+ESP[s] || 0); ET += +ESP[s] || 0; } });
-    var F = V.inv ? faltan() : null;
+    var ET = null; if (V.esp) { ET = 0; Object.keys(V.esp).forEach(function (s) { ET += +V.esp[s] || 0; }); }
+    // inventario
+    var I = V.inv ? inv() : null, F = I ? faltan() : null, MT = 0;
     (F || []).forEach(function (x) { if (A2[x.k]) A2[x.k].fa++; });
-    var E = archEstado(), EA = {}; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; });
-    // ---- cifras grandes ----
+    if (I) ROWS.forEach(function (k) { var m = I[k] || {}, n = 0; Object.keys(m).forEach(function (x) { n += m[x].n; }); A2[k].mo = n; MT += n; });
+    // archivos
+    var E = archEstado(), EA = {}, late = 0; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; if (!x.al) late++; });
+    var mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha);
+
+    // ---- fila de cifras (color por tema) ----
     var tot = T.total, r = tot.ri[LAST], pp = tot.pi[LAST], ra = pp ? r / pp : NaN, vs = cls(ra / t0);
     var U = PL.total.ua, ur = U.r[LAST], up = U.p[LAST], us = ur < 0 ? "bad" : up && ur / up < t0 * .85 ? "warn" : "good";
-    var mes = MESES[LAST].toLowerCase();
     var K = [
-      kpi("ventas", "Ventas " + mes, pct(ra), AV.habiles ? "del presupuesto · debería ir " + pct(t0) : "del presupuesto", mark(vs)),
-      kpi("resultados", "Utilidad " + mes, money(ur), up ? pct(ur / up) + " del presupuesto" : "", mark(us)),
-      V.leads ? kpi("leads", "Leads nuevos ayer", units(LT), "hoy van " + units(LH), "") : kpi("leads", "Leads nuevos ayer", "—", PRONTO, "off"),
-      AP ? kpi("aprob", "Aprobados y contado ayer", units(AP.length), V.aprob.some(function (x) { return /contado/i.test(x.f || ""); }) ? "" : "contado se conecta pronto", "") : kpi("aprob", "Aprobados y contado ayer", "—", V.aprob ? "En revisión" : PRONTO, "off"),
-      Q ? kpi("quejas", "Quejas sin atender", units(Q.length), !Q.length ? "ninguna" : (isFinite(q0h) ? "la más vieja " + dur(q0h) : "") + (QM ? (isFinite(q0h) ? " · " : "") + "fechas en revisión" : ""), mark(!Q.length ? "good" : q0h >= 24 ? "bad" : "warn")) : kpi("quejas", "Quejas sin atender", "—", PRONTO, "off")
+      tile("ventas", "ven", "Ventas " + mes, pct(ra), chip("meta hoy " + pct(t0), vs)),
+      tile("resultados", "ven", "Utilidad " + mes, money(ur), up ? chip(pct(ur / up), us) : ""),
+      tile("leads", "cli", "Leads ayer", V.leads ? units(LT) : "—", V.leads ? chip("hoy " + units(LH)) : chip(PRONTO)),
+      tile("aprob", "cli", "Aprobados ayer", AP ? units(AP.length) : "—", AP ? "" : chip(V.aprob ? "En revisión" : PRONTO, V.aprob ? "warn" : "")),
+      tile("corte", "cli", "Esperando", ET == null ? "—" : units(ET), ET == null ? chip(PRONTO) : chip("semana", ET ? "warn" : "good")),
+      tile("quejas", "srv", "Quejas", Q ? units(Q.length) : "—", Q ? (q0 ? chip(dur(q0.h), q0.h >= 24 ? "bad" : "warn") : QM ? chip("En revisión", "warn") : chip("0", "good")) : chip(PRONTO)),
+      tile("inv", "inv", "Falta", F ? units(F.length) : "—", F ? chip(units(MT) + " motos") : chip(PRONTO)),
+      tile("arch", "arc", "Maestro", mf || "—", E ? chip(late ? late + " atrasadas" : "al día", late ? "warn" : "good") : "")
     ];
-    // ---- tabla de agencias (orden fijo) ----
-    var SL = { ler: 1, atl: 1, san: 1, ten: 1, val: 1, alm: 1, off: 1 };
-    var body = ROWS.filter(function (k) { return SL[k] || A2[k].p; }).map(function (k) {
-      var a = A2[k], rr = a.p ? a.r / a.p : NaN, s1 = a.p ? cls(rr / t0) : "", w = isFinite(rr) ? Math.max(0, Math.min(1, rr)) : 0;
-      var ex = EA[k], s8 = ex ? (ex.al ? "good" : "bad") : "";
-      return "<tr>" +
-        '<th><span class="ag">' + esc(NAMES[k]) + "</span></th>" +
-        cell(a.p ? '<span class="vb"><span class="vbb"><span style="width:' + Math.round(w * 100) + '%"></span><em style="left:' + Math.round(Math.min(1, t0) * 100) + '%"></em></span><b>' + pct(rr) + "</b></span>" : "—", s1) +
-        cell(a.l == null ? "—" : units(a.l), "") +
-        cell(AP ? units(a.ap) : "—", "") +
-        cell(Q ? (a.q ? units(a.q) + (a.qh ? "<small>" + dur(a.qh) + "</small>" : "") : "0") : "—", Q ? (a.q ? (a.qh >= 24 || QM ? "bad" : "warn") : "good") : "") +
-        cell(ESP ? units(a.esp || 0) : "—", ESP ? (a.esp ? "warn" : "good") : "") +
-        cell(F ? units(a.fa) : "—", F ? (a.fa ? "warn" : "good") : "") +
-        cell(ex ? (ex.f ? fechaCorta(ex.f) : "Sin subir") : "—", s8) + "</tr>";
-    }).join("");
-    var foot = '<tr class="tt"><th>Total</th>' + cell(pct(ra), "") + cell(V.leads ? units(LT) : "—", "") + cell(AP ? units(AP.length) : "—", "") + cell(Q ? units(Q.length) : "—", "") + cell(ESP ? units(ET) : "—", "") + cell(F ? units(F.length) : "—", "") +
-      cell(AR && AR.maestro ? "Maestro " + fechaCorta(AR.maestro) : fechaCorta(AV.fecha) ? "Maestro " + fechaCorta(AV.fecha) : "—", "") + "</tr>";
-    var H = [["arch", "Agencia"], ["ranking", "Ventas vs presupuesto"], ["leads", "Leads ayer"], ["aprob", "Aprobados ayer"], ["quejas", "Quejas"], ["corte", "Esperando respuesta"], ["inv", "Se vende y no hay"], ["arch", "Archivo"]];
-    var tab = '<table class="agt"><thead><tr>' + H.map(function (h) { return '<th><button type="button" data-go="' + h[0] + '">' + h[1] + "</button></th>"; }).join("") + "</tr></thead><tbody>" + body + "</tbody><tfoot>" + foot + "</tfoot></table>" +
-      (ESP ? "" : '<div class="nt">Esperando respuesta: se conecta pronto</div>');
-    // ---- listas a la derecha ----
-    var lq = !Q ? '<div class="em">' + PRONTO + "</div>" : !Q.length ? '<div class="em">Ninguna</div>' : Q.slice(0, 6).map(function (q) {
-      return '<div class="li"><span>' + esc(nom(q)) + "<small>" + esc(short(ck(q.s))) + '</small></span><b class="' + (!isFinite(q.h) ? "" : q.h >= 24 ? "bad" : "warn") + '">' + (isFinite(q.h) ? dur(q.h) : "fecha en revisión") + "</b></div>"; }).join("");
-    var lf = !F ? '<div class="em">' + PRONTO + "</div>" : !F.length ? '<div class="em">Todo lo que se vende tiene existencia</div>' : F.slice(0, 6).map(function (x) {
-      return '<div class="li"><span>' + esc(x.n) + "<small>" + esc(short(x.k)) + " · vendió " + x.m + '</small></span><b class="' + (x.en.length ? "" : "bad") + '">' + (x.en.length ? "Hay en " + esc(short(x.en[0].k)) : "No hay") + "</b></div>"; }).join("");
-    // semáforo por tema (no por celda): inventario, archivo y esperando respuesta
-    if (F && F.length) mark("warn");
-    if (E && E.l.some(function (x) { return !x.al; })) mark("warn");
-    if (ESP && ET) mark("warn");
-    var lr = G.main.length ? G.main.slice(0, 3).map(function (x, i) { var rr = x.p ? x.r / x.p : NaN;
-      return '<div class="li"><span><i class="rkn">' + (i + 1) + "</i>" + esc(x.n) + '</span><b class="' + cls(rr / t0) + '">' + pct(rr) + "</b></div>"; }).join("") : '<div class="em">Sin datos</div>';
-    var nb = st.bad, nw = st.warn;
-    var head = '<div class="dbh"><div class="pst ' + (nb ? "s-bad" : nw ? "s-warn" : "s-good") + '"><b>' + (nb ? nb + (nb === 1 ? " cosa pide" : " cosas piden") + " atención" : nw ? nw + " por vigilar" : "Todo en orden") + "</b>" + (nb && nw ? "<span>" + nw + " por vigilar</span>" : "") + "</div>" +
-      '<div class="upd">' + (V.at ? "Actualizado " + esc(cuando(V.at)) + " · " : "") + "Ventas al " + esc(fechaCorta(AV.fecha)) + (AV.habiles ? " · día " + AV.trans + " de " + AV.habiles : "") + "</div></div>";
-    $("v-panel").innerHTML = '<div class="db">' + head + '<div class="kps">' + K.join("") + "</div>" +
-      '<div class="dbg"><section class="bx">' + tab + "</section>" +
-      '<div class="sd"><section class="bx"><button type="button" class="bt" data-go="quejas">Quejas más viejas</button>' + lq + "</section>" +
-      '<section class="bx"><button type="button" class="bt" data-go="ranking">Ranking ' + esc(mes) + "</button>" + lr + "</section>" +
-      '<section class="bx"><button type="button" class="bt" data-go="inv">Se vende y no hay</button>' + lf + "</section>" +
-      '<section class="bx lk"><button type="button" data-go="tendencia">Tendencia del año</button><button type="button" data-go="ventas">Ventas por mes</button><button type="button" data-go="resultados">Estado de resultados</button></section></div></div></div>';
+
+    // ---- bloques por tema ----
+    // Ranking: ventas contra presupuesto por agencia, ordenadas (mismas cifras que el Ranking del CRM), con la marca de lo que ya debería ir
+    var vr = G.main.concat(G.off).filter(function (x) { return x.p; }).map(function (x) { var rr = x.r / x.p; return { n: x.n === "Valle de Bravo" ? "Valle" : x.n, v: pct(rr), w: rr / 1.2, tick: t0 / 1.2, st: cls(rr / t0), o: rr }; })
+      .sort(function (a, b) { return b.o - a.o; });
+    var bVen = box("ranking", "Ranking " + mes, vr.length ? hbar(vr, { leg: '<i class="lt"></i>meta hoy' }) : '<div class="em">Sin datos</div>');
+    // Utilidad del mes por agencia
+    var uk = KEYS.filter(function (k) { return PL[k] && PL[k].ua && (PL[k].ua.r[LAST] || PL[k].ua.p[LAST]); }), umx = 1;
+    uk.forEach(function (k) { umx = Math.max(umx, Math.abs(PL[k].ua.r[LAST] || 0)); });
+    var bUti = box("resultados", "Utilidad " + mes, uk.length ? hbar(uk.map(function (k) { var x = PL[k].ua, rr = x.r[LAST] || 0, pq = x.p[LAST];
+      return { n: short(k), v: money(rr), w: Math.max(0, rr) / umx, st: rr < 0 ? "bad" : pq ? cls(rr / pq / t0) : "" }; }).sort(function (a, b) { return b.w - a.w; })) : '<div class="em">Sin datos</div>');
+    // Clientes: leads y aprobados de ayer por agencia
+    var mx = 1; ROWS.forEach(function (k) { mx = Math.max(mx, A2[k].l, A2[k].ap); });
+    var bCli = box("leads", "Clientes ayer", V.leads ? hbar(ROWS.map(function (k) {
+      var a = A2[k]; return { n: short(k), v: units(a.l), w: a.l / mx, w2: AP ? a.ap / mx : null, v2: AP ? units(a.ap) : null };
+    }), { c: "f-blue", c2: "f-green", leg: '<i class="lb"></i>Leads' + (AP ? '<i class="la"></i>Aprobados' : "") }) : '<div class="em">' + PRONTO + "</div>");
+    // Quejas: por agencia + la más vieja
+    var mq = 1; ROWS.forEach(function (k) { mq = Math.max(mq, A2[k].q); });
+    var bQue = box("quejas", "Quejas abiertas", Q ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].q), w: A2[k].q / mq }; }), { c: "f-red" }) +
+      (q0 ? '<div class="ft">Más vieja <b>' + dur(q0.h) + "</b> · " + esc(short(ck(q0.s))) + "</div>" : "") + (QM ? '<div class="ft">Fechas en revisión</div>' : "") : '<div class="em">' + PRONTO + "</div>");
+    // Inventario: motos por agencia y lo que se vende y falta
+    var mm = 1; ROWS.forEach(function (k) { mm = Math.max(mm, A2[k].mo || 0); });
+    var bInv = box("inv", "Inventario", I ? hbar(ROWS.map(function (k) { return { n: short(k), v: units(A2[k].mo || 0), w: (A2[k].mo || 0) / mm, v2: A2[k].fa ? "falta " + A2[k].fa : null }; }), { c: "f-gray" }) : '<div class="em">' + PRONTO + "</div>");
+    // Archivos: cada sucursal y su último Repventas
+    var bArc = box("arch", "Archivos", E ? '<div class="ag7">' + ROWS.map(function (k) { var x = EA[k]; return '<span class="' + (x && x.al ? "c-good" : "c-bad") + '"><b>' + esc(short(k)) + "</b>" + (x && x.f ? fechaCorta(x.f) : "—") + "</span>"; }).join("") + "</div>" : '<div class="em">Maestro ' + esc(mf || "—") + "</div>");
+    $("v-panel").innerHTML = '<div class="db">' +
+      '<div class="dbh"><span>' + (V.at ? "Actualizado " + esc(cuando(V.at)) : "Ventas al " + esc(fechaCorta(AV.fecha))) + '</span><button type="button" data-go="tendencia">Tendencia del año</button></div>' +
+      '<div class="tls">' + K.join("") + "</div>" +
+      '<div class="g3">' + bVen + bUti + bCli + "</div>" +
+      '<div class="g3">' + bQue + bInv + bArc + "</div></div>";
   }
 
 
