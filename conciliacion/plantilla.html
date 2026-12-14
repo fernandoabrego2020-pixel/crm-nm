@@ -4,25 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Novamotos Ejecutivo</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Panel principal de mosaicos (como los botones de Trámites del CRM) y una pestaña por tema. Barra = real, raya negra = presupuesto. Solo modo claro. Sin precios. */
 :root {
-  --bg: #f4f6f4;
+  /* v3: mismos colores que el CRM (Trámites) */
+  --bg: #f2f4f3;
   --card: #ffffff;
-  --line: #e1e5e2;
-  --ink: #17201a;
-  --muted: #66716a;
-  --accent: #1d6b43;
-  --accent-soft: #e6f2eb;
-  --track: #e9edea;
-  --good: #1e8a4c;
-  --warn: #b97300;
-  --bad: #c2372b;
-  --font-num: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
-  --font-body: "Public Sans", "Segoe UI", Arial, sans-serif;
+  --line: #e0e5e3;
+  --ink: #1f2a33;
+  --muted: #65737e;
+  --accent: #1b9dda;
+  --accent-soft: #e8f5fc;
+  --track: #ebeeed;
+  --sf2: #eff3f4;
+  --good: #2f9e6a;
+  --warn: #e07012;
+  --bad: #e5604e;
+  --font-num: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -164,6 +163,52 @@ button.cs.open .lb::before { content: "▾"; }
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 50px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); font-weight: 700; font-size: 15px; cursor: pointer; }
 .btn svg { width: 18px; height: 18px; stroke: var(--accent); fill: none; stroke-width: 2; }
 .rk .ps { font-family: var(--font-num); font-weight: 700; color: var(--muted); margin-right: 6px; }
+
+/* v3 (14-dic, Fer): estilo de Trámites del CRM: fondo gris, botones simples, poco texto, flecha atrás */
+body { font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+.top { background: var(--bg); border-bottom: 0; padding: 12px 16px 6px; gap: 6px; }
+.back { width: auto; height: 40px; margin-left: -4px; padding: 2px 10px 2px 0; justify-content: flex-start; }
+.back svg { width: 30px; height: 30px; stroke: var(--ink); stroke-width: 2.2; }
+.ttl b { font-size: 20px; font-weight: 700; }
+.ttl small { font-size: 13px; }
+.top .xl { border: 0; background: none; height: 40px; color: var(--muted); }
+.top .xl svg { stroke: var(--muted); width: 20px; height: 20px; }
+.sel, .search { height: 46px; border: 1.5px solid var(--line); border-radius: 12px; background-color: var(--sf2); font-size: 16px; font-weight: 600; }
+.view { padding: 8px 16px 28px; max-width: 460px; gap: 12px; }
+.view.on { gap: 12px; }
+#v-panel.on { min-height: calc(100% - 20px); justify-content: center; gap: 0; }
+.card { border: 1px solid var(--line); border-radius: 14px; }
+.hero { padding: 18px 18px 16px; align-items: center; text-align: center; gap: 6px; }
+.hero .big { font-size: 46px; font-weight: 700; letter-spacing: -1px; }
+.hero .l1 { font-size: 17px; }
+.hero .l1 span { font-size: 14px; }
+.hero .l2 { width: 100%; justify-content: center; gap: 14px; font-size: 13px; }
+.hero .bar { width: 100%; }
+.bar { height: 8px; border-radius: 5px; }
+.bar i { border-radius: 5px; }
+.bar i.bg-good { background: var(--accent); } .bar i.bg-warn { background: #85cef0; } .bar i.bg-bad { background: var(--bad); }
+.pill { background: #fdeee0; color: var(--warn); }
+.seg { display: flex; gap: 8px; background: none; border-radius: 0; padding: 0; }
+.seg button { flex: 1; height: auto; padding: 11px 4px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; font-weight: 700; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); box-shadow: none; }
+.rk { min-height: 50px; padding: 8px 16px; }
+.rk .nm { font-size: 15px; }
+.rk .vl { font-size: 17px; }
+.rk.on, .cs.hi, .it[open] { background: var(--accent-soft); }
+.gh { margin: 22px 2px 8px; font: 700 11px/1.2 system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); opacity: .85; }
+.gh:first-child { margin-top: 0; }
+.gh:after { display: none; }
+.tiles { gap: 10px; }
+.tile { height: 84px; padding: 10px 22px; align-items: center; justify-content: center; text-align: center; gap: 0; border-radius: 14px; border: 1.5px solid var(--line); box-shadow: 0 2px 0 var(--line), 0 4px 10px rgba(24,32,43,.08); color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.25; -webkit-tap-highlight-color: transparent; overflow: visible; }
+.tile:active { transform: none; background: var(--card); opacity: .6; }
+.tile.dim { color: #a9b3ba; box-shadow: 0 2px 0 var(--line); }
+.tile .nbg { position: absolute; top: -7px; right: -5px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--bad); color: #fff; font: 700 12px/22px system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.tile .nbg.blue { background: var(--accent); }
+.soon { padding: 40px 16px; }
+.soon b { font-size: 17px; font-weight: 600; }
+.btn { height: 54px; border: 0; background: none; color: var(--accent); font-size: 17px; }
+.btn svg { stroke: var(--accent); }
+.foot { font-size: 13px; }
 </style>
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json">
@@ -172,12 +217,12 @@ button.cs.open .lb::before { content: "▾"; }
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ejecutivo">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f2f4f3">
 </head>
 <body>
 <header class="top" id="top">
   <button type="button" class="back" id="btn-back" aria-label="Volver" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <div class="ttl"><b id="ttl">Novamotos</b><small id="ttl-s"></small></div>
+  <div class="ttl"><b id="ttl">Ejecutivo</b><small id="ttl-s"></small></div>
   <div class="filters" id="f-main" hidden>
     <select class="sel" id="sel-suc" aria-label="Sucursal"></select>
     <select class="sel" id="sel-per" aria-label="Periodo"></select>
@@ -414,7 +459,7 @@ button.cs.open .lb::before { content: "▾"; }
   /* ---------- QUEJAS abiertas con más de X horas ---------- */
   function quejas() { return (V.quejas || []).map(function (q) { q.h = hrs(q.d); return q; }); }
   function renderQuejas() {
-    if (!V.quejas) { $("qj-hero").innerHTML = '<div class="l2"><span>Quejas abiertas</span></div>'; $("qj-list").innerHTML = soon(); $("qj-seg").hidden = true; return; }
+    if (!V.quejas) { $("qj-hero").hidden = true; $("qj-list").innerHTML = soon(); $("qj-seg").hidden = true; return; }
     $("qj-seg").hidden = false;
     seg($("qj-seg"), S.qh, function (v) { S.qh = v; renderQuejas(); });
     var all = quejas(), x = +S.qh, l = all.filter(function (q) { return !x || q.h >= x; }).sort(function (a, b) { return (b.h || 0) - (a.h || 0); });
@@ -426,7 +471,7 @@ button.cs.open .lb::before { content: "▾"; }
   /* ---------- SIN RESPUESTA en el corte de las 7 pm ---------- */
   function renderCorte() {
     var c = V.corte;
-    if (!c) { $("ct-hero").innerHTML = '<div class="l2"><span>Clientes esperando respuesta · corte 7 pm</span></div>'; $("ct-suc").hidden = true; $("ct-list").innerHTML = soon(); return; }
+    if (!c) { $("ct-hero").hidden = true; $("ct-suc").hidden = true; $("ct-list").innerHTML = soon(); return; }
     var l = c.l || [], n = {}, ct = ts(c.d);
     l.forEach(function (x) { var k = ck(x.s); n[k] = (n[k] || 0) + 1; });
     $("ct-hero").innerHTML = '<div class="big ' + (l.length ? "warn" : "good") + '">' + l.length + "</div>" +
@@ -442,7 +487,7 @@ button.cs.open .lb::before { content: "▾"; }
   /* ---------- LEADS NUEVOS por agencia -> sus chats ---------- */
   function renderLeads() {
     var ld = V.leads;
-    if (!ld) { $("ld-hero").innerHTML = '<div class="l2"><span>Leads nuevos por agencia</span></div>'; $("ld-list").innerHTML = soon(); return; }
+    if (!ld) { $("ld-hero").hidden = true; $("ld-list").innerHTML = soon(); return; }
     var ks = Object.keys(ld).filter(ck), th = 0, ta = 0;
     ks.forEach(function (k) { th += +ld[k].h || 0; ta += +ld[k].a || 0; });
     ks.sort(function (a, b) { return (+ld[b].h || 0) - (+ld[a].h || 0) || (+ld[b].a || 0) - (+ld[a].a || 0); });
@@ -460,7 +505,7 @@ button.cs.open .lb::before { content: "▾"; }
   /* ---------- APROBADOS nuevos ---------- */
   function aprobados() { return (V.aprob || []).filter(function (x) { return hrs(x.d) <= 24 * 7; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); }); }
   function renderAprob() {
-    if (!V.aprob) { $("ap-hero").innerHTML = '<div class="l2"><span>Aprobados nuevos</span></div>'; $("ap-list").innerHTML = soon(); return; }
+    if (!V.aprob) { $("ap-hero").hidden = true; $("ap-list").innerHTML = soon(); return; }
     var l = aprobados(), hoy = dayKey(Date.now()), nh = l.filter(function (x) { return dayKey(ts(x.d)) === hoy; }).length;
     $("ap-hero").innerHTML = '<div class="big good">' + l.length + "</div>" + '<div class="l2"><span>Últimos 7 días</span><span>Hoy ' + nh + "</span></div>";
     $("ap-list").innerHTML = l.length ? l.map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") : none("Ninguno esta semana");
@@ -507,7 +552,7 @@ button.cs.open .lb::before { content: "▾"; }
     return FALTA;
   }
   function renderInv() {
-    if (!V.inv) { $("iv-hero").innerHTML = '<div class="l2"><span>Inventario y lo que se vende pero falta</span></div>'; $("iv-seg").hidden = true; $("iv-list").innerHTML = soon(); return; }
+    if (!V.inv) { $("iv-hero").hidden = true; $("iv-seg").hidden = true; $("iv-list").innerHTML = soon(); return; }
     $("iv-seg").hidden = false;
     seg($("iv-seg"), S.iv, function (v) { S.iv = v; renderInv(); });
     var I = inv(), el = $("iv-list"), F = faltan();
@@ -681,41 +726,32 @@ button.cs.open .lb::before { content: "▾"; }
 
   
   /* ---------- PANEL PRINCIPAL ---------- */
-  function tile(v, val, label, o) {
+  function tile(v, label, o) {
     o = o || {};
-    return '<button type="button" class="tile' + (o.dim ? " dim" : "") + (o.alert ? " alert" : "") + '" data-go="' + v + '">' + (o.alert ? '<i class="dot"></i>' : "") +
-      '<span class="tv num' + (o.sm ? " sm" : "") + (o.st ? " " + o.st : "") + '">' + esc(val) + '</span><span class="tl">' + esc(label) + "</span></button>";
+    var n = o.n > 0 ? '<i class="nbg' + (o.blue ? " blue" : "") + '">' + (o.n > 99 ? "99+" : o.n) + "</i>" : "";
+    return '<button type="button" class="tile' + (o.dim ? " dim" : "") + '" data-go="' + v + '">' + n + "<span>" + esc(label) + "</span></button>";
   }
   function renderPanel() {
     var h = "", t;
-    // clientes (en vivo del CRM)
-    if (V.quejas) { t = quejas().filter(function (q) { return q.h >= 24; }).length; h += tile("quejas", t, "Quejas +24 h", { st: t ? "bad" : "good", alert: t > 0 }); }
-    else h += tile("quejas", "—", "Quejas", { dim: 1 });
-    if (V.corte) { t = (V.corte.l || []).length; h += tile("corte", t, "Sin respuesta 7 pm", { st: t ? "warn" : "good" }); }
-    else h += tile("corte", "—", "Sin respuesta 7 pm", { dim: 1 });
-    if (V.leads) { t = 0; Object.keys(V.leads).forEach(function (k) { t += +V.leads[k].h || 0; }); h += tile("leads", t, "Leads nuevos hoy"); }
-    else h += tile("leads", "—", "Leads nuevos", { dim: 1 });
-    if (V.aprob) { t = aprobados().length; h += tile("aprob", t, "Aprobados 7 días", { st: "good" }); }
-    else h += tile("aprob", "—", "Aprobados nuevos", { dim: 1 });
+    // clientes (en vivo del CRM): el globo rojo es lo que pide atención
+    h += V.quejas ? tile("quejas", "Quejas", { n: quejas().filter(function (q) { return q.h >= 24; }).length }) : tile("quejas", "Quejas", { dim: 1 });
+    h += V.corte ? tile("corte", "Sin respuesta", { n: (V.corte.l || []).length }) : tile("corte", "Sin respuesta", { dim: 1 });
+    if (V.leads) { t = 0; Object.keys(V.leads).forEach(function (k) { t += +V.leads[k].h || 0; }); h += tile("leads", "Leads nuevos", { n: t, blue: 1 }); }
+    else h += tile("leads", "Leads nuevos", { dim: 1 });
+    h += V.aprob ? tile("aprob", "Aprobados", { n: aprobados().length, blue: 1 }) : tile("aprob", "Aprobados", { dim: 1 });
     var hc = '<div class="gh">Clientes</div><div class="tiles">' + h + "</div>";
     // negocio (del maestro)
-    var tot = T.total, r = tot.ri[LAST], p = tot.pi[LAST], ra = p ? r / p : NaN, tt = AV.habiles ? AV.trans / AV.habiles : 1;
-    var g = agencias(), lider = g.main[0];
-    var y = sum(tot.ai, "acu"), vy = y ? sum(tot.ri, "acu") / y - 1 : NaN, ua = PL.total.ua.r[LAST];
-    h = tile("ventas", pct(ra), "Ventas vs ppto", { st: cls(ra / tt) }) +
-      tile("ranking", lider ? lider.n : "—", "1º en " + MESES[LAST].toLowerCase(), { sm: 1 });
-    if (V.inv) { t = faltan().length; h += tile("inv", t, "Se vende y falta", { st: t ? "warn" : "good" }); }
-    else h += tile("inv", "—", "Inventario", { dim: 1 });
-    h += tile("resultados", money(ua), "Utilidad " + MESES[LAST].toLowerCase(), { st: ua < 0 ? "bad" : "" }) +
-      tile("tendencia", isFinite(vy) ? (vy >= 0 ? "+" : "") + Math.round(vy * 100) + "%" : "—", "Año vs 2025", { st: isFinite(vy) ? (vy >= 0 ? "good" : "bad") : "" });
+    h = tile("ventas", "Ventas") + tile("ranking", "Ranking");
+    h += V.inv ? tile("inv", "Inventario", { n: faltan().length }) : tile("inv", "Inventario", { dim: 1 });
+    h += tile("resultados", "Utilidad") + tile("tendencia", "Tendencia");
     var e = archEstado();
-    h += e ? tile("arch", e.ok + "/" + e.n, "Reportes al día", { st: e.ok === e.n ? "good" : "warn" }) : tile("arch", fechaCorta(AV.fecha) || "—", "Archivos juntados", { sm: 1 });
+    h += tile("arch", "Archivos", { n: e ? e.n - e.ok : 0 });
     $("v-panel").innerHTML = hc + '<div class="gh">Negocio</div><div class="tiles">' + h + "</div>";
   }
 
 
   /* ---------- NAVEGACIÓN: panel -> pestaña (con flecha y con el botón atrás del cel) ---------- */
-  var TIT = { panel: "Novamotos", ventas: "Ventas", ranking: "Ranking", quejas: "Quejas", corte: "Sin respuesta", leads: "Leads nuevos", chats: "Leads nuevos", aprob: "Aprobados", inv: "Inventario", resultados: "Utilidad", tendencia: "Tendencia", arch: "Juntar archivos", hojas: "Hojas del Excel" };
+  var TIT = { panel: "Ejecutivo", ventas: "Ventas", ranking: "Ranking", quejas: "Quejas", corte: "Sin respuesta", leads: "Leads nuevos", chats: "Leads nuevos", aprob: "Aprobados", inv: "Inventario", resultados: "Utilidad", tendencia: "Tendencia", arch: "Juntar archivos", hojas: "Hojas del Excel" };
   var PARENT = { chats: "leads", hojas: "arch" };
   var FILT = { ventas: 1, resultados: 1, tendencia: 1 };
   function opt(v, t) { return '<option value="' + esc(v) + '">' + esc(t) + "</option>"; }
@@ -740,10 +776,11 @@ button.cs.open .lb::before { content: "▾"; }
     document.querySelectorAll(".view").forEach(function (s) { s.classList.toggle("on", s.id === "v-" + sec); });
     $("btn-back").hidden = v === "panel";
     $("ttl").textContent = TIT[v] + (v === "chats" && NAMES[ck(arg)] ? " · " + NAMES[ck(arg)] : "");
-    $("ttl-s").textContent = v === "panel" ? "Ventas al " + fechaCorta(AV.fecha) + (V.at ? " · clientes " + cuando(V.at) : "") : "";
+    $("ttl-s").textContent = v === "panel" ? "Al " + fechaCorta(AV.fecha) : "";
     $("ttl-s").hidden = v !== "panel";
     $("f-main").hidden = !FILT[v]; $("f-xl").hidden = v !== "hojas";
     $("top").classList.toggle("two", !!FILT[v] || v === "hojas");
+    document.querySelectorAll(".hero").forEach(function (x) { x.hidden = false; });
     if (v === "hojas") { if (!hojasDone) { renderHojas(); hojasDone = true; } } else render();
     $("main").scrollTop = 0;
   }
