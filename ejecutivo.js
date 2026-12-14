@@ -246,7 +246,9 @@
 
   /* ---------------- armar y cifrar ---------------- */
   const json = (o) => JSON.stringify(o).replace(/<\//g, "<\\/");
-  const armar = (plantilla, app, sheets) => plantilla.replace("__APP__", () => json(app)).replace("__SHEETS__", () => json(sheets));
+  // v464: el Ejecutivo ya no lleva precios (lo ve Sergio): ni la lista ni la hoja «PRECIOS (3)»
+  const sinPrecios = (app, sheets) => { const a = Object.assign({}, app), s = Object.assign({}, sheets); delete a.precios; delete s["PRECIOS (3)"]; return [a, s]; };
+  const armar = (plantilla, app, sheets) => { const [a, s] = sinPrecios(app, sheets); return plantilla.replace("__APP__", () => json(a)).replace("__SHEETS__", () => json(s)); };
   async function llave(pw, salt) {
     const limpio = String(pw || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(limpio), "PBKDF2", false, ["deriveKey"]);

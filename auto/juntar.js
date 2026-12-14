@@ -42,8 +42,9 @@ async function subir(suc, nombre, u8, tipo) {
   for (let i = 0; i < n; i++) fids.push((await api("trep_parte", { suc, id, i, n, parte: b64.slice(i * PARTE, (i + 1) * PARTE) })).fid);
   return api("trep_guardar", { suc, id, n, nombre, tipo, fids });
 }
-async function ejecutivo(maestro) {
+async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
+  if (extra) Object.assign(g.app, extra);   // v464: clientes en vivo (quejas, corte 7 pm, leads, aprobados, inventario) y fechas de los Repventas
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
@@ -57,6 +58,17 @@ async function ejecutivo(maestro) {
   await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
   return "al día";
 }
+// v464: lo «en vivo» para el panel de Sergio sale de una sola op del CRM (ejec_vivo, con el mismo OIDC). Si aún no existe, el Ejecutivo sale sin eso y el panel dice «Se conecta pronto».
+async function vivoCRM() {
+  try {
+    const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "ejec_vivo", oidc: await oidc() } }) });
+    const j = JSON.parse(await r.text());
+    if (j && j.ok && j.vivo && typeof j.vivo === "object") { if (!j.vivo.at) j.vivo.at = new Date().toISOString(); return j.vivo; }
+    console.log("Clientes en vivo: " + ((j && j.err) || "sin datos"));
+  } catch (e) { console.log("Clientes en vivo: " + (e && e.message || e)); }
+  return null;
+}
+const archDe = (fm, SUCS, fe, usaInc) => ({ at: new Date().toISOString(), maestro: fm, s: Object.fromEntries(SUCS.map((k) => [k, { f: fe(k) || "", inc: usaInc(k) }])) });
 async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: Object.assign({ op }, p) }) });
   return JSON.parse(await r.text());
@@ -77,7 +89,16 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   const fe = (k) => (usaInc(k) ? fDe(k + "_inc") : fDe(k));
   const nuevos = SUCS.filter((k) => fe(k) && fe(k) > fm);
   if (!fm) throw new Error("no hay maestro en el CRM");
-  if (!nuevos.length && !forzar && !PRUEBA) { console.log("Sin Repventas nuevos desde el último maestro (" + fm + ")."); return; }
+  const vivo = PRUEBA ? null : await vivoCRM();
+  if (!nuevos.length && !forzar && !PRUEBA) {
+    console.log("Sin Repventas nuevos desde el último maestro (" + fm + ").");
+    if (!vivo) return;
+    // v464: aunque no haya Repventas nuevos, el panel de Sergio se refresca con lo en vivo del CRM
+    const m0 = await bajar("maestro"); if (!m0) throw new Error("no se pudo bajar el maestro");
+    const ej0 = await ejecutivo(m0.u8, { vivo, arch: archDe(fm, SUCS, fe, usaInc) }); console.log("Ejecutivo (clientes en vivo): " + ej0);
+    if (ej0 !== "al día") process.exitCode = 1;
+    return;
+  }
   console.log("Nuevos desde " + fm + ": " + (nuevos.join(", ") || "(forzado)"));
   const m = await bajar("maestro"); if (!m) throw new Error("no se pudo bajar el maestro");
   const arch = [];
@@ -96,6 +117,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   }
   const g = await subir("maestro", nombre, r.u8, "maestro");
   console.log("Maestro guardado: " + g.nombre + " " + g.fecha);
-  const ej = await ejecutivo(r.u8); console.log("Ejecutivo: " + ej);
+  const extra = { arch: archDe(g.fecha || nombre, SUCS, fe, usaInc) }; if (vivo) extra.vivo = vivo;
+  const ej = await ejecutivo(r.u8, extra); console.log("Ejecutivo: " + ej);
   if (ej !== "al día") process.exitCode = 1;   // GitHub avisa por correo cuando falla
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });

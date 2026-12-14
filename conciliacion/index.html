@@ -58,7 +58,13 @@ button:disabled{opacity:.6}
   }
     // al abrir el tablero se le agrega un vigía: si el CRM ya tiene uno más nuevo, se recarga solo (al volver a la app y cada 5 min)
   function vigia(){return '<script>(function(){var F='+JSON.stringify(FE)+',EX='+JSON.stringify(EX)+',ya=0;function chk(){if(ya||document.hidden)return;fetch(EX,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({crm:1,req:{op:"ejec_ver"}})}).then(function(r){return r.json()}).then(function(j){if(j&&j.ok&&j.fecha&&j.fecha!==F){ya=1;location.reload()}}).catch(function(){})}document.addEventListener("visibilitychange",function(){if(!document.hidden)setTimeout(chk,800)});setInterval(chk,300000)})();<\/script>'}
-  function render(html){html=String(html);var v=vigia(),i=html.lastIndexOf('</body>');html=i>=0?html.slice(0,i)+v+html.slice(i):html+v;document.open();document.write(html);document.close()}
+  // v464: se pinta con la plantilla.html de hoy (los datos son los del tablero cifrado), así un diseño nuevo sale sin esperar al siguiente Juntar; nunca lleva precios
+  function fresco(html){var to=new Promise(function(_,no){setTimeout(function(){no(new Error('lento'))},8000)});return Promise.race([to,fetch('plantilla.html?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('red');return r.text()})]).then(function(pl){
+    if(pl.indexOf('__APP__')<0||pl.indexOf('__SHEETS__')<0)throw new Error('plantilla');
+    var g=function(id){var m=new RegExp('<script id="'+id+'" type="application/json">([\\s\\S]*?)<\\/script>').exec(html);if(!m)throw new Error(id);return JSON.parse(m[1])};
+    var a=g('app-data'),s=g('sheet-data'),j=function(o){return JSON.stringify(o).replace(/<\//g,'<\\/')};delete a.precios;delete s['PRECIOS (3)'];
+    return pl.replace('__APP__',function(){return j(a)}).replace('__SHEETS__',function(){return j(s)})}).catch(function(){return html})}
+  function render(html){return fresco(String(html)).then(function(html){var v=vigia(),i=html.lastIndexOf('</body>');html=i>=0?html.slice(0,i)+v+html.slice(i):html+v;document.open();document.write(html);document.close()})}
   function ask(msg){W.style.display='none';F.className='on';E.textContent=msg||'';B.disabled=false;B.textContent='Entrar';try{P.focus()}catch(e){}}
   if(!window.crypto||!crypto.subtle||!window.indexedDB||!window.DecompressionStream){W.textContent='Este navegador no puede abrirlo. Actualízalo.';return}
   F.onsubmit=function(ev){
