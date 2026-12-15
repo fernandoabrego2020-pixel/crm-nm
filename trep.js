@@ -1530,7 +1530,8 @@ function montar(el, cfg) {
     if (b.sucursal && mia && b.sucursal !== mia) throw new Error(`Ese Repventas es de ${bonito(b.sucursal.toUpperCase())}.` + (cfg.sucursales && !cfg.fija ? " Cambia la sucursal arriba." : ""));
     S.base = b; S.rep = u8; S.repNombre = nombre; S.repDe = de;
   }
-  async function elegirRep(file) {
+  async function elegirRep(file) {   // v47 (Fer 15-dic): ya no se suben Repventas a mano; solo los automáticos (corte de SICAR)
+    S.err = "Los reportes de ventas ya solo entran automáticos desde SICAR."; pintar(); return;
     await trabajar("Cargando…", async () => {
       const u8 = new Uint8Array(await file.arrayBuffer()); await usarRep(u8, file.name, "subido"); S.repSubido = M.hoyMx(); S.verRep = (S.verRep || 0) + 1;
       subir(file.name, u8, "subido").catch(() => { /* se vuelve a guardar al terminar */ });
@@ -1686,12 +1687,12 @@ function montar(el, cfg) {
       Object.entries(cfg.sucursales).map(([k, n]) => h("option", { value: k, selected: k === suc }, n))) : null;
     const archivo = (listo, texto, vacio, accion, tocar) => h("div", { class: "ar" },
       h("div", Object.assign({ class: "pl" + (listo ? " ok" : " no") }, listo && tocar ? { title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && tocar() } : {}), h("span", {}, listo ? texto : vacio), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, listo ? "✓" : "+")),
-      h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir"));
+      accion ? h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: accion }, listo ? "Cambiar" : "Subir") : null);
     // el incompleto se ve en el cuadro del Repventas; tocar el nombre lo descarga
     const repCaja = S.inc && S.base ? h("div", { class: "ar" },
         h("div", { class: "pl ok", title: "Descargar", style: "cursor:pointer", onclick: () => !S.ocupado && incDescargar() }, h("span", {}, "RepVentas incompleto"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, "✓")),
-        h("button", { class: "cb", type: "button", disabled: !!S.ocupado, onclick: () => f1.click() }, "Cambiar"))
-      : archivo(!!S.base, S.base ? "RepVentas " + fechaCorta(S.repSubido || S.base.ultFecha) : "", S.trayendo ? "RepVentas…" : "RepVentas", () => f1.click(),
+        null)
+      : archivo(!!S.base, S.base ? "RepVentas " + fechaCorta(S.repSubido || S.base.ultFecha) : "", S.trayendo ? "RepVentas…" : "RepVentas", null,
           () => S.rep && descargar(S.repNombre || M.nombreRep(cfg.nombre || suc, S.repSubido), S.rep));   // v27: tocar el archivo lo descarga
     // v38: sin botones de Utilidad: el corte de SICAR se jala solo; a mano solo si no hay corte (un link chico)
     const dc = M.diaDe(S.corteDe), cort = dc ? fechaCorta(dc) + (horaCorte(S.corteDe) ? " " + horaCorte(S.corteDe) : "") : "";
@@ -1909,7 +1910,8 @@ function juntar(el, cfg) {
       ver.maestro = (ver.maestro || 0) + 1; guardar("maestro", f.name, u8);
     });
   }
-  async function elegirRep(f, para) {
+  async function elegirRep(f, para) {   // v47 (Fer 15-dic): solo Repventas automáticos
+    S.err = "Los reportes de ventas ya solo entran automáticos desde SICAR."; pintar(); return;
     await trabajar("Cargando…", async () => {
       await cargar("XLSX"); const u8 = new Uint8Array(await f.arrayBuffer()), x = fechaDe(u8);
       if (!x) throw new Error("Ese no es un Repventas.");
@@ -2025,7 +2027,7 @@ function juntar(el, cfg) {
       return h("div", { class: "it", style: "min-height:46px;padding:4px 0 4px 4px;cursor:default;gap:6px" },
         h("span", Object.assign({ class: "tx1" }, baja), h("b", { style: "font-weight:500" }, n)),
         h("small", Object.assign({}, baja, { style: "margin:0;flex:none;" + (r ? "cursor:pointer;" : "") + "color:" + (nuevo(k) || alDia(k) ? "var(--trp-ac);font-weight:700" : "var(--trp-mu)") }), txt),
-        h("button", { class: "cb", type: "button", style: "min-height:40px;font-size:14px;padding:0 0 0 8px", disabled: !!S.ocupado, onclick: () => { S.para = k; fR.value = ""; fR.click(); } }, r ? "Cambiar" : "Subir"));
+        null);
     });
     const hay = Object.keys(S.reps).length > 0 || Object.keys(S.carga).length > 0;
     const listoM = !!S.maestro || !!S.carga.maestro || CEL;
