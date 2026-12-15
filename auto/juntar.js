@@ -77,6 +77,15 @@ async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
   if (extra) Object.assign(g.app, extra);
   const xln = extra && extra.xln; delete g.app.xln;
+  try {   // v12 (Fer 15-dic): motos vendidas por día y agencia según SICAR (maestro), para ver quién vende sin «Tramitar venta»
+    const Y = new Date(Date.now() - 6 * 36e5).getUTCFullYear(), vs = {};
+    for (const x of g.app.ventas || []) { if (x[3] !== 0 || !(x[5] > 0) || !x[7]) continue; const d = Y + "-" + ("0" + (x[2] + 1)).slice(-2) + "-" + ("0" + x[7]).slice(-2); (vs[d] = vs[d] || {})[x[0]] = (vs[d][x[0]] || 0) + 1; }
+    g.app.vsd = vs;
+    const td = g.app.vivo && g.app.vivo.vtd, dias = Object.keys(vs).sort().slice(-6);
+    console.log("Motos SICAR vs vtd: " + dias.map((d) => d + " sicar " + JSON.stringify(vs[d]) + " vtd " + JSON.stringify(td && !Array.isArray(td) ? td[d] || {} : "?")).join(" | "));
+    try { const l = await api("seg_venta_list", { lite: 1 }); const rows = (l && l.rows) || []; const m = {}; rows.forEach((x) => { const d = String(x.f || x.fecha || x.d || x.at || "").slice(0, 10); (m[d] = m[d] || {})[x.suc || "?"] = (m[d][x.suc || "?"] || 0) + 1; });
+      console.log("Tramitar venta (seg_venta_list): " + rows.length + " · campos " + (rows[0] ? Object.keys(rows[0]).join(",") : "-") + " · " + JSON.stringify(Object.fromEntries(Object.keys(m).sort().slice(-6).map((d) => [d, m[d]])))); } catch (e) { console.log("Tramitar venta: " + (e && e.message || e)); }
+  } catch (e) { console.log("Motos SICAR: " + (e && e.message || e)); }
   const rvDe = extra && extra.rvDe; delete g.app.rvDe;
   if (rvDe) {   // v11 (Fer 15-dic): RepVentas de cada agencia para verlo como en Excel dentro del Ejecutivo
     g.app.rv = {};
