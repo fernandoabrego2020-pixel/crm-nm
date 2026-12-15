@@ -743,8 +743,8 @@ button.p8h:hover { color: #0E7490; }
 
   /* ---------- LEADS NUEVOS por agencia -> sus chats ---------- */
   function renderLeads() {
-    var M = porDia(V.ldd), ld = V.leads;
-    if (!M && !ld) { $("ld-hero").hidden = true; $("ld-list").innerHTML = soon(); return; }
+    var M = leadsM(), ld = null;
+    if (!M) { $("ld-hero").hidden = true; $("ld-list").innerHTML = soon(); return; }
     var r = rango(S.p8p), lab = (P8P.filter(function (p) { return p[0] === S.p8p; })[0] || ["", "Ayer"])[1], ps = {}, t = 0;
     if (M) { ps = suma(M, r, 1); Object.keys(ps).forEach(function (k) { t += ps[k]; }); }
     else { Object.keys(ld).forEach(function (k) { var c = ck(k); if (c) { ps[c] = +ld[k].a || 0; t += ps[c]; } }); lab = "Ayer"; }
@@ -1075,6 +1075,7 @@ button.p8h:hover { color: #0E7490; }
     var R0 = { ayer: [1, 1], antier: [2, 2], u7: [7, 1], a7: [14, 8], u30: [30, 1], a30: [60, 31] }[p] || [1, 1];
     return { a: ymd(d(R0[0])), b: ymd(d(R0[1])), n: R0[0] - R0[1] + 1 };
   }
+  function leadsM() { return V.lnd && typeof V.lnd === "object" ? V.lnd : null; }   // v12: mismo criterio que Leer chats del CRM (no los creados en el CRM)
   function porDia(src) {   // {día:{suc:n}} o lista con d -> {día:{suc:n}}
     if (!src) return null; if (!Array.isArray(src)) return src;
     var o = {}; src.forEach(function (x) { var t = ts(x.d); if (!isFinite(t)) return; var k = dayKey(t), s = ck(x.s) || "otra"; (o[k] = o[k] || {})[s] = (o[k][s] || 0) + 1; }); return o;
@@ -1098,10 +1099,17 @@ button.p8h:hover { color: #0E7490; }
   function tendencia(M, r) {   // contra el promedio por día de los últimos 30 días cerrados
     var base = rango("u30");
     if (r.a === base.a && r.b === base.b) base = rango("a30");   // los últimos 30 contra los 30 de antes
-    if (toca(base, masivos(M)) || !cubre(M, base)) return null;
-    var avg = suma(M, base) / base.n, rate = suma(M, r) / r.n;
+    if (toca(base, masivos(M))) return null;
+    var nb = base.n, ext = "";
+    if (!cubre(M, base)) {   // v12: aún no hay 30 días; promedio de los días que sí hay (7 o más) y se dice cuántos
+      nb = Object.keys(M).filter(function (k) { return k >= base.a && k <= base.b && !(k >= r.a && k <= r.b); }).length;
+      if (nb < 7) return null;
+      base = { a: base.a, b: base.b }; ext = " · " + nb + " d";
+    }
+    var sb = 0; Object.keys(M).forEach(function (k) { if (k >= base.a && k <= base.b && !(ext && k >= r.a && k <= r.b)) Object.keys(M[k]).forEach(function (s) { sb += +M[k][s] || 0; }); });
+    var avg = sb / nb, rate = suma(M, r) / r.n;
     if (!(avg > 0)) return null; var x = rate / avg;
-    return { x: x, c: x >= 1.15 ? "#0F7B3F" : x <= 0.85 ? "#B42318" : "#2563EB", t: (x >= 1 ? "+" : "−") + Math.abs(Math.round((x - 1) * 100)) + "%" };
+    return { x: x, c: x >= 1.15 ? "#0F7B3F" : x <= 0.85 ? "#B42318" : "#2563EB", t: (x >= 1 ? "+" : "−") + Math.abs(Math.round((x - 1) * 100)) + "%" + ext };
   }
   function renderPanel() {
     var ay = Date.now() - 864e5, ayk = dayKey(ay), ayd = new Date(ay), mes = MESES[LAST].toLowerCase();
@@ -1114,7 +1122,7 @@ button.p8h:hover { color: #0E7490; }
     // esperando respuesta esta semana
     var ET = null; if (V.esp) { ET = 0; Object.keys(V.esp).forEach(function (s) { ET += +V.esp[s] || 0; }); }
     // ayer: leads, aprobados/contado que entraron al CRM, ventas de motos (del maestro)
-    var LT = null; if (V.leads) { LT = 0; Object.keys(V.leads).forEach(function (s) { LT += +V.leads[s].a || 0; }); }
+    var LT = null;
     var AM = V.aprob ? diaMasivo(V.aprob.filter(function (x) { return hrs(x.d) <= 24 * 8; })) : "";
     var AP = V.aprob && AM !== ayk ? V.aprob.filter(function (x) { return dayKey(ts(x.d)) === ayk; }).length : null;
     var VD = (A.ventas || []).some(function (x) { return x.length > 7; }), VA = null;
@@ -1130,7 +1138,7 @@ button.p8h:hover { color: #0E7490; }
       (Q ? (q0 ? "la más vieja " + dur(q0.h) : QM ? "fechas en revisión" : "al día") : "se conecta pronto") + "</span></button>";
     var hE = '<button type="button" class="p8s p8e" data-go="corte"><span>Esperando respuesta</span><b>' + (ET == null ? "—" : units(ET)) + "</b><span>" +
       (ET == null ? "se conecta pronto" : "esta semana · el cliente preguntó y nadie contestó") + "</span></button>";
-    var RP = rango(S.p8p), ML = porDia(V.ldd), MA = V.apc || V.aprob ? porDia(aprobLista()) : null, MV = porDia(V.vtd), TL = null, TA = null, TV = null, AR0 = false;
+    var RP = rango(S.p8p), ML = leadsM(), MA = V.apc || V.aprob ? porDia(aprobLista()) : null, MV = porDia(V.vtd), TL = null, TA = null, TV = null, AR0 = false;
     if (ML) { if (cubre(ML, RP)) { LT = suma(ML, RP); TL = tendencia(ML, RP); } else LT = null; }
     if (MA) { if (toca(RP, masivos(MA)) || !cubre(MA, RP)) { AP = null; AR0 = true; } else { AP = suma(MA, RP); TA = tendencia(MA, RP); } }
     if (MV) { if (cubre(MV, RP)) { VA = suma(MV, RP); TV = tendencia(MV, RP); } else VA = null; }

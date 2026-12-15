@@ -144,6 +144,11 @@ async function vivoCRM() {
         try { const q = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "doc_get", path: "torre/pfi", oidc: await oidc() } }) });
           const d = JSON.parse(await q.text()); if (d && d.ok !== false && d.exists && d.data && typeof d.data === "object") j.vivo.pfo = d.data; else console.log("Fotos corregidas: no (" + ((d && d.err) || "sin datos") + ")"); } catch (e) { console.log("Fotos corregidas: no (" + (e && e.message || e) + ")"); }
       }
+      try {   // v12 (Fer 15-dic): leads nuevos con el criterio de «Leer chats» (SNAP); lo del CRM manda, la copia en auto/lnd.json rellena días viejos
+        const f = JSON.parse(fs.readFileSync(path.join(__dirname, "lnd.json"), "utf8")), m = {}; delete f._nota;
+        Object.assign(m, f, j.vivo.lnd && typeof j.vivo.lnd === "object" ? j.vivo.lnd : {}); j.vivo.lnd = m;
+        console.log("Leads Leer chats: " + Object.keys(m).sort().slice(-4).map((d) => d + "=" + Object.values(m[d]).reduce((a, b) => a + (+b || 0), 0)).join(" ") + (j.vivo.lnd === m && !f ? "" : ""));
+      } catch (e) { console.log("Leads Leer chats: " + (e && e.message || e)); }
       resumenVivo(j.vivo); return j.vivo;
     }
     console.log("Clientes en vivo: " + ((j && j.err) || "sin datos"));
