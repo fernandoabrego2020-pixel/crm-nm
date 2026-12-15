@@ -455,6 +455,7 @@ button.p8h:hover { color: #0E7490; }
 .pfm.pfx .pfh{background:rgba(0,0,0,.12)}
 .pfm .pfq{display:block;margin-top:2px;color:#fff;background:#18202b;border-radius:6px;font:700 10px/1 system-ui,-apple-system,sans-serif;padding:3px 6px;text-transform:uppercase;font-style:normal}
 .pfm.pfx .pfq{background:#B42318}
+.apg>summary{list-style:none;cursor:pointer}.apg>summary::-webkit-details-marker{display:none}.apg[open]>summary{background:var(--soft,#f3f4f6)}.apg .sq{margin:0 12px}.apf{margin:6px 14px 10px;font-size:12px;color:#888}
 </style>
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json">
@@ -783,7 +784,18 @@ button.p8h:hover { color: #0E7490; }
     var ps = MA ? suma(MA, r, 1) : {}, tot = 0; Object.keys(ps).forEach(function (k) { tot += ps[k]; });
     var ks = Object.keys(ps).filter(function (k) { return ps[k] > 0; }).sort(function (a, b) { return ps[b] - ps[a]; });
     $("ap-hero").innerHTML = '<div class="big good">' + tot + "</div>" + '<div class="l2"><span>Aprobados nuevos · ' + esc(lab) + "</span><span>" + (r.a === r.b ? fechaCorta(r.a) : fechaCorta(r.a) + " – " + fechaCorta(r.b)) + "</span></div>";
-    $("ap-list").innerHTML = (ks.length ? rows(ks.map(function (k) { return { k: k, n: NAMES[k] || "Sin sucursal", v: ps[k], main: ps[k] }; })) : "") + (l.filter(function (x) { return x.n; }).map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") || (tot ? "" : none("Ninguno en ese periodo")));
+    // v17 (Fer 15-dic): sin lista suelta; cada agencia se abre y muestra el resumen del CRM de cada aprobado
+    var G = {}; l.forEach(function (x) { var k = ck(x.s) || "otra"; (G[k] = G[k] || []).push(x); });
+    var max = 0; ks.forEach(function (k) { if (ps[k] > max) max = ps[k]; });
+    $("ap-list").innerHTML = ks.length ? ks.map(function (k) {
+      var g = G[k] || [], falta = Math.max(0, Math.round(ps[k]) - g.length);
+      return '<details class="apg"><summary class="rk"><span class="nm">' + esc(NAMES[k] || "Sin sucursal") + "</span>" + bar(max ? ps[k] / max : 0, null) + '<span class="vl">' + Math.round(ps[k]) + "</span></summary>" +
+        g.map(function (x) {
+          var rs = String(x.rs || x.ai || "").trim(), sub = [cuando(x.d), x.m || x.f].filter(Boolean).join(" · ");
+          return '<details class="sq"><summary><span>' + esc(nom(x)) + "</span><small>" + esc(sub) + "</small></summary><p>" + esc(rs || "Sin resumen en el CRM") + "</p></details>";
+        }).join("") + (falta ? '<p class="apf">+' + falta + " de carga sin fecha</p>" : "") + "</details>";
+    }).join("") : none("Ninguno");
+    $("ap-list").onclick = null;
   }
 
   /* ---------- INVENTARIO y lo que se vende pero falta ---------- */
