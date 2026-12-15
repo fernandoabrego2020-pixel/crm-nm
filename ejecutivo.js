@@ -33,6 +33,16 @@
     const fonts = (bloque("fonts").match(/<font\b[\s\S]*?<\/font>|<font\b[^>]*\/>/g) || []).map((f) => /<b\/>|<b\s+val="(1|true)"\s*\/>/.test(f));
     const fills = (bloque("fills").match(/<fill\b[\s\S]*?<\/fill>|<fill\b[^>]*\/>/g) || []).map((f) => { if (!/patternType="solid"/.test(f)) return null; const c = /<fgColor\b[^>]*\brgb="([^"]+)"/.exec(f); return c ? c[1] : null; });
     const xfs = (bloque("cellXfs").match(/<xf\b[^>]*\/?>/g) || []).map((x) => { const nf = attr(x, "numFmtId") || "0"; return { fmt: fmts[nf] || BUILTIN[nf] || "General", b: fonts[+(attr(x, "fontId") || 0)] ? 1 : 0, fill: fills[+(attr(x, "fillId") || 0)] || null }; });
+    // v12 (Fer 15-dic): para ver el RepVentas igual que en Excel: color y tamaño de letra, cursiva, bordes, alineación y colores del tema
+    const tema = [];
+    try { const th = zip.file("xl/theme/theme1.xml") ? await zip.file("xl/theme/theme1.xml").async("string") : ""; const cs = /<a:clrScheme\b[\s\S]*?<\/a:clrScheme>/.exec(th);
+      if (cs) for (const n of ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"]) { const m = new RegExp(`<a:${n}>[\\s\\S]*?(?:srgbClr val="([0-9A-Fa-f]{6})"|lastClr="([0-9A-Fa-f]{6})")`).exec(cs[0]); tema.push(m ? (m[1] || m[2]).toUpperCase() : null); } } catch (e) { /* sin tema */ }
+    const tinte = (hex, t) => { if (!hex || !t) return hex; const c = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).map((v) => Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t)); return c.map((v) => ("0" + Math.max(0, Math.min(255, v)).toString(16)).slice(-2)).join("").toUpperCase(); };
+    const color = (tag) => { if (!tag) return null; const rgb = attr(tag, "rgb"); if (rgb) return rgb.slice(-6).toUpperCase(); const th = attr(tag, "theme"); if (th !== null && th !== undefined && th !== "") return tinte(tema[+th] || null, +(attr(tag, "tint") || 0)); return null; };
+    const fontsX = (bloque("fonts").match(/<font\b[\s\S]*?<\/font>|<font\b[^>]*\/>/g) || []).map((f) => ({ b: /<b\/>|<b\s+val="(1|true)"\s*\/>/.test(f) ? 1 : 0, i: /<i\/>|<i\s+val="(1|true)"\s*\/>/.test(f) ? 1 : 0, u: /<u\b(?![^>]*val="none")/.test(f) ? 1 : 0, sz: +((/<sz\b[^>]*val="([\d.]+)"/.exec(f) || [])[1] || 11), c: color((/<color\b[^>]*\/?>/.exec(f) || [])[0]) }));
+    const fillsX = (bloque("fills").match(/<fill\b[\s\S]*?<\/fill>|<fill\b[^>]*\/>/g) || []).map((f) => /patternType="solid"/.test(f) ? color((/<fgColor\b[^>]*\/?>/.exec(f) || [])[0]) : null);
+    const bordersX = (bloque("borders").match(/<border\b[\s\S]*?<\/border>|<border\b[^>]*\/>/g) || []).map((b) => ["top", "right", "bottom", "left"].map((sd) => { const m = new RegExp(`<${sd}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${sd}>)`).exec(b); if (!m || !/style="/.test(m[1])) return ""; const stl = attr(m[0], "style"); return (/medium|thick|double/.test(stl) ? "2" : "1") + (color((/<color\b[^>]*\/?>/.exec(m[2] || "") || [])[0]) || "000000"); }));
+    const xfx = (bloque("cellXfs").match(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g) || []).map((x) => { const fo = fontsX[+(attr(x, "fontId") || 0)] || {}, al = /<alignment\b[^>]*\/?>/.exec(x); return { f: fo, fill: fillsX[+(attr(x, "fillId") || 0)] || null, bd: bordersX[+(attr(x, "borderId") || 0)] || null, ah: al ? attr(al[0], "horizontal") || "" : "", av: al ? attr(al[0], "vertical") || "" : "", wr: al && /wrapText="(1|true)"/.test(al[0]) ? 1 : 0 }; });
     const cache = {};
     // renglones de una hoja: [ [ {v, f, s} ... ] ... ] con índice 0 = renglón 1
     async function hoja(nombre, maxR, maxC) {
@@ -59,7 +69,19 @@
       }
       return (cache[k] = out);
     }
-    return { hoja, xfs, hojas };
+    // v12: anchos de columna, celdas combinadas, altos y renglones/columnas ocultos de una hoja
+    async function forma(nombre) {
+      const p = hojas[nombre]; if (!p) return {};
+      const xml = await zip.file(p).async("string"), o = { w: {}, m: [], h: {}, hr: [], hc: [] };
+      const dw = /<sheetFormatPr\b[^>]*\bdefaultColWidth="([\d.]+)"/.exec(xml); if (dw) o.dw = +dw[1];
+      const dh = /<sheetFormatPr\b[^>]*\bdefaultRowHeight="([\d.]+)"/.exec(xml); if (dh) o.dh = +dh[1];
+      for (const m of xml.matchAll(/<col\b[^>]*\/?>/g)) { const a = +attr(m[0], "min"), b = +attr(m[0], "max"), w = +(attr(m[0], "width") || 0), hid = /hidden="(1|true)"/.test(m[0]); for (let c = a; c <= Math.min(b, a + 60); c++) { if (w) o.w[c - 1] = w; if (hid) o.hc.push(c - 1); } }
+      for (const m of xml.matchAll(/<mergeCell\b[^>]*ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)) o.m.push([+m[2] - 1, colNum(m[1]), +m[4] - 1, colNum(m[3])]);
+      for (const m of xml.matchAll(/<row\b[^>]*>/g)) { const r = +attr(m[0], "r") - 1, ht = attr(m[0], "ht"); if (/hidden="(1|true)"/.test(m[0])) o.hr.push(r); else if (ht && /customHeight="(1|true)"/.test(m[0])) o.h[r] = +ht; }
+      const fr = /<pane\b[^>]*state="frozen"[^>]*\/?>/.exec(xml); if (fr) { o.fy = +(attr(fr[0], "ySplit") || 0); o.fx = +(attr(fr[0], "xSplit") || 0); }
+      return o;
+    }
+    return { hoja, xfs, hojas, xfx, forma };
   }
 
   /* ---------------- reglas del tablero (mismas que el tablero original) ---------------- */
@@ -247,26 +269,31 @@
   /* v11 (Fer 15-dic): el Repventas de cada agencia como se ve en Excel (valor, formato, negrita, relleno), sin hojas de precios */
   async function hojasDe(JSZip, u8, maxR, maxC) {
     maxR = maxR || 500; maxC = maxC || 40;
-    const L = await abrir(JSZip, u8), sh = {};
+    const L = await abrir(JSZip, u8), sh = {}, ex = { _st: [] }, stK = {};
+    const estilo = (s) => { const x = L.xfx[s]; if (!x) return 0; const o = {}; const f = x.f || {};
+      if (f.i) o.i = 1; if (f.u) o.u = 1; if (f.sz && f.sz !== 11) o.sz = f.sz; if (f.c && f.c !== "000000") o.c = f.c; if (x.bd && x.bd.some(Boolean)) o.bd = x.bd; if (x.ah && x.ah !== "general") o.ah = x.ah; if (x.av) o.av = x.av; if (x.wr) o.wr = 1; if (x.fill) o.fl = x.fill;
+      const k = JSON.stringify(o); if (k === "{}") return 0; if (!stK[k]) { ex._st.push(o); stK[k] = ex._st.length; } return stK[k]; };
     for (const n of Object.keys(L.hojas)) {
       if (/precio/i.test(n)) continue;
       const rows = await L.hoja(n, maxR, maxC), out = [];
       for (let i = 0; i < Math.min(rows.length, maxR); i++) {
         const R = rows[i] || [], fila = [];
         for (let j = 0; j < Math.min(R.length, maxC); j++) {
-          const c = R[j]; if (!c || c.v === null || c.v === undefined || c.v === "") { fila.push(null); continue; }
+          const c = R[j]; if (!c) { fila.push(null); continue; }
+          const vacia = c.v === null || c.v === undefined || c.v === "", k = estilo(c.s);
+          if (vacia && !k) { fila.push(null); continue; }
           const x = L.xfs[c.s] || { fmt: "General", b: 0, fill: null };
-          let v = c.v; if (typeof v === "number" && esFecha(x.fmt)) v = serial2iso(v);
+          let v = vacia ? null : c.v; if (typeof v === "number" && esFecha(x.fmt)) v = serial2iso(v);
           if (typeof v === "number" && !isFinite(v)) v = null;
-          fila.push([v, x.fmt, x.b, x.fill]);
+          fila.push(k ? [v, x.fmt, x.b, x.fill, k] : [v, x.fmt, x.b, x.fill]);
         }
-        while (fila.length && fila[fila.length - 1] === null) fila.pop();
+        while (fila.length && (fila[fila.length - 1] === null || (fila[fila.length - 1][0] === null && !(ex._st[(fila[fila.length - 1][4] || 0) - 1] || {}).bd && !fila[fila.length - 1][3]))) fila.pop();
         out.push(fila);
       }
-      while (out.length && !out[out.length - 1].length) out.pop();
-      if (out.length) sh[n] = out;
+      while (out.length && !out[out.length - 1].some((c) => c && c[0] !== null)) out.pop();
+      if (out.length) { sh[n] = out; try { ex[n] = await L.forma(n); } catch (e) { /* sin forma */ } }
     }
-    return sh;
+    return { sh, ex };
   }
 
   /* ---------------- armar y cifrar ---------------- */

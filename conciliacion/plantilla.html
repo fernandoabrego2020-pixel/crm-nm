@@ -121,6 +121,8 @@ button.cs.open .lb::before { content: "▾"; }
 .grid th.corner { left: 0; z-index: 3; }
 .grid td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .grid td.b { font-weight: 700; }
+.grid.xl td { border-right-color: #e1e1e1; border-bottom-color: #e1e1e1; font-size: 14.7px; }
+.grid.xl td.rn { font-size: 11px; }
 .grid td.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* v2 (dic-2026): panel principal con mosaicos + una pestaña por tema. Sin precios. */
@@ -310,7 +312,7 @@ body.pnl #v-panel.view { max-width: none; padding: 0; margin: 0; height: 100%; m
 .sx { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
 .sx > section { border: 1px solid #E4E7EB; border-radius: 12px; padding: 10px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
 .sx header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 4px; } .sx header b { font-size: 15px; } .sx header span { font-weight: 700; color: #B42318; }
-.sq { background: #F7F8FA; border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; } .sq span { font-size: 13.5px; line-height: 1.3; color: #1F2933; } .sq small { font-size: 11px; color: #7B8794; }
+.sq { background: #F7F8FA; border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; } .sq span { font-size: 13.5px; line-height: 1.3; color: #1F2933; white-space: pre-wrap; overflow-wrap: anywhere; } .sq small { font-size: 11px; color: #7B8794; }
 .p8pp { display: flex; flex-wrap: wrap; gap: 6px; } .p8pp button { border: 1px solid #E4E7EB; background: #fff; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: calc(var(--u) * 1.35); cursor: pointer; color: #52606d; }
 .p8pp select { border: 1px solid #E4E7EB; background: #fff; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: calc(var(--u) * 1.4); color: #1F2933; cursor: pointer; }
 #v-inv.on { max-width: 1200px; }
@@ -707,22 +709,27 @@ button.p8h:hover { color: #0E7490; }
     return rows(ks.map(function (k) { return { k: k, n: NAMES[k] || "Sin sucursal", v: n[k], main: n[k], on: sel === k }; }));
   }
   /* v11 (Fer 15-dic): quejas y esperando = un cuadro por sucursal; adentro, un cuadrito por cliente: qué (texto) y, chiquito, cuándo */
+  /* v12 (Fer 15-dic): cada cuadrito = último mensaje del cliente tal cual, y chiquito: fecha y teléfono */
+  function telF(t) { var d = String(t || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? d.slice(0, 3) + " " + d.slice(3, 6) + " " + d.slice(6) : String(t || ""); }
+  function horaMx(iso) { var t = ts(iso); if (!isFinite(t) || !/T\d/.test(String(iso))) return ""; var d = new Date(t - 6 * 36e5); return d.getUTCHours() + ":" + ("0" + d.getUTCMinutes()).slice(-2); }
   function cajas(l, cuandoDe, vacio) {
     var G = {}; l.forEach(function (x) { var k = ck(x.s) || "otra"; (G[k] = G[k] || []).push(x); });
     var ks = Object.keys(G).sort(function (a, b) { return G[b].length - G[a].length; });
     if (!ks.length) return none(vacio);
     return '<div class="sx">' + ks.map(function (k) {
       return '<section><header><b>' + esc(NAMES[k] || "Sin sucursal") + "</b><span>" + G[k].length + "</span></header>" +
-        G[k].map(function (x) { var t = primera(x.x) || x.n || x.t || "Sin texto";
-          return '<div class="sq" title="' + esc(String(x.x || "").slice(0, 600)) + '"><span>' + esc(t.length > 90 ? t.slice(0, 88) + "…" : t) + "</span><small>" + esc([x.n, cuandoDe(x)].filter(Boolean).join(" · ")) + "</small></div>"; }).join("") + "</section>";
+        G[k].map(function (x) { var t = String(x.m || x.x || "").trim() || "Sin mensaje";
+          return '<div class="sq"><span>' + esc(t) + "</span><small>" + esc([cuandoDe(x), telF(x.t)].filter(Boolean).join(" · ")) + "</small></div>"; }).join("") + "</section>";
     }).join("") + "</div>";
   }
+  // fecha del último mensaje del cliente (md); sin ella, la del CRM solo si no es de un día de carga masiva
+  function cuandoMsg(M) { return function (x) { var f = x.md || x.d, t = ts(f); if (!isFinite(t)) return ""; if (!x.md && M && dayKey(t) === M) return ""; return fechaCorta(new Date(t - 6 * 36e5).toISOString()) + (horaMx(f) ? " " + horaMx(f) : ""); }; }
   function renderQuejas() {
     $("qj-seg").hidden = true;
     if (!V.quejas) { $("qj-hero").hidden = true; $("qj-list").innerHTML = soon(); return; }
     var all = quejas().sort(function (a, b) { return (ts(a.d) || 0) - (ts(b.d) || 0); }), QM = diaMasivo(all);
     $("qj-hero").innerHTML = '<div class="big ' + (all.length ? "bad" : "good") + '">' + all.length + '</div><div class="l2"><span>Sin atender</span></div>';
-    $("qj-list").innerHTML = cajas(all, function (q) { var t = ts(q.d); return !isFinite(t) ? "" : QM && dayKey(t) === QM ? "fecha en revisión" : fechaCorta(q.d) + " · " + dur(q.h); }, "Ninguna");
+    $("qj-list").innerHTML = cajas(all, cuandoMsg(QM), "Ninguna");
     $("qj-list").onclick = null;
   }
 
@@ -737,7 +744,7 @@ button.p8h:hover { color: #0E7490; }
     var f = l.slice().sort(function (a, b) { return (ts(a.d) || 0) - (ts(b.d) || 0); });
     $("ct-list").hidden = false;
     var EM = diaMasivo(f);
-    $("ct-list").innerHTML = f.length ? cajas(f, function (x) { var t = ts(x.d); return !isFinite(t) ? "" : EM && dayKey(t) === EM ? "fecha en revisión" : fechaCorta(x.d) + " · " + dur(hrs(x.d)); }, "Nadie esperando")
+    $("ct-list").innerHTML = f.length ? cajas(f, cuandoMsg(EM), "Nadie esperando")
       : (E ? '<div class="sx">' + Object.keys(E).filter(function (k) { return +E[k] > 0; }).sort(function (a, b) { return E[b] - E[a]; }).map(function (k) { return "<section><header><b>" + esc(NAMES[ck(k)] || k) + "</b><span>" + E[k] + "</span></header></section>"; }).join("") + "</div>" : none("Nadie esperando"));
   }
 
@@ -970,7 +977,11 @@ button.p8h:hover { color: #0E7490; }
   function nfmt(v, d) { return v.toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function cellText(v, fmt) {
     if (typeof v === "string") {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { var p = v.split("-"); return /mmm/.test(fmt) ? (+p[2]) + "-" + MES3[+p[1] - 1] + "-" + p[0].slice(2) : p[2] + "/" + p[1] + "/" + p[0]; }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { var p = v.split("-");   // v12: la fecha con el mismo formato que trae el Excel
+        var f0 = String(fmt || "").replace(/\[[^\]]*\]/g, "").replace(/"([^"]*)"/g, "$1").replace(/\\(.)/g, "$1").replace(/;.*$/, "");
+        if (/[dmy]/i.test(f0)) { var MM = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+          return f0.replace(/yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d/gi, function (t) { t = t.toLowerCase(); return t === "yyyy" ? p[0] : t === "yy" ? p[0].slice(2) : t === "mmmm" ? MM[+p[1] - 1] : t === "mmm" ? MES3[+p[1] - 1] : t === "mm" ? p[1] : t === "m" ? String(+p[1]) : t === "dd" ? p[2] : t === "d" ? String(+p[2]) : t; }).replace(/h+|s+|AM\/PM/gi, "").replace(/[\s:]+$/, ""); }
+        return p[2] + "/" + p[1] + "/" + p[0]; }
       return v;
     }
     if (typeof v !== "number") return String(v);
@@ -1009,19 +1020,60 @@ button.p8h:hover { color: #0E7490; }
     }
     return h + "</tbody></table>";
   }
-  function HS() { var r = S.src && A.rv && A.rv[S.src]; return r ? r.sh : SH; }   // v11: maestro o el RepVentas de una agencia
+  function HS() { var r = S.src && A.rv && A.rv[S.src]; return r ? r.sh : SH; }
+  /* v12 (Fer 15-dic): el RepVentas se ve igual que el archivo de Juntar archivos (anchos, combinadas, colores, bordes, letra) */
+  function HX() { var r = S.src && A.rv && A.rv[S.src]; return r && r.ex ? r.ex : null; }
+  function gridExcel(name, X) {
+    var rows = HS()[name] || [], F = X[name] || {}, ST = X._st || [], n = 1, i, j;
+    rows.forEach(function (r) { if (r.length > n) n = r.length; });
+    (F.m || []).forEach(function (m) { if (m[3] + 1 > n) n = m[3] + 1; });
+    var hc = {}, hr = {}, sk = {}, top = {};
+    (F.hc || []).forEach(function (c) { hc[c] = 1; }); (F.hr || []).forEach(function (r) { hr[r] = 1; });
+    (F.m || []).forEach(function (m) { top[m[0] + "," + m[1]] = m; for (var a = m[0]; a <= m[2]; a++) for (var b = m[1]; b <= m[3]; b++) if (a !== m[0] || b !== m[1]) sk[a + "," + b] = 1; });
+    var px = function (w) { return Math.round((w || F.dw || 8.43) * 7 + 5); };
+    var h = '<table class="grid xl"><colgroup><col style="width:40px">';
+    for (j = 0; j < n; j++) if (!hc[j]) h += '<col style="width:' + px(F.w && F.w[j]) + 'px">';
+    h += '</colgroup><thead><tr><th class="corner"></th>';
+    for (j = 0; j < n; j++) if (!hc[j]) h += "<th>" + colLetter(j) + "</th>";
+    h += "</tr></thead><tbody>";
+    var bd = function (x) { return x ? (+x[0] > 1 ? "2px" : "1px") + " solid #" + x.slice(1) : ""; };
+    for (i = 0; i < rows.length; i++) {
+      if (hr[i]) continue;
+      var ht = F.h && F.h[i] ? Math.round(F.h[i] * 4 / 3) : 0;
+      h += '<tr data-r="' + i + '"' + (ht ? ' style="height:' + ht + 'px"' : "") + '><td class="rn">' + (i + 1) + "</td>";
+      for (j = 0; j < n; j++) {
+        if (hc[j] || sk[i + "," + j]) continue;
+        var c = rows[i][j], m = top[i + "," + j], at = "";
+        if (m) { var cs = 0, rs = 0, b; for (b = m[1]; b <= m[3]; b++) if (!hc[b]) cs++; for (b = m[0]; b <= m[2]; b++) if (!hr[b]) rs++; if (cs > 1) at += ' colspan="' + cs + '"'; if (rs > 1) at += ' rowspan="' + rs + '"'; }
+        if (!c) { h += '<td data-c="' + j + '"' + at + "></td>"; continue; }
+        var o = ST[(c[4] || 0) - 1] || {}, css = [], isN = typeof c[0] === "number", fl = o.fl || (c[3] ? c[3].slice(-6) : "");
+        if (fl) css.push("background:#" + fl);
+        if (o.c) css.push("color:#" + o.c); else if (fl && DARK["FF" + fl]) css.push("color:#fff");
+        if (o.sz) css.push("font-size:" + (Math.round(o.sz * 40 / 3) / 10) + "px");
+        if (o.i) css.push("font-style:italic"); if (o.u) css.push("text-decoration:underline");
+        if (o.ah) css.push("text-align:" + (o.ah === "centerContinuous" ? "center" : o.ah === "fill" || o.ah === "justify" || o.ah === "distributed" ? "left" : o.ah));
+        if (o.av) css.push("vertical-align:" + (o.av === "center" ? "middle" : o.av));
+        if (o.wr) css.push("white-space:normal;line-height:1.25");
+        if (o.bd) ["top", "right", "bottom", "left"].forEach(function (sd, q) { if (o.bd[q]) css.push("border-" + sd + ":" + bd(o.bd[q])); });
+        var t = c[0] === null || c[0] === undefined ? "" : cellText(c[0], c[1]);
+        h += '<td data-c="' + j + '" class="' + (isN ? "n " : "") + (c[2] ? "b" : "") + '"' + at + (css.length ? ' style="' + css.join(";") + '"' : "") + ">" + esc(t) + "</td>";
+      }
+      h += "</tr>";
+    }
+    return h + "</tbody></table>";
+  }   // v11: maestro o el RepVentas de una agencia
   function renderHojas() {
     var names = Object.keys(HS());
     $("sel-sheet").innerHTML = names.map(function (n) { return opt(n, n); }).join("");
     if (!S.sheet || names.indexOf(S.sheet) < 0) S.sheet = names[0];
     $("sel-sheet").value = S.sheet;
-    var g = $("hj-grid"); g.innerHTML = buildGrid(S.sheet); g.scrollTop = 0; g.scrollLeft = 0;
+    var X = HX(), g = $("hj-grid"); g.innerHTML = X ? gridExcel(S.sheet, X) : buildGrid(S.sheet); g.scrollTop = 0; g.scrollLeft = 0;
     $("hj-ref").textContent = "A1"; $("hj-val").textContent = "";
     g.onclick = function (e) {
       var td = e.target.closest("td"); if (!td || td.classList.contains("rn")) return;
       var old = g.querySelector(".sel"); if (old) old.classList.remove("sel"); td.classList.add("sel");
-      var r = +td.parentNode.dataset.r, c = +td.dataset.c, cell = HS()[S.sheet][r][c];
-      $("hj-ref").textContent = colLetter(c) + (r + 1); $("hj-val").textContent = cell ? String(cell[0]) : "";
+      var r = +td.parentNode.dataset.r, c = +td.dataset.c, cell = (HS()[S.sheet][r] || [])[c];
+      $("hj-ref").textContent = colLetter(c) + (r + 1); $("hj-val").textContent = cell && cell[0] != null ? String(cell[0]) : "";
     };
   }
 
@@ -1150,7 +1202,7 @@ button.p8h:hover { color: #0E7490; }
     var E = archEstado(), EA = {}; if (E) E.l.forEach(function (x) { EA[CK[x.k]] = x; });
 
     var hQ = '<button type="button" class="p8s p8q" data-go="quejas"><span>Quejas sin atender</span><b>' + (Q ? units(Q.length) : "—") + "</b><span>" +
-      (Q ? (q0 ? "la más vieja " + dur(q0.h) : QM ? "fechas en revisión" : "al día") : "se conecta pronto") + "</span></button>";
+      (Q ? (q0 ? "la más vieja " + dur(q0.h) : QM ? "por sucursal" : "al día") : "se conecta pronto") + "</span></button>";
     var hE = '<button type="button" class="p8s p8e" data-go="corte"><span>Esperando respuesta</span><b>' + (ET == null ? "—" : units(ET)) + "</b><span>" +
       (ET == null ? "se conecta pronto" : "esta semana · el cliente preguntó y nadie contestó") + "</span></button>";
     var RP = rango(S.p8p), ML = leadsM(), MA = V.apc || V.aprob ? aprobM() : null, MV = porDia(V.vtd), TL = null, TA = null, TV = null, AR0 = false;

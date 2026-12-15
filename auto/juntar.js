@@ -83,9 +83,11 @@ async function ejecutivo(maestro, extra) {
     for (const [k, s] of rvDe) {
       try {
         const r = await bajar(s); if (!r) continue;
-        let sh = await E.hojasDe(JSZip, r.u8, 500, 40), tam = JSON.stringify(sh).length;
-        if (tam > 2500000) { sh = await E.hojasDe(JSZip, r.u8, 220, 30); tam = JSON.stringify(sh).length; }
-        g.app.rv[k] = { n: r.nombre, sh }; console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas · " + Math.round(tam / 1024) + " KB");
+        // v12 (Fer 15-dic): todo el archivo, con su forma (anchos, combinadas, colores, bordes), para verse igual que en Juntar archivos / Excel
+        let x = await E.hojasDe(JSZip, r.u8, 4000, 40), tam = JSON.stringify(x).length;
+        if (tam > 3500000) { x = await E.hojasDe(JSZip, r.u8, 1500, 30); tam = JSON.stringify(x).length; }
+        const sh = x.sh, filas = Object.keys(sh).map((n) => sh[n].length).join("/");
+        g.app.rv[k] = { n: r.nombre, sh, ex: x.ex }; console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas (renglones " + filas + ") · " + Math.round(tam / 1024) + " KB");
       } catch (e) { console.log("RepVentas " + k + ": " + (e && e.message || e)); }
     }
   }
