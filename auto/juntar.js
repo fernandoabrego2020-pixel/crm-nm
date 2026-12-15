@@ -77,6 +77,18 @@ async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
   if (extra) Object.assign(g.app, extra);
   const xln = extra && extra.xln; delete g.app.xln;
+  const rvDe = extra && extra.rvDe; delete g.app.rvDe;
+  if (rvDe) {   // v11 (Fer 15-dic): RepVentas de cada agencia para verlo como en Excel dentro del Ejecutivo
+    g.app.rv = {};
+    for (const [k, s] of rvDe) {
+      try {
+        const r = await bajar(s); if (!r) continue;
+        let sh = await E.hojasDe(JSZip, r.u8, 500, 40), tam = JSON.stringify(sh).length;
+        if (tam > 2500000) { sh = await E.hojasDe(JSZip, r.u8, 220, 30); tam = JSON.stringify(sh).length; }
+        g.app.rv[k] = { n: r.nombre, sh }; console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas · " + Math.round(tam / 1024) + " KB");
+      } catch (e) { console.log("RepVentas " + k + ": " + (e && e.message || e)); }
+    }
+  }
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
@@ -126,7 +138,14 @@ async function vivoCRM() {
   try {
     const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "ejec_vivo", oidc: await oidc() } }) });
     const j = JSON.parse(await r.text());
-    if (j && j.ok && j.vivo && typeof j.vivo === "object") { if (!j.vivo.at) j.vivo.at = new Date().toISOString(); resumenVivo(j.vivo); return j.vivo; }
+    if (j && j.ok && j.vivo && typeof j.vivo === "object") {
+      if (!j.vivo.at) j.vivo.at = new Date().toISOString();
+      if (!j.vivo.pfo) {   // v11: fotos corregidas de Info (doc torre/pfi), para que el inventario del Ejecutivo salga igual
+        try { const q = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "doc_get", path: "torre/pfi", oidc: await oidc() } }) });
+          const d = JSON.parse(await q.text()); if (d && d.ok !== false && d.exists && d.data && typeof d.data === "object") j.vivo.pfo = d.data; else console.log("Fotos corregidas: no (" + ((d && d.err) || "sin datos") + ")"); } catch (e) { console.log("Fotos corregidas: no (" + (e && e.message || e) + ")"); }
+      }
+      resumenVivo(j.vivo); return j.vivo;
+    }
     console.log("Clientes en vivo: " + ((j && j.err) || "sin datos"));
   } catch (e) { console.log("Clientes en vivo: " + (e && e.message || e)); }
   return null;
@@ -158,7 +177,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
     if (!vivo) return;
     // v464: aunque no haya Repventas nuevos, el panel de Sergio se refresca con lo en vivo del CRM
     const m0 = await bajar("maestro"); if (!m0) throw new Error("no se pudo bajar el maestro");
-    const ej0 = await ejecutivo(m0.u8, { vivo, arch: archDe(fm, SUCS, fe, usaInc), xln: m0.nombre }); console.log("Ejecutivo (clientes en vivo): " + ej0);
+    const ej0 = await ejecutivo(m0.u8, { vivo, arch: archDe(fm, SUCS, fe, usaInc), xln: m0.nombre, rvDe: SUCS.filter(fe).map((k) => [k, usaInc(k) ? k + "_inc" : k]) }); console.log("Ejecutivo (clientes en vivo): " + ej0);
     if (ej0 !== "al día") process.exitCode = 1;
     return;
   }
@@ -180,7 +199,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   }
   const g = await subir("maestro", nombre, r.u8, "maestro");
   console.log("Maestro guardado: " + g.nombre + " " + g.fecha);
-  const extra = { arch: archDe(g.fecha || nombre, SUCS, fe, usaInc), xln: g.nombre || nombre }; if (vivo) extra.vivo = vivo;
+  const extra = { arch: archDe(g.fecha || nombre, SUCS, fe, usaInc), xln: g.nombre || nombre, rvDe: SUCS.filter(fe).map((k) => [k, usaInc(k) ? k + "_inc" : k]) }; if (vivo) extra.vivo = vivo;
   const ej = await ejecutivo(r.u8, extra); console.log("Ejecutivo: " + ej);
   if (ej !== "al día") process.exitCode = 1;   // GitHub avisa por correo cuando falla
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });

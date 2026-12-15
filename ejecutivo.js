@@ -244,6 +244,31 @@
     return { app: { last, pl, avance, precios, ventas, pagos, tend }, sheets, mesAbierto: M, abiertos };
   }
 
+  /* v11 (Fer 15-dic): el Repventas de cada agencia como se ve en Excel (valor, formato, negrita, relleno), sin hojas de precios */
+  async function hojasDe(JSZip, u8, maxR, maxC) {
+    maxR = maxR || 500; maxC = maxC || 40;
+    const L = await abrir(JSZip, u8), sh = {};
+    for (const n of Object.keys(L.hojas)) {
+      if (/precio/i.test(n)) continue;
+      const rows = await L.hoja(n, maxR, maxC), out = [];
+      for (let i = 0; i < Math.min(rows.length, maxR); i++) {
+        const R = rows[i] || [], fila = [];
+        for (let j = 0; j < Math.min(R.length, maxC); j++) {
+          const c = R[j]; if (!c || c.v === null || c.v === undefined || c.v === "") { fila.push(null); continue; }
+          const x = L.xfs[c.s] || { fmt: "General", b: 0, fill: null };
+          let v = c.v; if (typeof v === "number" && esFecha(x.fmt)) v = serial2iso(v);
+          if (typeof v === "number" && !isFinite(v)) v = null;
+          fila.push([v, x.fmt, x.b, x.fill]);
+        }
+        while (fila.length && fila[fila.length - 1] === null) fila.pop();
+        out.push(fila);
+      }
+      while (out.length && !out[out.length - 1].length) out.pop();
+      if (out.length) sh[n] = out;
+    }
+    return sh;
+  }
+
   /* ---------------- armar y cifrar ---------------- */
   const json = (o) => JSON.stringify(o).replace(/<\//g, "<\\/");
   // v464: el Ejecutivo ya no lleva precios (lo ve Sergio): ni la lista ni la hoja «PRECIOS (3)»
@@ -270,6 +295,6 @@
       rows: a.mes.map((x) => ({ n: x.n, rm: R(x.rm), ant: R(x.ant), p: R(x.p), teo: R(x.teo), r: R(x.r), uant: R(x.uant), up: R(x.up), uteo: Math.round((Number(x.uteo) || 0) * 10) / 10, ur: R(x.ur) })) };
   }
 
-  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking };
+  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking, hojasDe };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.EJEC = api;
 })(typeof window !== "undefined" ? window : globalThis);
