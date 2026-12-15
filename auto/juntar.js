@@ -92,7 +92,8 @@ async function ejecutivo(maestro, extra) {
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, xu8)), out = new Uint8Array(28 + ct.length);
       out.set(salt, 0); out.set(iv, 16); out.set(ct, 28);
       const r = await subir("ejecxl", xln, out, "ejecxl");
-      if (r && r.ok !== false) { g.app.xl = { n: xln }; console.log("Maestro para descargar: " + xln + " (" + Math.round(out.length / 1024) + " KB)"); }
+      if (r && r.ok !== false) { g.app.xl = { n: xln }; console.log("Maestro para descargar: " + xln + " (" + Math.round(out.length / 1024) + " KB)");
+        try { const q = await api0("ejec_bajar", { f: "xl", i: 0 }); console.log("Maestro para descargar, el CRM lo sirve: " + (q && q.ok && q.n ? q.n + " partes" : "no (" + ((q && q.err) || "sin respuesta") + ")")); } catch (e) { console.log("Maestro para descargar, el CRM lo sirve: no (" + (e && e.message || e) + ")"); } }
       else console.log("Maestro para descargar: el CRM no lo guardó (" + ((r && r.err) || "sin respuesta") + ")");
     } catch (e) { console.log("Maestro para descargar: " + (e && e.message || e)); }
   }
@@ -111,6 +112,7 @@ function resumenVivo(v) {
     ["aprob", "quejas"].forEach((k) => { if (Array.isArray(v[k])) console.log("Vivo " + k + ": " + v[k].length + " · campos " + campos(v[k]).join(",") + " · por día " + hist(v[k])); });
     if (Array.isArray(v.aprob)) { const f = {}; v.aprob.forEach((x) => { const k = (x && x.f) || "(vacío)"; f[k] = (f[k] || 0) + 1; }); console.log("Vivo aprob por f: " + JSON.stringify(f)); }
     if (v.leads) console.log("Vivo leads: " + JSON.stringify(v.leads));
+    if (v.esp) console.log("Vivo esp: " + JSON.stringify(v.esp));
   } catch (e) { console.log("Resumen vivo: " + (e && e.message || e)); }
 }
 // v464: lo «en vivo» para el panel de Sergio sale de una sola op del CRM (ejec_vivo, con el mismo OIDC). Si aún no existe, el Ejecutivo sale sin eso y el panel dice «Se conecta pronto».
