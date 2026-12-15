@@ -75,6 +75,9 @@ async function maestroSinPrecios(u8) {
 }
 async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro, undefined, { vtd: extra && extra.vivo && extra.vivo.vtd });
+  try { const x = (extra && extra.vivo && extra.vivo.vtd) || {}; const m = {}; Object.keys(x).filter((d) => d >= "2026-12-01").sort().forEach((d) => { m[d] = x[d]; }); console.log("Revisión SICAR motos por día y agencia: " + JSON.stringify(m)); } catch (e) {}
+  try { const m = {}; for (const v of g.app.ventas || []) { if (v[2] !== 11 || v[3] !== 0 || !(v[5] > 0)) continue; const d = "12-" + String(v[7]).padStart(2, "0"); (m[d] = m[d] || {})[v[0]] = (m[d][v[0]] || 0) + 1; } console.log("Revisión RepVentas motos por día y agencia: " + JSON.stringify(Object.keys(m).sort().reduce((o, k) => (o[k] = m[k], o), {}))); } catch (e) {}
+  try { const l = extra && extra.vivo && extra.vivo.lnd; console.log("Revisión lnd del CRM: " + (l && typeof l === "object" ? Object.keys(l).length + " días, último " + Object.keys(l).sort().pop() : String(l))); } catch (e) {}
   if (g.sinFolio && g.sinFolio.length) console.log("Motos sin folio y sin venta en SICAR (no cuentan): " + g.sinFolio.join(", "));
   if (extra) Object.assign(g.app, extra);
   try {   // v15 (Fer 15-dic): revisión de Valle, solo conteos, días y modelos (sin importes)
