@@ -112,6 +112,12 @@ function resumenVivo(v) {
     ["aprob", "quejas"].forEach((k) => { if (Array.isArray(v[k])) console.log("Vivo " + k + ": " + v[k].length + " · campos " + campos(v[k]).join(",") + " · por día " + hist(v[k])); });
     if (Array.isArray(v.aprob)) { const f = {}; v.aprob.forEach((x) => { const k = (x && x.f) || "(vacío)"; f[k] = (f[k] || 0) + 1; }); console.log("Vivo aprob por f: " + JSON.stringify(f)); }
     if (v.leads) console.log("Vivo leads: " + JSON.stringify(v.leads));
+    ["apc", "ldd", "vtd"].forEach((k) => { const x = v[k]; if (!x) return; if (Array.isArray(x)) console.log("Vivo " + k + " (lista " + x.length + ") por día " + hist(x)); else { const m = {}; Object.keys(x).sort().slice(-40).forEach((d) => { m[d] = Object.values(x[d] || {}).reduce((a, b) => a + (+b || 0), 0); }); console.log("Vivo " + k + " por día " + JSON.stringify(m)); } });
+    if (Array.isArray(v.espl)) console.log("Vivo espl: " + v.espl.length + " · campos " + campos(v.espl).join(",") + " · por día " + hist(v.espl));
+    else if (v.espl) console.log("Vivo espl (objeto): " + Object.keys(v.espl).join(","));
+    if (Array.isArray(v.cat)) console.log("Vivo cat MH50: " + JSON.stringify(v.cat.filter((m) => /mh ?50/i.test(m && m.n)).map((m) => ({ n: m.n, c: m.c, t: m.t, i: String(m.i || "").slice(0, 60) }))));
+    if (v.inv) Object.keys(v.inv).forEach((s) => { const l = (v.inv[s] || []).filter((r) => /mh ?50/i.test(JSON.stringify(r))); if (l.length) console.log("Vivo inv " + s + " MH50: " + JSON.stringify(l)); });
+    if (v.pfo) console.log("Vivo pfo: " + Object.keys(v.pfo).length + " fotos corregidas");
     if (v.esp) console.log("Vivo esp: " + JSON.stringify(v.esp));
   } catch (e) { console.log("Resumen vivo: " + (e && e.message || e)); }
 }

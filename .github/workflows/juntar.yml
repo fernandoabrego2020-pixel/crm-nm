@@ -5,6 +5,7 @@ on:
     - cron: "9 0-3 * * *"     # 18:09 a 21:09
     - cron: "51 0 * * *"      # 18:51: corte de SICAR de las 6:40
     - cron: "12 1 * * *"      # 19:12: corte de SICAR de las 7:00
+    - cron: "55 17 * * *"     # 11:55: Ejecutivo del día (Fer 15-dic)
   workflow_dispatch:
     inputs:
       forzar:
