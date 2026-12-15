@@ -110,6 +110,16 @@ async function arreglarLibro(u8, prueba, etiqueta) {
   return new Uint8Array(await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
 }
 if (require.main !== module) module.exports = { arreglarLibro };
+else if (process.env.ARREGLO === "asis") (async () => {   // revisar si quedó la asistencia de hoy de Fer (solo nombres, horas y tipo)
+  for (const p of [{ dias: 1 }, { dias: 1, k: "fer" }]) {
+    let r; try { r = await api("asis_get", p); } catch (e) { console.log("asis_get " + JSON.stringify(p) + ": " + (e && e.message || e)); continue; }
+    const brief = (o, d) => Array.isArray(o) ? "[" + o.length + "]" + (o[0] !== undefined && d < 2 ? " ej: " + brief(o[0], d + 1) : "") : o && typeof o === "object" ? "{" + Object.keys(o).slice(0, 25).map((k) => k + (d < 2 ? ":" + brief(o[k], d + 1) : "")).join(",") + "}" : typeof o;
+    console.log("asis_get " + JSON.stringify(p) + " forma: " + brief(r, 0).slice(0, 1500));
+    const all = JSON.stringify(r || {}); const re = /"(?:n|nom|nombre|u|user|usuario|quien)":"(fer[^"]*)"/gi; let m, c = 0;
+    while ((m = re.exec(all)) && c < 10) { const seg = all.slice(Math.max(0, m.index - 150), m.index + 200).replace(/"img":"[^"]{0,99999}"/g, '"img":"…"'); console.log("  Fer: " + seg.replace(/\d{10}/g, "##########").replace(/"(la|lo)":-?[\d.]+/g, '"$1":#')); c++; }
+    console.log("  coincidencias Fer: " + c);
+  }
+})().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
 else (async () => {
   console.log("Arreglo Valle 5-dic · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
   const info = (await api("trep_info", { sucs: ["maestro", "valle", "valle_inc"] })).info || {};

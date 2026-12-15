@@ -182,6 +182,20 @@ async function vivoCRM() {
         Object.assign(m, f, j.vivo.lnd && typeof j.vivo.lnd === "object" ? j.vivo.lnd : {}); j.vivo.lnd = m;
         console.log("Leads Leer chats: " + Object.keys(m).sort().slice(-4).map((d) => d + "=" + Object.values(m[d]).reduce((a, b) => a + (+b || 0), 0)).join(" ") + (j.vivo.lnd === m && !f ? "" : ""));
       } catch (e) { console.log("Leads Leer chats: " + (e && e.message || e)); }
+      try {   // v13 (Fer 15-dic): las quejas llevan el título y resumen que ya tiene el botón Quejas del CRM (hoja de quejas), por teléfono
+        const q = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "quejas_get", n: 300, oidc: await oidc() } }) });
+        const d = JSON.parse(await q.text());
+        if (d && d.ok && Array.isArray(d.rows)) {
+          const H = (d.head || []).map((h) => String(h || "").trim()), ci = (re) => H.findIndex((h) => re.test(h));
+          const cT = ci(/t[ií]tulo/i), cX = ci(/resumen|queja|motivo|mensaje|descrip|detalle|comentario/i), cC = ci(/cliente|nombre|tel/i), byTel = {};
+          d.rows.forEach((r) => {
+            const cel = cC >= 0 ? String(r[cC] || "") : r.map(String).join(" "), t = ((cel.match(/\d[\d\s\-]{8,}\d/) || [""])[0]).replace(/\D/g, "").slice(-10);
+            if (t.length === 10) byTel[t] = { ti: cT >= 0 ? String(r[cT] || "").trim() : "", rs: cX >= 0 ? String(r[cX] || "").trim() : "" };   // la última fila (más nueva) gana
+          });
+          let n = 0; (j.vivo.quejas || []).forEach((x) => { const k = String(x.t || "").replace(/\D/g, "").slice(-10), m = byTel[k]; if (m) { if (m.ti) { x.ti = m.ti; n++; } if (m.rs) x.rs = m.rs; } });
+          console.log("Quejas con título del CRM: " + n + " de " + (j.vivo.quejas || []).length + " (hoja: " + d.rows.length + " filas, título " + (cT >= 0 ? "sí" : "no") + ")");
+        } else console.log("Quejas del CRM: " + ((d && (d.err || d.error)) || "sin datos"));
+      } catch (e) { console.log("Quejas del CRM: " + (e && e.message || e)); }
       if (Array.isArray(j.vivo.apc) && j.vivo.apc[0]) console.log("Vivo apc campos: " + Object.keys(j.vivo.apc[0]).join(","));
       resumenVivo(j.vivo); return j.vivo;
     }
