@@ -1244,17 +1244,15 @@ button.p8h:hover { color: #0E7490; }
           (rv ? '<button type="button" class="p8o" data-go="hojas:' + fk + '">Abrir</button>' : '<button type="button" class="p8o" disabled>—</button>') + "</div>"; }).join("") +
       '<div><span><b>Maestro</b><br><span>' + esc(fechaCorta(AR && AR.maestro || AV.fecha)) + '</span></span><button type="button" class="p8o" data-go="hojas">Abrir</button></div></div></section>';
 
-    // v12 (Fer 15-dic): agencias que venden motos sin usar «Tramitar venta» (RepVentas contra los trámites del CRM, últimos 30 días)
+    // v12 (Fer 15-dic): ventas de hoy y ayer que no se tramitaron con el botón «Tramitar venta» (motos del RepVentas contra trámites del CRM)
     var hS = "";
     if (A.vsd && V.vtd && !Array.isArray(V.vtd)) {
-      var hoyK = dayKey(Date.now()), dsd = dayKey(Date.now() - 30 * 864e5), SV = {}, HV = {};
-      Object.keys(A.vsd).forEach(function (d) { if (d < dsd) return; Object.keys(A.vsd[d]).forEach(function (k) { var x = SV[k] = SV[k] || { r: 0, t: 0 }; x.r += A.vsd[d][k]; if (d === hoyK) (HV[k] = HV[k] || { r: 0, t: 0 }).r += A.vsd[d][k]; }); });
-      Object.keys(V.vtd).forEach(function (d) { if (d < dsd) return; Object.keys(V.vtd[d] || {}).forEach(function (k) { var x = SV[k] = SV[k] || { r: 0, t: 0 }; x.t += +V.vtd[d][k] || 0; if (d === hoyK) (HV[k] = HV[k] || { r: 0, t: 0 }).t += +V.vtd[d][k] || 0; }); });
-      var sin = Object.keys(SV).filter(function (k) { return SV[k].r > SV[k].t; }).sort(function (a, b) { return (SV[b].r - SV[b].t) - (SV[a].r - SV[a].t); });
-      var hoyS = Object.keys(HV).filter(function (k) { return HV[k].r > HV[k].t; });
-      hS = '<section class="p8b p8st"><span class="p8h">Sin Tramitar venta</span><div class="p8f">' +
-        (sin.length ? sin.map(function (k) { return "<div><span><b>" + esc(ARN[k] || k) + "</b></span><span class=\"neg\">" + (SV[k].r - SV[k].t) + " de " + SV[k].r + "</span></div>"; }).join("") : '<div><span>Todas tramitan</span></div>') +
-        "<div><span>Hoy</span><span class=\"" + (hoyS.length ? "neg" : "pos") + "\">" + (hoyS.length ? esc(hoyS.map(function (k) { return (ARN[k] || k) + " " + (HV[k].r - HV[k].t); }).join(", ")) : "ninguna") + "</span></div></div></section>";
+      var dHoy = dayKey(Date.now()), dAy = dayKey(Date.now() - 864e5), fut = [];
+      var falta = function (d) { var r = A.vsd[d] || {}, t = V.vtd[d] || {}; return Object.keys(r).filter(function (k) { return r[k] > (+t[k] || 0); }).map(function (k) { return (ARN[k] || k) + " " + (r[k] - (+t[k] || 0)); }); };
+      Object.keys(A.vsd).forEach(function (d) { if (d > dHoy) Object.keys(A.vsd[d]).forEach(function (k) { fut.push((ARN[k] || k) + " " + A.vsd[d][k]); }); });
+      var ln = function (lab, l) { return "<div><span>" + lab + '</span><span class="' + (l.length ? "neg" : "pos") + '">' + (l.length ? esc(l.join(", ")) : "ninguna") + "</span></div>"; };
+      hS = '<section class="p8b p8st"><span class="p8h">Sin Tramitar venta</span><div class="p8f">' + ln("Hoy", falta(dHoy)) + ln("Ayer", falta(dAy)) +
+        (fut.length ? '<div><span>Fecha futura</span><span class="neg">' + esc(fut.join(", ")) + "</span></div>" : "") + "</div></section>";
     }
 
     $("v-panel").innerHTML = '<div class="p8">' +
