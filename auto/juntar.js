@@ -76,6 +76,12 @@ async function maestroSinPrecios(u8) {
 async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
   if (extra) Object.assign(g.app, extra);
+  try {   // v15 (Fer 15-dic): revisión de Valle, solo conteos, días y modelos (sin importes)
+    const Mx = g.app.last, vv = (g.app.ventas || []).filter((x) => (x[0] === "val" || x[0] === "off") && x[2] === Mx && x[3] === 0 && x[5] > 0);
+    const pd = {}, vis = {}, dup = [];
+    for (const x of vv) { const kd = x[0] + " " + x[7]; pd[kd] = (pd[kd] || 0) + 1; const id = x[0] + "|" + x[7] + "|" + x[4] + "|" + x[5]; if (vis[id]) dup.push(x[0] + " día " + x[7] + " " + String(x[4]).slice(0, 25)); vis[id] = 1; }
+    console.log("Revisión Valle (maestro): motos " + vv.filter((x) => x[0] === "val").length + " · off " + vv.filter((x) => x[0] === "off").length + " · por día " + JSON.stringify(pd) + " · modelos val " + JSON.stringify(vv.filter((x) => x[0] === "val").map((x) => x[7] + ":" + String(x[4]).slice(0, 20))) + " · repetidas " + JSON.stringify(dup));
+  } catch (e) { console.log("Revisión Valle: " + (e && e.message || e)); }
   const xln = extra && extra.xln; delete g.app.xln;
 
   const rvDe = extra && extra.rvDe; delete g.app.rvDe;
