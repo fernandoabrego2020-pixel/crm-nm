@@ -1858,7 +1858,7 @@ function backBlock(l,g){
   else{const i=EID.indexOf(g.id);if(i<1)return '';opts=EID.slice(0,i);def=EID[i-1]}
   return `<div class="sn"><div class="note">¿Lo picaste por error o quedó mal clasificado? Regrésalo a otra fase</div><div class="sub2"><select id="bksel">${opts.map(k=>`<option value="${k}"${k===def?' selected':''}>${gb(k).t}</option>`).join('')}</select><button class="b" data-a="back">Regresar</button></div></div>`
 }
-function setStage(l,id){if(!id||id==='empezar'||!ETP.some(g=>g.id===id))return;l.st={};l.st[id]=Date.now();l.st.referidos=Date.now();if(id==='aprobar')l.s=0;(l.ctx=l.ctx||[]).push({t:Date.now(),x:'La IA lo acomodó en '+gb(id).t+' según la foto.',auto:true,pend:false})}
+function setStage(l,id){if(!id||id==='empezar'||!ETP.some(g=>g.id===id))return;l.st={};l.st[id]=Date.now();if(id==='visita')l.apv=Date.now();l.st.referidos=Date.now();if(id==='aprobar')l.s=0;(l.ctx=l.ctx||[]).push({t:Date.now(),x:'La IA lo acomodó en '+gb(id).t+' según la foto.',auto:true,pend:false})}
 function wake(){let c=0;S.leads.forEach(l=>{if(l.sn&&l.sn<=Date.now()){Object.keys(l.st).forEach(k=>{l.st[k]=l.sn});delete l.sn;c++}
   const ks=FLOW.filter(k=>l.st[k]!==undefined);if(ks.length>1){const keep=ks[ks.length-1];ks.forEach(k=>{if(k!==keep)delete l.st[k]});c++}});if(c)save()}
 const add=(l,id)=>{if(!inG(l,id))l.st[id]=Date.now()};
@@ -2124,7 +2124,7 @@ function p2SetPh(l,k){
   if(RO){p2Re(l.id);return toast('Est\u00e1s en vista de solo lectura.',1)}
   const cur=p2Phase(l);
   if(cur&&P2GRP[cur[2]]===k)return p2Re(l.id);
-  const go=()=>{undo=JSON.stringify(S);l.st=l.st||{};Object.keys(P2PH).forEach(x=>{delete l.st[x]});l.st[k]=Date.now();save();p2Re(l.id);toast('Siguiente paso: '+P2OPT.find(o=>o[0]===k)[1])};
+  const go=()=>{undo=JSON.stringify(S);l.st=l.st||{};Object.keys(P2PH).forEach(x=>{delete l.st[x]});l.st[k]=Date.now();if(k==='visita')l.apv=Date.now();save();   /* v464: apv = cuándo entró a Aprobados (st.visita se refresca con cada toque) */p2Re(l.id);toast('Siguiente paso: '+P2OPT.find(o=>o[0]===k)[1])};
   p2Re(l.id);NIPNEXT='cambiar de etapa';needFull(go,0,1);
 }
 function p2Pin(l){
@@ -2184,7 +2184,7 @@ function iaFill(L){
     const t0=Date.now();
     if(f.name)l.name=f.name;if(f.idf)l.idf=f.idf;if(f.ctx)l.ctxu=f.ctx;
     const k=['empezar','ofrecer','aprobar','visita','vendidos'].includes(f.etapa)?f.etapa:'empezar';
-    l.st={};l.st[k]=t0;l.st.referidos=t0;l.fld=1;
+    l.st={};l.st[k]=t0;l.st.referidos=t0;l.fld=1;if(k==='visita')l.apv=t0;
     ok.push(f.n);
     if(f.tel&&String(f.tel).length===10&&!findDup(f.tel))l.tel=f.tel,delete l.ph,delete l.fld,delete l.pn;
   });
@@ -2375,7 +2375,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v463';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v464';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
