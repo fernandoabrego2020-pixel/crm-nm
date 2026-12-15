@@ -766,10 +766,12 @@ button.p8h:hover { color: #0E7490; }
   function renderAprob() {
     if (!V.apc && !V.aprob) { $("ap-hero").hidden = true; $("ap-list").innerHTML = soon(); return; }
     var r = rango(S.p8p), lab = (P8P.filter(function (p) { return p[0] === S.p8p; })[0] || ["", ""])[1];
-    var l = (V.apc || V.aprob ? aprobLista() : aprobados()).filter(function (x) { var t = ts(x.d); if (!isFinite(t)) return false; var k = dayKey(t); return k >= r.a && k <= r.b; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); });
-    var rev = toca(r, masivos(porDia(aprobLista())));
-    $("ap-hero").innerHTML = '<div class="big good">' + (rev ? "—" : l.length) + "</div>" + '<div class="l2"><span>' + (rev ? "En revisión · " : "Entraron a Aprobados · ") + esc(lab) + "</span><span>" + (r.a === r.b ? fechaCorta(r.a) : fechaCorta(r.a) + " – " + fechaCorta(r.b)) + "</span></div>";
-    $("ap-list").innerHTML = (l.length ? porSuc(l, "") : "") + (l.length ? l.filter(function (x) { return x.n; }).map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") : none("Ninguno en ese periodo"));
+    var MA = aprobM(), rep = (MA && MA.__rep) || [];
+    var l = aprobLista().filter(function (x) { var t = ts(x.d); if (!isFinite(t)) return false; var k = dayKey(t); return k >= r.a && k <= r.b && rep.indexOf(k) < 0; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); });
+    var ps = MA ? suma(MA, r, 1) : {}, tot = 0; Object.keys(ps).forEach(function (k) { tot += ps[k]; });
+    var ks = Object.keys(ps).filter(function (k) { return ps[k] > 0; }).sort(function (a, b) { return ps[b] - ps[a]; });
+    $("ap-hero").innerHTML = '<div class="big good">' + tot + "</div>" + '<div class="l2"><span>Aprobados nuevos · ' + esc(lab) + "</span><span>" + (r.a === r.b ? fechaCorta(r.a) : fechaCorta(r.a) + " – " + fechaCorta(r.b)) + "</span></div>";
+    $("ap-list").innerHTML = (ks.length ? rows(ks.map(function (k) { return { k: k, n: NAMES[k] || "Sin sucursal", v: ps[k], main: ps[k] }; })) : "") + (l.filter(function (x) { return x.n; }).map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") || (tot ? "" : none("Ninguno en ese periodo")));
   }
 
   /* ---------- INVENTARIO y lo que se vende pero falta ---------- */
@@ -1089,6 +1091,19 @@ button.p8h:hover { color: #0E7490; }
     var by = {}; (V.aprob || []).forEach(function (x) { if (x.t) by[x.t] = x; });
     return V.apc.map(function (x) { var a = x.t && by[x.t]; return a ? Object.assign({}, a, x, { n: x.n || a.n, f: x.f || a.f, m: x.m || a.m }) : x; });
   }
+  function aprobM() {   // v12 (Fer 15-dic): una carga de golpe se reparte parejo desde el día después de la carga anterior (el CRM no los iba anotando)
+    var M = porDia(aprobLista()); if (!M) return null; M = JSON.parse(JSON.stringify(M));
+    var ms = masivos(M).sort(), ks = Object.keys(M).sort(), prev = "";
+    ms.forEach(function (m) {
+      if (!prev) { prev = m; return; }   // la primera carga es el arranque del CRM: se deja
+      var d0 = new Date(prev + "T12:00:00Z"), dias = []; for (var t = d0.getTime() + 864e5; ; t += 864e5) { var k = new Date(t).toISOString().slice(0, 10); dias.push(k); if (k >= m) break; }
+      var C = M[m]; M[m] = {};
+      Object.keys(C).forEach(function (sx) { var c = +C[sx] || 0, b = Math.floor(c / dias.length), x = c - b * dias.length;
+        dias.forEach(function (k, i) { var v = b + (i >= dias.length - x ? 1 : 0); if (v) { M[k] = M[k] || {}; M[k][sx] = (M[k][sx] || 0) + v; } }); });
+      prev = m;
+    });
+    Object.defineProperty(M, "__rep", { value: ms.slice(1), enumerable: false }); return M;
+  }
   function masivos(M) {   // días con una carga de golpe (más de 5 veces la mediana y 20 o más)
     var t = Object.keys(M || {}).map(function (k) { var n = 0; Object.keys(M[k]).forEach(function (s) { n += +M[k][s] || 0; }); return [k, n]; });
     var v = t.map(function (x) { return x[1]; }).sort(function (a, b) { return a - b; }), med = v.length ? v[Math.floor(v.length / 2)] : 0;
@@ -1138,13 +1153,13 @@ button.p8h:hover { color: #0E7490; }
       (Q ? (q0 ? "la más vieja " + dur(q0.h) : QM ? "fechas en revisión" : "al día") : "se conecta pronto") + "</span></button>";
     var hE = '<button type="button" class="p8s p8e" data-go="corte"><span>Esperando respuesta</span><b>' + (ET == null ? "—" : units(ET)) + "</b><span>" +
       (ET == null ? "se conecta pronto" : "esta semana · el cliente preguntó y nadie contestó") + "</span></button>";
-    var RP = rango(S.p8p), ML = leadsM(), MA = V.apc || V.aprob ? porDia(aprobLista()) : null, MV = porDia(V.vtd), TL = null, TA = null, TV = null, AR0 = false;
+    var RP = rango(S.p8p), ML = leadsM(), MA = V.apc || V.aprob ? aprobM() : null, MV = porDia(V.vtd), TL = null, TA = null, TV = null, AR0 = false;
     if (ML) { if (cubre(ML, RP)) { LT = suma(ML, RP); TL = tendencia(ML, RP); } else LT = null; }
-    if (MA) { if (toca(RP, masivos(MA)) || !cubre(MA, RP)) { AP = null; AR0 = true; } else { AP = suma(MA, RP); TA = tendencia(MA, RP); } }
+    if (MA) { if (!cubre(MA, RP)) { AP = null; AR0 = true; } else { AP = suma(MA, RP); TA = tendencia(MA, RP); } }
     if (MV) { if (cubre(MV, RP)) { VA = suma(MV, RP); TV = tendencia(MV, RP); } else VA = null; }
     var hA = '<section class="p8b"><div class="p8pp"><select id="p8sel" aria-label="Periodo">' + P8P.map(function (p) { return '<option value="' + p[0] + '"' + (S.p8p === p[0] ? " selected" : "") + ">" + p[1] + "</option>"; }).join("") + '</select></div><div class="p8rs">' +
       ring("leads", LT == null ? "—" : units(LT), "Leads nuevos", "#0E7490", LT == null ? (ML ? "sin datos" : "se conecta pronto") : "", TL) + flecha(LT, AP) +
-      ring("aprob", AP == null ? "—" : units(AP), "Aprobados nuevos", "#E8890C", AP == null ? (AR0 || V.aprob ? "en revisión" : "se conecta pronto") : "", TA) + flecha(AP, VA) +
+      ring("aprob", AP == null ? "—" : units(AP), "Aprobados nuevos", "#E8890C", AP == null ? (AR0 ? "sin datos" : "se conecta pronto") : "", TA) + flecha(AP, VA) +
       ring("ventas", VA == null ? "—" : units(VA), "Ventas", "#0F7B3F", VA == null ? (MV ? "sin datos" : VD ? "falta el reporte de ayer" : "se conecta pronto") : "", TV) + "</div></section>";
     // ranking: real venta contra lo que ya debería ir (teórico al día)
     var G = agencias(), m1 = rkTabla(G.main), m2 = rkTabla(G.off);
