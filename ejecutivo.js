@@ -128,13 +128,15 @@
   const FESTIVOS = new Set(["0-1", "4-1", "8-16", "11-25"]);
   function habiles(y, m, hasta) { let n = 0; const fin = hasta || new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); for (let d = 1; d <= fin; d++) { const w = new Date(Date.UTC(y, m, d)).getUTCDay(); if (w !== 0 && !FESTIVOS.has(m + "-" + d)) n++; } return n; }
 
-  async function generar(JSZip, u8, hoy) {
+  const SICARK = { ten: "tenancingo", ler: "lerma", atl: "atlacomulco", san: "santiago", alm: "almoloya", val: "valle", off: "aodes" };
+  async function generar(JSZip, u8, hoy, opt) {
+    const vtd = opt && opt.vtd && typeof opt.vtd === "object" ? opt.vtd : null;
     hoy = hoy || new Date(Date.now() - 6 * 36e5);   // v12: fecha de México (el runner está en UTC; de noche ya decía mañana)
     const L = await abrir(JSZip, u8);
     { const g = Object.keys(L.hojas || {}).map((n) => /^GRAFICA (\d{4})$/.exec(n)).filter(Boolean).map((m) => +m[1]); if (g.length) ANIO = Math.max(...g); }
 
     /* --- ventas renglón por renglón (VTAS) --- */
-    const crudo = [], real = {};   // real[suc][mes] = { u, v, c } calculado desde VTAS
+    const sinFolio = [], crudo = [], real = {};   // real[suc][mes] = { u, v, c } calculado desde VTAS
     for (const [sh, k] of VTAS) {
       const rows = await L.hoja(sh, 6000, 34);
       for (let i = 6; i < rows.length; i++) {
@@ -143,6 +145,13 @@
         const v = num(r[13]), c = num(r[16]); if (!v && !txt(r[8])) continue;
         if (/TRASPASO/i.test(txt(r[6]) + " " + txt(r[1]) + " " + txt(r[8]))) continue;   // v374: un traspaso entre sucursales no es venta (Almoloya salía con $55,678 de 2 traspasos)
         const asesor = titulo(txt(r[1])), tipo = txt(r[6]).toUpperCase();
+        if (tipo.startsWith("MOTO") && !txt(r[5]) && mes.m === hoy.getUTCMonth() && mes.y === hoy.getUTCFullYear() && vtd) {   // v15 (Fer 15-dic): moto sin folio en el mes abierto; si SICAR no tiene venta ese día en esa agencia, no cuenta (Valle 5-dic MH 250 repetida)
+          const fd = mesDe(r[4]), ds = fd ? fd.d.toISOString().slice(0, 10) : "", sk = SICARK[k], dias = Object.keys(vtd).sort();
+          if (ds && sk && dias.length && ds >= dias[0]) {
+            const n = Number((vtd[ds] || {})[sk]) || 0, conF = rows.filter((q) => q && /^MOTO/i.test(txt(q[6])) && txt(q[5]) && mesDe(q[4]) && mesDe(q[4]).d.toISOString().slice(0, 10) === ds).length;
+            if (conF >= n) { sinFolio.push(k + " " + ds); continue; }
+          }
+        }
         const fe = mesDe(r[4]), dia = fe && fe.y === mes.y && fe.m === mes.m ? fe.d.getUTCDate() : mes.d.getUTCDate();   // v13 (Fer 15-dic): el día real sale de «Fecha»; «Mes» trae casi siempre el 1 y Valle salía sin ventas en los periodos
         crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c), dia]);
         const kk = k === "san" && INSTITUCIONAL.test(txt(r[1])) ? "ins" : k;
@@ -264,7 +273,7 @@
       if (n === "REPORTEVENTA") for (const fila of out) for (const c of fila) if (c && typeof c[0] === "string" && /^\s*venta\s+\d{1,2}\s+[a-z]{3}/i.test(c[0])) c[0] = "REAL UNIDADES";
       sheets[n] = out;
     }
-    return { app: { last, pl, avance, precios, ventas, pagos, tend }, sheets, mesAbierto: M, abiertos };
+    return { app: { last, pl, avance, precios, ventas, pagos, tend }, sheets, mesAbierto: M, abiertos, sinFolio };
   }
 
   /* v11 (Fer 15-dic): el Repventas de cada agencia como se ve en Excel (valor, formato, negrita, relleno), sin hojas de precios */
