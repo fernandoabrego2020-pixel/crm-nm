@@ -362,6 +362,7 @@ button.p8h:hover { color: #0E7490; }
 .p8f span span { font-size: calc(var(--u) * 1.45); }
 .p8o { font-size: calc(var(--u) * 1.6) !important; font-weight: 700; color: #fff !important; background: #0B5CAD; border: 0; padding: calc(var(--u) * .9) calc(var(--u) * 2.4); border-radius: 6px; text-align: center !important; }
 .p8o:hover { filter: brightness(1.1); }
+.p8st { flex: none !important; margin-top: calc(var(--u) * 1); } .p8st .p8f > div { min-height: calc(var(--u) * 3.6); } .p8st .neg { color: #B42318; font-weight: 700; } .p8st .pos { color: #0F7B3F; }
 .p8 .em { font-size: calc(var(--u) * 1.6); color: #52606d; padding: 6px 0; }
 @media (max-width: 900px) { .p8 { --u: 6px; height: auto; overflow: visible; } .p8in { display: flex; flex-direction: column; } .p8row { display: flex; flex-direction: column; } .p8g2, .p8col { display: flex; flex-direction: column; } .p8m { height: 260px; flex: none; } }
 .pf{position:relative;display:flex;flex-direction:column;min-height:100%;max-width:560px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top,0px)) 6px 8px;background:repeating-linear-gradient(135deg,#f6f7f9 0 44px,#e1e4e8 44px 88px);color:#18202b}
@@ -1243,11 +1244,24 @@ button.p8h:hover { color: #0E7490; }
           (rv ? '<button type="button" class="p8o" data-go="hojas:' + fk + '">Abrir</button>' : '<button type="button" class="p8o" disabled>—</button>') + "</div>"; }).join("") +
       '<div><span><b>Maestro</b><br><span>' + esc(fechaCorta(AR && AR.maestro || AV.fecha)) + '</span></span><button type="button" class="p8o" data-go="hojas">Abrir</button></div></div></section>';
 
+    // v12 (Fer 15-dic): agencias que venden motos sin usar «Tramitar venta» (RepVentas contra los trámites del CRM, últimos 30 días)
+    var hS = "";
+    if (A.vsd && V.vtd && !Array.isArray(V.vtd)) {
+      var hoyK = dayKey(Date.now()), dsd = dayKey(Date.now() - 30 * 864e5), SV = {}, HV = {};
+      Object.keys(A.vsd).forEach(function (d) { if (d < dsd) return; Object.keys(A.vsd[d]).forEach(function (k) { var x = SV[k] = SV[k] || { r: 0, t: 0 }; x.r += A.vsd[d][k]; if (d === hoyK) (HV[k] = HV[k] || { r: 0, t: 0 }).r += A.vsd[d][k]; }); });
+      Object.keys(V.vtd).forEach(function (d) { if (d < dsd) return; Object.keys(V.vtd[d] || {}).forEach(function (k) { var x = SV[k] = SV[k] || { r: 0, t: 0 }; x.t += +V.vtd[d][k] || 0; if (d === hoyK) (HV[k] = HV[k] || { r: 0, t: 0 }).t += +V.vtd[d][k] || 0; }); });
+      var sin = Object.keys(SV).filter(function (k) { return SV[k].r > SV[k].t; }).sort(function (a, b) { return (SV[b].r - SV[b].t) - (SV[a].r - SV[a].t); });
+      var hoyS = Object.keys(HV).filter(function (k) { return HV[k].r > HV[k].t; });
+      hS = '<section class="p8b p8st"><span class="p8h">Sin Tramitar venta</span><div class="p8f">' +
+        (sin.length ? sin.map(function (k) { return "<div><span><b>" + esc(ARN[k] || k) + "</b></span><span class=\"neg\">" + (SV[k].r - SV[k].t) + " de " + SV[k].r + "</span></div>"; }).join("") : '<div><span>Todas tramitan</span></div>') +
+        "<div><span>Hoy</span><span class=\"" + (hoyS.length ? "neg" : "pos") + "\">" + (hoyS.length ? esc(hoyS.map(function (k) { return (ARN[k] || k) + " " + (HV[k].r - HV[k].t); }).join(", ")) : "ninguna") + "</span></div></div></section>";
+    }
+
     $("v-panel").innerHTML = '<div class="p8">' +
       '<div class="p8top"><h1>Ejecutivo</h1></div>' +
       '<div class="p8in"><div class="p8row"><div class="p8c5">' + hQ + hE + '</div><div class="p8c7">' + hA + "</div></div>" +
       '<div class="p8row"><div class="p8c8"><div class="p8g2">' + hR + '<div class="p8col">' + hU + hI + "</div></div></div>" +
-      '<div class="p8c4">' + hF + "</div></div></div></div>";
+      '<div class="p8c4">' + hF + hS + "</div></div></div></div>";
   }
   // descarga del maestro (sin hoja de precios): juntar.js lo guarda cifrado en el CRM y aquí se baja y se abre con la misma llave
   var EXU = "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec";

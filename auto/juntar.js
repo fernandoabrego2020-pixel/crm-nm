@@ -77,18 +77,10 @@ async function ejecutivo(maestro, extra) {
   const g = await E.generar(JSZip, maestro);
   if (extra) Object.assign(g.app, extra);
   const xln = extra && extra.xln; delete g.app.xln;
-  try {   // v12 (Fer 15-dic): motos vendidas por día y agencia según SICAR (maestro), para ver quién vende sin «Tramitar venta»
-    const Y = new Date(Date.now() - 6 * 36e5).getUTCFullYear(), vs = {};
-    for (const x of g.app.ventas || []) { if (x[3] !== 0 || !(x[5] > 0) || !x[7]) continue; const d = Y + "-" + ("0" + (x[2] + 1)).slice(-2) + "-" + ("0" + x[7]).slice(-2); (vs[d] = vs[d] || {})[x[0]] = (vs[d][x[0]] || 0) + 1; }
-    g.app.vsd = vs;
-    const td = g.app.vivo && g.app.vivo.vtd, dias = Object.keys(vs).sort().slice(-6);
-    console.log("Motos SICAR vs vtd: " + dias.map((d) => d + " sicar " + JSON.stringify(vs[d]) + " vtd " + JSON.stringify(td && !Array.isArray(td) ? td[d] || {} : "?")).join(" | "));
-    try { const l = await api("seg_venta_list", { lite: 1 }); const rows = (l && l.rows) || []; const m = {}; rows.forEach((x) => { const d = String(x.f || x.fecha || x.d || x.at || "").slice(0, 10); (m[d] = m[d] || {})[x.suc || "?"] = (m[d][x.suc || "?"] || 0) + 1; });
-      console.log("Tramitar venta (seg_venta_list): " + rows.length + " · campos " + (rows[0] ? Object.keys(rows[0]).join(",") : "-") + " · " + JSON.stringify(Object.fromEntries(Object.keys(m).sort().slice(-6).map((d) => [d, m[d]])))); } catch (e) { console.log("Tramitar venta: " + (e && e.message || e)); }
-  } catch (e) { console.log("Motos SICAR: " + (e && e.message || e)); }
+
   const rvDe = extra && extra.rvDe; delete g.app.rvDe;
   if (rvDe) {   // v11 (Fer 15-dic): RepVentas de cada agencia para verlo como en Excel dentro del Ejecutivo
-    g.app.rv = {};
+    g.app.rv = {}; var vsd = g.app.vsd = {};
     for (const [k, s] of rvDe) {
       try {
         const r = await bajar(s); if (!r) continue;
@@ -97,15 +89,20 @@ async function ejecutivo(maestro, extra) {
         if (tam > 3500000) { x = await E.hojasDe(JSZip, r.u8, 1500, 30); tam = JSON.stringify(x).length; }
         const sh = x.sh, filas = Object.keys(sh).map((n) => sh[n].length).join("/");
         g.app.rv[k] = { n: r.nombre, sh, ex: x.ex };
-        try {   // v12: diagnóstico (sin datos de clientes): encabezados de la hoja de ventas y motos por día
-          for (const n of Object.keys(sh)) { if (!/vta|venta/i.test(n)) continue; const R = sh[n]; let hi = -1; for (let i = 0; i < Math.min(15, R.length); i++) if ((R[i] || []).some((c) => c && /fecha/i.test(String(c[0])))) { hi = i; break; }
-            const H = hi >= 0 ? R[hi].map((c, j) => j + "=" + (c ? String(c[0]).slice(0, 14) : "")).filter((t) => !/=$/.test(t)).join("|") : "-";
-            const m = {}; for (let i = hi + 1; i < R.length && hi >= 0; i++) { const f = R[i] && R[i][2] && R[i][2][0]; if (typeof f === "string" && /^2026-1[12]/.test(f)) m[f] = (m[f] || 0) + 1; }
-            console.log("  hoja " + k + "/" + n + " enc fila " + (hi + 1) + ": " + H + " · renglones por día " + JSON.stringify(Object.fromEntries(Object.keys(m).sort().slice(-8).map((d) => [d, m[d]])))); }
+        try {   // v12 (Fer 15-dic): motos vendidas por día según el RepVentas (columna Fecha), para ver quién vende sin «Tramitar venta»
+          for (const n of Object.keys(sh)) { if (!/vta|venta/i.test(n)) continue; const R = sh[n]; let hi = -1; for (let i = 0; i < Math.min(15, R.length); i++) if ((R[i] || []).some((c) => c && /^fecha/i.test(String(c[0]).trim()))) { hi = i; break; } if (hi < 0) continue;
+            const cF = R[hi].findIndex((c) => c && /^fecha/i.test(String(c[0]).trim())), cT = R[hi].findIndex((c) => c && /^tipo/i.test(String(c[0]).trim())), cA = R[hi].findIndex((c) => c && /^articulo/i.test(String(c[0]).trim()));
+            for (let i = hi + 1; i < R.length; i++) { const r0 = R[i] || [], f = r0[cF] && r0[cF][0], t = String((r0[cT] && r0[cT][0]) || "").toUpperCase(), ar = String((r0[cA] && r0[cA][0]) || "");
+              if (typeof f !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f) || !t.startsWith("MOTO") || /TRASPASO/i.test(t + " " + ar)) continue;
+              const v = r0[13] && r0[13][0]; if (!(+v > 0)) continue;
+              ((vsd[f] = vsd[f] || {})[k] = (vsd[f][k] || 0) + 1); }
+            break; }
         } catch (e) { console.log("  diag " + k + ": " + (e && e.message || e)); } console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas (renglones " + filas + ") · " + Math.round(tam / 1024) + " KB");
       } catch (e) { console.log("RepVentas " + k + ": " + (e && e.message || e)); }
     }
   }
+  try { const vs = g.app.vsd || {}, td = g.app.vivo && g.app.vivo.vtd, dias = Object.keys(vs).sort().slice(-6);
+    console.log("Motos RepVentas vs Tramitar venta: " + dias.map((d) => d + " rep " + JSON.stringify(vs[d]) + " tram " + JSON.stringify(td && !Array.isArray(td) ? td[d] || {} : "?")).join(" | ")); } catch (e) { console.log("Motos: " + (e && e.message || e)); }
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
