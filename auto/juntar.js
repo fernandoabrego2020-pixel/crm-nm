@@ -187,13 +187,13 @@ async function vivoCRM() {
         const d = JSON.parse(await q.text());
         if (d && d.ok && Array.isArray(d.rows)) {
           const H = (d.head || []).map((h) => String(h || "").trim()), ci = (re) => H.findIndex((h) => re.test(h));
-          const cT = ci(/t[ií]tulo/i), cX = ci(/resumen|queja|motivo|mensaje|descrip|detalle|comentario/i), cC = ci(/cliente|nombre|tel/i), byTel = {};
+          const cT = ci(/t[ií]tulo/i), cX = ci(/resumen|queja|motivo|mensaje|descrip|detalle|comentario/i), cC = ci(/cliente|nombre|tel/i), cS = ci(/sucursal|tienda|agencia/i), byTel = {};
           d.rows.forEach((r) => {
             const cel = cC >= 0 ? String(r[cC] || "") : r.map(String).join(" "), t = ((cel.match(/\d[\d\s\-]{8,}\d/) || [""])[0]).replace(/\D/g, "").slice(-10);
-            if (t.length === 10) byTel[t] = { ti: cT >= 0 ? String(r[cT] || "").trim() : "", rs: cX >= 0 ? String(r[cX] || "").trim() : "" };   // la última fila (más nueva) gana
+            if (t.length === 10) byTel[t] = { ti: cT >= 0 ? String(r[cT] || "").trim() : "", rs: cX >= 0 ? String(r[cX] || "").trim() : "", s: cS >= 0 ? String(r[cS] || "").trim() : "" };   // la última fila (más nueva) gana
           });
-          let n = 0; (j.vivo.quejas || []).forEach((x) => { const k = String(x.t || "").replace(/\D/g, "").slice(-10), m = byTel[k]; if (m) { if (m.ti) { x.ti = m.ti; n++; } if (m.rs) x.rs = m.rs; } });
-          console.log("Quejas con título del CRM: " + n + " de " + (j.vivo.quejas || []).length + " (hoja: " + d.rows.length + " filas, título " + (cT >= 0 ? "sí" : "no") + ")");
+          let n = 0, ns = 0; (j.vivo.quejas || []).forEach((x) => { const k = String(x.t || "").replace(/\D/g, "").slice(-10), m = byTel[k]; if (m) { if (m.ti) { x.ti = m.ti; n++; } if (m.rs) x.rs = m.rs; if (!x.s && m.s) { x.s = m.s; ns++; } } });
+          console.log("Quejas con título del CRM: " + n + " de " + (j.vivo.quejas || []).length + " (hoja: " + d.rows.length + " filas, título " + (cT >= 0 ? "sí" : "no") + ") · sucursal puesta: " + ns + " · siguen sin sucursal: " + (j.vivo.quejas || []).filter((x) => !x.s).length);
         } else console.log("Quejas del CRM: " + ((d && (d.err || d.error)) || "sin datos"));
       } catch (e) { console.log("Quejas del CRM: " + (e && e.message || e)); }
       if (Array.isArray(j.vivo.apc) && j.vivo.apc[0]) console.log("Vivo apc campos: " + Object.keys(j.vivo.apc[0]).join(","));
