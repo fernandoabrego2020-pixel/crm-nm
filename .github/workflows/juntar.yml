@@ -20,6 +20,10 @@ on:
         description: "Reporte de SICAR con los archivos de prueba (no guarda nada)"
         type: boolean
         default: false
+      arreglo:
+        description: "Arreglo de una vez (auto/arreglo.js): revisar o aplicar"
+        type: string
+        default: ""
 permissions:
   contents: read
   id-token: write
@@ -38,14 +42,27 @@ jobs:
         with:
           node-version: 20
       - run: npm install --no-save --no-package-lock xlsx@0.18.5 jszip@3.10.1
+      - name: Arreglo de una vez
+        if: ${{ inputs.arreglo != '' && inputs.arreglo != null }}
+        run: node auto/arreglo.js
+        env:
+          ARREGLO: ${{ inputs.arreglo }}
+      - name: Respaldo cifrado del arreglo
+        if: ${{ always() && inputs.arreglo != '' && inputs.arreglo != null }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-arreglo
+          path: respaldo/
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Reporte automático con el corte de SICAR
-        if: ${{ inputs.solo_ranking != true }}
+        if: ${{ inputs.solo_ranking != true && (inputs.arreglo == '' || inputs.arreglo == null) }}
         run: node auto/reporte.js
         env:
           SICAR_SUCS: santiago,lerma,atlacomulco,tenancingo,valle,aodes,almoloya   # la que no tenga cortes en Drive se salta sola
           SICAR_PRUEBA: ${{ inputs.sicar_prueba }}
           FORZAR: ${{ inputs.forzar }}
-      - if: ${{ (success() || failure()) && inputs.sicar_prueba != true }}
+      - if: ${{ (success() || failure()) && inputs.sicar_prueba != true && (inputs.arreglo == '' || inputs.arreglo == null) }}
         run: node auto/juntar.js
         env:
           EJECUTIVO_CLAVE: ${{ secrets.EJECUTIVO_CLAVE }}
