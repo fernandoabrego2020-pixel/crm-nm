@@ -82,6 +82,13 @@ async function ejecutivo(maestro, extra) {
     for (const x of vv) { const kd = x[0] + " " + x[7]; pd[kd] = (pd[kd] || 0) + 1; const id = x[0] + "|" + x[7] + "|" + x[4] + "|" + x[5]; if (vis[id]) dup.push(x[0] + " día " + x[7] + " " + String(x[4]).slice(0, 25)); vis[id] = 1; }
     console.log("Revisión Valle (maestro): motos " + vv.filter((x) => x[0] === "val").length + " · off " + vv.filter((x) => x[0] === "off").length + " · por día " + JSON.stringify(pd) + " · modelos val " + JSON.stringify(vv.filter((x) => x[0] === "val").map((x) => x[7] + ":" + String(x[4]).slice(0, 20))) + " · repetidas " + JSON.stringify(dup));
   } catch (e) { console.log("Revisión Valle: " + (e && e.message || e)); }
+  try {   // v15b: renglones de Valle en diciembre con folio (sin importes)
+    const wb = XLSX.read(maestro, { type: "array", sheets: ["VBR VTAS"], cellDates: true }), ws = wb.Sheets["VBR VTAS"];
+    const rows = ws ? XLSX.utils.sheet_to_json(ws, { header: 1, raw: true }) : [];
+    const fd = (v) => v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10) : String(v || "").slice(0, 10);
+    const sel = rows.map((r, i) => [i + 1, fd(r[2]), fd(r[4]), r[5], String(r[6] || "").trim(), String(r[8] || "").slice(0, 22)]).filter((x) => /^2026-12/.test(x[1]) || /^2026-12/.test(x[2]));
+    console.log("Revisión Valle (VBR VTAS dic): renglón, mes, fecha, folio, tipo, artículo " + JSON.stringify(sel.filter((x) => /moto/i.test(x[4]))));
+  } catch (e) { console.log("Revisión Valle hoja: " + (e && e.message || e)); }
   const xln = extra && extra.xln; delete g.app.xln;
 
   const rvDe = extra && extra.rvDe; delete g.app.rvDe;
