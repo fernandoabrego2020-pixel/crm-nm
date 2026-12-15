@@ -148,7 +148,9 @@
         if (tipo.startsWith("MOTO") && !txt(r[5]) && mes.m === hoy.getUTCMonth() && mes.y === hoy.getUTCFullYear() && vtd) {   // v15 (Fer 15-dic): moto sin folio en el mes abierto; si SICAR no tiene venta ese día en esa agencia, no cuenta (Valle 5-dic MH 250 repetida)
           const fd = mesDe(r[4]), ds = fd ? fd.d.toISOString().slice(0, 10) : "", sk = SICARK[k], dias = Object.keys(vtd).sort();
           if (ds && sk && dias.length && ds >= dias[0]) {
-            const n = Number((vtd[ds] || {})[sk]) || 0, conF = rows.filter((q) => q && /^MOTO/i.test(txt(q[6])) && txt(q[5]) && mesDe(q[4]) && mesDe(q[4]).d.toISOString().slice(0, 10) === ds).length;
+            // v16 (Fer 15-dic): se compara el mes completo, no el día (SICAR a veces registra la venta otro día)
+            const pref = ds.slice(0, 7), n = dias.filter((d) => d.slice(0, 7) === pref).reduce((t, d) => t + (Number((vtd[d] || {})[sk]) || 0), 0),
+              conF = rows.filter((q) => q && /^MOTO/i.test(txt(q[6])) && txt(q[5]) && mesDe(q[4]) && mesDe(q[4]).d.toISOString().slice(0, 7) === pref).length;
             if (conF >= n) { sinFolio.push(k + " " + ds); continue; }
           }
         }
