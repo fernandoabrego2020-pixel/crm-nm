@@ -149,6 +149,7 @@ async function vivoCRM() {
         Object.assign(m, f, j.vivo.lnd && typeof j.vivo.lnd === "object" ? j.vivo.lnd : {}); j.vivo.lnd = m;
         console.log("Leads Leer chats: " + Object.keys(m).sort().slice(-4).map((d) => d + "=" + Object.values(m[d]).reduce((a, b) => a + (+b || 0), 0)).join(" ") + (j.vivo.lnd === m && !f ? "" : ""));
       } catch (e) { console.log("Leads Leer chats: " + (e && e.message || e)); }
+      if (Array.isArray(j.vivo.apc) && j.vivo.apc[0]) console.log("Vivo apc campos: " + Object.keys(j.vivo.apc[0]).join(","));
       resumenVivo(j.vivo); return j.vivo;
     }
     console.log("Clientes en vivo: " + ((j && j.err) || "sin datos"));

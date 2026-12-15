@@ -769,7 +769,7 @@ button.p8h:hover { color: #0E7490; }
     var l = (V.apc || V.aprob ? aprobLista() : aprobados()).filter(function (x) { var t = ts(x.d); if (!isFinite(t)) return false; var k = dayKey(t); return k >= r.a && k <= r.b; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); });
     var rev = toca(r, masivos(porDia(aprobLista())));
     $("ap-hero").innerHTML = '<div class="big good">' + (rev ? "—" : l.length) + "</div>" + '<div class="l2"><span>' + (rev ? "En revisión · " : "Entraron a Aprobados · ") + esc(lab) + "</span><span>" + (r.a === r.b ? fechaCorta(r.a) : fechaCorta(r.a) + " – " + fechaCorta(r.b)) + "</span></div>";
-    $("ap-list").innerHTML = (l.length ? porSuc(l, "") : "") + (l.length ? l.map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") : none("Ninguno en ese periodo"));
+    $("ap-list").innerHTML = (l.length ? porSuc(l, "") : "") + (l.length ? l.filter(function (x) { return x.n; }).map(function (x) { return item(x, cuando(x.d), [x.f, x.m].filter(Boolean).join(" · "), ""); }).join("") : none("Ninguno en ese periodo"));
   }
 
   /* ---------- INVENTARIO y lo que se vende pero falta ---------- */
@@ -1084,10 +1084,10 @@ button.p8h:hover { color: #0E7490; }
     var t = 0, ps = {}; Object.keys(M || {}).forEach(function (k) { if (k < r.a || k > r.b) return; Object.keys(M[k]).forEach(function (s) { var v = +M[k][s] || 0; t += v; var c = ck(s) || s; ps[c] = (ps[c] || 0) + v; }); });
     return porSucursal ? ps : t;
   }
-  function aprobLista() {   // v11: Fer 15-dic — el 13-dic el CRM marcó 135 de golpe; donde hay fecha real (aprob) se usa esa
-    var R = (V.aprob || []).filter(function (x) { return isFinite(ts(x.d)); }), ini = R.reduce(function (m, x) { var k = dayKey(ts(x.d)); return !m || k < m ? k : m; }, "");
-    var B = (Array.isArray(V.apc) ? V.apc : []).filter(function (x) { var t = ts(x.d); return isFinite(t) && (!ini || dayKey(t) < ini); });
-    return B.concat(R);
+  function aprobLista() {   // v12 (Fer 15-dic): aprobados nuevos = los mismos de Análisis del CRM (están en Buscar visita, por día de registro); nombre y forma de pago de aprob si está
+    if (!Array.isArray(V.apc)) return (V.aprob || []).slice();
+    var by = {}; (V.aprob || []).forEach(function (x) { if (x.t) by[x.t] = x; });
+    return V.apc.map(function (x) { var a = x.t && by[x.t]; return a ? Object.assign({}, a, x, { n: x.n || a.n, f: x.f || a.f, m: x.m || a.m }) : x; });
   }
   function masivos(M) {   // días con una carga de golpe (más de 5 veces la mediana y 20 o más)
     var t = Object.keys(M || {}).map(function (k) { var n = 0; Object.keys(M[k]).forEach(function (s) { n += +M[k][s] || 0; }); return [k, n]; });
@@ -1099,14 +1099,14 @@ button.p8h:hover { color: #0E7490; }
   function tendencia(M, r) {   // contra el promedio por día de los últimos 30 días cerrados
     var base = rango("u30");
     if (r.a === base.a && r.b === base.b) base = rango("a30");   // los últimos 30 contra los 30 de antes
-    if (toca(base, masivos(M))) return null;
-    var nb = base.n, ext = "";
+    var ms = masivos(M), nm = ms.filter(function (k) { return k >= base.a && k <= base.b; }).length;   // v12: un día de carga de golpe no cuenta para el promedio
+    var nb = base.n - nm, ext = "";
     if (!cubre(M, base)) {   // v12: aún no hay 30 días; promedio de los días que sí hay (7 o más) y se dice cuántos
-      nb = Object.keys(M).filter(function (k) { return k >= base.a && k <= base.b && !(k >= r.a && k <= r.b); }).length;
+      nb = Object.keys(M).filter(function (k) { return k >= base.a && k <= base.b && !(k >= r.a && k <= r.b) && ms.indexOf(k) < 0; }).length;
       if (nb < 7) return null;
       base = { a: base.a, b: base.b }; ext = " · " + nb + " d";
     }
-    var sb = 0; Object.keys(M).forEach(function (k) { if (k >= base.a && k <= base.b && !(ext && k >= r.a && k <= r.b)) Object.keys(M[k]).forEach(function (s) { sb += +M[k][s] || 0; }); });
+    var sb = 0; Object.keys(M).forEach(function (k) { if (k >= base.a && k <= base.b && !(ext && k >= r.a && k <= r.b) && ms.indexOf(k) < 0) Object.keys(M[k]).forEach(function (s) { sb += +M[k][s] || 0; }); });
     var avg = sb / nb, rate = suma(M, r) / r.n;
     if (!(avg > 0)) return null; var x = rate / avg;
     return { x: x, c: x >= 1.15 ? "#0F7B3F" : x <= 0.85 ? "#B42318" : "#2563EB", t: (x >= 1 ? "+" : "−") + Math.abs(Math.round((x - 1) * 100)) + "%" + ext };

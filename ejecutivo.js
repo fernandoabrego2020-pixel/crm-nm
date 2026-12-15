@@ -107,7 +107,7 @@
   function habiles(y, m, hasta) { let n = 0; const fin = hasta || new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); for (let d = 1; d <= fin; d++) { const w = new Date(Date.UTC(y, m, d)).getUTCDay(); if (w !== 0 && !FESTIVOS.has(m + "-" + d)) n++; } return n; }
 
   async function generar(JSZip, u8, hoy) {
-    hoy = hoy || new Date();
+    hoy = hoy || new Date(Date.now() - 6 * 36e5);   // v12: fecha de México (el runner está en UTC; de noche ya decía mañana)
     const L = await abrir(JSZip, u8);
     { const g = Object.keys(L.hojas || {}).map((n) => /^GRAFICA (\d{4})$/.exec(n)).filter(Boolean).map((m) => +m[1]); if (g.length) ANIO = Math.max(...g); }
 
