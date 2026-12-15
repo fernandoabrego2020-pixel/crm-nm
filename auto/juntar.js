@@ -96,7 +96,13 @@ async function ejecutivo(maestro, extra) {
         let x = await E.hojasDe(JSZip, r.u8, 4000, 40), tam = JSON.stringify(x).length;
         if (tam > 3500000) { x = await E.hojasDe(JSZip, r.u8, 1500, 30); tam = JSON.stringify(x).length; }
         const sh = x.sh, filas = Object.keys(sh).map((n) => sh[n].length).join("/");
-        g.app.rv[k] = { n: r.nombre, sh, ex: x.ex }; console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas (renglones " + filas + ") · " + Math.round(tam / 1024) + " KB");
+        g.app.rv[k] = { n: r.nombre, sh, ex: x.ex };
+        try {   // v12: diagnóstico (sin datos de clientes): encabezados de la hoja de ventas y motos por día
+          for (const n of Object.keys(sh)) { if (!/vta|venta/i.test(n)) continue; const R = sh[n]; let hi = -1; for (let i = 0; i < Math.min(15, R.length); i++) if ((R[i] || []).some((c) => c && /fecha/i.test(String(c[0])))) { hi = i; break; }
+            const H = hi >= 0 ? R[hi].map((c, j) => j + "=" + (c ? String(c[0]).slice(0, 14) : "")).filter((t) => !/=$/.test(t)).join("|") : "-";
+            const m = {}; for (let i = hi + 1; i < R.length && hi >= 0; i++) { const f = R[i] && R[i][2] && R[i][2][0]; if (typeof f === "string" && /^2026-1[12]/.test(f)) m[f] = (m[f] || 0) + 1; }
+            console.log("  hoja " + k + "/" + n + " enc fila " + (hi + 1) + ": " + H + " · renglones por día " + JSON.stringify(Object.fromEntries(Object.keys(m).sort().slice(-8).map((d) => [d, m[d]])))); }
+        } catch (e) { console.log("  diag " + k + ": " + (e && e.message || e)); } console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas (renglones " + filas + ") · " + Math.round(tam / 1024) + " KB");
       } catch (e) { console.log("RepVentas " + k + ": " + (e && e.message || e)); }
     }
   }
