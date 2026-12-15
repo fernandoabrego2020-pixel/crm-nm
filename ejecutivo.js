@@ -143,7 +143,8 @@
         const v = num(r[13]), c = num(r[16]); if (!v && !txt(r[8])) continue;
         if (/TRASPASO/i.test(txt(r[6]) + " " + txt(r[1]) + " " + txt(r[8]))) continue;   // v374: un traspaso entre sucursales no es venta (Almoloya salía con $55,678 de 2 traspasos)
         const asesor = titulo(txt(r[1])), tipo = txt(r[6]).toUpperCase();
-        crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c), mes.d.getUTCDate()]);   // v8: + día, para «ventas de ayer»
+        const fe = mesDe(r[4]), dia = fe && fe.y === mes.y && fe.m === mes.m ? fe.d.getUTCDate() : mes.d.getUTCDate();   // v13 (Fer 15-dic): el día real sale de «Fecha»; «Mes» trae casi siempre el 1 y Valle salía sin ventas en los periodos
+        crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c), dia]);
         const kk = k === "san" && INSTITUCIONAL.test(txt(r[1])) ? "ins" : k;
         const a = ((real[kk] = real[kk] || {})[mes.m] = real[kk][mes.m] || { u: 0, v: 0, c: 0 });
         a.v += v; a.c += c; if (tipo.startsWith("MOTO") && v > 0) a.u++;
