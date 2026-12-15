@@ -53,7 +53,7 @@ jobs:
         with:
           name: respaldo-arreglo
           path: respaldo/
-          retention-days: 3
+          retention-days: 30
           if-no-files-found: ignore
       - name: Reporte automático con el corte de SICAR
         if: ${{ inputs.solo_ranking != true && (inputs.arreglo == '' || inputs.arreglo == null) }}
