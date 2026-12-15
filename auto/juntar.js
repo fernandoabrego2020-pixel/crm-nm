@@ -153,6 +153,7 @@ function resumenVivo(v) {
     if (Array.isArray(v.aprob)) { const f = {}; v.aprob.forEach((x) => { const k = (x && x.f) || "(vacío)"; f[k] = (f[k] || 0) + 1; }); console.log("Vivo aprob por f: " + JSON.stringify(f)); }
     if (v.leads) console.log("Vivo leads: " + JSON.stringify(v.leads));
     ["apc", "ldd", "vtd"].forEach((k) => { const x = v[k]; if (!x) return; if (Array.isArray(x)) console.log("Vivo " + k + " (lista " + x.length + ") por día " + hist(x)); else { const m = {}; Object.keys(x).sort().slice(-40).forEach((d) => { m[d] = Object.values(x[d] || {}).reduce((a, b) => a + (+b || 0), 0); }); console.log("Vivo " + k + " por día " + JSON.stringify(m)); } });
+    try { const x = v.vtd || {}, m = {}; Object.keys(x).filter((d) => d >= "2026-11-28").sort().forEach((d) => { const n = (x[d] || {}).valle; if (n) m[d] = n; }); console.log("Revisión Valle (SICAR motos por día): " + JSON.stringify(m) + " · llaves de un día " + JSON.stringify(Object.keys(x[Object.keys(x).sort().pop()] || {}))); } catch (e) { console.log("Revisión Valle SICAR: " + e.message); }
     if (Array.isArray(v.espl)) console.log("Vivo espl: " + v.espl.length + " · campos " + campos(v.espl).join(",") + " · por día " + hist(v.espl));
     else if (v.espl) console.log("Vivo espl (objeto): " + Object.keys(v.espl).join(","));
     if (Array.isArray(v.cat)) console.log("Vivo cat MH50: " + JSON.stringify(v.cat.filter((m) => /mh ?50/i.test(m && m.n)).map((m) => ({ n: m.n, c: m.c, t: m.t, i: String(m.i || "").slice(0, 60) }))));
