@@ -1244,15 +1244,19 @@ button.p8h:hover { color: #0E7490; }
           (rv ? '<button type="button" class="p8o" data-go="hojas:' + fk + '">Abrir</button>' : '<button type="button" class="p8o" disabled>—</button>') + "</div>"; }).join("") +
       '<div><span><b>Maestro</b><br><span>' + esc(fechaCorta(AR && AR.maestro || AV.fecha)) + '</span></span><button type="button" class="p8o" data-go="hojas">Abrir</button></div></div></section>';
 
-    // v12 (Fer 15-dic): ventas de hoy y ayer que no se tramitaron con el botón «Tramitar venta» (motos del RepVentas contra trámites del CRM)
+    // v13 (Fer 15-dic): cada venta de hoy y ayer del RepVentas que no se tramitó con el botón «Tramitar venta» (cruce por folio; si no hay folio, por día y modelo)
     var hS = "";
-    if (A.vsd && V.vtd && !Array.isArray(V.vtd)) {
-      var dHoy = dayKey(Date.now()), dAy = dayKey(Date.now() - 864e5), fut = [];
-      var falta = function (d) { var r = A.vsd[d] || {}, t = V.vtd[d] || {}; return Object.keys(r).filter(function (k) { return r[k] > (+t[k] || 0); }).map(function (k) { return (ARN[k] || k) + " " + (r[k] - (+t[k] || 0)); }); };
-      Object.keys(A.vsd).forEach(function (d) { if (d > dHoy) Object.keys(A.vsd[d]).forEach(function (k) { fut.push((ARN[k] || k) + " " + A.vsd[d][k]); }); });
-      var ln = function (lab, l) { return "<div><span>" + lab + '</span><span class="' + (l.length ? "neg" : "pos") + '">' + (l.length ? esc(l.join(", ")) : "ninguna") + "</span></div>"; };
-      hS = '<section class="p8b p8st"><span class="p8h">Sin Tramitar venta</span><div class="p8f">' + ln("Hoy", falta(dHoy)) + ln("Ayer", falta(dAy)) +
-        (fut.length ? '<div><span>Fecha futura</span><span class="neg">' + esc(fut.join(", ")) + "</span></div>" : "") + "</div></section>";
+    if (Array.isArray(A.vsl)) {
+      var dHoy = dayKey(Date.now()), dAy = dayKey(Date.now() - 864e5), TR = Array.isArray(V.vtr) ? V.vtr : null;
+      var tvF = function (x) { return String(x || "").replace(/[^0-9A-Z]/gi, "").toUpperCase().replace(/^[A-Z]+0*/, ""); };
+      var tvM = function (x) { return String(x || "").toUpperCase().replace(/[^0-9A-Z]/g, ""); };
+      var tvU = {};
+      var tvT = function (v) { if (!TR) return false; for (var i = 0; i < TR.length; i++) { var t = TR[i]; if (tvU[i] || t.s !== v.s) continue;
+        if ((v.fo && t.fo && tvF(v.fo) === tvF(t.fo)) || (t.d === v.d && v.mod && t.mod && (tvM(v.mod).indexOf(tvM(t.mod)) >= 0 || tvM(t.mod).indexOf(tvM(v.mod)) >= 0))) { tvU[i] = 1; return true; } } return false; };
+      var tvS = function (d) { return A.vsl.filter(function (v) { return v.d === d && !tvT(v); }); };
+      var ln = function (lab, l) { return "<div><span>" + lab + "</span><span class=\"" + (l.length ? "neg" : "pos") + "\">" + (l.length ? l.map(function (v) { return esc((ARN[v.s] || v.s) + " · " + v.mod); }).join("<br>") : "ninguna") + "</span></div>"; };
+      hS = '<section class="p8b p8st"><span class="p8h">Sin Tramitar venta</span><div class="p8f">' +
+        (TR ? ln("Hoy", tvS(dHoy)) + ln("Ayer", tvS(dAy)) : '<div><span>Cruce</span><span>Falta lista del CRM</span></div>') + "</div></section>";
     }
 
     $("v-panel").innerHTML = '<div class="p8">' +
