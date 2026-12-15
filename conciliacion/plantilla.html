@@ -1250,9 +1250,12 @@ button.p8h:hover { color: #0E7490; }
       var dHoy = dayKey(Date.now()), dAy = dayKey(Date.now() - 864e5), TR = Array.isArray(V.vtr) ? V.vtr : null;
       var tvF = function (x) { return String(x || "").replace(/[^0-9A-Z]/gi, "").toUpperCase().replace(/^[A-Z]+0*/, ""); };
       var tvM = function (x) { return String(x || "").toUpperCase().replace(/[^0-9A-Z]/g, ""); };
-      var tvU = {};
-      var tvT = function (v) { if (!TR) return false; for (var i = 0; i < TR.length; i++) { var t = TR[i]; if (tvU[i] || t.s !== v.s) continue;
-        if ((v.fo && t.fo && tvF(v.fo) === tvF(t.fo)) || (t.d === v.d && v.mod && t.mod && (tvM(v.mod).indexOf(tvM(t.mod)) >= 0 || tvM(t.mod).indexOf(tvM(v.mod)) >= 0))) { tvU[i] = 1; return true; } } return false; };
+      var tvU = {}, tvOk = {};   // v14: 1) mismo folio; 2) trámite sin folio = venta de la misma agencia y día; 3) mismo modelo
+      (function () { var L = A.vsl, k, i, t, v;
+        for (k = 0; k < L.length; k++) { v = L[k]; if (!v.fo) continue; for (i = 0; i < (TR || []).length; i++) { t = TR[i]; if (!tvU[i] && t.s === v.s && t.fo && tvF(t.fo) === tvF(v.fo)) { tvU[i] = 1; tvOk[k] = 1; break; } } }
+        for (k = 0; k < L.length; k++) { v = L[k]; if (tvOk[k]) continue; for (i = 0; i < (TR || []).length; i++) { t = TR[i]; if (tvU[i] || t.s !== v.s) continue;
+          if ((!t.fo && t.d === v.d) || (t.d === v.d && v.mod && t.mod && (tvM(v.mod).indexOf(tvM(t.mod)) >= 0 || tvM(t.mod).indexOf(tvM(v.mod)) >= 0))) { tvU[i] = 1; tvOk[k] = 1; break; } } } })();
+      var tvT = function (v) { return !!tvOk[A.vsl.indexOf(v)]; };
       var tvS = function (d) { return A.vsl.filter(function (v) { return v.d === d && !tvT(v); }); };
       var ln = function (lab, l) { return "<div><span>" + lab + "</span><span class=\"" + (l.length ? "neg" : "pos") + "\">" + (l.length ? l.map(function (v) { return esc((ARN[v.s] || v.s) + " · " + v.mod); }).join("<br>") : "ninguna") + "</span></div>"; };
       hS = '<section class="p8b p8st"><span class="p8h">Sin Tramitar venta</span><div class="p8f">' +

@@ -106,6 +106,10 @@ async function ejecutivo(maestro, extra) {
   }
   try { const vs = g.app.vsd || {}, td = g.app.vivo && g.app.vivo.vtd, dias = Object.keys(vs).sort().slice(-6);
     const tr = g.app.vivo && g.app.vivo.vtr; console.log("Ventas del RepVentas (3 días): " + (g.app.vsl || []).length + " · trámites de venta del CRM: " + (Array.isArray(tr) ? tr.length : "aún no llegan"));
+    if (Array.isArray(tr)) { const L = g.app.vsl || [], U = {}, ok = {}, F = (x) => String(x || "").replace(/[^0-9A-Z]/gi, "").toUpperCase().replace(/^[A-Z]+0*/, "");
+      L.forEach((v, k) => { if (v.fo) { const i = tr.findIndex((t, j) => !U[j] && t.s === v.s && t.fo && F(t.fo) === F(v.fo)); if (i >= 0) { U[i] = 1; ok[k] = 1; } } });
+      L.forEach((v, k) => { if (ok[k]) return; const i = tr.findIndex((t, j) => !U[j] && t.s === v.s && !t.fo && t.d === v.d); if (i >= 0) { U[i] = 1; ok[k] = 1; } });
+      console.log("Sin Tramitar venta (folio → mismo día): " + L.filter((v, k) => !ok[k]).map((v) => v.d + " " + v.s).join(", ") + " · trámites por día: " + JSON.stringify(tr.reduce((o, t) => { (o[t.d] = o[t.d] || []).push(t.s + (t.fo ? "+f" : "")); return o; }, {}))); }
     console.log("Motos RepVentas vs SICAR: " + dias.map((d) => d + " rep " + JSON.stringify(vs[d]) + " tram " + JSON.stringify(td && !Array.isArray(td) ? td[d] || {} : "?")).join(" | ")); } catch (e) { console.log("Motos: " + (e && e.message || e)); }
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
