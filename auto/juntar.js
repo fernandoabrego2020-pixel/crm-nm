@@ -153,6 +153,7 @@ function resumenVivo(v) {
     const hist = (l) => { const m = {}; (l || []).forEach((x) => { const k = dk(x && x.d); m[k] = (m[k] || 0) + 1; }); return JSON.stringify(m); };
     const campos = (l) => Object.keys(Object.assign({}, ...(l || []).slice(0, 20)));
     console.log("Vivo llaves: " + Object.keys(v).join(","));
+    ["quejas", "espl"].forEach((k) => { if (Array.isArray(v[k])) { const c = {}; v[k].forEach((x) => { const s = String(x.s == null ? "(vacío)" : x.s).slice(0, 30) || "(vacío)"; c[s] = (c[s] || 0) + 1; }); console.log("Vivo " + k + " sucursales: " + JSON.stringify(c)); } });
     ["aprob", "quejas"].forEach((k) => { if (Array.isArray(v[k])) console.log("Vivo " + k + ": " + v[k].length + " · campos " + campos(v[k]).join(",") + " · por día " + hist(v[k])); });
     if (Array.isArray(v.aprob)) { const f = {}; v.aprob.forEach((x) => { const k = (x && x.f) || "(vacío)"; f[k] = (f[k] || 0) + 1; }); console.log("Vivo aprob por f: " + JSON.stringify(f)); }
     if (v.leads) console.log("Vivo leads: " + JSON.stringify(v.leads));
@@ -196,6 +197,12 @@ async function vivoCRM() {
           console.log("Quejas con título del CRM: " + n + " de " + (j.vivo.quejas || []).length + " (hoja: " + d.rows.length + " filas, título " + (cT >= 0 ? "sí" : "no") + ") · sucursal puesta: " + ns + " · siguen sin sucursal: " + (j.vivo.quejas || []).filter((x) => !x.s).length);
         } else console.log("Quejas del CRM: " + ((d && (d.err || d.error)) || "sin datos"));
       } catch (e) { console.log("Quejas del CRM: " + (e && e.message || e)); }
+      try {   // v14 (Fer 15-dic): si una queja viene sin sucursal, tomarla del mismo teléfono en las otras listas del CRM (esperando, aprobados)
+        const tel = (t) => String(t || "").replace(/\D/g, "").slice(-10), byT = {}, val = (x) => String(x && x.s || "").trim();
+        ["espl", "apc", "aprob", "esp_l"].forEach((k) => (Array.isArray(j.vivo[k]) ? j.vivo[k] : []).forEach((x) => { const t = tel(x.t), sv = val(x); if (t && sv && !byT[t]) byT[t] = sv; }));
+        let p = 0, q = 0; ["quejas", "espl"].forEach((k) => (Array.isArray(j.vivo[k]) ? j.vivo[k] : []).forEach((x) => { if (!val(x)) { q++; const sv = byT[tel(x.t)]; if (sv) { x.s = sv; p++; } } }));
+        console.log("Sucursal por teléfono: puestas " + p + " de " + q + " sin sucursal");
+      } catch (e) { console.log("Sucursal por teléfono: " + (e && e.message || e)); }
       if (Array.isArray(j.vivo.apc) && j.vivo.apc[0]) console.log("Vivo apc campos: " + Object.keys(j.vivo.apc[0]).join(","));
       resumenVivo(j.vivo); return j.vivo;
     }

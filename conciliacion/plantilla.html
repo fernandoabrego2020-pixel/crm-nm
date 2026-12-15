@@ -562,7 +562,10 @@ button.p8h:hover { color: #0E7490; }
   var SHORT = { ten: "TEN", ler: "LER", atl: "ATL", san: "SAN", alm: "ALM", val: "VAL", off: "AOD", ins: "INS" };
   // claves del CRM -> claves de aquí
   var CK = { tenancingo: "ten", lerma: "ler", atlacomulco: "atl", santiago: "san", almoloya: "alm", valle: "val", aodes: "off" };
-  function ck(s) { s = String(s || "").toLowerCase(); return CK[s] || (KEYS.indexOf(s) > -1 ? s : ""); }
+  function ck(s) { s = String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); if (CK[s] || KEYS.indexOf(s) > -1) return CK[s] || s;
+    // v14: nombres largos o con acento ("Almoloya de Juárez", "Valle de Bravo", "Zinacantepec", "Novamotos Lerma")
+    if (/zinacantepec|almoloya/.test(s)) return "alm"; if (/valle/.test(s)) return "val"; if (/aodes/.test(s)) return "off";
+    for (var k in CK) if (s.indexOf(k) > -1) return CK[k]; return ""; }
   var S = { view: "panel", suc: "all", per: LAST, vt: "age", rs: "res", rk: "age", qh: "24", iv: "falta", ivs: "", cts: "", open: {}, sheet: null };
 
   function $(id) { return document.getElementById(id); }
