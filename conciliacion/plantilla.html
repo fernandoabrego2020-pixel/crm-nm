@@ -1281,8 +1281,8 @@ button.p8h:hover { color: #0E7490; }
     var hF = '<section class="p8b"><button type="button" class="p8h" data-go="arch">RepVentas</button><div class="p8f">' +
       ROWS.map(function (k) { var x = EA[k], fk = RVK[k], rv = fk && A.rv && A.rv[fk];
         return '<div><span><b>' + esc(short(k) === "Valle" ? "Valle" : short(k)) + '</b><br><span class="' + (x && x.al ? "pos" : "neg") + '">' + (x && x.f ? fechaCorta(x.f) : "sin subir") + "</span></span>" +
-          (rv ? '<button type="button" class="p8o" data-go="hojas:' + fk + '">Abrir</button>' : '<button type="button" class="p8o" disabled>—</button>') + "</div>"; }).join("") +
-      '<div><span><b>Maestro</b><br><span>' + esc(fechaCorta(AR && AR.maestro || AV.fecha)) + '</span></span><button type="button" class="p8o" data-go="hojas">Abrir</button></div></div></section>';
+          (rv ? '<button type="button" class="p8o" data-rx="' + fk + '">Descargar</button>' : '<button type="button" class="p8o" disabled>—</button>') + "</div>"; }).join("") +
+      '<div><span><b>Maestro</b><br><span>' + esc(fechaCorta(AR && AR.maestro || AV.fecha)) + '</span></span>' + (A.xl && A.xl.n ? '<button type="button" class="p8o" data-dl="1">Descargar</button>' : '<button type="button" class="p8o" disabled>—</button>') + '</div></div></section>';
 
     // v13 (Fer 15-dic): cada venta de hoy y ayer del RepVentas que no se tramitó con el botón «Tramitar venta» (cruce por folio; si no hay folio, por día y modelo)
     var hS = "";
@@ -1347,6 +1347,46 @@ button.p8h:hover { color: #0E7490; }
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000); if (btn) btn.textContent = txt;
     }).catch(function () { if (btn) btn.textContent = "No se pudo, intenta de nuevo"; setTimeout(function () { if (btn) btn.textContent = txt; }, 4000); }).then(function () { bajando = false; });
   }
+  // v17 (Fer 16-dic): «Descargar» baja el RepVentas de la agencia como Excel (con anchos, combinadas, colores y bordes), sin vista previa
+  var XS = null;
+  function xlsEstilo() { if (XS) return Promise.resolve(XS); var prev = window.XLSX; return new Promise(function (res, rej) { var sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"; sc.onload = function () { XS = window.XLSX; if (prev) window.XLSX = prev; res(XS); }; sc.onerror = rej; document.head.appendChild(sc); }); }
+  function isoSerial(v) { var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(v); if (!m) return null; return (Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - Date.UTC(1899, 11, 30)) / 864e5; }
+  function bajarRv(btn) {
+    var k = btn.dataset.rx, r = A.rv && A.rv[k]; if (!r || !r.sh || btn.dataset.b) return;
+    var txt = btn.textContent; btn.dataset.b = "1"; btn.textContent = "Descargando…";
+    xlsEstilo().then(function (X) {
+      var wb = X.utils.book_new(), EX = r.ex || {}, ST = EX._st || [];
+      Object.keys(r.sh).forEach(function (n) {
+        var rows = r.sh[n] || [], F = EX[n] || {}, ws = {}, mc = 0, mr = rows.length;
+        rows.forEach(function (row, i) { (row || []).forEach(function (c, j) { if (!c) return; if (j + 1 > mc) mc = j + 1;
+          var v = c[0], fmt = c[1] || "General", o = ST[(c[4] || 0) - 1] || {}, cell = {};
+          if (v === null || v === undefined || v === "") cell = { t: "z" };
+          else if (typeof v === "number") cell = { t: "n", v: v };
+          else if (typeof v === "boolean") cell = { t: "b", v: v };
+          else { var sv = isoSerial(String(v)); cell = sv !== null && /[dmy]/i.test(fmt) ? { t: "n", v: sv } : { t: "s", v: String(v) }; }
+          if (fmt && fmt !== "General") cell.z = fmt;
+          var s = {}, fl = o.fl || (c[3] ? String(c[3]).slice(-6) : "");
+          if (c[2] || o.i || o.u || o.sz || o.c) s.font = { bold: !!c[2], italic: !!o.i, underline: !!o.u, sz: o.sz || 11, color: o.c ? { rgb: o.c } : undefined };
+          if (fl) s.fill = { patternType: "solid", fgColor: { rgb: fl } };
+          if (o.ah || o.av || o.wr) s.alignment = { horizontal: o.ah, vertical: o.av, wrapText: !!o.wr };
+          if (o.bd) { s.border = {}; ["top", "right", "bottom", "left"].forEach(function (sd, q) { var b = o.bd[q]; if (b) s.border[sd] = { style: +b[0] > 1 ? "medium" : "thin", color: { rgb: b.slice(1) || "000000" } }; }); }
+          if (Object.keys(s).length) cell.s = s;
+          ws[X.utils.encode_cell({ r: i, c: j })] = cell; }); });
+        (F.m || []).forEach(function (m) { if (m[3] + 1 > mc) mc = m[3] + 1; if (m[2] + 1 > mr) mr = m[2] + 1; });
+        ws["!ref"] = X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, mr - 1), c: Math.max(0, mc - 1) } });
+        if (F.m && F.m.length) ws["!merges"] = F.m.map(function (m) { return { s: { r: m[0], c: m[1] }, e: { r: m[2], c: m[3] } }; });
+        var cols = [], hc = {}; (F.hc || []).forEach(function (c) { hc[c] = 1; });
+        for (var j = 0; j < mc; j++) cols.push({ wch: (F.w && F.w[j]) || F.dw || 8.43, hidden: !!hc[j] }); ws["!cols"] = cols;
+        var rws = [], hr = {}; (F.hr || []).forEach(function (q) { hr[q] = 1; });
+        for (var i = 0; i < mr; i++) rws.push(hr[i] ? { hidden: true } : F.h && F.h[i] ? { hpt: F.h[i] } : {}); ws["!rows"] = rws;
+        X.utils.book_append_sheet(wb, ws, String(n).slice(0, 31));
+      });
+      var out = X.write(wb, { bookType: "xlsx", type: "array" }), u = URL.createObjectURL(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
+      a.href = u; a.download = /\.xlsx?$/i.test(r.n || "") ? r.n : (r.n || ("RepVentas " + (NAMES[k] || k))) + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 4000); btn.textContent = txt;
+    }).catch(function () { btn.textContent = "No se pudo"; setTimeout(function () { btn.textContent = txt; }, 4000); }).then(function () { delete btn.dataset.b; });
+  }
+  document.addEventListener("click", function (e) { var b = e.target.closest("[data-rx]"); if (b) { e.stopPropagation(); e.preventDefault(); bajarRv(b); } }, true);
   document.addEventListener("click", function (e) { var b = e.target.closest("[data-dl]"); if (b) { e.stopPropagation(); bajarMaestro(b); } }, true);
 
   /* ---------- NAVEGACIÓN: panel -> pestaña (con flecha y con el botón atrás del cel) ---------- */

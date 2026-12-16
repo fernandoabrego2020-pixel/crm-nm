@@ -108,6 +108,7 @@ async function ejecutivo(maestro, extra) {
               const v = r0[13] && r0[13][0]; if (!(+v > 0)) continue;
               ((vsd[f] = vsd[f] || {})[k] = (vsd[f][k] || 0) + 1);
               // v13 (Fer 15-dic): cada venta (folio y modelo) para cruzarla una por una contra «Tramitar venta»
+              if (f > hoyMx) console.log("  fecha futura " + k + ": " + f + " folio " + String((cFo >= 0 && r0[cFo] && r0[cFo][0]) || "-").trim() + " " + ar.trim().slice(0, 25));
               if (f >= hace3 && f <= hoyMx) vsl.push({ d: f, s: k, fo: String((cFo >= 0 && r0[cFo] && r0[cFo][0]) || "").trim(), mod: ar.trim().slice(0, 40) }); }
             break; }
         } catch (e) { console.log("  diag " + k + ": " + (e && e.message || e)); } console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas (renglones " + filas + ") · " + Math.round(tam / 1024) + " KB");
