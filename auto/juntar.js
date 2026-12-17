@@ -123,6 +123,7 @@ async function ejecutivo(maestro, extra) {
       console.log("Sin Tramitar venta (folio → mismo día): " + L.filter((v, k) => !ok[k]).map((v) => v.d + " " + v.s).join(", ") + " · trámites por día: " + JSON.stringify(tr.reduce((o, t) => { (o[t.d] = o[t.d] || []).push(t.s + (t.fo ? "+f" : "")); return o; }, {}))); }
     console.log("Motos RepVentas vs SICAR: " + dias.map((d) => d + " rep " + JSON.stringify(vs[d]) + " tram " + JSON.stringify(td && !Array.isArray(td) ? td[d] || {} : "?")).join(" | ")); } catch (e) { console.log("Motos: " + (e && e.message || e)); }
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
+  try { const r = await api("ejec_cifras", { data: cifrasDe(g.app) }); console.log("Cifras para Checklist (Drive privado): " + (r && r.ok ? "al día" : "no (" + ((r && r.err) || "sin respuesta") + ")")); } catch (e) { console.log("Cifras para Checklist: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
   let act = null;
@@ -212,6 +213,37 @@ async function vivoCRM() {
     console.log("Clientes en vivo: " + ((j && j.err) || "sin datos"));
   } catch (e) { console.log("Clientes en vivo: " + (e && e.message || e)); }
   return null;
+}
+// v19 (Fer 17-dic, para el chat Checklist): los números que muestra el Ejecutivo, sin cifrar y sin datos de clientes.
+// Van solo al Drive privado de Fer (op ejec_cifras del CRM); nunca al repo, a la página ni al log.
+function cifrasDe(app) {
+  const r2 = (x) => Math.round((+x || 0) * 100) / 100, M = app.last, v = app.vivo || {};
+  const dk = (d) => { const t = typeof d === "number" ? d : Date.parse(d); return isFinite(t) ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) : "sin-fecha"; };
+  const porDia = (l) => { const o = {}; (Array.isArray(l) ? l : []).forEach((x) => { const d = dk(x && x.d), s = String((x && x.s) || "(sin sucursal)"); o[d] = o[d] || {}; o[d][s] = (o[d][s] || 0) + 1; }); return o; };
+  const porSuc = (l) => { const o = {}; (Array.isArray(l) ? l : []).forEach((x) => { const s = String((x && x.s) || "(sin sucursal)"); o[s] = (o[s] || 0) + 1; }); return o; };
+  const ult = (o, n) => { const r = {}; if (o && typeof o === "object" && !Array.isArray(o)) Object.keys(o).sort().slice(-n).forEach((k) => { r[k] = o[k]; }); return r; };
+  const er = {}; Object.keys(app.pl || {}).forEach((k) => { const d = app.pl[k];
+    er[k] = { nombre: d.name, mes_abierto: { unidades: d.u.r[M], ventas: r2(d.v.r[M]), costo: r2(d.c.r[M]), utilidad_bruta: r2(d.ub.r[M]), gastos: r2(d.g.r[M]), utilidad_despues_gastos: r2(d.ua.r[M]) },
+      presupuesto_mes: { unidades: d.u.p[M], ventas: r2(d.v.p[M]), utilidad_bruta: r2(d.ub.p[M]) },
+      por_mes: { unidades: d.u.r, ventas: d.v.r.map(r2), utilidad_bruta: d.ub.r.map(r2) } }; });
+  let sinTram = null; const tr = v.vtr;
+  if (Array.isArray(tr)) { const L = app.vsl || [], U = {}, ok = {}, F = (x) => String(x || "").replace(/[^0-9A-Z]/gi, "").toUpperCase().replace(/^[A-Z]+0*/, "");
+    L.forEach((x, k) => { if (x.fo) { const i = tr.findIndex((t, j) => !U[j] && t.s === x.s && t.fo && F(t.fo) === F(x.fo)); if (i >= 0) { U[i] = 1; ok[k] = 1; } } });
+    L.forEach((x, k) => { if (ok[k]) return; const i = tr.findIndex((t, j) => !U[j] && t.s === x.s && !t.fo && t.d === x.d); if (i >= 0) { U[i] = 1; ok[k] = 1; } });
+    sinTram = L.filter((x, k) => !ok[k]).map((x) => ({ dia: x.d, sucursal: x.s, folio: x.fo, modelo: x.mod })); }
+  const inv = {}; Object.keys(v.inv || {}).forEach((s) => { const l = v.inv[s] || []; inv[s] = { modelos: l.length, unidades: l.reduce((a, r) => a + (+(r && r[3]) || 0), 0) }; });
+  const a = app.avance || {};
+  return { generado: new Date().toISOString(), generado_mx: new Date().toLocaleString("es-MX", { timeZone: "America/Mexico_City" }), mes_abierto: M + 1,
+    nota: "Números que usa el Ejecutivo (sin clientes). Utilidad y ventas por sucursal = estado de resultados del maestro con el mes abierto recalculado desde las hojas VTAS.",
+    repventas: app.arch || null, estado_resultados: er, ranking: E.ranking(app),
+    avance: { fecha: a.fecha, habiles: a.habiles, transcurridos: a.trans, mes_total: a.mes_tot, acumulado_total: a.acu_tot },
+    motos_repventas_por_dia: ult(app.vsd, 31), motos_sicar_por_dia_sin_traspasos: ult(v.vtd, 31),
+    ventas_sin_tramitar_venta: sinTram, tramites_de_venta_por_dia: Array.isArray(tr) ? porDia(tr.map((t) => ({ d: t.d, s: t.s }))) : null,
+    leads_nuevos_por_dia: ult(v.lnd, 31), leads_hoy_ayer: v.leads || null,
+    aprobados_por_dia: porDia(v.aprob), aprobados_por_forma: (Array.isArray(v.aprob) ? v.aprob : []).reduce((o, x) => { const f = (x && x.f) || "(sin forma)"; o[f] = (o[f] || 0) + 1; return o; }, {}),
+    quejas_abiertas_por_sucursal: porSuc(v.quejas), quejas_total: Array.isArray(v.quejas) ? v.quejas.length : null,
+    esperando_respuesta_semana: v.esp || null, esperando_respuesta_lista_por_sucursal: porSuc(v.espl),
+    inventario_sicar: inv };
 }
 const archDe = (fm, SUCS, fe, usaInc) => ({ at: new Date().toISOString(), maestro: fm, s: Object.fromEntries(SUCS.map((k) => [k, { f: fe(k) || "", inc: usaInc(k) }])) });
 async function api0(op, p) {   // ejec_bajar es público (va cifrado)
