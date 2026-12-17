@@ -1703,18 +1703,11 @@ body.vxon{overflow:hidden}
 </style>
 </head>
 <body>
-<div class="page">
-  <div id="brand"></div>
-  <div class="ags" id="ag"></div>
-  <div class="tot" id="tot"></div>
-  <div id="list"></div>
-  <button class="reset" id="logout">Cerrar sesión</button>
-</div>
 <div class="toast" id="toast"><span id="tm"></span><button id="undo">Deshacer</button></div>
 <div id="sheet"></div>
 <div id="mapv">
   <div id="mtop"><button id="mback">← Clientes</button><b id="mtt">Cambaceo</b><div id="mseg"><button data-md="pros">Prospectos</button><button data-md="rutas">Rutas</button></div></div>
-  <div id="mwrap"><canvas id="mc"></canvas><label id="mflt"><span>Ver</span><select id="mfsel" aria-label="Qué ver en el mapa"></select><i>▼</i></label><div id="mst"></div><div id="mpt"></div><div id="mtr"><b id="mtn">Traza la calle</b><div class="mtb"><button id="mtg">Centrar en mí</button><button id="mtu">Deshacer punto</button><button id="mtx">Cancelar</button><button id="mtok" class="p">Listo</button></div></div><div id="mleg"><span><i style="background:#36738f"></i>Enviar más fotos</span><span><i style="background:#b74131"></i>Buscar aprobación</span><span><i style="background:#20754d"></i>Buscar visita</span></div></div>
+  <div id="mwrap"><canvas id="mc"></canvas><label id="mflt"><span>Ver</span><select id="mfsel" aria-label="Qué ver en el mapa"></select><i>▼</i></label><div id="mst"></div><div id="mpt"></div><div id="mtr"><b id="mtn">Traza la calle</b><div class="mtb"><button id="mtg">Centrar en mí</button><button id="mtu">Deshacer punto</button><button id="mtx">Cancelar</button><button id="mtok" class="p">Listo</button></div></div><div id="mleg"><span><i style="background:#36738f"></i>+Fotos</span><span><i style="background:#b74131"></i>Cotizar</span><span><i style="background:#20754d"></i>Aprobados</span></div></div>
   <div id="mdock"><div class="r2"><button id="mloc">Ubicarme</button><button id="mvis">Por visitar</button><button id="mfind">Ubicar prospecto</button></div><div class="r2b"><button id="mtrk">Rastrear ruta</button><button id="mrts">Rutas</button><button id="mbg" onclick="bgRuta()" style="grid-column:1/-1">Ruta con pantalla bloqueada</button></div><button id="msave">Guardar ubicación</button></div>
   <div class="mfs" id="mfs"><div class="mh"><b id="mft">Lead sin ubicación</b><button id="mfx" aria-label="Cerrar">×</button></div><input id="mfq" placeholder="Buscar por nombre o teléfono" autocomplete="off"><div class="note" id="mfn">Toca un lead para guardarle tu ubicación.</div><div class="res" id="mfr"></div></div>
   <div class="mfs" id="mrs"><div class="mh"><b>Rutas de cambaceo</b><button id="mrx" aria-label="Cerrar">×</button></div><label class="note"><input type="checkbox" id="mrshow" checked style="width:auto;padding:0"> Mostrar rutas en el mapa</label><div class="note" id="mrn"></div><div class="res" id="mrr"></div></div>
@@ -1738,7 +1731,7 @@ const ATN={'Valle Andrea':{A:['Andrea','#d0342c'],C:['Carlos','#2a6fdb']}};
 const ATNN=a=>Object.keys(ATN[a]).map(k=>ATN[a][k][0]).join(' y ');
 let SP='',LMODE='enter',LFIRST='',UNDO_ADD=false,FULL=false,FULLS=true;
 const PROT=n=>false;
-const NEEDPIN=new Set(['mv','rm','back']);const FREEA=new Set(['nxw','nxv','locmap']);const free0=f=>f();let LASTAG={};
+const free0=f=>f();
 function isFull(){return true}
 function lgTitle(m){const c=document.getElementById('ct');if(!c)return;c.innerHTML=m==='create'?(LFORGOT?'Crea un NIP nuevo<small>Elige 4 a 8 n\u00fameros. El due\u00f1o de la cuenta recibir\u00e1 una alerta durante dos d\u00edas.</small>':'Crear NIP<small>Elige 4 a 8 números. Úsalo siempre que entres.</small>'):m==='repeat'?'Repite tu NIP<small>Escríbelo otra vez para confirmar</small>':''}
 async function lgProbe(){try{const r=await api('login',{name:LU,pin:''});if(r.err==='setpin'&&document.getElementById('ct')&&LMODE==='enter'){LMODE='create';lgTitle('create')}if(r.err==='pin'&&r.pl){LPL=r.pl;lset('crm-pl-'+LU,String(r.pl))}}catch(e){}}
@@ -1800,24 +1793,9 @@ async function pmKey(k){
     TOK=r.token;FULL=true;FULLS=true;lset('crm-hp-'+ME,'1');lset('crm-pl-'+ME,String(v.length));if(r.pc)lset('crm-pcack',String(r.pc));saveTok(ME,TOK);lset('crm-tok',TOK);bkpSet();nipNoSet(0);NIPMSG='';nipBar();const cb=PM.cb;pmClose();cb();
   }catch(x){pmx.busy=0;e.textContent='Sin conexión'}
 }
-const G=[
- {id:'empezar',t:'Preguntar uso',k:'g1'},
- {id:'ofrecer',t:'Mandar fotos',k:'g3'},
- {id:'referidos',t:'Pedir referidos',k:'g2'},
- {id:'aprobar',t:'Buscar aprobación',k:'g4'},
- {id:'visita',t:'Buscar visita',k:'g5'},
- {id:'vendidos',t:'Caducidad promoción',k:'g6'},
- {id:'apartar',t:'Apartar o firmar',k:'g8'}
-];
-const CART={id:'cartera',t:'Cartera',k:'g7'};
-const GRID=[G[0],G[1],G[2],CART,G[3],G[4],G[5],G[6]];
-const NX={empezar:'→',ofrecer:'↙',aprobar:'→',visita:'→',vendidos:'→',apartar:'✓'};
-const ST=['Azteca/Coppel','Galgo','Maxicash','Atrato','Familiar','Seg. familiar'];
 const MOTOS=['Titan 300','Raven 200','Trapper 150'];
-const gb=id=>id==='cartera'?CART:G.find(g=>g.id===id);
 
-let S={ag:AG[0],leads:[]},undo=null,open=null,only=null,sheet=null,AI=false,tt,TOK='',ME='',LU='',BASE=new Map(),pushing=false,again=false,ready=false,ADMIN=false,TAKEN=new Map(),delArm=null,NXM='w';
-const ANA_OK=false;
+let S={ag:AG[0],leads:[]},undo=null,sheet=null,AI=false,tt,TOK='',ME='',LU='',BASE=new Map(),pushing=false,again=false,ready=false,ADMIN=false,TAKEN=new Map();
 if(!AG.includes(S.ag))S.ag=AG[0];
 const UH=[];
 function uhRec(){
@@ -1842,28 +1820,12 @@ const save=()=>{uhRec();push()};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ago=t=>{const h=(Date.now()-t)/H;return h<1?Math.max(1,Math.round(h*60))+' min':h<24?Math.round(h)+' h':Math.round(h/24)+' d'};
 // v370: misma regla que el servidor: cuentan los leads que no están en Basura ni en Eliminados
-const lActivo=l=>l.cat!=='bas'&&l.cat!=='eli';
-const mine=()=>S.leads.filter(l=>l.own===S.ag&&!l.ph);const phN=()=>S.leads.filter(l=>l.ph&&l.own===S.ag).length;const phNext=()=>Math.max(phN(),...S.leads.filter(l=>l.ph&&l.own===S.ag).map(l=>l.pn||0))+1;let QSBUSY=false;
+const phN=()=>S.leads.filter(l=>l.ph&&l.own===S.ag).length;const phNext=()=>Math.max(phN(),...S.leads.filter(l=>l.ph&&l.own===S.ag).map(l=>l.pn||0))+1;
 const inG=(l,id)=>l.st[id]!==undefined;
-const live=l=>!l.vz&&(!l.sn||l.sn<=Date.now());
-const inA=(l,id)=>inG(l,id)&&(id==='referidos'||live(l));
-const fd=t=>new Date(t).toLocaleDateString('es-MX',{day:'numeric',month:'short'});
-const ymd=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const FLOW=['empezar','ofrecer','aprobar','visita','apartar','vendidos'];
-const ETP=G.filter(g=>g.id!=='referidos');
-const EID=ETP.map(g=>g.id);
-function backBlock(l,g){
-  let opts,def;
-  if(g.id==='cartera'){if(EID.some(k=>inG(l,k)))return '';opts=EID;def=l.done?'apartar':'empezar'}
-  else{const i=EID.indexOf(g.id);if(i<1)return '';opts=EID.slice(0,i);def=EID[i-1]}
-  return `<div class="sn"><div class="note">¿Lo picaste por error o quedó mal clasificado? Regrésalo a otra fase</div><div class="sub2"><select id="bksel">${opts.map(k=>`<option value="${k}"${k===def?' selected':''}>${gb(k).t}</option>`).join('')}</select><button class="b" data-a="back">Regresar</button></div></div>`
-}
-function setStage(l,id){if(!id||id==='empezar'||!ETP.some(g=>g.id===id))return;l.st={};l.st[id]=Date.now();if(id==='visita')l.apv=Date.now();l.st.referidos=Date.now();if(id==='aprobar')l.s=0;(l.ctx=l.ctx||[]).push({t:Date.now(),x:'La IA lo acomodó en '+gb(id).t+' según la foto.',auto:true,pend:false})}
+function setStage(l,id){id=P2GRP[id]||id;if(!id||id==='empezar'||!P2PH[id])return;l.st={};l.st[id]=Date.now();if(id==='visita')l.apv=Date.now();l.st.referidos=Date.now();if(id==='aprobar')l.s=0;(l.ctx=l.ctx||[]).push({t:Date.now(),x:'La IA lo acomodó en '+P2PH[id][0]+' según la foto.',auto:true,pend:false})}
 function wake(){let c=0;S.leads.forEach(l=>{if(l.sn&&l.sn<=Date.now()){Object.keys(l.st).forEach(k=>{l.st[k]=l.sn});delete l.sn;c++}
   const ks=FLOW.filter(k=>l.st[k]!==undefined);if(ks.length>1){const keep=ks[ks.length-1];ks.forEach(k=>{if(k!==keep)delete l.st[k]});c++}});if(c)save()}
-const add=(l,id)=>{if(!inG(l,id))l.st[id]=Date.now()};
-const del=(l,...ids)=>ids.forEach(id=>{delete l.st[id]});
-const touch=l=>{Object.keys(l.st).forEach(k=>{l.st[k]=Date.now()})};
 const norm=t=>{const d=String(t).replace(/\D/g,'');if(d.length===13&&/^(521|044|045)/.test(d))return d.slice(3);if(d.length===12&&/^(52|01)/.test(d))return d.slice(2);return d};
 const telLong=t=>norm(t).length>10;
 const longMsg=t=>'N\u00famero muy largo ('+norm(t).length+' d\u00edgitos), rev\u00edsalo';
@@ -1874,92 +1836,16 @@ const fmt=t=>t&&t.length===10?t.slice(0,3)+' '+t.slice(3,6)+' '+t.slice(6):(t||'
 const dupMsg=(d)=>{const n=d.name?' ('+d.name+')':'';return d.own===S.ag?'Ya lo tienes agregado'+n:'Ya está en la cuenta de '+d.own+n};
 const findDup=t0=>{const t=norm(t0);if(t.length!==10)return null;return S.leads.find(x=>x.tel===t)||(TAKEN.has(t)?{own:TAKEN.get(t),name:''}:null)};
 
-function tags(l,g){
-  const t=[];
-  if(g.id==='aprobar')t.push(['Falta '+ST[l.s]]);
-  if(g.id==='visita'&&l.note)t.push([l.note]);
-  if(g.id==='referidos')t.push([(l.r||0)+'/3']);
-  if(l.ctx&&l.ctx.some(e=>!e.auto))t.push(['Contexto']);
-  if(g.id==='cartera'){if(l.vz)t.push(['Para visitar']);else if(!live(l))t.push(['Vuelve '+fd(l.sn)]);const k=G.filter(x=>inG(l,x.id)).map(x=>x.t);(k.length?k:[l.lost?'Perdido':'Cerrado']).forEach(x=>t.push([x]))}
-  else if(l.f&&g.id!=='referidos')t.push([l.f>=4?'Llamar':'Seg. '+l.f+'/3',1]);
-  return t.map(([x,w])=>`<span class="t${w?' w':''}">${esc(x)}</span>`).join('');
-}
-function snzBlock(){
-  const v=NXM==='v';
-  const sw=`<div class="seg"><button data-a="nxw" class="${v?'':'on'}">Escribir</button><button data-a="nxv" class="${v?'on':''}">Visitar</button></div>`;
-  if(v)return `<div class="sn"><div class="note">Siguiente seguimiento</div>${sw}<div class="note">Sale de aquí y queda en Cartera; aparece en el mapa como pendiente de visita, para cuando salgas a cambacear.</div><button class="b p" data-a="vz">Visitar cuando salga</button></div>`;
-  return `<div class="sn"><div class="note">Siguiente seguimiento: escribirle en… (sale de aquí y queda en Cartera)</div>${sw}<div class="chips2"><button class="b" data-a="sn1">Mañana</button><button class="b" data-a="sn3">3 días</button><button class="b" data-a="sn7">7 días</button><button class="b" data-a="sn14">14 días</button></div><div class="sub2"><input type="date" id="sd" min="${ymd(1)}"><button class="b" data-a="snd">Escoger día</button></div></div>`;
-}
-function locBlock(l){
-  return `<div class="sn"><div class="note">${l.loc?'Ubicación guardada el '+fd(l.loc[3])+' (±'+l.loc[2]+' m)':'Sin ubicación guardada'}</div><div class="sub2"><button class="b" data-a="loc">${l.loc?'Actualizar ubicación aquí':'Guardar ubicación aquí'}</button>${l.loc?'<button class="b" data-a="locmap">Ver en mapa</button>':''}</div></div>`;
-}
-function adminBlock(l){
-  if(!ADMIN)return '';
-  const arm=delArm===l.id;
-  return `<div class="sn"><div class="note">Administrar (solo Fer)</div><div class="sub2"><select id="mvsel">${AGA().filter(a=>!LOWN[a]).map(a=>`<option value="${a}"${a===l.own?' selected':''}>${a}</option>`).join('')}</select><button class="b" data-a="mv">Mover de cuenta</button></div><button class="b dg" data-a="rm">${arm?'¿Seguro? Toca otra vez para eliminar':'Eliminar lead'}</button></div>`;
-}
-function ctxBlock(l){
-  const ia='';
-  const it=(l.ctx||[]).filter(e=>e.auto).slice().reverse().slice(0,5).map(e=>`<div class="cxi"><small>${ago(e.t)}${e.auto?' · automático':''}${e.pend&&!ANA_OK?' · por enviar a Ana':''}</small>${esc(e.x)}</div>`).join('');
-  return `<div class="cx">${ia}${it}<textarea id="cx" rows="2" placeholder="Contexto para Ana (ej. quiere enganche bajo, ya vio la Titan)"></textarea><button class="b" data-a="ctx">Guardar contexto</button>${ANA_OK?'':'<div class="note">Cada botón que presionas también queda aquí como contexto. Todavía no se envía a la conversación de Ana.</div>'}</div>`;
-}
-function sumBlock(l,g){
-  const it=[];
-  if(l.ai&&l.ai.resumen)it.push(['Conversación \u00B7 hace '+ago(l.ai.t),l.ai.resumen]);
-  (l.ctx||[]).filter(e=>!e.auto).slice().reverse().slice(0,3).forEach(e=>it.push(['Nota \u00B7 hace '+ago(e.t),e.x]));
-  if(!it.length)return '';
-  return `<div class="rsm">${it.map(([a,b])=>`<div class="ria"><small>${esc(a)}</small>${esc(b)}</div>`).join('')}</div>`;
-}
-function acts(l,g){
-  const id=g.id;let a=`<a class="b wa" href="https:\x2F\x2Fwa.me/52${l.tel}" target="_blank" rel="noopener">WhatsApp</a>`,x='',after='';
-  if(id==='cartera'){if(l.vz)a+=`<button class="b p" data-a="vdone">Ya lo visité</button>`;else if(!live(l))a+=`<button class="b p" data-a="wakeNow">Reactivar ahora</button>`;return sumBlock(l,g)+`<div class="acts">${a}</div>`+backBlock(l,g)+locBlock(l)+ctxBlock(l)+adminBlock(l)}
-  if(id==='empezar')a+=`<button class="b p" data-a="uso">Ya dijo el uso</button><button class="b" data-a="ine">A cotizar</button><button class="b" data-a="cash">Contado</button>`;
-  else if(id==='ofrecer'){a+=`<button class="b p" data-a="moto">Eligió moto</button><button class="b" data-a="ine">A cotizar</button><button class="b" data-a="cash">Contado</button>`;after=`<div class="sub2"><input id="mt" placeholder="¿Cuál moto eligió? (opcional)" autocomplete="off"></div>`}
-  else if(id==='aprobar'){
-    x=`<div class="steps">${ST.map((s,i)=>`<span class="${i<l.s?'x':i===l.s?'on':''}">${s}</span>`).join('')}</div>`;
-    a+=`<button class="b" data-a="rej">Rechazó</button><button class="b p" data-a="apr">Aprobó</button><button class="b" data-a="cash">Contado</button>`;
-  }
-  else if(id==='visita')a+=`<button class="b p" data-a="vis">Ya visitó</button>`;
-  else if(id==='vendidos')a+=`<button class="b p" data-a="gift">Ya presioné al cliente</button><button class="b" data-a="fir">Apartó / Firmó</button>`;
-  else if(id==='apartar')a+=`<button class="b p" data-a="fir">Apartó / Firmó</button>`;
-  else if(id==='referidos')after=`<div class="rf"><input id="rn" placeholder="Nombre del referido"><input id="rt" inputmode="tel" placeholder="WhatsApp"></div><div class="sub2"><button class="b p" data-a="asked">Ya pedí referidos</button></div><div class="sub2"><button class="b" data-a="ref">Agregar referido (${l.r||0}/3)</button></div><div class="sub2"><button class="b dg" data-a="rmref">Quitar de Pedir referidos</button></div>`;
-  if(id!=='referidos')a+=`<button class="b" data-a="na">${l.f>=4?'No contestó llamada':'No contestó'}</button>`;
-  if(l.f&&id!=='referidos')a+=`<button class="b" data-a="ans">Contestó</button>`;
-  return sumBlock(l,g)+x+`<div class="acts">${a}</div>`+after+snzBlock()+backBlock(l,g)+locBlock(l)+ctxBlock(l)+adminBlock(l);
-}
-function card(l,g){
-  const key=g.id+':'+l.id,isC=g.id==='cartera';
-  const t=isC?l.c:l.st[g.id],late=!isC&&Date.now()-t>=D;
-  return `<div class="c${late?' late':''}${open===key?' open':''}" style="--k:var(--${g.k})" data-id="${l.id}" data-g="${g.id}">
-   <button class="row"><div class="top"><b>${esc(l.name)}</b><small>${ago(t)}</small></div>
-   <div class="m">${esc(l.moto&&l.moto!=='Sin moto'?l.moto:fmt(l.tel))} ${tags(l,g)}</div></button>
-   <div class="more">${open===key?acts(l,g):''}</div></div>`;
-}
 const MALE=['Mario','Carlos','Alexis','Toño','Fer','Director','Administrativo'];
 const LOGO='<svg class="wm" viewBox="70 30 1080 590" role="img" aria-label="Novamotos"><path fill="#fff" fill-rule="evenodd" d="M1129 452L1124 422L1113 394L1105 379L1096 366L1080 349L1058 333L1035 322L1013 316L989 314L966 317L950 320L923 332L902 346L892 355L880 368L872 380L864 393L854 419L850 433L849 448L848 464L850 482L848 486L844 488L795 495L735 500L686 499L562 491L498 485L435 477L431 478L430 481L445 495L457 504L480 516L512 528L549 537L569 541L613 545L635 545L673 543L728 537L774 529L827 515L848 508L852 508L856 511L863 529L880 555L894 570L911 583L923 591L946 602L972 607L994 608L1010 606L1029 601L1051 592L1071 579L1083 569L1095 556L1109 536L1122 509L1128 482ZM984 354L1002 354L1024 360L1040 368L1056 380L1069 394L1080 412L1086 431L1090 452L1088 482L1083 502L1075 518L1059 540L1041 554L1028 561L1011 567L990 569L976 569L963 566L949 561L935 554L924 544L909 529L898 511L893 500L893 497L895 494L943 474L952 469L956 465L949 465L933 470L892 478L890 477L888 474L887 460L888 439L893 422L905 398L914 387L923 378L946 363L971 355ZM382 302L387 310L412 335L429 349L449 362L471 374L496 384L546 400L591 407L634 410L668 409L692 407L731 400L758 390L767 385L765 383L758 383L726 389L701 391L653 392L588 387L535 378L504 370L463 353L439 340L403 316L384 302ZM395 49L390 50L351 69L310 94L284 112L256 134L239 150L226 164L214 185L206 205L204 218L205 234L210 250L214 260L223 273L261 315L263 319L258 320L243 317L223 315L202 315L178 320L157 329L142 338L131 347L114 364L101 381L89 405L85 416L81 433L79 453L79 471L84 500L93 525L101 539L113 556L127 572L148 587L173 600L204 608L228 609L249 606L274 598L302 583L317 571L334 553L346 535L351 525L359 504L362 493L366 461L366 450L364 424L359 402L347 370L334 345L320 322L293 288L268 263L252 242L247 228L247 210L250 195L257 181L269 164L288 143L332 100L395 51ZM215 354L237 355L255 360L272 368L292 383L304 397L314 415L320 433L323 450L323 475L320 493L312 512L300 531L287 545L268 558L246 566L225 569L203 567L186 563L170 555L156 545L139 528L127 507L119 482L117 465L118 441L123 423L130 408L143 388L156 376L176 363L199 356Z"/><path fill="#ce4331" d="M392 205L396 206L408 202L471 180L506 173L522 171L543 171L578 174L599 180L619 188L642 203L657 217L675 238L691 260L705 276L722 291L738 300L759 308L779 312L804 316L831 316L869 312L911 302L945 289L975 275L1006 260L1063 225L1097 198L1110 185L1113 179L1108 178L1100 181L1090 186L993 229L969 236L926 248L899 254L859 260L818 260L792 258L764 252L747 246L729 236L710 218L676 178L651 155L632 142L617 135L586 126L575 124L549 124L530 126L513 130L488 138L470 146L452 156L418 179L398 196Z"/></svg>';
 
 const AGG=a=>a==='Fer'?'Fer':a.split(' ')[0];
-const AGP=a=>a==='Fer'?'Fer':a.split(' ').slice(1).join(' ');
 const HUE={Fer:250,Lerma:210,Santiago:150,Valle:30,Atlacomulco:330,Almoloya:280,Tenancingo:180,Director:0};
-function agGroups(x){const gs=[];AGA().filter(a=>a!==x&&!LOWN[a]).forEach(a=>{const g=AGG(a);let o=gs.find(y=>y.g===g);if(!o){o={g,m:[]};gs.push(o)}o.m.push(a)});return gs}
-function agBar(){
-  const gs=agGroups(),cnt=a=>S.leads.filter(l=>l.own===a&&!l.ph&&lActivo(l)).length,cur=AGG(S.ag);
-  const top=gs.map(o=>{const n=o.m.reduce((q,a)=>q+cnt(a),0),tg=o.g===cur?S.ag:(LASTAG[o.g]||o.m[0]);return `<button style="--h:${HUE[o.g]||200}" aria-pressed="${o.g===cur}" data-ag="${esc(tg)}">${esc(o.g)}<em>${n}</em></button>`}).join('');
-  const g=gs.find(o=>o.g===cur);
-  const sub=g&&g.m.length>1?g.m.map(a=>`<button aria-pressed="${a===S.ag}" data-ag="${esc(a)}">${esc(AGP(a))}<em>${cnt(a)}</em></button>`).join(''):'';
-  return `<div class="tabs g2"><div class="gr">${top}</div>${sub?`<div class="gp">${sub}</div>`:''}</div>`;
-}
 function portal(){
   const ORD=['Lerma Zayuri','Lerma Mario','Lerma Leo','Fer','Santiago Maggy','Santiago Katy','Santiago Juan Carlos','Valle Carlos','Valle Andrea','Valle Aodes Karla','Valle Aodes Armando','Valle Aodes Alberto','Almoloya','Almoloya Armando','Tenancingo Alexis','Tenancingo Toño','Tenancingo Lola','Atlacomulco','Atlacomulco David','Director Ortega','Vendedores Externos'];
   const tile=(a,i)=>{const w=a.split(' ').slice(1),nm=a==='Fer'?'Fer':DISP[a]?DISP[a][0]:w[w.length-1],g=a==='Fer'?'Lerma':AGG(a),extra=a==='Fer'?' data-lr="vendedor"':'',wide=i===ORD.length-1&&ORD.length%2?' wide':'';return `<button class="pt2${wide}" style="--h:${HUE[g]||200}" data-p="${a}"${extra}><small>${esc(g)}</small><span>${esc(nm)}</span></button>`};
   return `<div class="pg2">${ORD.map(tile).join('')}</div>`;
 }
-function brand(){return LOGO+'<button id="mlo" class="bo">Cerrar sesión</button>'}
-
-function seenMap(){try{return JSON.parse(lget('crm-seen')||'{}')||{}}catch(e){return {}}}
-function newAuto(L,gid){if(gid==='cartera'||gid==='referidos')return [];const sm=seenMap(),lim=Date.now()-7*864e5;return L.filter(l=>l.auto&&!sm[l.tel]&&(l.c||0)>lim&&inA(l,gid))}
-function markSeen(L,gid){const a=newAuto(L,gid);if(!a.length)return;const sm=seenMap();a.forEach(l=>{sm[l.tel]=1});const ks=Object.keys(sm);if(ks.length>1500)ks.slice(0,ks.length-1000).forEach(k=>delete sm[k]);lset('crm-seen',JSON.stringify(sm))}
-function welcome(){const pn=phN();return '<div class="wel"><div class="wn">'+esc(pname(String(ME))[0])+'</div>'+(RO||ROLE==='admin'?'':'<div class="qs"><button id="qsb" data-qs="1"'+(QSBUSY?' disabled':'')+'>'+(QSBUSY?'Ubicando\u2026':'\u2316 Guardar ubicaci\u00f3n y llenar despu\u00e9s'+(pn?' \u00b7 '+pn:''))+'</button></div><div class="addl"><div class="ab"><button data-add="ia">IA</button><button data-add="man">Manual</button></div><div class="al">\u2196 Agregar leads \u2197</div></div>')+'</div>'}
 
 const AGL=a=>a==='Fer'?'Lerma Fer':a==='Atlacomulco'?'Atlacomulco Abel':a==='Almoloya'?'Almoloya Jari':GONE.indexOf(a)>=0?a+' (baja)':a;
 const p2Sh=a=>{if(ATN[a])return ATNN(a);if(DISP[a])return DISP[a][0];const w=String(AGL(a)).replace(' (baja)','').split(' ');return w[w.length-1]};
@@ -1967,11 +1853,12 @@ const DN=n=>n==='Fer'&&ROLE==='vendedor'?'Lerma Fer':n;
 const P2FAB='<button class="p2fab p2ag" data-p2="agenda" aria-label="Agenda"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></svg></button><button class="p2fab" data-p2="fab" aria-label="Agregar cliente"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Cliente</button>';
 const P2={stay:{},fm:0,q:'',sq:0,f:null,fp:0,cat:'neu',lim:50,act:{},at:{},ed:0,tp:null,eli:0,win:0,tmp:null,sending:0,open:null,tt:0};
 try{const a0=JSON.parse(localStorage.getItem('crm-p2act')||'{}');if(a0&&typeof a0==='object')P2.act=a0}catch(e){}
-const P2PH={empezar:['Enviar m\u00e1s fotos','g1'],ofrecer:['Enviar m\u00e1s fotos','g1'],aprobar:['Buscar aprobaci\u00f3n','g4'],visita:['Buscar visita','g8'],vendidos:['Buscar visita','g8'],apartar:['Buscar visita','g8']};
-const P2OPT=[['empezar','Enviar m\u00e1s fotos','g1'],['aprobar','Buscar aprobaci\u00f3n','g4'],['visita','Buscar visita','g8']];
+/* v468: se quit\u00f3 la capa vieja de 7 fases; quedan 3 etapas (+Fotos, Cotizar, Aprobados). Las llaves viejas de l.st (ofrecer, vendidos, apartar, referidos) solo se leen para no perder leads antiguos */
+const P2PH={empezar:['+Fotos','g1'],ofrecer:['+Fotos','g1'],aprobar:['Cotizar','g4'],visita:['Aprobados','g8'],vendidos:['Aprobados','g8'],apartar:['Aprobados','g8']};
+const P2OPT=[['empezar','+Fotos','g1'],['aprobar','Cotizar','g4'],['visita','Aprobados','g8']];
 const P2GRP={empezar:'empezar',ofrecer:'empezar',aprobar:'aprobar',visita:'visita',vendidos:'visita',apartar:'visita'};
 function p2Phase(l){let b=null,t=0;Object.keys(l.st||{}).forEach(k=>{if(P2PH[k]&&(l.st[k]||0)>=t){t=l.st[k]||0;b=k}});if(!b&&l.st&&l.st.referidos)b='empezar';return b?P2PH[b].concat([b]):null}
-const p2cat=l=>l.cat==='imp'?'imp':l.cat==='bas'?'bas':l.cat==='ven'?'ven':l.cat==='eli'?'eli':'neu';
+const p2cat=l=>l.cat==='eli'?'eli':(l.cat==='ven'||l.done)?'ven':(l.cat==='bas'||l.lost)?'bas':l.cat==='imp'?'imp':'neu';
 const p2real=l=>{const n=String(l.name||'').trim();return n&&!/^[\d\s+()-]{6,}$/.test(n)&&!/^sin nombre$/i.test(n)?n:''};
 const p2Title=l=>{const i=String(l.idf||'').trim();if(i)return i;const n=p2real(l);if(n)return n;const m=String(l.moto||'').trim().replace(/^sin moto$/i,'');if(m)return m;return fmt(l.tel||'')||'Sin datos'};
 const NEWBASE=1794426417435,LABV=2;
@@ -2031,7 +1918,7 @@ const p2When=t=>P2D.format(t).replace(/[.,]/g,'').replace(/ de /g,' ')+' · '+p2
 function p2T(t){if(!t)return '';const n=Date.now();if(P2Y.format(t)===P2Y.format(n))return p2Hr(t);if(P2Y.format(t)===P2Y.format(n-864e5))return 'Ayer';if(n-t<6*864e5)return P2W.format(t);return P2S.format(t).replace(/[.,]/g,'').replace(/ de /g,' ')}
 const p2Dt=t=>t?P2S.format(t).replace(/[.,]/g,'').replace(/ de /g,' '):'';
 function p2Last(l){const a=P2.act[l.tel];if(a)return a;let m=Math.max(l.c||0,(l.ai&&l.ai.t)||0);(l.ctx||[]).forEach(e=>{if(e&&e.t>m)m=e.t});return m}
-function p2Pool(c){const pool=S.leads.filter(l=>l.own===S.ag);return pool.filter(l=>(!l.ph||l.fld)&&(c==='eli'||(!l.done&&!l.lost))&&(p2cat(l)===c||(P2.stay[l.id]===c&&!l.done&&!l.lost))).sort((a,b)=>((b.pin?1:0)-(a.pin?1:0))||(b.pin&&a.pin?b.pin-a.pin:0)||p2Last(b)-p2Last(a))}
+function p2Pool(c){const pool=S.leads.filter(l=>l.own===S.ag);return pool.filter(l=>(!l.ph||l.fld)&&(c==='eli'||!l.done)&&(p2cat(l)===c||(P2.stay[l.id]===c&&!l.done))).sort((a,b)=>((b.pin?1:0)-(a.pin?1:0))||(b.pin&&a.pin?b.pin-a.pin:0)||p2Last(b)-p2Last(a))}
 function p2SumFull(l){let s=l.rs||l.ctxu||'';if(!s){const c=(l.ctx||[]).filter(e=>!e.auto&&e.x).slice(-1)[0];s=c?c.x:''}if(!s)s=l.note||'';if(!s)s=(l.ai&&l.ai.resumen)||'';return String(s).replace(/\s+/g,' ').trim()}
 function p2Sum(l){const s=p2SumFull(l);return s.length>150?s.slice(0,147)+'…':s}
 const P2I={pin:'<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/><path d="M12 14v7"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',moto:'<circle cx="6" cy="16" r="3"/><circle cx="18" cy="16" r="3"/><path d="M6 16l4-7h5l3 7M9 9H6"/>',ok:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 12l2 2 4-4"/>',visit:'<path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-7h6v7"/>',flag:'<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>'};
@@ -2095,7 +1982,7 @@ function p2Card(l,c){
   const D=(f,cls,txt)=>'<div class="'+cls+'" data-p2="ed" data-fld="'+f+'" data-id="'+l.id+'">'+txt+'</div>';
   const op=P2.open===l.id,ph=p2Phase(l),mt=String(l.moto||'').trim().replace(/^sin moto$/i,''),ub=String(l.ub||'').trim();
   const gk=ph?P2GRP[ph[2]]:'';
-  const chip=P2.ph===l.id?'<div class="lpw pk">'+P2OPT.map(o=>'<button class="lph pb'+(o[0]===gk?' on':'')+'" style="--k:var(--'+o[2]+')" data-p2="setph" data-v="'+o[0]+'" data-id="'+l.id+'">Siguiente paso:&nbsp;<b>'+o[1]+'</b></button>').join('')+'</div>':'<div class="lpw"><button class="lph pb'+(ph?'':' no')+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+' data-p2="ph" data-id="'+l.id+'">Siguiente paso:&nbsp;<b>'+(ph?esc(ph[0]):'elegir')+'</b> <i class="cv">\u25be</i></button></div>';
+  const chip=P2.ph===l.id?'<div class="lpw pk">'+P2OPT.map(o=>'<button class="lph pb'+(o[0]===gk?' on':'')+'" style="--k:var(--'+o[2]+')" data-p2="setph" data-v="'+o[0]+'" data-id="'+l.id+'">Etapa:&nbsp;<b>'+o[1]+'</b></button>').join('')+'</div>':'<div class="lpw"><button class="lph pb'+(ph?'':' no')+'"'+(ph?' style="--k:var(--'+ph[1]+')"':'')+' data-p2="ph" data-id="'+l.id+'">Etapa:&nbsp;<b>'+(ph?esc(ph[0]):'elegir')+'</b> <i class="cv">\u25be</i></button></div>';
   const mo=P2.mo===l.id;
   const res=op?'<div class="p2rs">'+D('ctx','ls','<span class="p2lb">Resumen:</span> '+esc(p2SumFull(l)))+'</div>':'';
   const more=op&&!RO?'<div class="lx"><button class="p2mo" data-p2="mo" data-id="'+l.id+'">M\u00e1s opciones <i class="cv">'+(mo?'\u25b4':'\u25be')+'</i></button>'+(mo?'<div class="p2mb">'+pn+chip+'</div>':'')+'</div>':'';
@@ -2124,7 +2011,7 @@ function p2SetPh(l,k){
   if(RO){p2Re(l.id);return toast('Est\u00e1s en vista de solo lectura.',1)}
   const cur=p2Phase(l);
   if(cur&&P2GRP[cur[2]]===k)return p2Re(l.id);
-  const go=()=>{undo=JSON.stringify(S);l.st=l.st||{};Object.keys(P2PH).forEach(x=>{delete l.st[x]});l.st[k]=Date.now();if(k==='visita')l.apv=Date.now();save();   /* v464: apv = cuándo entró a Aprobados (st.visita se refresca con cada toque) */p2Re(l.id);toast('Siguiente paso: '+P2OPT.find(o=>o[0]===k)[1])};
+  const go=()=>{undo=JSON.stringify(S);l.st=l.st||{};Object.keys(P2PH).forEach(x=>{delete l.st[x]});l.st[k]=Date.now();if(k==='visita')l.apv=Date.now();save();   /* v464: apv = cuándo entró a Aprobados (st.visita se refresca con cada toque) */p2Re(l.id);toast(p2Name(l)+' \u2192 '+P2OPT.find(o=>o[0]===k)[1])};
   p2Re(l.id);NIPNEXT='cambiar de etapa';needFull(go,0,1);
 }
 function p2Pin(l){
@@ -2183,7 +2070,7 @@ function iaFill(L){
     if(!l){no.push(f.n);return}
     const t0=Date.now();
     if(f.name)l.name=f.name;if(f.idf)l.idf=f.idf;if(f.ctx)l.ctxu=f.ctx;
-    const k=['empezar','ofrecer','aprobar','visita','vendidos'].includes(f.etapa)?f.etapa:'empezar';
+    const k=P2GRP[f.etapa]||'empezar';
     l.st={};l.st[k]=t0;l.st.referidos=t0;l.fld=1;if(k==='visita')l.apv=t0;
     ok.push(f.n);
     if(f.tel&&String(f.tel).length===10&&!findDup(f.tel))l.tel=f.tel,delete l.ph,delete l.fld,delete l.pn;
@@ -2244,7 +2131,7 @@ function p2Move(l,to){
   if(cur==='imp'&&!ADMIN)return toast('Solo Fer puede sacar de importantes',1);
   const go=()=>{undo=JSON.stringify(S);if(!l.vis)l.vis=Date.now();
     if(to==='ven'){const k=l.st&&l.st.referidos;l.st={};if(k!==undefined)l.st.referidos=k;l.done=true;l.cat='ven';ev(l,'Marcado como venta desde Leads.')}
-    else{l.cat=to;if(cur==='ven'||cur==='eli')l.done=false}
+    else{l.cat=to;if(cur==='ven'||cur==='eli')l.done=false;if(l.lost&&to!=='bas'&&to!=='eli')l.lost=false}
     delete P2.stay[l.id];if(P2.open===l.id&&to!==P2.cat&&!(P2.cat==='neu'&&to==='imp'))P2.open=null;save();p2Render();toast(p2Name(l)+' \u2192 '+({imp:'Importantes',neu:'Neutros',bas:'Basura',ven:'Venta',eli:'Eliminados'})[to])};
   NIPNEXT='mover de categor\u00eda';needFull(go,0,to!=='eli');
 }
@@ -2375,7 +2262,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v467';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v468';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2391,7 +2278,7 @@ function regClose(){REG.on=0;REG.photos=[];REG.rows=[];const e=document.getEleme
 function regPlaces(){const m={};S.leads.filter(l=>l.own===S.ag&&l.ub).forEach(l=>{m[l.ub]=(m[l.ub]||0)+1});return Object.keys(m).sort((a,b)=>m[b]-m[a]).slice(0,10)}
 function regRow(x,lugar){
   const du=(Array.isArray(x&&x.dudas)?x.dudas:(x&&x.dudas?[x.dudas]:[])).map(d=>String(d).trim()).filter(Boolean).slice(0,3);
-  return {on:1,name:String((x&&(x.nombre||x.name))||'').trim(),tel:norm((x&&(x.telefono||x.tel))||''),tx:String((x&&(x.texto||x.contexto))||'').trim(),mt:String((x&&x.moto)||'').trim(),ub:String((x&&x.ubicacion)||'').trim()||lugar,idf:String((x&&x.identificar)||'').trim().slice(0,60),stg:ETP.some(g=>g.id===(x&&x.etapa))?x.etapa:'empezar',du:du,hand:0,lk:''};
+  return {on:1,name:String((x&&(x.nombre||x.name))||'').trim(),tel:norm((x&&(x.telefono||x.tel))||''),tx:String((x&&(x.texto||x.contexto))||'').trim(),mt:String((x&&x.moto)||'').trim(),ub:String((x&&x.ubicacion)||'').trim()||lugar,idf:String((x&&x.identificar)||'').trim().slice(0,60),stg:P2GRP[x&&x.etapa]||'empezar',du:du,hand:0,lk:''};
 }
 function regPh(){return S.leads.filter(l=>l.ph&&!l.fld&&l.own===S.ag&&l.loc).sort((a,b)=>(a.pn||0)-(b.pn||0))}
 function regLkSel(r,i){
@@ -2691,34 +2578,12 @@ document.addEventListener('click',e=>{
 function render(){
   p2Refresh();
   wake();
-  document.getElementById('brand').innerHTML=brand();
   if(!ADMIN&&AG.includes(ME))S.ag=lown(ME);
-  document.getElementById('ag').innerHTML=`${ADMIN?agBar():'<div class="tabs"></div>'}<button class="newb mapb" id="mapbtn">Cambaceo</button><button class="newb" id="newbtn">+ Lead</button>`;
-  const L=mine();
-  document.getElementById('tot').innerHTML=GRID.map(g=>{const n=g.id==='cartera'?L.filter(lActivo).length:L.filter(l=>inA(l,g.id)).length;
-    return `<button style="--k:var(--${g.k})" class="${only&&only!==g.id?'dim':''}" data-f="${g.id}" data-n="${NX[g.id]||''}"><b>${n}</b><span>${g.t}</span>${newAuto(L,g.id).length?'<i class="nbg">'+newAuto(L,g.id).length+'</i>':''}</button>`}).join('');
-  if(!only){document.getElementById('list').innerHTML=welcome();return}
-  const gs=[gb(only)];
-  document.getElementById('list').innerHTML=gs.map(g=>{
-    if(g.id==='cartera')return carteraHTML(L.filter(lActivo),g);
-    const it=(g.id==='cartera'?L.slice().sort((a,b)=>b.c-a.c):L.filter(l=>inA(l,g.id)).sort((a,b)=>a.st[g.id]-b.st[g.id]));
-    const h=`<div class="grp" style="--k:var(--${g.k})"><i></i>${g.t}<small>${it.length}</small></div>`;
-    return h+(it.length?it.map(l=>card(l,g)).join(''):'<div class="empty">✓</div>');
-  }).join('');
-}
-const CSEC=[['done','Ya apartaron o firmaron','g8'],['apartar','Apartar o firmar','g8'],['vendidos','Caducidad promoción','g6'],['visita','Buscar visita','g5'],['aprobar','Buscar aprobación','g4'],['ofrecer','Mandar fotos','g3'],['empezar','Preguntar uso','g1'],['lost','Perdidos','g7'],['none','Sin fase','g7']];
-function cartSec(l){if(l.lost)return 'lost';if(l.done)return 'done';const o=['apartar','vendidos','visita','aprobar','ofrecer','empezar'];for(let i=0;i<o.length;i++)if(inG(l,o[i]))return o[i];return 'none'}
-function carteraHTML(L,g){
-  const tot='<div class="grp" style="--k:var(--'+g.k+')"><i></i>'+g.t+'<small>'+L.length+'</small></div>';
-  if(!L.length)return tot+'<div class="empty">\u2713</div>';
-  const by={};L.forEach(l=>{const k=cartSec(l);(by[k]=by[k]||[]).push(l)});
-  const tm=l=>(l.st&&l.st[cartSec(l)])||l.c;
-  return tot+CSEC.filter(x=>by[x[0]]).map(x=>'<div class="grp" style="--k:var(--'+x[2]+')"><i></i>'+x[1]+'<small>'+by[x[0]].length+'</small></div>'+by[x[0]].sort((a,b)=>tm(b)-tm(a)).map(l=>card(l,g)).join('')).join('');
 }
 function toastLift(t){t.style.bottom='';let lim=innerHeight;['.p2fab','.p2fm2','#pcbox'].forEach(q=>{const e=document.querySelector(q);if(!e||e.hidden||getComputedStyle(e).display==='none')return;const r=e.getBoundingClientRect();if(r.height>0&&r.top<lim&&r.bottom>0)lim=r.top});const cur=innerHeight-t.getBoundingClientRect().bottom,need=innerHeight-lim+8;if(lim<innerHeight&&cur<need)t.style.bottom=(parseFloat(getComputedStyle(t).bottom)+(need-cur))+'px'}
 function devId(){try{let d=localStorage.getItem('crm-dev');if(!d||!/^[a-z0-9]{8,24}$/.test(d)){d=Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem('crm-dev',d)}return d}catch(e){return ''}}
 function toast(m,nu){const t=document.getElementById('toast');document.getElementById('tm').textContent=m;document.getElementById('undo').style.display=nu?'none':'';t.classList.add('show');toastLift(t);clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),4500)}
-function done(m){open=null;save();render();toast(m)}
+function done(m){save();render();toast(m)}
 const PROMPT='Esta imagen es una captura o foto con leads de venta de motos en México (lista de chats, contactos, mensajes o una tabla). Extrae a cada persona que aparezca con su nombre y su número de WhatsApp o teléfono. Responde SOLO con un arreglo JSON de objetos con esta forma: [{"nombre":"Juan Pérez","telefono":"7221234567"}]. El telefono va solo con dígitos, sin espacios, sin guiones y sin lada +52 (10 dígitos). Si el número no se ve completo o no aparece, pon "" en telefono. No inventes nombres ni números. Si no hay personas, responde [].';
 const aiErr=c=>({not_granted:'Necesitas permitir que Claude lea la foto para usar esta opción.',rate_limited:'Muchas lecturas seguidas, intenta en un rato.',image_rejected:'La foto no se pudo abrir, prueba con otra.',invalid_json:'No pude armar la lista, intenta de nuevo.',images_unavailable:'Aquí no se pueden leer fotos.',noai:'La lectura con IA no está activada todavía.',auth:'Tu sesión venció, entra otra vez.'}[c]||'No se pudo leer la foto, intenta de nuevo.');
 function thumb(file){return new Promise(res=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,520/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);try{res(c.toDataURL('image/jpeg',.7))}catch(e){res('')}};im.onerror=()=>res('');im.src=fr.result};fr.onerror=()=>res('');fr.readAsDataURL(file)})}
@@ -2730,17 +2595,6 @@ function classify(f,seen){
   f.on=!f.dup&&t.length===10&&!!f.name;return f;
 }
 function openSheet(loc,md,fill){sheet={mode:md==='foto'&&AI?'foto':md==='manual'?'manual':AI?'foto':'manual',name:'',tel:'',idf:'',ctx:'',file:null,thumb:'',found:null,busy:false,err:'',loc:loc||null,fill:fill||null};renderSheet()}
-function pickPhoto(cb){const i=document.createElement('input');i.type='file';i.accept='image/\x2A';i.style.display='none';i.onchange=()=>{const f=i.files&&i.files[0];i.remove();if(f)cb(f)};i.oncancel=()=>i.remove();document.body.appendChild(i);i.click()}
-function quickSave(){
-  if(QSBUSY||RO)return;
-  if(!navigator.geolocation)return toast('Este navegador no da la ubicaci\u00f3n',1);
-  QSBUSY=true;render();
-  navigator.geolocation.getCurrentPosition(p=>{
-    QSBUSY=false;const c=p.coords,n=Date.now(),id=uid();
-    const l={id:id,own:S.ag,src:ACC[S.ag]||null,name:'',moto:'',tel:'ph'+id.toLowerCase(),c:n,s:0,f:0,r:0,note:'',done:false,ctx:[],st:{},ph:1,pn:phNext(),loc:[Math.round(c.latitude*1e6)/1e6,Math.round(c.longitude*1e6)/1e6,Math.round(c.accuracy),n]};
-    UNDO_ADD=true;undo=JSON.stringify(S);S.leads.push(l);done('Guardado '+l.pn);
-  },e=>{QSBUSY=false;render();toast(e&&e.code===1?'Permite la ubicaci\u00f3n en el navegador para guardar':'No pude sacar la ubicaci\u00f3n, intenta otra vez',1)},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
-}
 function closeSheet(){sheet=null;renderSheet()}
 function renderSheet(){
   const el=document.getElementById('sheet');
@@ -2755,8 +2609,8 @@ function renderSheet(){
     body=`<div class="note">Toca el lead que corresponde a este guardado y se llenan los datos para que los revises.</div>`+s.found.map((f,i)=>`<button class="b${f.dup?'':' p'}" data-pf="${i}"${f.dup?' disabled':''} style="display:block;width:100%;text-align:left;margin:6px 0">${esc(f.name||'Sin nombre')}<br><small>${esc(f.tel||'sin tel\u00e9fono')}${f.msg?' \u00b7 '+esc(f.msg):''}</small></button>`).join('')+err+`<button class="b" id="sagain">Otra foto</button>`;
   }else{
     const n=s.found.filter(f=>f.on&&!f.dup).length;
-    body=`<div class="note">Encontré ${s.found.length}. Corrige lo que haga falta, agrega contexto y revisa la fase que propuso la IA. Marca los que quieres agregar.</div>`+
-      s.found.map((f,i)=>`<div class="fr${f.dup?' dup':''}"><input type="checkbox" data-i="${i}" data-k="on"${f.on?' checked':''}${f.dup?' disabled':''}><input data-i="${i}" data-k="name" value="${esc(f.name)}" placeholder="Nombre"><input data-i="${i}" data-k="tel" inputmode="tel" value="${esc(f.tel)}" placeholder="WhatsApp"><input class="fx" data-i="${i}" data-k="xc" value="${esc(f.xc||'')}" placeholder="Contexto (opcional)"><select class="fs" data-i="${i}" data-k="stg">${ETP.map(g=>`<option value="${g.id}"${f.stg===g.id?' selected':''}>${g.t}</option>`).join('')}</select>${f.msg?`<small>${esc(f.msg)}</small>`:''}</div>`).join('')+
+    body=`<div class="note">Encontré ${s.found.length}. Corrige lo que haga falta, agrega contexto y revisa la etapa que propuso la IA. Marca los que quieres agregar.</div>`+
+      s.found.map((f,i)=>`<div class="fr${f.dup?' dup':''}"><input type="checkbox" data-i="${i}" data-k="on"${f.on?' checked':''}${f.dup?' disabled':''}><input data-i="${i}" data-k="name" value="${esc(f.name)}" placeholder="Nombre"><input data-i="${i}" data-k="tel" inputmode="tel" value="${esc(f.tel)}" placeholder="WhatsApp"><input class="fx" data-i="${i}" data-k="xc" value="${esc(f.xc||'')}" placeholder="Contexto (opcional)"><select class="fs" data-i="${i}" data-k="stg">${P2OPT.map(o=>`<option value="${o[0]}"${(P2GRP[f.stg]||'empezar')===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select>${f.msg?`<small>${esc(f.msg)}</small>`:''}</div>`).join('')+
       ctxBox+err+`<div class="sub2"><button class="b" id="sagain">Otra foto</button><button class="b p" id="sfound">Agregar ${n} a ${esc(AGL(S.ag))}</button></div>`;
   }
   el.innerHTML=`<div class="sheet"><div class="sp"><div class="sh"><b>${s.fill?'Llenar datos':'Agregar a '+esc(AGL(S.ag))}</b><button id="sclose" aria-label="Cerrar">×</button></div>${s.loc?`<div class="note">Ubicación lista (±${s.loc[2]} m): se guarda junto con el lead.</div>`:''}${AI&&(s.fill||ME!=='Fer')?`<div class="seg"><button data-m="foto" class="${s.mode==='foto'?'on':''}">Foto con IA</button><button data-m="manual" class="${s.mode==='manual'?'on':''}">Manual</button></div>`:''}${body}</div></div>`;
@@ -2777,7 +2631,7 @@ async function analyze(){
     if(sheet!==s)return;
     if(r.err)throw {code:r.err};
     const seen=new Set();
-    s.found=(Array.isArray(r.leads)?r.leads:[]).map(x=>({name:String((x&&(x.nombre||x.name))||'').trim(),tel:norm((x&&(x.telefono||x.tel))||''),xc:String((x&&x.contexto)||'').trim(),mt:String((x&&x.moto)||'').trim(),idf:String((x&&x.identificar)||'').trim().slice(0,80),stg:ETP.some(g=>g.id===(x&&x.etapa))?x.etapa:'empezar'})).filter(f=>f.name||f.tel).map(f=>classify(f,seen));
+    s.found=(Array.isArray(r.leads)?r.leads:[]).map(x=>({name:String((x&&(x.nombre||x.name))||'').trim(),tel:norm((x&&(x.telefono||x.tel))||''),xc:String((x&&x.contexto)||'').trim(),mt:String((x&&x.moto)||'').trim(),idf:String((x&&x.identificar)||'').trim().slice(0,80),stg:P2GRP[x&&x.etapa]||'empezar'})).filter(f=>f.name||f.tel).map(f=>classify(f,seen));
     if(!s.found.length){s.found=null;s.err='No encontré leads en la foto. Prueba con una más clara.'}
   }catch(e){if(sheet===s)s.err=aiErr(e&&e.code)}
   if(sheet===s){s.busy=false;renderSheet()}
@@ -2809,51 +2663,9 @@ function saveFound(){
   sel.forEach(f=>{const nl=newLead(S.ag,f.name.trim(),f.mt||'',norm(f.tel),[s.ctx.trim(),f.xc||''].filter(Boolean).join(' · '),(f.idf||'').trim());setStage(nl,f.stg);if(s.loc)nl.loc=s.loc;S.leads.push(nl)});
   sheet=null;renderSheet();if(s.loc)MAPM.saved();done(sel.length+(sel.length===1?' lead agregado a ':' leads agregados a ')+S.ag);
 }
-function snz(l,days){delete l.vz;const d=new Date();d.setDate(d.getDate()+days);d.setHours(8,0,0,0);l.sn=d.getTime();ev(l,'Se acordó escribirle de nuevo el '+fd(l.sn)+'.');done(l.name+' vuelve el '+fd(l.sn)+' · está en Cartera')}
-const A={
- uso(l){del(l,'empezar');add(l,'ofrecer');l.f=0;ev(l,'El cliente ya dijo para qué usará la moto.');done(l.name+' → Mandar fotos')},
- moto(l){const m=((document.getElementById('mt')||{}).value||'').trim();del(l,'empezar','ofrecer');if(!inG(l,'aprobar')){add(l,'aprobar');l.s=0}if(m)l.moto=m;l.f=0;ev(l,m?'El cliente ya eligió su moto: '+m+'.':'El cliente ya eligió su moto.');done(l.name+' → Buscar aprobación')},
- mv(l){const v=document.getElementById('mvsel').value;if(!v||v===l.own)return toast('Escoge otra cuenta',1);l.own=v;(l.ctx=l.ctx||[]).push({t:Date.now(),x:'Lead movido a la cuenta de '+v+'.',auto:true,pend:false});done(l.name+' → cuenta de '+v)},
- rm(l){if(delArm!==l.id){delArm=l.id;render();return toast('Toca otra vez para eliminar',1)}delArm=null;const i=S.leads.indexOf(l);if(i>=0)S.leads.splice(i,1);done(l.name+' eliminado')},
- ine(l){del(l,'empezar','ofrecer');if(!inG(l,'aprobar')){add(l,'aprobar');l.s=0}l.f=0;ev(l,'Ya se busca cotizarle: está en la etapa Buscar aprobación. Esto no significa que haya mandado su INE.');done(l.name+' → Buscar aprobación')},
- cash(l){del(l,'empezar','ofrecer','aprobar');add(l,'visita');l.note='Contado';l.f=0;ev(l,'El cliente pagará de contado.');done(l.name+' → Buscar visita')},
- rej(l){if(l.s>=ST.length-1)return toast('Ya no hay más opciones',1);const pv=ST[l.s];l.s++;l.st.aprobar=Date.now();l.f=0;ev(l,'No lo aprobaron con '+pv+'. Se intenta con '+ST[l.s]+'.');done(l.name+' → '+ST[l.s])},
- apr(l){del(l,'aprobar');add(l,'visita');l.note=ST[l.s];l.f=0;ev(l,'Lo aprobaron con '+ST[l.s]+'. Falta que visite la sucursal.');done(l.name+' → Buscar visita')},
- vis(l){del(l,'visita');add(l,'vendidos');l.f=0;ev(l,'El cliente ya visitó la sucursal.');done(l.name+' → Caducidad promoción')},
- gift(l){del(l,'vendidos');add(l,'apartar');ev(l,'Ya se le presionó para cerrar: se le ofreció un regalo por cerrar esta semana o se le puso fecha de vencimiento a la promoción.');done(l.name+' → Apartar o firmar')},
- fir(l){const k=l.st.referidos;l.st={};if(k!==undefined)l.st.referidos=k;l.done=true;ev(l,'El cliente ya apartó o firmó su moto.');done(l.name+' ✓')},
- na(l){if(l.f<4)l.f++;touch(l);ev(l,l.f>=4?'No contestó varios mensajes; toca llamarle.':'No contestó el seguimiento ('+l.f+'/3).');done(l.name+(l.f>=4?' → Llamar':' → Seg. '+l.f+'/3'))},
- ans(l){l.f=0;touch(l);ev(l,'El cliente ya contestó.');done(l.name+' contestó')},
- sn1(l){snz(l,1)},sn3(l){snz(l,3)},sn7(l){snz(l,7)},sn14(l){snz(l,14)},
- snd(l){const v=document.getElementById('sd').value;if(!v)return toast('Escoge un día',1);const p=v.split('-').map(Number),d=new Date(p[0],p[1]-1,p[2],8,0,0,0);if(isNaN(d)||v<=ymd(0))return toast('Escoge un día de mañana en adelante',1);delete l.vz;l.sn=d.getTime();ev(l,'Se acordó escribirle de nuevo el '+fd(l.sn)+'.');done(l.name+' vuelve el '+fd(l.sn)+' · está en Cartera')},
- wakeNow(l){delete l.sn;Object.keys(l.st).forEach(k=>{l.st[k]=Date.now()});done(l.name+' reactivado')},
- ctx(l){const v=document.getElementById('cx').value.trim();if(!v)return toast('Escribe el contexto primero',1);(l.ctx=l.ctx||[]).push({t:Date.now(),x:v,pend:true});save();render();toast('Contexto guardado en '+l.name)},
- nxw(l){NXM='w';render()},
- nxv(l){NXM='v';render()},
- vz(l){delete l.sn;l.vz=1;NXM='w';ev(l,'Se acordó visitarlo cuando salga a cambacear.');done(l.name+' → pendiente de visita (mapa)')},
- back(l){const v=(document.getElementById('bksel')||{}).value;if(!EID.includes(v))return;EID.forEach(k=>{delete l.st[k]});l.st[v]=Date.now();l.done=false;delete l.sn;delete l.vz;l.f=0;if(v==='aprobar'&&!(l.s>=0))l.s=0;(l.ctx=l.ctx||[]).push({t:Date.now(),x:'Se regresó a '+gb(v).t+' (corrección manual).',auto:true,pend:false});done(l.name+' → '+gb(v).t)},
- rmref(l){del(l,'referidos');done(l.name+' quitado de Pedir referidos')},  asked(l){del(l,'referidos');ev(l,'Ya se le pidieron referidos.');done(l.name+' · referidos pedidos')},
- vdone(l){delete l.vz;touch(l);ev(l,'Ya se le visitó.');done(l.name+' visitado · regresa a su etapa')},
- loc(l){
-  if(!navigator.geolocation)return toast('Este navegador no tiene geolocalización',1);
-  toast('Ubicándote…',1);
-  navigator.geolocation.getCurrentPosition(p=>{const c=p.coords;l.loc=[Math.round(c.latitude*1e6)/1e6,Math.round(c.longitude*1e6)/1e6,Math.round(c.accuracy),Date.now()];save();render();toast('Ubicación guardada en '+l.name+' (±'+Math.round(c.accuracy)+' m)',1)},e=>toast('Sin ubicación: '+((e&&e.message)||''),1),{enableHighAccuracy:true,timeout:20000,maximumAge:0});
- },
- locmap(l){MAPM.show(l.id)},
- ref(l){
-  const n=document.getElementById('rn').value.trim(),t=norm(document.getElementById('rt').value);
-  if(!n||t.length!==10)return toast('Pon nombre y WhatsApp de 10 dígitos',1);
-  const d=findDup(t);if(d)return toast(dupMsg(d),1);
-  const r=newLead(l.own,n,'Referido de '+l.name.split(' ')[0],t);S.leads.push(r);
-  l.r=(l.r||0)+1;if(l.r>=3)del(l,'referidos');else l.st.referidos=Date.now();
-  ev(l,'El cliente dio un referido: '+n+' ('+Math.min(l.r,3)+'/3).');done(n+' agregado · referidos '+Math.min(l.r,3)+'/3');
- }
-};
 document.addEventListener('click',e=>{
   if(e.target.classList&&e.target.classList.contains('sheet'))return closeSheet();
   const b=e.target.closest('button,a');if(!b)return;
-  if(b.dataset.qs){quickSave();return}
-   if(b.dataset.add){if(b.dataset.add==='ia'&&AI){pickPhoto(async f=>{openSheet(null,'foto');await onFile(f);if(sheet&&sheet.file)analyze()});return}openSheet(null,b.dataset.add==='ia'?'foto':'manual');return}
   if(b.dataset.r==='fer'){LU='Fer';return swGo('Fer','vendedor')}
   if(b.dataset.r==='forget'){lset('crm-toks','');LR='';LU='';showLogin();return}
   if(b.dataset.r!==undefined){LR='';LU='';lset('crm-user','');showLogin();return}
@@ -2865,29 +2677,18 @@ document.addEventListener('click',e=>{
   if(b.dataset.nv==='vip')return askYN('\u00bfAbrir la invitaci\u00f3n para el cliente? Ocupa toda la pantalla y solo se cierra con \u2715.','Abrir',vipOpen);
   if(b.dataset.nv==='asis')return asisGo();
   if(b.dataset.nv)return navGo(b.dataset.nv);
-  if(b.id==='mback')navSet('pros');
-  if(b.id==='mapbtn')navSet('mapa');
+  if(b.id==='mback')return navGo('p2');
   if((b.id==='mlo'||b.id==='mlo2')&&ME&&ME!=='Fer'&&FERPH()&&toks()['Fer']){return swGo('Fer','vendedor')}
   if(b.id==='mlo'||b.id==='mlo2'){lset('crm-tok','');lset('crm-role','');lset('crm-user','');LR='';LU='';showLogin('Sesión cerrada');return}
   if(b.id==='lgo')return doLogin();
-  if(b.id==='logout'){lset('crm-tok','');showLogin('Sesión cerrada');return}
   if(sheet&&b.dataset.pf!==undefined){const f=sheet.found&&sheet.found[+b.dataset.pf];if(f){sheet.name=f.name;sheet.tel=norm(f.tel);sheet.ctx=[f.xc,f.mt].filter(Boolean).join(' \u00b7 ');sheet.found=null;sheet.mode='manual';sheet.err='';renderSheet()}return}
   if(sheet&&b.dataset.m){sheet.mode=b.dataset.m;sheet.err='';return renderSheet()}
-  if(b.id==='mapbtn')return MAPM.show();
-  if(b.id==='newbtn')return openSheet();
   if(b.id==='sclose')return closeSheet();
   if(b.id==='sread')return analyze();
   if(b.id==='sagain'){sheet.found=null;sheet.file=null;sheet.thumb='';sheet.err='';return renderSheet()}
   if(b.id==='sman')return saveManual();
   if(b.id==='sfound')return saveFound();
-  if(b.dataset.ag){S.ag=b.dataset.ag;LASTAG[AGG(S.ag)]=S.ag;open=null;save();return render()}
-  if(b.dataset.f){only=only===b.dataset.f?null:b.dataset.f;open=null;if(only)markSeen(mine(),only);return render()}
   if(b.id==='undo'){const du=()=>{if(undo){S=JSON.parse(undo);undo=null;if(UH.length&&Date.now()-(UH[UH.length-1].t||0)<6000)UH.pop();save();render()}document.getElementById('toast').classList.remove('show')};return du()}
-  const c=b.closest('.c');if(!c)return;
-  const key=c.dataset.g+':'+c.dataset.id;
-  if(b.classList.contains('row')){open=open===key?null:key;return render()}
-  const l=S.leads.find(x=>x.id===c.dataset.id),a=b.dataset.a;
-  if(l&&A[a]){const go=()=>{undo=JSON.stringify(S);UNDO_ADD=false;A[a](l)};if(FREEA.has(a)||(!NEEDPIN.has(a)&&l.own===lown(ME)&&(NONIP||l.ph||Date.now()-(l.c||0)<1800000)))go();else{NIPNEXT='hacer ese cambio';needFull(go)}}
 });
 document.addEventListener('input',e=>{
   const t=e.target;if(!sheet)return;
@@ -3109,9 +2910,9 @@ const IC={
  ai:'<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.6-4.2 3.6-6.5 7.5-6.5s6.9 2.3 7.5 6.5"/>'
 };
 const NAVS={
- vendedor:[['pros','Prospectos','list'],['quien','Escribieron','bell'],['moto','Motos','search'],['ine','INEs','id'],['mapa','Cambaceo','pin']],
- vendana:[['pros','Prospectos','list'],['quien','Escribieron','bell'],['moto','Motos','search'],['ine','INEs','id'],['mapa','Cambaceo','pin'],['ana','Ana','grid']],
- director:[['pros','Prospectos','list'],['quien','Escribieron','bell'],['conv','Chats','chat'],['quejas','Quejas','flag'],['panel','Panel','grid']],
+ vendedor:[['p2','Prospectos','star'],['quien','Escribieron','bell'],['moto','Motos','search'],['ine','INEs','id'],['mapa','Cambaceo','pin']],
+ vendana:[['p2','Prospectos','star'],['quien','Escribieron','bell'],['moto','Motos','search'],['ine','INEs','id'],['mapa','Cambaceo','pin'],['ana','Ana','grid']],
+ director:[['p2','Prospectos','star'],['quien','Escribieron','bell'],['conv','Chats','chat'],['quejas','Quejas','flag'],['panel','Panel','grid']],
  tecnico:[['conv','Chats','chat'],['quien','Escribieron','bell'],['make','Gasto','coin'],['onoff','Anas','power'],['venta','Venta','check'],['uso','Uso','clock'],['panel','Panel','grid']],
  admin:[['tram','Trámites','doc'],['inv','Inventario','box']]
 };
@@ -3119,7 +2920,7 @@ const ANA_CON=['Lerma Zayuri','Santiago Katy','Tenancingo Alexis','Valle Andrea'
 const DEFRX=new Set(ANA_CON);
 const navKey=role=>role;
 const NLINK={panel:()=>GS(SH_PANEL),inv:()=>pisoUrl()};
-const NDEF={vendedor:'pros',director:'pros',tecnico:'conv',admin:'tram'};
+const NDEF={vendedor:'p2',director:'p2',tecnico:'conv',admin:'tram'};
 const NTIT={uso:'Tiempo de uso',quien:'Escribieron',conv:'Chats',make:'Gasto de Make',onoff:'Prender y apagar Anas',venta:'Registrar venta',tram:'Trámites',tfac:'Tramitar facturas',junt:'Juntar archivos'};
 const FERDEV=()=>{const f=lget('crm-ferdev');if(f==='1')return true;if(f==='0'||!ME)return false;return (ROLE||roleOf(ME))==='vendedor'};
 function swCur(){return ME==='Fer'?(ROLE==='tecnico'?'@tecnico':'@vendedor'):'@'+ME}
@@ -3137,7 +2938,7 @@ function navInit(){
   P2.sv=null;
   const n=document.getElementById('nav'),role=ROLE||roleOf(ME);
   let NV=(NAVS[navKey(role)]||[]).slice();
-  if(FERDEV()&&NV.length&&!NV.some(x=>x[0]==='p2')){
+  if(FERDEV()&&NV.length){
     if(role==='vendedor')NV=[['p2','Prospectos','star'],['moto','Info','search'],['mapa','Cambaceo','pin'],['mas','M\u00e1s','dots']];
     else if(role==='tecnico')NV=[['conv','Chats','chat'],['onoff','Anas','power'],['make','Gasto','coin'],['mas','M\u00e1s','dots']];
     else if(role==='director')NV=[['p2','Prospectos','star'],['conv','Chats','chat'],['quien','Escribieron','bell'],['mas','M\u00e1s','dots']];
@@ -3146,7 +2947,7 @@ function navInit(){
   document.body.classList.toggle('fermap',FERDEV());
   n.style.display='flex';n.style.justifyContent='space-around';document.body.classList.add('hasnav');window.__nbadge(window.__nb||0);
   /* v291: la primera pantalla al abrir es Info (las motos); si ya estabas en otra pestana (p. ej. al cambiar de perfil) te quedas ahi */
-  navGo(CUR&&NV.some(x=>x[0]===CUR)?CUR:NV.some(x=>x[0]==='moto')?'moto':NV.some(x=>x[0]==='p2')?'p2':(NDEF[role]||'pros'));
+  navGo(CUR&&NV.some(x=>x[0]===CUR)?CUR:NV.some(x=>x[0]==='moto')?'moto':NV.some(x=>x[0]==='p2')?'p2':(NDEF[role]||'p2'));
 }
 function navSet(id){try{document.documentElement.classList.toggle('fdv',FERDEV())}catch(e){}CUR=id;const bs=document.querySelectorAll('#nav .nv');let hit=0;bs.forEach(b=>{if(b.dataset.nv===id)hit=1});bs.forEach(b=>b.classList.toggle('on',b.dataset.nv===id||(!hit&&b.dataset.nv==='mas')))}
 const IMG=[['Traslado diario','13DaPNJGQ8pwbCu0AI67puE6OhTKkkrBm',1],['Cuatrimoto','1ERQ5iCoFhkiYnnpXUvRd_REuSkKFqhLe',3],['Doble propósito','1fucT_n1HVF5bG7kDzNsj6qTQgGFJcXwK',4],['Deportiva','1zLSfk9ofF5EFZKZyA4TjqfLkzWOcPREj',6],['Scooter','1OQ_dsaspqImVZN6-bcmuxVS7NmO7Axj8',9],['Trabajo y carga','1AbFJPcvTrudYnClp5hnafaeZ51VPLpp0',2],['Chopper y custom','1OXa0XsgW6oQBeOk0qgNt9Mrn1Tc_9qb9',5]];
@@ -3946,7 +3747,7 @@ function evFlush(){
 }
 setInterval(evFlush,180000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)evFlush()});
-const EVLAB={'nv:p2':'Pestaña Prospectos','nv:moto':'Pestaña Info','nv:mapa':'Pestaña Cambaceo','nv:mas':'Pestaña Más','nv:conv':'Pestaña Chats','nv:quien':'Pestaña Escribieron','nv:onoff':'Pestaña Anas','nv:uso':'Pestaña Uso','nv:vip':'Invitación al cliente','nv:ana':'Ana','nv:tvent':'Tramitar venta','nv:seg':'Tramitar seguro','nv:ine10':'Tramitar INE','nv:ubic':'Ubicación','p2:fab':'+ Cliente','p2:cat':'Cambiar pestaña (Basura/Neutros/Importantes)','p2:ph':'Siguiente paso','p2:setph':'Elegir siguiente paso','p2:chat':'WhatsApp del lead','p2:pin':'Fijar lead','p2:ed':'Editar un campo','p2:num':'Agregar número','p2:neu':'Pasar a Neutro','p2:bas':'Pasar a Basura','p2:imp':'Pasar a Importante','p2:eli':'Eliminar','p2:ia':'Preguntar a la IA','p2:mo':'Más opciones','rg:save':'Guardar leads (registro)','rg:add':'Escribir a mano','rg:pick':'Leer fotos con IA','rg:read':'Leer fotos','rg:keepdup':'Guardar igual (repetido)','rg:opendup':'Abrir el existente','rg:rmr':'Quitar fila','rg:x':'Cerrar registro','id:mlo':'Cerrar sesión','id:undo':'Deshacer','nip:make':'Crear NIP','off:try':'Reintentar (sin conexión)','off:retry':'Reintentar (sin conexión)','ay:yes':'Confirmar invitación'};
+const EVLAB={'nv:p2':'Pestaña Prospectos','nv:moto':'Pestaña Info','nv:mapa':'Pestaña Cambaceo','nv:mas':'Pestaña Más','nv:conv':'Pestaña Chats','nv:quien':'Pestaña Escribieron','nv:onoff':'Pestaña Anas','nv:uso':'Pestaña Uso','nv:vip':'Invitación al cliente','nv:ana':'Ana','nv:tvent':'Tramitar venta','nv:seg':'Tramitar seguro','nv:ine10':'Tramitar INE','nv:ubic':'Ubicación','p2:fab':'+ Cliente','p2:cat':'Cambiar pestaña (Basura/Neutros/Importantes)','p2:ph':'Etapa','p2:setph':'Elegir etapa','p2:chat':'WhatsApp del lead','p2:pin':'Fijar lead','p2:ed':'Editar un campo','p2:num':'Agregar número','p2:neu':'Pasar a Neutro','p2:bas':'Pasar a Basura','p2:imp':'Pasar a Importante','p2:eli':'Eliminar','p2:ia':'Preguntar a la IA','p2:mo':'Más opciones','rg:save':'Guardar leads (registro)','rg:add':'Escribir a mano','rg:pick':'Leer fotos con IA','rg:read':'Leer fotos','rg:keepdup':'Guardar igual (repetido)','rg:opendup':'Abrir el existente','rg:rmr':'Quitar fila','rg:x':'Cerrar registro','id:mlo':'Cerrar sesión','id:undo':'Deshacer','nip:make':'Crear NIP','off:try':'Reintentar (sin conexión)','off:retry':'Reintentar (sin conexión)','ay:yes':'Confirmar invitación'};
 Object.assign(EVLAB,{'nv:asis':'Checar asistencia','nv:asrep':'Revisar asistencia','nv:catd':'Cat\u00e1logo','nv:anacat':'Precios','nv:rank':'Ranking','nv:analisis':'An\u00e1lisis','nv:trep':'Tramitar reporte','nv:tfac':'Tramitar facturas','nv:junt':'Juntar archivos','nv:venta':'Registrar una venta','nv:make':'Gasto de Ana','mxs:x':'Visor: tache (regresar)','mxs:ft':'Visor: ficha t\u00e9cnica','mxs:up':'Visor: me gusta','mxs:dn':'Visor: no me gusta','mxs:copy':'Visor: mandar por WhatsApp','p2:fotos':'Mandar fotos (prospecto)','pfpk:x':'Mandar fotos: cancelar','mxs:add':'Visor: agregar foto o video','mxs:del':'Visor: quitar','as:mk':'Asistencia: checar','as:retry':'Asistencia: reintentar c\u00e1mara','as:go':'Bot\u00f3n Checar asistencia','as:pick':'Asistencia: cambiar qui\u00e9n checa','as:who':'Asistencia: elegir persona','as:undo':'Asistencia: me equivoqu\u00e9','as:shot':'Asistencia: tomar foto','as:x':'Asistencia: cerrar','pfvv:__def':'Info: vista normal','pfvv:__all':'Info: cat\u00e1logo completo','id:asgo':'Bot\u00f3n Checar asistencia'});
 const evLab=k=>EVLAB[k]||(k.indexOf('pf:')===0?'Moto: '+k.slice(3):k.indexOf('pfvv:')===0?'Info: vista '+k.slice(5):k);
 const SCRLAB={asis:'Asistencia',asrep:'Revisar asistencia',catd:'Cat\u00e1logo',analisis:'An\u00e1lisis',p2:'Prospectos',moto:'Info',mapa:'Cambaceo',mas:'Más',conv:'Chats',quien:'Escribieron',onoff:'Anas',uso:'Uso',registro:'Registro de leads',nip:'Pantalla de NIP',hoja:'Hoja',invitacion:'Invitación al cliente',confirmar:'Confirmación',ana:'Ana',vendedor:'Inicio vendedor',tecnico:'Inicio Fer'};
@@ -6308,7 +6109,7 @@ function anView(){
   m.innerHTML='<div class="in anw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>An\u00e1lisis</b></div>'
    +'<div class="anp">'+esc(DN(S.ag))+'<span>'+P+'</span></div>'
    +'<div class="anc"><h4>Leads nuevos por d\u00eda <small><b class="anbig">'+tt.n+'</b> en '+AN.d+' d\u00edas</small></h4>'+anBars(A.days,'n','var(--g1)')+'<div class="ann">Se cuenta el d\u00eda en que se registr\u00f3 cada lead. Total en la cuenta: '+A.tot+'.</div></div>'
-   +'<div class="anc"><h4>Aprobados por d\u00eda <small><b class="anbig">'+tt.ap+'</b> en '+AN.d+' d\u00edas</small></h4>'+anBars(A.days,'ap','var(--g8)')+'<div class="ann">Aprobados = los que est\u00e1n en Buscar visita (hoy son '+A.ta+'). Cada uno se cuenta el d\u00eda en que se registr\u00f3 por primera vez.</div></div>'
+   +'<div class="anc"><h4>Aprobados por d\u00eda <small><b class="anbig">'+tt.ap+'</b> en '+AN.d+' d\u00edas</small></h4>'+anBars(A.days,'ap','var(--g8)')+'<div class="ann">Hoy hay '+A.ta+' en Aprobados. Cada uno se cuenta el d\u00eda en que se registr\u00f3 por primera vez.</div></div>'
    +'<div class="anc"><h4>WhatsApp: leads a los que escribiste por d\u00eda <small><b class="anbig">'+tt.wa+'</b> en '+AN.d+' d\u00edas</small></h4>'+anBars(A.days,'wa','var(--g4)')+'<div class="ann">Cuenta cada lead una vez por d\u00eda, cuando picas su bot\u00f3n de WhatsApp. Se empieza a contar desde hoy.</div></div>'
    +'</div>';
   m.style.display='block';
@@ -6492,10 +6293,10 @@ function navGo0(id){
   try{mxsOff()}catch(e){}
   if(CUR==='p2'){const m0=document.getElementById('menu');if(id==='p2')P2.sv=null;else if(m0&&document.getElementById('p2b'))P2.sv={sc:m0.scrollTop}}
   if(id==='anacat'){AV.go='cat';id='ana'}
+  if(id==='pros'||id==='lead')id='p2';   /* v468: la pantalla vieja de fases ya no existe */
   MAPM.hide();navSet(id);
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
   m.classList.toggle('p2on',id==='p2'||id==='ia'||id==='mas'||id==='anam');m.classList.toggle('pfon',id==='moto'&&PFOK());m.classList.toggle('iaon',id==='ia');
-  if(id==='pros'){m.style.display='none';return}
   if(id==='p2'){p2View();return}
   if(id==='ia'){iaView();return}
   if(id==='mas'){masView();return}
@@ -6507,7 +6308,6 @@ function navGo0(id){
   if(id==='asrep'){asRepView();return}
   if(id==='vtod'){vtodView();return}
   if(id==='mapa'){m.style.display='none';MAPM.show();return}
-  if(id==='lead'){m.style.display='none';navSet('pros');openSheet();return}
   let body='';
   if(id==='ine')body=`<div class="fin" style="--k:var(--g4)"><div class="ft">Maxicash</div><div class="fb"><a class="fw" target="_blank" rel="noopener" href="${WA('ine maxicash')}">Por WhatsApp<small>Ana lo tramita</small></a><a class="fp" target="_blank" rel="noopener" href="https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F">Abrir portal<small>Lo tramito yo</small></a></div></div><div class="fin" style="--k:var(--g3)"><div class="ft">Galgo</div><div class="fb"><a class="fw" target="_blank" rel="noopener" href="${WA('ine galgo')}">Por WhatsApp<small>Ana lo tramita</small></a><a class="fp" target="_blank" rel="noopener" href="https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin">Abrir portal<small>Lo tramito yo</small></a></div></div><div class="note">Para cancelar escribe: <b>${INE_CANCEL}</b></div>`;
   else if(id==='moto'){if(PFOK())pfView();else motosView();return}
@@ -6537,7 +6337,8 @@ const MAPM=(function(){
   let tr=null,trCb=null,adopt=null;
   const R=6378137,C=2*Math.PI*R;
   const PC={empezar:'#36738f',ofrecer:'#36738f',referidos:'#36738f',aprobar:'#b74131',visita:'#20754d',vendidos:'#20754d',apartar:'#20754d',cartera:'#758e9a'};
-  const PN={empezar:'Preguntar uso',ofrecer:'Mandar fotos',referidos:'Pedir referidos',aprobar:'Buscar aprobación',visita:'Buscar visita',vendidos:'Caducidad promoción',apartar:'Apartar o firmar',cartera:'Cartera'};
+  const PN={empezar:'+Fotos',ofrecer:'+Fotos',referidos:'+Fotos',aprobar:'Cotizar',visita:'Aprobados',vendidos:'Aprobados',apartar:'Aprobados',cartera:''};
+  const pnOf=l=>{const x=l.done?'Venta':p2cat(l)==='bas'?'Basura':(PN[baseOf(l)]||'');return x?' \u00b7 '+x:''};
   const $=id=>document.getElementById(id);
   let cv,cx,W=0,Hh=0,dpr=window.devicePixelRatio||1,V={cx:0,cy:0,s:0.0005},tiles={},tileN=0,sel=null,me=null,pend=null,shown=false,dark=false,mode='',mv=null,stT=0,armQ=false,armT=0,inited=false,ptr={},last2=0,moved=0,down0=null,soonT=0,fm='find',RT=[],showR=true,trk=0,wl=null,lastP=null,buf=[],flushing=false;
   const mx=lng=>lng*Math.PI/180*R;
@@ -6546,7 +6347,7 @@ const MAPM=(function(){
   const kReal=()=>Math.cos(latOf(V.cy)*Math.PI/180);
   let flt='all';
   const GC={empezar:'f',ofrecer:'f',referidos:'f',aprobar:'a',visita:'v',vendidos:'v',apartar:'v'};
-  const FO=[['all','Todo'],['f','Enviar m\u00e1s fotos'],['a','Buscar aprobaci\u00f3n'],['v','Buscar visita'],['imp','Importantes'],['bas','Basura']];
+  const FO=[['all','Todo'],['f','+Fotos'],['a','Cotizar'],['v','Aprobados'],['imp','Importantes'],['bas','Basura']];
   const keepF=(l,f)=>f==='all'?true:f==='imp'?p2cat(l)==='imp':f==='bas'?p2cat(l)==='bas':(!l.ph&&GC[baseOf(l)]===f&&(p2cat(l)==='neu'||p2cat(l)==='imp'));
   const ptsAll=()=>S.leads.filter(l=>l.own===S.ag&&l.loc);
   const pts=()=>ptsAll().filter(l=>keepF(l,flt));
@@ -6779,12 +6580,11 @@ const MAPM=(function(){
     if(l.ph)return showPh(l);
     sel=l.id;armQ=false;
     const g=baseOf(l),c0=(l.ctx||[]).filter(e=>!e.auto).slice(-1)[0],r=(c0&&c0.x)||(l.ai&&l.ai.resumen)||'';
-    $('mpt').innerHTML=`<div class="mpn"><i style="background:${PC[g]}"></i><b>${esc(l.name)}</b></div><div class="mpm">${esc(fmt(l.tel))} · ${PN[g]}</div>${r?`<div class="mpm">${esc(String(r).slice(0,160))}</div>`:''}<div class="mpa"><a class="b wa" href="https:\x2F\x2Fwa.me/52${l.tel}" target="_blank" rel="noopener">WhatsApp</a><button class="b" id="mpo">Abrir lead</button><button class="b" id="mpm">Mover</button><button class="b dg" id="mpq">Quitar</button></div>`;
+    $('mpt').innerHTML=`<div class="mpn"><i style="background:${PC[g]}"></i><b>${esc(l.name)}</b></div><div class="mpm">${esc(fmt(l.tel))}${pnOf(l)}</div>${r?`<div class="mpm">${esc(String(r).slice(0,160))}</div>`:''}<div class="mpa"><a class="b wa" href="https:\x2F\x2Fwa.me/52${l.tel}" target="_blank" rel="noopener">WhatsApp</a><button class="b" id="mpo">Abrir lead</button><button class="b" id="mpm">Mover</button><button class="b dg" id="mpq">Quitar</button></div>`;
     $('mpt').className='show';
     $('mpo').onclick=()=>{
-      const gid=(l.vz||g==='cartera')?'cartera':g;
-      hide();S.ag=l.own;only=gid;open=gid+':'+l.id;render();
-      const c=document.querySelector('.c[data-id="'+l.id+'"][data-g="'+gid+'"]');if(c)c.scrollIntoView({block:'center'});
+      if(l.done)return say('Ese cliente ya est\u00e1 como venta.');
+      S.ag=l.own;if(ADMIN)lset('crm-p2ag',S.ag);P2.q=String(l.tel);P2.sq=1;P2.f=null;P2.fp=0;P2.lim=50;P2.open=l.id;navGo('p2');
     };
     $('mpm').onclick=()=>needFull(()=>{mv=l.id;hideCard();draw();say('Toca en el mapa el lugar nuevo de '+l.name+'.')});
     $('mpq').onclick=()=>needFull(()=>{
@@ -6815,7 +6615,7 @@ const MAPM=(function(){
     const q=($('mfq').value||'').trim().toLowerCase(),d=q.replace(/\D/g,'');
     const vm=fm==='visit',pm=fm==='ph',ad=fm==='adopt',dd=l=>l.loc&&me?Math.hypot(mx(l.loc[1])-mx(me[1]),my(l.loc[0])-my(me[0])):1e12;
     const L=S.leads.filter(l=>l.own===S.ag&&(pm?l.ph:vm?l.vz:ad?(!l.ph&&!l.loc):!l.loc)&&(!q||fq(l,q)||(d&&String(l.tel).includes(d.length>10?norm(d):d)))).sort((a,b)=>vm&&me?dd(a)-dd(b):(p2Last(b)-p2Last(a))||(b.c-a.c)).slice(0,40);
-    $('mfr').innerHTML=L.length?L.map(l=>l.ph?`<button class="mrow" data-id="${l.id}">Sin datos<small>Guardado ${ago(l.c)}${l.loc?' · ±'+l.loc[2]+' m':''}</small></button>`:`<div class="mrow lc" role="button" data-id="${l.id}"${p2Phase(l)?' style="--k:var(--'+p2Phase(l)[1]+')"':''}><div class="lt"><span class="ln"><b>${esc(p2Title(l))}</b>${p2New(l)?'<i class="p2nw">Nuevo</i>':''}${p2Sg(l)+p2Es(l)}</span></div><div class="mrs">${esc(fmt(l.tel))} · ${PN[baseOf(l)]}${vm&&!l.loc?' · sin ubicación':''}</div></div>`).join(''):'<div class="note">'+(vm?'No hay leads pendientes de visita.':'No hay leads sin ubicación con esa búsqueda.')+'</div>';
+    $('mfr').innerHTML=L.length?L.map(l=>l.ph?`<button class="mrow" data-id="${l.id}">Sin datos<small>Guardado ${ago(l.c)}${l.loc?' · ±'+l.loc[2]+' m':''}</small></button>`:`<div class="mrow lc" role="button" data-id="${l.id}"${p2Phase(l)?' style="--k:var(--'+p2Phase(l)[1]+')"':''}><div class="lt"><span class="ln"><b>${esc(p2Title(l))}</b>${p2New(l)?'<i class="p2nw">Nuevo</i>':''}${p2Sg(l)+p2Es(l)}</span></div><div class="mrs">${esc(fmt(l.tel))}${pnOf(l)}${vm&&!l.loc?' · sin ubicación':''}</div></div>`).join(''):'<div class="note">'+(vm?'No hay leads pendientes de visita.':'No hay leads sin ubicación con esa búsqueda.')+'</div>';
   }
   function openFind(m,aid){fm=m;adopt=aid||null;mv=null;$('mft').textContent=m==='adopt'?'Poner un lead aqu\u00ed':m==='ph'?'Guardados sin datos':m==='visit'?'Por visitar':'Ubicar prospecto';$('mfn').textContent=m==='adopt'?'Toca el lead que ya tienes y se queda en esta ubicaci\u00f3n.':m==='ph'?'Toca uno para verlo en el mapa y llenar sus datos.':m==='visit'?'Toca el lead para verlo en el mapa. Si ya diste Ubicarme, salen del m\u00e1s cercano al m\u00e1s lejano.':'Toca el lead y despu\u00e9s toca en el mapa donde est\u00e1.';$('mfq').value='';renderFind();$('mfs').className='mfs show'}
   function closeFind(){$('mfs').className='mfs'}
