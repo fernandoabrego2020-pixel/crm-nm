@@ -37,7 +37,7 @@ const BANCO_REGLAS = [   // [regex sobre el concepto, clase, rubros capturados q
 function clasificar(r) {
   const cli = String(r.cliente ?? "nan").toUpperCase();
   if (r.doc === "Notas de Crédito") return [NCRED, "Documento NC de SICAR: resta de ventas y de costo."];
-  if (cli.startsWith("NOVAMOTOS")) return [TRASPASO, "Venta a otra sucursal con utilidad 0: sale del estado de resultados, solo mueve inventario."];
+  if (cli.startsWith("NOVAMOTOS") || /^(SUCURSAL |NOVAMOTOS )?(LERMA|TENANCINGO|SANTIAGO( TIANGUISTENCO)?|VALLE( DE BRAVO)?|ATLACOMULCO|ALMOLOYA( DE JUAREZ)?|AODES)$/.test(cli.trim())) return [TRASPASO, "Venta a otra sucursal con utilidad 0: sale del estado de resultados, solo mueve inventario."];
   if (cli.includes("REGALO") || cli.includes("OBSEQUIO")) return [REGALO, "Salida de inventario sin venta: el costo es gasto de promoción."];
   if (GESTORIA_PARES.some(([v, c]) => Math.abs(r.venta - v) < .5 && Math.abs(r.costo - c) < .5))
     return [GESTORIA, "Trámite de placas: ingreso 500 / costo 200 (los 1,361 del gobierno no pasan por ventas)."];
@@ -789,6 +789,11 @@ function nuevos(df, base, ing, precios) {
     if (base.publico && /^publico (en )?general$/.test(norm(o.cliente))) o.cliente = base.publico;
     // con «Utilidades por Ingresos» los pagos salen de SICAR; solo se pregunta qué financiera fue
     const pg = ing && ing.get(String(f));
+    // v48 (Fer 17-dic): moto pagada toda con vales y sin factura = traspaso a otra sucursal aunque el cliente sea persona (Santiago 923, KB 250 a Tenancingo, 15-dic)
+    if (/^MOTO/.test(o.cat) && pg && !t.folio_f && !(ncV > 0.5)) {
+      const va = pg.filter((x) => x.fp === "VA").reduce((s, x) => s + x.monto, 0), tot = pg.reduce((s, x) => s + (x.monto > 0 ? x.monto : 0), 0);
+      if (va > 0.5 && va >= tot - 1 && va >= t.venta * 0.95) Object.assign(o, { cat: "TRASPASO", venta: base.traspasoIgual ? t.costo : 0, preguntas: o.preguntas.filter((q) => q === "art") });
+    }
     if (pg && !["TRASPASO", "REGALO", "CANCELADO"].includes(o.cat)) {
       const lista = pg.filter((x) => x.fp !== "VA" && x.monto > 0.5);
       if (lista.length) {

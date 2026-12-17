@@ -102,9 +102,9 @@ async function ejecutivo(maestro, extra) {
         g.app.rv[k] = { n: r.nombre, sh, ex: x.ex };
         try {   // v12 (Fer 15-dic): motos vendidas por día según el RepVentas (columna Fecha), para ver quién vende sin «Tramitar venta»
           for (const n of Object.keys(sh)) { if (!/vta|venta/i.test(n)) continue; const R = sh[n]; let hi = -1; for (let i = 0; i < Math.min(15, R.length); i++) if ((R[i] || []).some((c) => c && /^fecha/i.test(String(c[0]).trim()))) { hi = i; break; } if (hi < 0) continue;
-            const cF = R[hi].findIndex((c) => c && /^fecha/i.test(String(c[0]).trim())), cFo = R[hi].findIndex((c) => c && /^folio/i.test(String(c[0]).trim())), cT = R[hi].findIndex((c) => c && /^tipo/i.test(String(c[0]).trim())), cA = R[hi].findIndex((c) => c && /^articulo/i.test(String(c[0]).trim()));
+            const cF = R[hi].findIndex((c) => c && /^fecha/i.test(String(c[0]).trim())), cFo = R[hi].findIndex((c) => c && /^folio/i.test(String(c[0]).trim())), cT = R[hi].findIndex((c) => c && /^tipo/i.test(String(c[0]).trim())), cCl = R[hi].findIndex((c) => c && /^cliente/i.test(String(c[0]).trim())), SUCRX = /^(NOVAMOTOS.*|(SUCURSAL )?(LERMA|TENANCINGO|SANTIAGO( TIANGUISTENCO)?|VALLE( DE BRAVO)?|ATLACOMULCO|ALMOLOYA( DE JUAREZ)?|AODES))$/, cA = R[hi].findIndex((c) => c && /^articulo/i.test(String(c[0]).trim()));
             for (let i = hi + 1; i < R.length; i++) { const r0 = R[i] || [], f = r0[cF] && r0[cF][0], t = String((r0[cT] && r0[cT][0]) || "").toUpperCase(), ar = String((r0[cA] && r0[cA][0]) || "");
-              if (typeof f !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f) || !t.startsWith("MOTO") || /TRASPASO/i.test(t + " " + ar)) continue;
+              if (typeof f !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f) || !t.startsWith("MOTO") || /TRASPASO/i.test(t + " " + ar) || SUCRX.test(String((cCl >= 0 && r0[cCl] && r0[cCl][0]) || "").trim().toUpperCase())) continue;   // v18 (Fer 17-dic): cliente = otra sucursal es traspaso, no venta
               const v = r0[13] && r0[13][0]; if (!(+v > 0)) continue;
               ((vsd[f] = vsd[f] || {})[k] = (vsd[f][k] || 0) + 1);
               // v13 (Fer 15-dic): cada venta (folio y modelo) para cruzarla una por una contra «Tramitar venta»
