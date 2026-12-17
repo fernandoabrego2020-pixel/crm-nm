@@ -618,6 +618,8 @@ button.p8h:hover { color: #0E7490; }
     if (k === ay) return "ayer " + hora(t);
     var p = k.split("-"); return (+p[2]) + " " + MES3[+p[1] - 1];
   }
+  // CRM 17-dic (Checklist #65): el día del maestro es el de su nombre (manda el RepVentas más atrasado), no la hora en que se juntó
+  function maestroDia() { var m = /(\d{4}) (\d{1,2}) (ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SEP|OCT|NOV|DIC)\b/.exec(String((A.xl && A.xl.n) || "").toUpperCase()); if (m) return fechaCorta(m[1] + "-" + ("0" + (["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"].indexOf(m[3]) + 1)).slice(-2) + "-" + ("0" + m[2]).slice(-2)); return fechaCorta(AR && AR.maestro || AV.fecha); }
   function fechaCorta(iso) { var p = String(iso || "").slice(0, 10).split("-"); return p.length === 3 ? (+p[2]) + " " + MES3[+p[1] - 1] : ""; }
   function dur(h) { if (!isFinite(h)) return "—"; if (h < 1) return Math.max(1, Math.round(h * 60)) + " min"; if (h < 48) return Math.round(h) + " h"; return Math.round(h / 24) + " días"; }
   function tel(t) { return String(t || "").replace(/\D/g, "").slice(-10); }
@@ -912,7 +914,7 @@ button.p8h:hover { color: #0E7490; }
   }
   function renderArch() {
     $("ar-dl").hidden = !(A.xl && A.xl.n);
-    var e = archEstado(), mf = AR && AR.maestro ? fechaCorta(AR.maestro) : fechaCorta(AV.fecha);
+    var e = archEstado(), mf = maestroDia();
     $("ar-hero").innerHTML = e ? '<div class="big ' + (e.ok === e.n ? "good" : "warn") + '">' + e.ok + " de " + e.n + "</div>" + '<div class="l2"><span>Sucursales al día</span><span>Maestro ' + esc(mf) + "</span></div>"
       : '<div class="big">' + esc(mf || "—") + "</div>" + '<div class="l2"><span>Maestro juntado</span></div>';
     $("ar-list").hidden = !e;
@@ -1284,7 +1286,7 @@ button.p8h:hover { color: #0E7490; }
       ROWS.map(function (k) { var x = EA[k], fk = RVK[k], rv = fk && A.rv && A.rv[fk];
         return '<div><span><b>' + esc(short(k) === "Valle" ? "Valle" : short(k)) + '</b><br><span class="' + (x && x.al ? "pos" : "neg") + '">' + (x && x.f ? fechaCorta(x.f) : "sin subir") + "</span></span>" +
           (rv ? '<button type="button" class="p8o" data-rx="' + fk + '">Descargar</button>' : '<button type="button" class="p8o" disabled>—</button>') + "</div>"; }).join("") +
-      '<div><span><b>Maestro</b><br><span>' + esc(fechaCorta(AR && AR.maestro || AV.fecha)) + '</span></span>' + (A.xl && A.xl.n ? '<button type="button" class="p8o" data-dl="1">Descargar</button>' : '<button type="button" class="p8o" disabled>—</button>') + '</div></div></section>';
+      '<div><span><b>Maestro</b><br><span>' + esc(maestroDia()) + '</span></span>' + (A.xl && A.xl.n ? '<button type="button" class="p8o" data-dl="1">Descargar</button>' : '<button type="button" class="p8o" disabled>—</button>') + '</div></div></section>';
 
     // v13 (Fer 15-dic): cada venta de hoy y ayer del RepVentas que no se tramitó con el botón «Tramitar venta» (cruce por folio; si no hay folio, por día y modelo)
     var hS = "";

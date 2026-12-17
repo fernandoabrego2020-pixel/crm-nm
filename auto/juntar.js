@@ -106,7 +106,7 @@ async function ejecutivo(maestro, extra) {
             for (let i = hi + 1; i < R.length; i++) { const r0 = R[i] || [], f = r0[cF] && r0[cF][0], t = String((r0[cT] && r0[cT][0]) || "").toUpperCase(), ar = String((r0[cA] && r0[cA][0]) || "");
               if (typeof f !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f) || !t.startsWith("MOTO") || /TRASPASO/i.test(t + " " + ar) || SUCRX.test(String((cCl >= 0 && r0[cCl] && r0[cCl][0]) || "").trim().toUpperCase())) continue;   // v18 (Fer 17-dic): cliente = otra sucursal es traspaso, no venta
               const v = r0[13] && r0[13][0]; if (!(+v > 0)) continue;
-              ((vsd[f] = vsd[f] || {})[k] = (vsd[f][k] || 0) + 1);
+              if (f <= hoyMx) ((vsd[f] = vsd[f] || {})[k] = (vsd[f][k] || 0) + 1);   // CRM 17-dic (Checklist #11): una fecha futura es un renglón mal fechado, no cuenta
               // v13 (Fer 15-dic): cada venta (folio y modelo) para cruzarla una por una contra «Tramitar venta»
               if (f > hoyMx) console.log("  fecha futura " + k + ": " + f + " folio " + String((cFo >= 0 && r0[cFo] && r0[cFo][0]) || "-").trim() + " " + ar.trim().slice(0, 25));
               if (f >= hace3 && f <= hoyMx) vsl.push({ d: f, s: k, fo: String((cFo >= 0 && r0[cFo] && r0[cFo][0]) || "").trim(), mod: ar.trim().slice(0, 40) }); }
@@ -247,7 +247,7 @@ function cifrasDe(app) {
     motos_repventas_por_dia: ult(app.vsd, 31), motos_sicar_por_dia_sin_traspasos: ult(v.vtd, 31),
     ventas_sin_tramitar_venta: sinTram, tramites_de_venta_por_dia: Array.isArray(tr) ? porDia(tr.map((t) => ({ d: t.d, s: t.s }))) : null,
     leads_nuevos_por_dia: ult(v.lnd, 31), leads_hoy_ayer: v.leads || null,
-    aprobados_por_dia: porDia(v.aprob), aprobados_por_forma: (Array.isArray(v.aprob) ? v.aprob : []).reduce((o, x) => { const f = (x && x.f) || "(sin forma)"; o[f] = (o[f] || 0) + 1; return o; }, {}),
+    aprobados_por_dia: porDia(Array.isArray(v.apc) ? v.apc : v.aprob), aprobados_por_dia_fuente: Array.isArray(v.apc) ? "apc (igual que el panel)" : "aprob", aprobados_por_dia_lista_aprob: porDia(v.aprob), aprobados_por_forma: (Array.isArray(v.aprob) ? v.aprob : []).reduce((o, x) => { const f = (x && x.f) || "(sin forma)"; o[f] = (o[f] || 0) + 1; return o; }, {}),
     quejas_abiertas_por_sucursal: porSuc(v.quejas), quejas_total: Array.isArray(v.quejas) ? v.quejas.length : null,
     esperando_respuesta_semana: v.esp || null, esperando_respuesta_lista_por_sucursal: porSuc(v.espl),
     inventario_sicar: inv };
