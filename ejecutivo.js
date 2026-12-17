@@ -143,7 +143,8 @@
         const r = rows[i]; if (!r) continue;
         const mes = mesDe(r[2]); if (!mes || mes.y !== ANIO) continue;
         const v = num(r[13]), c = num(r[16]); if (!v && !txt(r[8])) continue;
-        if (/TRASPASO/i.test(txt(r[6]) + " " + txt(r[1]) + " " + txt(r[8]))) continue;   // v374: un traspaso entre sucursales no es venta (Almoloya salía con $55,678 de 2 traspasos)
+        if (/TRASPASO/i.test(txt(r[6]) + " " + txt(r[1]) + " " + txt(r[8]))) continue;
+        if (/^(NOVAMOTOS.*|(SUCURSAL )?(LERMA|TENANCINGO|SANTIAGO( TIANGUISTENCO)?|VALLE( DE BRAVO)?|ATLACOMULCO|ALMOLOYA( DE JUAREZ)?|AODES))$/.test(txt(r[9]).toUpperCase().trim())) continue;   // v17-dic (Fer): cliente = sucursal es traspaso (Santiago 923 KB 250 a Tenancingo sumaba su costo)   // v374: un traspaso entre sucursales no es venta (Almoloya salía con $55,678 de 2 traspasos)
         const asesor = titulo(txt(r[1])), tipo = txt(r[6]).toUpperCase();
         if (tipo.startsWith("MOTO") && !txt(r[5]) && mes.m === hoy.getUTCMonth() && mes.y === hoy.getUTCFullYear() && vtd) {   // v15 (Fer 15-dic): moto sin folio en el mes abierto; si SICAR no tiene venta ese día en esa agencia, no cuenta (Valle 5-dic MH 250 repetida)
           const fd = mesDe(r[4]), ds = fd ? fd.d.toISOString().slice(0, 10) : "", sk = SICARK[k], dias = Object.keys(vtd).sort();

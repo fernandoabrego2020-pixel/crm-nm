@@ -1263,7 +1263,7 @@ button.p8h:hover { color: #0E7490; }
       m1.h + tot("Total", m1.r, m1.d) + "</div>" + (G.off.length ? m2.h.replace('class="p8k"', 'class="p8k p8k2"') + tot("Gran total", m1.r + m2.r, m1.d + m2.d) + "</div>" : "") : '<div class="em">Sin datos</div>') + "</section>";
     // utilidad neta del mes + línea del año
     var U = PL.total && (PL.total.ub || PL.total.ua), ur = U ? U.r[LAST] || 0 : 0, up = U ? U.p[LAST] : 0, uc = !up ? "" : ur / up >= teo() ? "pos" : "neg";
-    var pts = U ? U.r.slice(0, LAST + 1).map(function (v) { return +v || 0; }) : [], svg = "";
+    var pts = U ? U.r.slice(0, AV.habiles > 0 && AV.trans < AV.habiles && LAST > 0 ? LAST : LAST + 1).map(function (v) { return +v || 0; }) : [], svg = "";
     if (pts.length > 1) {
       var mn = Math.min.apply(null, pts.concat(0)), mx = Math.max.apply(null, pts), sp = mx - mn || 1;
       var xy = pts.map(function (v, i) { return (2 + i * 216 / (pts.length - 1)).toFixed(1) + "," + (86 - (v - mn) / sp * 80).toFixed(1); }).join(" ");
