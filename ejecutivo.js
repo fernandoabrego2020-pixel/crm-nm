@@ -150,7 +150,7 @@
           const fd = mesDe(r[4]), ds = fd ? fd.d.toISOString().slice(0, 10) : "", sk = SICARK[k], dias = Object.keys(vtd).sort();
           if (ds && sk && dias.length && ds >= dias[0]) {
             // v16 (Fer 15-dic): se compara el mes completo, no el día (SICAR a veces registra la venta otro día)
-            const pref = ds.slice(0, 7), n = dias.filter((d) => d.slice(0, 7) === pref).reduce((t, d) => t + (Number((vtd[d] || {})[sk]) || 0), 0),
+            const pref = ds.slice(0, 7), hastaRV = rows.reduce((h, q) => { const f = q && mesDe(q[4]); const x = f ? f.d.toISOString().slice(0, 10) : ""; return x > h ? x : h; }, ""), n = dias.filter((d) => d.slice(0, 7) === pref && (!hastaRV || d <= hastaRV)).reduce((t, d) => t + (Number((vtd[d] || {})[sk]) || 0), 0),
               conF = rows.filter((q) => q && /^MOTO/i.test(txt(q[6])) && txt(q[5]) && mesDe(q[4]) && mesDe(q[4]).d.toISOString().slice(0, 7) === pref).length;
             if (conF >= n) { sinFolio.push(k + " " + ds); continue; }
           }
