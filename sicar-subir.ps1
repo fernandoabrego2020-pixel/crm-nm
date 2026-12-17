@@ -19,6 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
+$Version = '3.3.2'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -96,6 +97,30 @@ try {
   # corte pedido a mano: archivo sicar-trabajo\corte-pedido.txt (se borra solo)
   $CortePedido = Join-Path $Trabajo 'corte-pedido.txt'
   if (-not $Corte -and (Test-Path $CortePedido)) { $Corte = $true; Remove-Item $CortePedido -Force -ErrorAction SilentlyContinue; L 'Corte pedido a mano' }
+  # ---- 0c) registro del dia para el Checklist (una vez por hora): version, impresora, lo que subio, lo que imprimio y errores ----
+  # Sube "FECHA registro.json" a la carpeta de la sucursal (reemplaza). Sin contrasenas ni datos de clientes.
+  if (-not $cfg.prueba) {
+    try {
+      $RegMarca = Join-Path $Trabajo 'registro-subido.txt'
+      $horaK = (Get-Date).ToString('yyyy-MM-dd HH')
+      if (-not ((Test-Path $RegMarca) -and ((Get-Content -Raw $RegMarca).Trim() -eq $horaK))) {
+        $hoyR = (Get-Date).ToString('yyyy-MM-dd')
+        $deHoy = { param($f) if (Test-Path $f) { @(Get-Content -Encoding UTF8 $f | ForEach-Object { [string]$_ } | Where-Object { $_.StartsWith($hoyR) }) } else { @() } }
+        $imps = @(); $impDef = ''
+        try { $ps = @(Get-CimInstance Win32_Printer); $imps = @($ps | ForEach-Object { [string]$_.Name }); $impDef = [string](($ps | Where-Object { $_.Default } | Select-Object -First 1).Name) } catch { }
+        $agente = Join-Path $Aqui 'agente.ps1'
+        $reg = [ordered]@{
+          fecha = $hoyR; generado = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); version = $Version; compu = $env:COMPUTERNAME
+          script_fecha = (Get-Item $MyInvocation.MyCommand.Path).LastWriteTime.ToString('yyyy-MM-dd HH:mm')
+          agente_fecha = $(if (Test-Path $agente) { (Get-Item $agente).LastWriteTime.ToString('yyyy-MM-dd HH:mm') } else { '' })
+          impresora_predeterminada = $impDef; impresoras = $imps
+          sicar_subir_log = @(& $deHoy $Log); agente_registro = @(& $deHoy (Join-Path $Aqui 'registro.txt'))
+        }
+        $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = "$hoyR registro.json"; reemplazar = 1; b64 = [Convert]::ToBase64String($Utf8.GetBytes(($reg | ConvertTo-Json -Depth 4 -Compress))) })
+        if ($tr -match '"ok"\s*:\s*true') { Marca $RegMarca $horaK } else { L ('registro: el CRM no lo acepto: ' + $tr) }
+      }
+    } catch { L ('registro: ' + $_.Exception.Message) }
+  }
 
   # ---- 1) encontrar la base de SICAR ----
   $cache = Join-Path $Trabajo 'sicar-ruta.txt'
