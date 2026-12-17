@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install --no-save --no-package-lock xlsx@0.18.5 jszip@3.10.1
+      - run: npm install --no-save --no-package-lock xlsx@0.18.5 jszip@3.10.1 jsdom@24
       - name: Arreglo de una vez
         if: ${{ inputs.arreglo != '' && inputs.arreglo != null }}
         run: node auto/arreglo.js

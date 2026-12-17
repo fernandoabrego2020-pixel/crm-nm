@@ -144,8 +144,14 @@ async function ejecutivo(maestro, extra) {
     } catch (e) { console.log("Maestro para descargar: " + (e && e.message || e)); }
   }
   const plantilla = fs.readFileSync(path.join(__dirname, "..", "conciliacion", "plantilla.html"), "utf8");
-  const enc = await E.cifrar(key, salt, E.armar(plantilla, g.app, g.sheets));
+  const html = E.armar(plantilla, g.app, g.sheets), enc = await E.cifrar(key, salt, html);
   await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
+  // Fer 17-dic 00:54: cifras del Ejecutivo sin cifrar (solo números) para el chat Checklist, en el Drive privado de los RepVentas
+  try {
+    const c = await require(path.join(__dirname, "cifras.js")).cifras(html, g.app, E);
+    const r = await subir("cifras", "EJECUTIVO CIFRAS.json", new TextEncoder().encode(JSON.stringify(c, null, 1)), "cifras");
+    console.log("Cifras del Ejecutivo: " + (r && r.ok !== false ? "guardadas" : "el CRM no las guardó (" + ((r && (r.err || r.error)) || "sin respuesta") + ")"));
+  } catch (e) { console.log("Cifras del Ejecutivo: " + (e && e.message || e)); }
   return "al día";
 }
 // Solo conteos (sin nombres ni teléfonos): para revisar que lo en vivo tenga sentido.
