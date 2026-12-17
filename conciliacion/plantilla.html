@@ -1194,6 +1194,8 @@ button.p8h:hover { color: #0E7490; }
     (A.ventas || []).forEach(function (x) { if (x.length < 8 || x[3] !== 0 || !(x[5] > 0)) return; var k = y + "-" + ("0" + (x[2] + 1)).slice(-2) + "-" + ("0" + x[7]).slice(-2), s = x[0]; (o[k] = o[k] || {})[s] = (o[k][s] || 0) + 1; });
     return Object.keys(o).length ? o : null;
   }
+  function ventasRV() { var o = A.vsd; return o && Object.keys(o).length ? o : null; }   // v18 (Fer 17-dic): motos del RepVentas más nuevo de cada agencia, sin traspasos (el maestro puede ser de antes)
+  function rvHasta() { var h = dayKey(Date.now()), k = Object.keys(A.vsd || {}).filter(function (d) { return d <= h; }).sort(); var v = ventasHasta(); return k.length && k[k.length - 1] > v ? k[k.length - 1] : v; }
   function ventasHasta() {   // día que cubre el maestro: el de su corte si se juntó de tarde (17 h o más); si no, el día anterior
     var m = /^(\d{4}-\d\d-\d\d)(?:[ T](\d\d))?/.exec(String(AR && AR.maestro || "")); if (!m) return "";
     if (m[2] && +m[2] >= 17) return m[1]; var d = new Date(m[1] + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10);
@@ -1243,7 +1245,7 @@ button.p8h:hover { color: #0E7490; }
       (Q ? (q0 ? "la más vieja " + dur(q0.h) : QM ? "por sucursal" : "al día") : "se conecta pronto") + "</span></button>";
     var hE = '<button type="button" class="p8s p8e" data-go="corte"><span>Esperando respuesta</span><b>' + (ET == null ? "—" : units(ET)) + "</b><span>" +
       (ET == null ? "se conecta pronto" : "esta semana · el cliente preguntó y nadie contestó") + "</span></button>";
-    var RP = rango(S.p8p), ML = leadsM(), MA = V.apc || V.aprob ? aprobM() : null, MV = ventasM() || porDia(V.vtd), VH = ventasM() ? ventasHasta() : "", TL = null, TA = null, TV = null, AR0 = false;
+    var RP = rango(S.p8p), ML = leadsM(), MA = V.apc || V.aprob ? aprobM() : null, MV = ventasRV() || ventasM() || porDia(V.vtd), VH = ventasRV() ? rvHasta() : ventasM() ? ventasHasta() : "", TL = null, TA = null, TV = null, AR0 = false;
     if (ML) { if (cubre(ML, RP, leadsHasta(ML))) { LT = suma(ML, RP); TL = tendencia(ML, RP); } else LT = null; }
     if (MA) { if (!cubre(MA, RP, vivoHasta())) { AP = null; AR0 = true; } else { AP = suma(MA, RP); TA = tendencia(MA, RP); } }
     if (MV) { if (cubre(MV, RP, VH)) { VA = suma(MV, RP); TV = tendencia(MV, RP); } else VA = null; }
