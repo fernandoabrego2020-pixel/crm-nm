@@ -149,8 +149,9 @@ async function ejecutivo(maestro, extra) {
   // Fer 17-dic 00:54: cifras del Ejecutivo sin cifrar (solo números) para el chat Checklist, en el Drive privado de los RepVentas
   try {
     const c = await require(path.join(__dirname, "cifras.js")).cifras(html, g.app, E);
-    const r = await subir("cifras", "EJECUTIVO CIFRAS.json", new TextEncoder().encode(JSON.stringify(c, null, 1)), "cifras");
-    console.log("Cifras del Ejecutivo: " + (r && r.ok !== false ? "guardadas" : "el CRM no las guardó (" + ((r && (r.err || r.error)) || "sin respuesta") + ")"));
+    // CRM 17-dic: va al mismo archivo que cifrasDe («Ejecutivo cifras (Checklist).json», op ejec_cifras), sumando calculado y pantalla
+    const r = await api("ejec_cifras", { data: Object.assign(cifrasDe(g.app), { calculado: c.calculado, pantalla: c.pantalla }) });
+    console.log("Cifras del Ejecutivo (con pantalla): " + (r && r.ok ? "guardadas" : "el CRM no las guardó (" + ((r && r.err) || "sin respuesta") + ")"));
   } catch (e) { console.log("Cifras del Ejecutivo: " + (e && e.message || e)); }
   return "al día";
 }
