@@ -1,14 +1,18 @@
-/* Arreglo de una sola vez (Fer 15-dic): quita del maestro y del Repventas de Valle el renglón
- * MH 250 del 5-dic sin folio que no existe en SICAR. Antes guarda un respaldo cifrado (solo Claude lo abre).
- * Solo vacía los valores de ese renglón; no mueve renglones ni toca fórmulas compartidas.
- * En el log solo salen hojas, números de renglón y conteos (nada de clientes ni montos). */
+/* Arreglo de una sola vez (Fer 17-dic: «infiérelo como lo harían los RepVentas anteriores, ve el histórico»).
+ * Santiago, dos renglones que se capturaron distinto a como se ha hecho siempre:
+ *  - folio 925 (moto con Galgo): lo financiado quedó como «NOTA DE CREDITO» y la venta salió casi en cero.
+ *    Histórico: anticipo + «GALGO ID …» con lo financiado, y la venta es el total de SICAR menos los vales.
+ *  - folio 923 (ticket de SICAR pagado 100% con vales a otra sucursal): quedó como MOTOS con costo.
+ *    Histórico (12 de 12 casos): TIPO «TRASPASO», sin venta y con costo 0; en Pagos un renglón «TRASPASO» sin monto.
+ * Se corrige en el maestro y en el Repventas de Santiago. Antes guarda un respaldo cifrado; además, cada guardado
+ * es un archivo nuevo en Drive (el anterior se queda). No mueve renglones ni toca fórmulas compartidas.
+ * En el log solo salen hojas, números de renglón y conteos (nada de clientes). */
 "use strict";
 process.env.TZ = "America/Mexico_City";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const JSZip = require("jszip");
 const EX = process.env.CRM_EX || "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec";
 const PARTE = 1500000, APLICAR = process.env.ARREGLO === "aplicar";
-const FECHA = (Date.UTC(2026, 11, 5) - Date.UTC(1899, 11, 30)) / 864e5, MONTO = 60500;
 
 let OIDC = "", OIDC_T = 0;
 async function oidc() {
@@ -57,38 +61,77 @@ function valor(c, ss) {
   return v ? Number(v[1]) : null;
 }
 const col = (a) => /\br="([A-Z]+)\d+"/.exec(a)[1];
-// busca en una hoja el renglón: fecha 5-dic-2026, folio vacío, MH 250, un monto de 60,500; regresa el xml nuevo o null
+const cerca = (a, b) => typeof a === "number" && Math.abs(a - b) < 0.01;
+const vacio = (x) => x === null || x === undefined || String(x).trim() === "";
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const SUCURSAL = /^(novamotos.*|(sucursal )?(lerma|tenancingo|santiago( tianguistenco)?|valle( de bravo)?|atlacomulco|almoloya( de juarez)?|aodes))$/;
+// cambia una celda que ya existe en el renglón: { n: número } | { t: texto } | { v: true } (vacía). Conserva el estilo.
+function poner(fila, colL, que) {
+  let hecho = 0;
+  const out = fila.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (todo, a) => {
+    if (col(a) !== colL) return todo;
+    hecho++;
+    const a2 = a.replace(/\s+t="[^"]*"/, "").replace(/\s+$/, "");
+    if (que.v) return `<c${a2}/>`;
+    if (que.t !== undefined) return `<c${a2} t="inlineStr"><is><t xml:space="preserve">${esc(que.t)}</t></is></c>`;
+    return `<c${a2}><v>${que.n}</v></c>`;
+  });
+  if (hecho !== 1) throw new Error("celda " + colL + " x" + hecho);
+  return out;
+}
+// las fórmulas del renglón se quedan sin su valor guardado: Excel las vuelve a calcular
+function sinGuardado(fila) {
+  return fila.replace(/<c\b([^>]*?)>([\s\S]*?)<\/c>/g, (todo, a, inn) => {
+    const fm = /<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/.exec(inn); if (!fm) return todo;
+    return `<c${a.replace(/\s+t="[^"]*"/, "")}>${fm[0]}</c>`;
+  });
+}
+function vaciar(fila) {
+  return fila.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (todo, a, inn) => {
+    const fm = /<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/.exec(inn || ""), a2 = a.replace(/\s+t="[^"]*"/, "").replace(/\s+$/, "");
+    return fm ? `<c${a2}>${fm[0]}</c>` : `<c${a2}/>`;
+  });
+}
+// regresa el xml nuevo de la hoja, o null si no hay nada que cambiar (o algo no coincide: entonces no se toca)
 function arreglarHoja(xml, ss, etiqueta) {
   const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m;
   while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0] });
   let enc = null;
   for (const f of filas.slice(0, 25)) {
     const cs = celdas(f.x), h = {}; for (const c of cs) h[col(c.a)] = norm(valor(c, ss));
-    if (Object.values(h).includes("folio")) { enc = h; break; }
+    const vs = Object.values(h);
+    if (vs.includes("folio") || (vs.includes("cobrado") && vs.includes("tipo pago"))) { enc = h; break; }
   }
-  if (!enc) { console.log(etiqueta + ": sin encabezado"); return null; }
-  const cF = Object.keys(enc).find((k) => enc[k] === "fecha"), cFo = Object.keys(enc).find((k) => enc[k] === "folio");
-  const hits = [];
-  for (const f of filas) {
-    const cs = celdas(f.x), v = {}; for (const c of cs) v[col(c.a)] = valor(c, ss);
-    const fe = v[cF]; if (!(typeof fe === "number" && Math.floor(fe) === FECHA)) continue;
-    if (v[cFo] !== null && v[cFo] !== undefined && String(v[cFo]).trim() !== "") continue;
-    const vals = Object.values(v);
-    if (!vals.some((x) => typeof x === "string" && /mh\s*-?\s*250/i.test(x))) continue;
-    if (!vals.some((x) => typeof x === "number" && Math.abs(x - MONTO) < 1)) continue;
-    hits.push(f);
+  if (!enc) return null;
+  const orden = (a, b) => a.length - b.length || (a < b ? -1 : 1), cols = Object.keys(enc).sort(orden), de = (n) => cols.find((k) => enc[k] === n);
+  const leer = (f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return v; };
+  const uno = (que, prueba) => { const h = filas.filter((f) => prueba(leer(f))); console.log(`${etiqueta}: ${que}: ${h.length}${h.length ? " (renglón " + h.map((f) => at(f.x, "r")).join(",") + ")" : ""}`); return h.length === 1 ? h[0] : null; };
+  const cambios = [];   // [fila, xml nuevo]
+  if (Object.values(enc).includes("folio")) {
+    const F = de("folio"), T = de("tipo"), J = de("cliente"), iva = cols.filter((k) => enc[k] === "con iva"), N = iva[0], Q = iva[1];
+    if (!F || !T || !N || !Q) { console.log(etiqueta + ": le faltan columnas"); return null; }
+    const a = uno("venta 925 por corregir", (v) => Number(v[F]) === 925 && /^moto/.test(norm(v[T])) && cerca(v[N], 5981));
+    if (a) cambios.push([a, sinGuardado(poner(a.x, N, { n: 39900 }))]);
+    const b = uno("traspaso 923 capturado como moto", (v) => Number(v[F]) === 923 && /^moto/.test(norm(v[T])) && (vacio(v[N]) || v[N] === 0) && cerca(v[Q], 22827.87) && (!J || SUCURSAL.test(norm(v[J]))));
+    if (b) cambios.push([b, sinGuardado(poner(poner(b.x, T, { t: "TRASPASO" }), Q, { n: 0 }))]);
+  } else {
+    const D = de("cobrado"), E = de("tipo pago"), C = de("concepto"), H = de("operacion de venta"), L = de("valor de venta"), O = de("fact");
+    if (!D || !E || !C || !H || !L || !O) { console.log(etiqueta + ": le faltan columnas"); return null; }
+    const nc = uno("pago 925 «nota de crédito»", (v) => Number(v[H]) === 925 && norm(v[E]) === "nota de credito" && cerca(v[D], 33919) && cerca(v[L], 39900));
+    const ga = uno("pago 925 Galgo en cero", (v) => Number(v[H]) === 925 && /^galgo id \d+$/.test(norm(v[E])) && (v[D] === 0 || vacio(v[D])) && cerca(v[L], 39900));
+    if (nc && ga) { cambios.push([nc, poner(poner(nc.x, D, { n: 33915 }), E, { t: String(leer(ga)[E]).trim() })]); cambios.push([ga, vaciar(ga.x)]); }
+    const t1 = uno("pago 923 en cero", (v) => Number(v[H]) === 923 && (v[D] === 0 || vacio(v[D])) && cerca(v[L], 22827.87) && norm(v[E]) !== "traspaso");
+    const t2 = uno("pago 923 «nota de crédito»", (v) => Number(v[H]) === 923 && norm(v[E]) === "nota de credito" && cerca(v[D], 22827.87) && cerca(v[L], 22827.87));
+    if (t1 && t2) {
+      let x = t1.x; for (const [c, q] of [[D, { v: true }], [E, { t: "TRASPASO" }], [C, { t: "TRASPASO" }], [L, { v: true }], [O, { t: "TRASPASO" }]]) x = poner(x, c, q);
+      cambios.push([t1, x]); cambios.push([t2, vaciar(t2.x)]);
+    }
   }
-  console.log(etiqueta + ": renglones que coinciden " + hits.length + (hits.length ? " (renglón " + hits.map((f) => at(f.x, "r")).join(",") + ")" : ""));
-  if (hits.length !== 1) return null;
-  const f = hits[0];
-  const nueva = f.x.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (todo, a, inn) => {
-    inn = inn || "";
-    const fm = /<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/.exec(inn);
-    const a2 = a.replace(/\s+t="[^"]*"/, "");
-    if (fm) return `<c${a2}>${fm[0]}</c>`;   // la fórmula se queda (sin valor guardado); Excel la recalcula
-    return `<c${a2}/>`;
-  });
-  return xml.slice(0, f.i) + nueva + xml.slice(f.i + f.x.length);
+  if (!cambios.length) return null;
+  let out = xml;
+  for (const [f, x] of cambios.sort((p, q) => q[0].i - p[0].i)) out = out.slice(0, f.i) + x + out.slice(f.i + f.x.length);   // de abajo hacia arriba: no se mueven las posiciones
+  console.log(`${etiqueta}: ${cambios.length} renglones por cambiar`);
+  return out;
 }
 async function arreglarLibro(u8, prueba, etiqueta) {
   const zip = await JSZip.loadAsync(u8);
@@ -107,6 +150,7 @@ async function arreglarLibro(u8, prueba, etiqueta) {
     zip.file("xl/_rels/workbook.xml.rels", rels.replace(/<Relationship\b[^>]*calcChain[^>]*\/>/, ""));
     const ct = await zip.file("[Content_Types].xml").async("string"); zip.file("[Content_Types].xml", ct.replace(/<Override\b[^>]*calcChain[^>]*\/>/, ""));
   }
+  if (!/<calcPr\b[^>]*fullCalcOnLoad/.test(wb)) zip.file("xl/workbook.xml", /<calcPr\b/.test(wb) ? wb.replace(/<calcPr\b/, '<calcPr fullCalcOnLoad="1"') : wb.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>'));
   return new Uint8Array(await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
 }
 if (require.main !== module) module.exports = { arreglarLibro };
@@ -121,12 +165,12 @@ else if (process.env.ARREGLO === "asis") (async () => {   // revisar si quedó l
   }
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
 else (async () => {
-  console.log("Arreglo Valle 5-dic · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
-  const info = (await api("trep_info", { sucs: ["maestro", "valle", "valle_inc"] })).info || {};
+  console.log("Arreglo Santiago 925 y 923 · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
+  const info = (await api("trep_info", { sucs: ["maestro", "santiago", "santiago_inc"] })).info || {};
   for (const [k, prueba, tipo] of [
-    ["maestro", (n) => /^vbr\b/i.test(n.trim()) && /vta/i.test(n), "maestro"],
-    ["valle", (n) => /vta|venta/i.test(n) && !/pago/i.test(n), "generado"],
-    ["valle_inc", (n) => /vta|venta/i.test(n) && !/pago/i.test(n), "generado"]]) {
+    ["maestro", (n) => /^san\b/i.test(n.trim()) && /vta|pago/i.test(n), "maestro"],
+    ["santiago", () => true, "generado"],
+    ["santiago_inc", () => true, "generado"]]) {
     if (!info[k]) { console.log(k + ": no hay archivo"); continue; }
     const r = await bajar(k); if (!r) { console.log(k + ": no se pudo bajar"); continue; }
     respaldo(k + "__" + r.nombre, r.u8);
