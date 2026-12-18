@@ -345,6 +345,12 @@ button.p8h:hover { color: #0E7490; }
 .p8a { display: flex; flex-direction: column; align-items: center; font-size: calc(var(--u) * 1.6); color: #52606d; } .p8a span { font-size: calc(var(--u) * 3); }
 .p8av i { display: block; height: 6px; border-radius: 3px; background: #E4E7EB; overflow: hidden; } .p8av s { display: block; height: 100%; background: #3B8FD9; } .p8av div { display: flex; justify-content: space-between; margin-top: 6px; font-size: .9em; } .p8av b { color: #3B8FD9; } .p8av span { color: #6B7280; }
 .p8k { border: 1px solid #E4E7EB; border-radius: 12px; padding: calc(var(--u) * .5) calc(var(--u) * .6); margin-top: calc(var(--u) * 1); } .p8k2 { margin-top: calc(var(--u) * 1); }
+.p8cq { font-size: calc(var(--u) * 1.4); font-weight: 600; color: var(--bad); padding: calc(var(--u) * .6) calc(var(--u) * 1.2) 0; }
+.cq { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: #fdecea; font-size: 13px; line-height: 1.7; }
+.cq b { display: block; color: var(--bad); font-size: 13px; }
+.cq span { display: grid; grid-template-columns: minmax(0, 1fr) 3em 6em; column-gap: 8px; }
+.cq i { font-style: normal; } .cq em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.cq.ok { background: none; color: var(--good); padding: 6px 14px; }
 .p8t { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--u) * 10) calc(var(--u) * 11); column-gap: calc(var(--u) * .8); align-items: center; font-size: calc(var(--u) * 1.6); padding: calc(var(--u) * .68) calc(var(--u) * 1.2); border-bottom: 1px solid #E4E7EB; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .p8t span { overflow: hidden; text-overflow: ellipsis; }
 .p8th { font-size: calc(var(--u) * 1.4); font-weight: 600; color: #6B7785; border-bottom: 2px solid #E4E7EB; }
@@ -659,7 +665,7 @@ button.p8h:hover { color: #0E7490; }
     var el = $("rk-list"), t = teo();
     if (S.rk === "age") {
       var g = agencias(), f = function (x, i) { var r = x.p ? x.r / x.p : NaN, st = cls(r / t); return { ps: i == null ? "" : i + 1, n: x.n, v: x.r, st: st, main: money(x.r), sub: pct(r) + " · " + units(x.ur) + " motos" }; };
-      el.innerHTML = g.main.length ? rows(g.main.map(function (x, i) { return f(x, i); })) + (g.off.length ? '<div class="sub">Off road</div>' + rows(g.off.map(function (x) { return f(x, null); })) : "") : none("Sin datos");
+      el.innerHTML = g.main.length ? rows(g.main.map(function (x, i) { return f(x, i); })) + (g.off.length ? '<div class="sub">Off road</div>' + rows(g.off.map(function (x) { return f(x, null); })) : "") + cuadreHtml() : none("Sin datos");
       $("rk-foot").textContent = AV.habiles ? MESES_L[LAST] + " · día " + AV.trans + " de " + AV.habiles + " · % = contra presupuesto" : "";
     } else {
       var v = vendedores(LAST);
@@ -1149,6 +1155,24 @@ button.p8h:hover { color: #0E7490; }
     var f = l.map(function (x) { var d = x.r - x.p * t0; tr += x.r; tt += d; return '<div class="p8t"><span>' + esc(x.n) + "</span><b>" + nf(x.r) + '</b><b class="' + (d < 0 ? "neg" : "pos") + '">' + sg(d) + "</b></div>"; }).join("");
     return { h: '<div class="p8k"><div class="p8t p8th"><span></span><span>Real venta</span><span>Vs teórico</span></div>' + f, r: tr, d: tt };
   }
+  /* v19 (Fer 17-dic: «que no se equivoque más»): candado. Motos del mes abierto de cada agencia, Ejecutivo contra SICAR (sin traspasos).
+     Si no son las mismas, se avisa aquí y en Ranking con los dos números; nada se da por bueno sin comparar. Santiago incluye Institucional. */
+  var CQK = { ten: "tenancingo", ler: "lerma", atl: "atlacomulco", san: "santiago", ins: "santiago", alm: "almoloya", val: "valle", off: "aodes" };
+  function cuadre() {
+    var td = V.vtd; if (!td || typeof td !== "object" || Array.isArray(td)) return null;
+    var ds = Object.keys(td).sort(); if (!ds.length) return null;
+    var pre = String(AV.fecha || ds[ds.length - 1]).slice(0, 4) + "-" + ("0" + (LAST + 1)).slice(-2), sic = {}, ej = {}, hay = false;
+    ds.forEach(function (d) { if (d.slice(0, 7) !== pre) return; hay = true; var x = td[d] || {}; Object.keys(x).forEach(function (k) { sic[k] = (sic[k] || 0) + (+x[k] || 0); }); });
+    if (!hay) return null;
+    Object.keys(CQK).forEach(function (k) { var d = PL[k]; if (d && d.u && d.u.r) ej[CQK[k]] = (ej[CQK[k]] || 0) + (+d.u.r[LAST] || 0); });
+    var l = Object.keys(ARN).map(function (k) { return { n: k === "santiago" ? "Santiago + Inst." : ARN[k], e: ej[k] || 0, x: sic[k] || 0 }; });
+    return { l: l, mal: l.filter(function (q) { return q.e !== q.x; }) };
+  }
+  function cuadreHtml() {
+    var c = cuadre(); if (!c) return "";
+    if (!c.mal.length) return '<div class="cq ok">✓ Motos del mes iguales a SICAR</div>';
+    return '<div class="cq"><b>⚠ Motos distintas a SICAR</b>' + c.mal.map(function (q) { return "<span><i>" + esc(q.n) + "</i><em>" + units(q.e) + "</em><em>SICAR " + units(q.x) + "</em></span>"; }).join("") + "</div>";
+  }
   var P8P = [["ayer", "Ayer"], ["antier", "Antier"], ["u7", "Últimos 7 días"], ["a7", "Anteúltimos 7 días"], ["u30", "Últimos 30 días"], ["a30", "Anteúltimos 30 días"]];
   if (!S.p8p || !P8P.some(function (p) { return p[0] === S.p8p; })) S.p8p = "ayer";
   function ymd(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
@@ -1256,13 +1280,13 @@ button.p8h:hover { color: #0E7490; }
       ring("aprob", AP == null ? "—" : units(AP), "Aprobados nuevos", "#E8890C", AP == null ? (AR0 ? "sin datos" : "se conecta pronto") : "", TA) + flecha(AP, VA) +
       ring("ventas", VA == null ? "—" : units(VA), "Ventas", "#0F7B3F", VA == null ? (VH ? "falta reporte" : MV ? "sin datos" : VD ? "falta el reporte de ayer" : "se conecta pronto") : "", TV) + "</div></section>";
     // ranking: real venta contra lo que ya debería ir (teórico al día)
-    var G = agencias(), m1 = rkTabla(G.main), m2 = rkTabla(G.off);
+    var G = agencias(), m1 = rkTabla(G.main), m2 = rkTabla(G.off), CQ = cuadre();
     var tot = function (n, r, d) { return '<div class="p8t p8tt"><span>' + n + "</span><b>" + nf(r) + '</b><b class="' + (d < 0 ? "neg" : "pos") + '">' + sg(d) + "</b></div>"; };
     // v16 (Fer 15-dic): barra de avance del mes arriba del ranking, como la del CRM
     var av = AV.habiles > 0 ? Math.min(1, AV.trans / AV.habiles) : null, fal = AV.habiles > 0 ? Math.max(0, AV.habiles - AV.trans) : 0;
     var hAv = av == null ? "" : '<div class="p8av"><i><s style="width:' + Math.round(av * 100) + '%"></s></i><div><b>' + Math.round(av * 100) + "%</b><span>" + (fal ? "Faltan " + fal + (fal === 1 ? " día" : " días") : "Mes cerrado") + "</span></div></div>";
     var hR = '<section class="p8b" data-go="ranking" style="cursor:pointer">' + hAv + (G.main.length ?
-      m1.h + tot("Total", m1.r, m1.d) + "</div>" + (G.off.length ? m2.h.replace('class="p8k"', 'class="p8k p8k2"') + tot("Gran total", m1.r + m2.r, m1.d + m2.d) + "</div>" : "") : '<div class="em">Sin datos</div>') + "</section>";
+      m1.h + tot("Total", m1.r, m1.d) + "</div>" + (G.off.length ? m2.h.replace('class="p8k"', 'class="p8k p8k2"') + tot("Gran total", m1.r + m2.r, m1.d + m2.d) + "</div>" : "") + (CQ && CQ.mal.length ? '<div class="p8cq">⚠ Motos distintas a SICAR: ' + CQ.mal.length + (CQ.mal.length === 1 ? " agencia" : " agencias") + "</div>" : "") : '<div class="em">Sin datos</div>') + "</section>";
     // utilidad neta del mes + línea del año
     var U = PL.total && (PL.total.ub || PL.total.ua), ur = U ? U.r[LAST] || 0 : 0, up = U ? U.p[LAST] : 0, uc = !up ? "" : ur / up >= teo() ? "pos" : "neg";
     var pts = U ? U.r.slice(0, AV.habiles > 0 && AV.trans < AV.habiles && LAST > 0 ? LAST : LAST + 1).map(function (v) { return +v || 0; }) : [], svg = "";
