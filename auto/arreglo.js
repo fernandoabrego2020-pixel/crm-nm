@@ -81,10 +81,43 @@ function poner(fila, colL, que) {
 }
 // las fórmulas del renglón se quedan sin su valor guardado: Excel las vuelve a calcular
 function sinGuardado(fila) {
-  return fila.replace(/<c\b([^>]*?)>([\s\S]*?)<\/c>/g, (todo, a, inn) => {
-    const fm = /<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/.exec(inn); if (!fm) return todo;
+  return fila.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (todo, a, inn) => {
+    const fm = /<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/.exec(inn || ""); if (!fm) return todo;
     return `<c${a.replace(/\s+t="[^"]*"/, "")}>${fm[0]}</c>`;
   });
+}
+// 18-dic: reparar lo que rompió la versión anterior de sinGuardado. Una celda vacía <c …/> se tragó a las que seguían hasta el
+// siguiente </c>: quedó «<c r="R1035" …/><f>…</f></c>». Las tragadas eran vacías (si tuvieran valor, su </c> habría cortado antes)
+// y la última traía esa fórmula. Se vuelven a poner con el estilo de la misma columna de un renglón vecino.
+const numCol = (L) => [...L].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+const letCol = (n) => { let s = ""; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+function repararHoja(xml, etiqueta) {
+  const malas = /<c\b[^>]*\/><f\b/;
+  if (!malas.test(xml)) { console.log(etiqueta + ": sin celdas rotas"); return null; }
+  const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m;
+  while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0], r: +at(m[0], "r") });
+  const estilo = (k, L) => { for (const d of [1, -1, 2, -2, 3, -3]) { const f = filas[k + d]; if (!f) continue; const c = new RegExp(`<c r="${L}${f.r}"([^>]*?)(?:\/>|>)`).exec(f.x); if (c) { const s = at(c[1], "s"); return s ? ` s="${s}"` : ""; } } return ""; };
+  const cambios = []; let total = 0;
+  filas.forEach((f, k) => {
+    if (!malas.test(f.x)) return;
+    const n = f.x.replace(/(<c r="([A-Z]+)(\d+)"[^>]*\/>)(<f\b[^>]*?(?:\/>|>[^<]*<\/f>))<\/c>(?=(<c r="([A-Z]+)\d+")|<\/row>)/g, (todo, c0, L0, R, fm, sig, Lsig) => {
+      const desde = numCol(L0) + 1, hasta = Lsig ? numCol(Lsig) - 1 : desde;
+      if (hasta < desde) throw new Error(`${etiqueta}: renglón ${R} sin hueco después de ${L0}`);
+      let out = c0;
+      for (let c = desde; c < hasta; c++) out += `<c r="${letCol(c)}${R}"${estilo(k, letCol(c))}/>`;
+      out += `<c r="${letCol(hasta)}${R}"${estilo(k, letCol(hasta))}>${fm}</c>`; total++;
+      console.log(`${etiqueta}: renglón ${R}: se reponen ${letCol(desde)}${hasta > desde ? "–" + letCol(hasta) : ""} (la fórmula va en ${letCol(hasta)})`);
+      return out;
+    });
+    if (malas.test(n)) throw new Error(`${etiqueta}: renglón ${f.r} sigue roto`);
+    cambios.push([f, n]);
+  });
+  let out = xml;
+  for (const [f, x] of cambios.sort((p, q) => q[0].i - p[0].i)) out = out.slice(0, f.i) + x + out.slice(f.i + f.x.length);
+  try { const D = new (new (require("jsdom").JSDOM)("")).window.DOMParser(); if (out.length < 8e6 && D.parseFromString(out, "application/xml").getElementsByTagName("parsererror").length) throw new Error(etiqueta + ": sigue mal formado, no se guarda"); }
+  catch (e) { if (/no se guarda/.test(e.message)) throw e; console.log(etiqueta + ": no se pudo revisar con jsdom"); }
+  console.log(`${etiqueta}: ${total} celdas reparadas en ${cambios.length} renglones`);
+  return out;
 }
 function vaciar(fila) {
   return fila.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (todo, a, inn) => {
@@ -133,7 +166,7 @@ function arreglarHoja(xml, ss, etiqueta) {
   console.log(`${etiqueta}: ${cambios.length} renglones por cambiar`);
   return out;
 }
-async function arreglarLibro(u8, prueba, etiqueta) {
+async function arreglarLibro(u8, prueba, etiqueta, fn) {
   const zip = await JSZip.loadAsync(u8);
   const wb = await zip.file("xl/workbook.xml").async("string"), rels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
   const ss = zip.file("xl/sharedStrings.xml") ? compartidos(await zip.file("xl/sharedStrings.xml").async("string")) : [];
@@ -141,7 +174,7 @@ async function arreglarLibro(u8, prueba, etiqueta) {
   let cambios = 0;
   for (const h of hojas) {
     const t = at(new RegExp(`<Relationship\\b[^>]*\\bId="${h.id}"[^>]*>`).exec(rels)[0], "Target"), p = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\.\//, "");
-    const xml = await zip.file(p).async("string"), nuevo = arreglarHoja(xml, ss, etiqueta + " · " + h.n);
+    const xml = await zip.file(p).async("string"), nuevo = fn ? fn(xml, etiqueta + " · " + h.n) : arreglarHoja(xml, ss, etiqueta + " · " + h.n);
     if (nuevo) { zip.file(p, nuevo); cambios++; }
   }
   if (!cambios) return null;
@@ -192,7 +225,7 @@ else if (process.env.ARREGLO === "asis") (async () => {   // revisar si quedó l
   }
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
 else (async () => {
-  console.log("Arreglo Santiago 925 y 923 · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
+  console.log("Reparación 18-dic: celdas que rompió el arreglo de Santiago 925 y 923 · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
   const info = (await api("trep_info", { sucs: ["maestro", "santiago", "santiago_inc"] })).info || {};
   for (const [k, prueba, tipo] of [
     ["maestro", (n) => /^san\b/i.test(n.trim()) && /vta|pago/i.test(n), "maestro"],
@@ -201,7 +234,7 @@ else (async () => {
     if (!info[k]) { console.log(k + ": no hay archivo"); continue; }
     const r = await bajar(k); if (!r) { console.log(k + ": no se pudo bajar"); continue; }
     respaldo(k + "__" + r.nombre, r.u8);
-    const out = await arreglarLibro(r.u8, prueba, k);
+    const out = await arreglarLibro(r.u8, prueba, k, repararHoja);
     if (!out) { console.log(k + ": sin cambio"); continue; }
     if (!APLICAR) { console.log(k + ": listo para cambiar (no se guardó)"); continue; }
     const g = await subir(k, r.nombre, out, info[k].tipo || tipo, info[k].extra);
