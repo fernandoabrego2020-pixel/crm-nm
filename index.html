@@ -2262,7 +2262,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v469';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v470';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3116,15 +3116,20 @@ function rdiaChart(){
 /* v373: Impresoras de las sucursales (Fer): estado del programa «Novamotos Imprimir» y código para darlo de alta en cada compu */
 const IMPS=[['lerma','Lerma'],['santiago','Santiago'],['atlacomulco','Atlacomulco'],['tenancingo','Tenancingo'],['valle','Valle'],['aodes','Aodes'],['almoloya','Almoloya']];
 /* v459: «Trámites INE» (Fer): trámites de Maxikash y Galgo por fase en el tiempo y % por cliente (hoja MAXI - Tramites, op gar_tramites) */
-const TRIN={d:30,fin:'',r:null};
+const TRIN={d:30,fin:'',su:'',so:0,r:null};
+/* v470 (Fer 18-dic, vía canal robot-de-atrato): Atrato, una persona = un WhatsApp, error del robot ≠ error del cliente, «en proceso» viejo, filtro por sucursal */
+const TRSU=[['','Todas'],['general','General'],['lerma','Lerma'],['almoloya','Almoloya'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['valle','Valle']];
+const TRROB=/sesion_cerrada|buro_lento|inesperado|TimeoutError|agencia_atendiendo|Consultar avance|no acept. la CURP|no pudo leer la INE|CURP [A-Z0-9]{18} no es v/i;
 const TRF=[['ap','Aprobados','#23704A'],['re','Rechazados','#B3412F'],['ec','Error cliente','#D9822B'],['er','Error','#6B4E9B']];
 /* v460: Fer: solo 4 grupos. «Error cliente» = la causa está del lado del cliente (no mandó el código o el NIP, no contestó, INE o datos malos, celular ya ligado a otro CURP, oferta activa).
    «Error» = falla nuestra o del robot (tiempos, sesión, portal, se quedó atorado). Lo que sigue abierto y tiene menos de 24 h no cuenta: va en «en proceso». */
 const TRCLI=/sin_codigo|nip_incorrecto|celular_ocupado|oferta_activa|ine_no_le|ine_no_cargo|direccion_incompleta|datos_incompletos|datos_no_coinciden|colonia_no_verificada|portal_alerta|no (ha )?mand|no contest|pausado|esperando_codigo/i;
 function trFase(e,f,x,res){e=String(e||'');x=String(x||'');res=String(res||'').toLowerCase();if(e==='aprobado')return 'ap';if(e==='rechazado')return 're';if(e==='repetido'||e==='ensayo_ok')return '';
   if(/\baprobado:/.test(res))return 'ap';if(/\brechazado:/.test(res))return 're';   // v461: el resultado manda (avisos y recordatorios que ya traen aprobado/rechazado)
+  if(/revisar:/.test(res))return 'er';   // v470: «revisar:» es falla nuestra
   const fin=e==='error'||e==='revisar'||e==='pausado sin respuesta',t=trT(f);
   if(!fin&&t&&Date.now()-t<24*36e5)return 'pr';
+  if(TRROB.test(x))return 'er';   // v470: fallas del robot o del portal, no del cliente
   if(e==='pausado sin respuesta'||e==='aviso_cliente'||e==='recordatorio_nip'||TRCLI.test(x))return 'ec';
   return 'er'}
 function trT(f){const m=/(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(String(f||''));return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).getTime():0}
@@ -3137,14 +3142,20 @@ async function trinLoad(){let r=null;try{r=await api('gar_tramites',{})}catch(e)
   const w=document.getElementById('trw');if(!w)return;if(!r||!r.ok){w.innerHTML='<p class="note" style="text-align:center">Sin conexión</p>';return}TRIN.r=r.r||[];trinDraw()}
 function trinDraw(){const w=document.getElementById('trw');if(!w||!TRIN.r)return;
   const D=TRIN.d,hoy=new Date();hoy.setHours(0,0,0,0);const t0=D?hoy.getTime()-(D-1)*864e5:0;
-  const rows=TRIN.r.map(x=>({g:x[0],tel:x[2],t:trT(x[4]),f:trFase(x[3],x[4],x[5],x[6])})).filter(x=>x.f&&x.t&&x.t>=t0&&(!TRIN.fin||x.g===TRIN.fin));
+  // v470: Atrato llega en la hoja como «atr»; Galgo (y Atrato sin sucursal) toman la sucursal del Maxikash más reciente del mismo WhatsApp
+  const all=TRIN.r.map(x=>{const at=x[0]==='A'||(x[0]==='M'&&x[1]==='atr');return {g:at?'A':x[0],su:at?String(x[7]||'').toLowerCase():x[0]==='M'?String(x[1]||'').toLowerCase():'',tel:String(x[2]||''),t:trT(x[4]),f:trFase(x[3],x[4],x[5],x[6])}});
+  const msu={};all.forEach(x=>{if(x.g==='M'&&x.tel&&x.su&&(!msu[x.tel]||x.t>msu[x.tel].t))msu[x.tel]=x});
+  const nuevo={};all.forEach(x=>{if(!x.f)return;const k=x.g+x.tel;if(!nuevo[k]||x.t>nuevo[k])nuevo[k]=x.t});
+  all.forEach(x=>{if(!x.su)x.su=msu[x.tel]?msu[x.tel].su:'general'});
+  const rows=all.filter(x=>x.f&&x.t&&x.t>=t0&&(!TRIN.fin||x.g===TRIN.fin)&&(!TRIN.su||x.su===TRIN.su)&&!(x.f==='pr'&&x.tel&&nuevo[x.g+x.tel]>x.t));
   // por cliente: el trámite más reciente de cada teléfono (y financiera)
   const RK={ap:5,pr:4,re:3,ec:2,er:1},last={};rows.forEach(x=>{const k=(TRIN.fin?x.g:'')+(x.tel||x.g+x.t);const o=last[k];if(!o||RK[x.f]>RK[o.f]||(RK[x.f]===RK[o.f]&&x.t>o.t))last[k]=x});const cl=Object.values(last),nc=cl.length;   // v462: por cliente (en «Todas» un cliente cuenta una vez aunque vaya a las dos financieras) con su mejor resultado: aprobado > en proceso > rechazado > error cliente > error
   const cnt={pr:0};TRF.forEach(f=>cnt[f[0]]=0);cl.forEach(x=>cnt[x.f]++);const nf=nc-cnt.pr;
   // gráfica: trámites que empezaron cada día (o semana), por la fase en que quedaron
   const wk=!D||D>45,step=wk?7*864e5:864e5,ini=D?t0:(rows.length?Math.min.apply(null,rows.map(x=>x.t)):hoy.getTime()),b0=new Date(ini);b0.setHours(0,0,0,0);
   const B=[];for(let t=b0.getTime();t<=hoy.getTime();t+=step)B.push({t:t,c:{}});
-  rows.forEach(x=>{const i=Math.min(B.length-1,Math.floor((x.t-b0.getTime())/step));if(i>=0)B[i].c[x.f]=(B[i].c[x.f]||0)+1});
+  const pd={};rows.forEach(x=>{const i=Math.min(B.length-1,Math.floor((x.t-b0.getTime())/step));if(i<0)return;const k=i+'|'+(TRIN.fin?x.g:'')+(x.tel||x.g+x.t),o=pd[k];if(!o||RK[x.f]>RK[o.f])pd[k]={i:i,f:x.f}});   // v470: una persona por día
+  Object.values(pd).forEach(z=>{B[z.i].c[z.f]=(B[z.i].c[z.f]||0)+1});
   const mx=Math.max(1,...B.map(b=>Object.values(b.c).reduce((a,v)=>a+v,0))),W=340,H=150,bw=W/B.length;
   let svg='<svg viewBox="0 0 '+W+' '+(H+18)+'" style="width:100%;height:auto;display:block">';
   B.forEach((b,i)=>{let y=H;TRF.concat([['pr','En proceso','#2E6F8E']]).forEach(f=>{const v=b.c[f[0]]||0;if(!v)return;const h=v/mx*(H-6);y-=h;svg+='<rect x="'+(i*bw+bw*.12).toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+(bw*.76).toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+f[2]+'"><title>'+f[1]+': '+v+'</title></rect>'})});
@@ -3153,13 +3164,15 @@ function trinDraw(){const w=document.getElementById('trw');if(!w||!TRIN.r)return
   const ch=(k,v,t)=>'<button type="button" class="tvch'+(TRIN[k]===v?' on':'')+'" data-tk="'+k+'" data-tv="'+v+'">'+t+'</button>';
   const abiertos=cnt.pr;
   w.innerHTML='<div class="tvchs" style="justify-content:center">'+ch('d',7,'7 días')+ch('d',30,'30 días')+ch('d',0,'Todo')+'</div>'+
-    '<div class="tvchs" style="justify-content:center;margin-top:6px">'+ch('fin','','Todas')+ch('fin','M','Maxikash')+ch('fin','G','Galgo')+'</div>'+
+    '<div class="tvchs" style="justify-content:center;margin-top:6px">'+ch('fin','','Todas')+ch('fin','M','Maxikash')+ch('fin','G','Galgo')+ch('fin','A','Atrato')+'</div>'+
+    '<div class="tvchs" style="justify-content:center;margin-top:6px"><button type="button" class="tvch'+(TRIN.su?' on':'')+'" data-tk="so" data-tv="1">'+(TRIN.su?TRSU.find(z=>z[0]===TRIN.su)[1]:'Sucursal')+' ▾</button></div>'+
+    (TRIN.so?'<div class="tvchs" style="justify-content:center;margin-top:6px;flex-wrap:wrap">'+TRSU.map(z=>ch('su',z[0],z[1])).join('')+'</div>':'')+
     '<div class="sgc" style="padding:12px;margin-top:12px">'+svg+'</div>'+
     '<div class="sgc" style="padding:12px;margin-top:10px;text-align:center"><b style="font-size:28px">'+abiertos+'</b><br><small style="color:var(--mu)">en proceso ahora</small></div>'+
     '<div class="sgc" style="padding:6px 12px;margin-top:10px">'+TRF.concat(cnt.pr?[['pr','En proceso','#2E6F8E']]:[]).map(f=>{const v=cnt[f[0]],pc=nc?Math.round(v/nc*100):0;   /* v463: la base es siempre la gente que mandó INE (incluye los que siguen en proceso) */
       return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln)"><span style="width:10px;height:10px;border-radius:3px;background:'+f[2]+'"></span><span style="flex:1">'+f[1]+'</span><b>'+pc+'%</b><small style="color:var(--mu);width:34px;text-align:right">'+v+'</small></div>'}).join('').replace(/border-bottom:1px solid var\(--ln\)"([^]*)$/,'"$1')+
     '<p style="text-align:center;color:var(--mu);font-size:12px;margin:8px 0 2px">'+nc+' personas mandaron INE · '+rows.length+' trámites</p></div>';
-  w.onclick=e=>{const b=e.target.closest&&e.target.closest('[data-tk]');if(!b)return;const k=b.dataset.tk;TRIN[k]=k==='d'?Number(b.dataset.tv):b.dataset.tv;trinDraw()};
+  w.onclick=e=>{const b=e.target.closest&&e.target.closest('[data-tk]');if(!b)return;const k=b.dataset.tk;if(k==='so')TRIN.so=TRIN.so?0:1;else{TRIN[k]=k==='d'?Number(b.dataset.tv):b.dataset.tv;if(k==='su')TRIN.so=0}trinDraw()};
 }
 function imprView(){
   const m=document.getElementById('menu');
