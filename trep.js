@@ -1337,6 +1337,8 @@ function faltanDe(base, o, r) {
   if (moto && base.opciones.asesores.length && !lleno(r.asesor)) f.push("asesor");
   if (cobra && !o.pagosSicar && !(r.pagos || []).some((x) => lleno(x.tipo))) f.push("pago");
   if (o.preguntas.includes("fin") && !lleno(r.fin)) f.push("fin");
+  // v49 (Fer 17-dic, Santiago 925): una nota de crédito de más de media venta no es descuento (en todo el histórico la mayor es 20%); era lo de la financiera escrito en la casilla equivocada y la venta salía casi en cero
+  if (moto && o.bruto > 0 && lleno(r.nc) && Number.isFinite(+r.nc) && +r.nc > o.bruto * NC_VALE_MAX) f.push("nc");
   if (moto && base.opciones.origenes.length && !lleno(r.origen)) f.push("origen");
   return f;
 }
@@ -1767,7 +1769,8 @@ function montar(el, cfg) {
       const pintaFijos = () => { if (!o.pagosSicar) return; const neto = M.finNetos(o, ncNum());
         fijos.replaceChildren(...o.pagosSicar.map((x) => h("div", { class: "pl1 fxp" }, (x.fin ? "Financiera" : bonito(b.fpEtq[x.fp] || x.fp)) + " " + dinero(neto.has(x) ? neto.get(x) : x.monto)))); };
       let ncInp = null, venta = null;
-      const ncNota = h("small", { class: "ncn" }, "Falta en SICAR"), marcaNc = () => { ncNota.style.display = (o.ncFalta || o.ncSug) && ncNum() > 0.5 ? "block" : "none"; };
+      const ncNota = h("small", { class: "ncn" }, "Falta en SICAR"), ncMal = h("small", { class: "ncn", style: "white-space:normal;max-width:130px;display:none" }, "Es más de media venta: lo de la financiera no va aquí"),
+        marcaNc = () => { ncNota.style.display = (o.ncFalta || o.ncSug) && ncNum() > 0.5 ? "block" : "none"; const mal = faltan(o).includes("nc"); ncMal.style.display = mal ? "block" : "none"; if (ncInp) ncInp.classList.toggle("falta", mal); };
       if (o.pagosSicar) {   // pagos que vienen de SICAR: fijos; si hubo financiera, se escribe cuál y su ID
         pintaFijos(); pg.append(fijos);
         if (o.preguntas.includes("fin")) {
@@ -1780,9 +1783,9 @@ function montar(el, cfg) {
       } else if (cobra(o)) pintaPagos();
       venta = h("td", { class: "fx" }, dinero(netaDe(o)));
       ncInp = cobra(o) ? h("input", { type: "number", inputmode: "decimal", value: r.nc, placeholder: "0", "aria-label": "Nota de crédito folio " + o.folio, style: "width:84px",
-        oninput: (e) => { r.nc = e.target.value; r.ncTocada = true; venta.textContent = dinero(netaDe(o)); pintaFijos(); marcaNc(); const p0 = (r.pagos || [])[0]; if (p0 && !p0.editado && r.pagos.length === 1) { p0.monto = netaDe(o); pintaPagos(); } } }) : null;
+        oninput: (e) => { r.nc = e.target.value; r.ncTocada = true; venta.textContent = dinero(netaDe(o)); pintaFijos(); marcaNc(); const p0 = (r.pagos || [])[0]; if (p0 && !p0.editado && r.pagos.length === 1) { p0.monto = netaDe(o); pintaPagos(); } revisar(); } }) : null;
       marcaNc();
-      const nc = ncInp ? td(ncInp, ncNota) : fijo("");
+      const nc = ncInp ? td(ncInp, ncNota, ncMal) : fijo("");
       return h("tr", {},
         fijo(h("b", {}, String(o.folio)), h("small", {}, fechaCorta(o.fecha))), venta,
         cobra(o) && o.cat !== "GESTORIA" ? td(caja(o, "cliente", { placeholder: "Cliente", style: "width:190px" })) : fijo(bonito(o.cliente || "")),
