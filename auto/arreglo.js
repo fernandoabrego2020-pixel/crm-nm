@@ -154,6 +154,33 @@ async function arreglarLibro(u8, prueba, etiqueta) {
   return new Uint8Array(await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
 }
 if (require.main !== module) module.exports = { arreglarLibro };
+else if (process.env.ARREGLO === "diag") (async () => {   // solo lectura: forma de las hojas de Santiago en el maestro. Al log solo van conteos y forma (ni montos, ni textos, ni clientes)
+  const r = await bajar("maestro"); if (!r) { console.log("maestro: no se pudo bajar"); return; }
+  const zip = await JSZip.loadAsync(r.u8);
+  const wb = await zip.file("xl/workbook.xml").async("string"), rels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  console.log("calcPr: " + ((/<calcPr\b[^>]*>/.exec(wb) || ["(no hay)"])[0]) + " · calcChain: " + (zip.file("xl/calcChain.xml") ? "sí" : "no"));
+  let DOMP = null; try { DOMP = new (new (require("jsdom").JSDOM)("")).window.DOMParser(); } catch (e) { console.log("sin jsdom: no se revisa que el XML esté bien formado"); }
+  for (const nom of ["SAN VTAS", "SAN Pagos", "TEN VTAS", "Alm VTAS"]) {
+    const m = [...wb.matchAll(/<sheet\b[^>]*>/g)].find((x) => dec(at(x[0], "name")).trim() === nom); if (!m) { console.log(nom + ": no está"); continue; }
+    const t = at(new RegExp(`<Relationship\\b[^>]*\\bId="${at(m[0], "r:id")}"[^>]*>`).exec(rels)[0], "Target"), p = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\.\//, "");
+    const xml = await zip.file(p).async("string");
+    const filas = xml.match(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g) || [];
+    const af = (/<autoFilter\b[\s\S]*?(?:<\/autoFilter>|\/>)/.exec(xml) || [""])[0];
+    let bien = "sin revisar";
+    if (DOMP && xml.length < 8e6) { const d = DOMP.parseFromString(xml, "application/xml"), e = d.getElementsByTagName("parsererror")[0]; bien = e ? "MAL FORMADO" : "bien formado"; }
+    const oculta = (f) => /^<row\b[^>]*\bhidden="1"/.test(f), nums = filas.map((f) => +at(f, "r")), rep = nums.filter((n, i) => i && n <= nums[i - 1]).length;
+    console.log(`${nom}: XML ${bien} · renglones ${filas.length} (ocultos ${filas.filter(oculta).length}, fuera de orden o repetidos ${rep}) · ${(/<sheetPr\b[^>]*>/.exec(xml) || [""])[0]} · ${(/<dimension\b[^>]*>/.exec(xml) || [""])[0]}`);
+    console.log(`${nom}: filtro ${af.replace(/xr:uid="[^"]*"/, "").slice(0, 240)}`);
+    if (!/VTAS/.test(nom)) continue;
+    const mesDe = (f) => { const c = celdas(f).find((x) => col(x.a) === "C"), v = c && !at(c.a, "t") ? /<v>([^<]*)<\/v>/.exec(c.in) : null, n = v ? +v[1] : NaN; return n > 30000 ? new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5).toISOString().slice(0, 7) : "otro"; };
+    const mv = {}, mo = {}; for (const f of filas) { if (+at(f, "r") < 7 || !/<c r="F\d+"[^>]*>[\s\S]*?<v>/.test(f)) continue; const k = mesDe(f); if (oculta(f)) mo[k] = (mo[k] || 0) + 1; else mv[k] = (mv[k] || 0) + 1; }
+    const ult = (o) => Object.keys(o).sort().slice(-3).map((k) => k + ":" + o[k]).join(" ");
+    console.log(`${nom}: renglones con folio a la vista por mes [${ult(mv)}] · ocultos por mes [${ult(mo)}] · fórmula del total: ${(((/<c r="N4"[^>]*>[\s\S]*?<\/c>/.exec(xml) || [""])[0]).match(/<f\b[^>]*>[^<]*<\/f>/) || ["(sin fórmula)"])[0]} · con valor guardado: ${/<c r="N4"[^>]*>[\s\S]*?<v>/.test((/<c r="N4"[^>]*>[\s\S]*?<\/c>/.exec(xml) || [""])[0]) ? "sí" : "no"}`);
+    if (nom !== "SAN VTAS") continue;
+    for (const f of filas) { const cs = celdas(f), c = cs.find((x) => col(x.a) === "F"), v = c ? /<v>([^<]*)<\/v>/.exec(c.in) : null, fo = v && !at(c.a, "t") ? +v[1] : NaN; if (!(fo >= 922 && fo <= 926) || !(+at(f, "r") > 900)) continue;
+      console.log(`  renglón ${at(f, "r")} folio ${fo}: ${/<row\b[^>]*>/.exec(f)[0]} ` + cs.map((x) => col(x.a) + (at(x.a, "t") ? ":" + at(x.a, "t") : "") + (/<f\b/.test(x.in) ? "f" : "") + (/<v>/.test(x.in) ? "v" : "") + (x.in ? "" : "-")).join(" ")); }
+  }
+})().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
 else if (process.env.ARREGLO === "asis") (async () => {   // revisar si quedó la asistencia de hoy de Fer (solo nombres, horas y tipo)
   for (const p of [{ dias: 1 }, { dias: 1, k: "fer" }]) {
     let r; try { r = await api("asis_get", p); } catch (e) { console.log("asis_get " + JSON.stringify(p) + ": " + (e && e.message || e)); continue; }
