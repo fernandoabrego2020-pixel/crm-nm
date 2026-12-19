@@ -1165,13 +1165,17 @@ button.p8h:hover { color: #0E7490; }
     ds.forEach(function (d) { if (d.slice(0, 7) !== pre) return; hay = true; var x = td[d] || {}; Object.keys(x).forEach(function (k) { sic[k] = (sic[k] || 0) + (+x[k] || 0); }); });
     if (!hay) return null;
     Object.keys(CQK).forEach(function (k) { var d = PL[k]; if (d && d.u && d.u.r) ej[CQK[k]] = (ej[CQK[k]] || 0) + (+d.u.r[LAST] || 0); });
-    var l = Object.keys(ARN).map(function (k) { return { n: k === "santiago" ? "Santiago + Inst." : ARN[k], e: ej[k] || 0, x: sic[k] || 0 }; });
-    return { l: l, mal: l.filter(function (q) { return q.e !== q.x; }) };
+    // v20 (Checklist 18-dic #3): si el ventas.json de una sucursal es viejo, no se compara (salía «Atlacomulco 6, SICAR 3» falso); se dice desde cuándo
+    var al = V.vtdAl && typeof V.vtdAl === "object" ? V.vtdAl : {}, fs = Object.keys(al).map(function (k) { return String(al[k] || ""); }).filter(function (x) { return /^\d{4}-\d\d-\d\d$/.test(x); }).sort(), ref = fs[fs.length - 1] || "";
+    var ayer = ref ? new Date(Date.parse(ref + "T12:00:00Z") - 864e5).toISOString().slice(0, 10) : "";
+    var l = Object.keys(ARN).map(function (k) { var a = String(al[k] || ""); return { n: k === "santiago" ? "Santiago + Inst." : ARN[k], e: ej[k] || 0, x: sic[k] || 0, viejo: ref && /^\d{4}-\d\d-\d\d$/.test(a) && a < ayer ? a : "" }; });
+    return { l: l, mal: l.filter(function (q) { return !q.viejo && q.e !== q.x; }), sin: l.filter(function (q) { return q.viejo; }) };
   }
   function cuadreHtml() {
     var c = cuadre(); if (!c) return "";
-    if (!c.mal.length) return '<div class="cq ok">✓ Motos del mes iguales a SICAR</div>';
-    return '<div class="cq"><b>⚠ Motos distintas a SICAR</b>' + c.mal.map(function (q) { return "<span><i>" + esc(q.n) + "</i><em>" + units(q.e) + "</em><em>SICAR " + units(q.x) + "</em></span>"; }).join("") + "</div>";
+    var sin = c.sin.length ? '<div class="cq"><b>Sin datos nuevos de SICAR</b>' + c.sin.map(function (q) { return "<span><i>" + esc(q.n) + "</i><em></em><em>desde " + esc(q.viejo.slice(8, 10) + "/" + q.viejo.slice(5, 7)) + "</em></span>"; }).join("") + "</div>" : "";
+    if (!c.mal.length) return '<div class="cq ok">✓ Motos del mes iguales a SICAR</div>' + sin;
+    return '<div class="cq"><b>⚠ Motos distintas a SICAR</b>' + c.mal.map(function (q) { return "<span><i>" + esc(q.n) + "</i><em>" + units(q.e) + "</em><em>SICAR " + units(q.x) + "</em></span>"; }).join("") + "</div>" + sin;
   }
   var P8P = [["ayer", "Ayer"], ["antier", "Antier"], ["u7", "Últimos 7 días"], ["a7", "Anteúltimos 7 días"], ["u30", "Últimos 30 días"], ["a30", "Anteúltimos 30 días"]];
   if (!S.p8p || !P8P.some(function (p) { return p[0] === S.p8p; })) S.p8p = "ayer";
