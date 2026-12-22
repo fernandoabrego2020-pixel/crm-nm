@@ -2262,7 +2262,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v473';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v474';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -6130,13 +6130,13 @@ function cmPaint(){
   if(!CMI.d){w.innerHTML='<p class="note" style="text-align:center;margin-top:30px">'+(CMI.err?'Sin conexión':'Cargando…')+'</p>';return}
   const A=Object.entries(CMI.d.n||{}).sort((a,b)=>String(b[1].t).localeCompare(String(a[1].t))),V=A.filter(x=>x[1].v),P=A.filter(x=>!x[1].v),L=CMI.f==='v'?V:P;
   w.innerHTML='<div class="cmt"><button type="button" data-cm="v"'+(CMI.f==='v'?' class="on"':'')+'>Ventas '+V.length+'</button><button type="button" data-cm="p"'+(CMI.f==='p'?' class="on"':'')+'>Trámites '+P.length+'</button></div>'
-   +(L.length?'<div class="cmc">'+L.slice(0,200).map(([k,o])=>{const b=cmDue(k,o),tarde=b&&b.c&&o.t&&anDay(b.c)>anDay(o.t);
-     return '<div class="cmr"><b>'+esc(o.n||k)+'</b><span class="'+(b?(tarde?'cmy':'cmg'):'cmn')+'">'+(b?esc(DN(b.own))+(tarde?' · registrado después':''):'Sin prospecto')+'</span><small>'+esc(k)+(o.t?' · '+cmDia(o.t):'')+(b&&b.c?' · prospecto '+cmDia(b.c):'')+'</small></div>'}).join('')+'</div>':'<p class="note" style="text-align:center;margin-top:30px">Nada todavía</p>');
+   +(L.length?'<div class="cmc">'+L.slice(0,200).map(([k,o])=>{const b=cmDue(k,o);   // v474: sin «registrado después»: la fecha del CRM suele ser la de carga, no la del primer contacto
+     return '<div class="cmr"><b>'+esc(o.n||k)+'</b><span class="'+(b?'cmg':'cmn')+'">'+(b?esc(DN(b.own)):'Sin prospecto')+'</span><small>'+esc(k)+(o.t?' · '+cmDia(o.t):'')+(b&&b.c?' · en CRM '+cmDia(b.c):'')+'</small></div>'}).join('')+'</div>':'<p class="note" style="text-align:center;margin-top:30px">Nada todavía</p>');
 }
 function cmTrae(n){api('doc',{op:'doc_get',path:CMP}).then(r=>{if(!r||r.ok===false)throw 0;CMI.err=0;CMI.d=r.exists&&r.data?r.data:{n:{}};cmPaint()}).catch(()=>{if(n<2){setTimeout(()=>cmTrae(n+1),3000);return}CMI.err=1;cmPaint()})}
 function cmView(){
   const m=document.getElementById('menu');if(ME!=='Fer'){masView();return}
-  if(!document.getElementById('cmcss')){const st=document.createElement('style');st.id='cmcss';st.textContent='.cmt{display:flex;gap:8px;margin:10px 0 14px}.cmt button{flex:1;min-height:44px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:inherit;font:600 16px inherit;font-family:inherit;cursor:pointer}.cmt .on{background:#1b9dda;border-color:#1b9dda;color:#fff}.cmc{background:var(--card);border:1px solid var(--ln);border-radius:18px;overflow:hidden;margin-bottom:90px}.cmr{padding:13px 15px;border-bottom:1px solid var(--ln);display:grid;gap:3px}.cmr:last-child{border-bottom:0}.cmr b{font-size:16px}.cmr span{font-size:15px;font-weight:600}.cmr small{font-size:13px;color:var(--mu)}.cmg{color:#1a7f4b}.cmy{color:#a15c00}.cmn{color:var(--mu)}';document.head.appendChild(st)}
+  if(!document.getElementById('cmcss')){const st=document.createElement('style');st.id='cmcss';st.textContent='.cmt{display:flex;gap:8px;margin:10px 0 14px}.cmt button{flex:1;min-height:44px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:inherit;font:600 16px inherit;font-family:inherit;cursor:pointer}.cmt .on{background:#1b9dda;border-color:#1b9dda;color:#fff}.cmc{background:var(--card);border:1px solid var(--ln);border-radius:18px;overflow:hidden;margin-bottom:90px}.cmr{padding:13px 15px;border-bottom:1px solid var(--ln);display:grid;gap:3px}.cmr:last-child{border-bottom:0}.cmr b{font-size:16px}.cmr span{font-size:15px;font-weight:600}.cmr small{font-size:13px;color:var(--mu)}.cmg{color:#1a7f4b}.cmn{color:var(--mu)}';document.head.appendChild(st)}
   m.innerHTML='<div class="in"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>Comisiones</b></div><div id="cmw"></div></div>';
   m.style.display='block';m.scrollTop=0;CMI.err=0;
   document.getElementById('cmw').onclick=e=>{const b=e.target.closest&&e.target.closest('[data-cm]');if(b){CMI.f=b.dataset.cm;cmPaint()}};
