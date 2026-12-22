@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.4.1'
+$Version = '3.5.0'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -356,6 +356,22 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
 "@ 's'
   $ids = if ($ventas.Count) { ($ventas | ForEach-Object { $_[0] }) -join ',' } else { '0' }
 
+  # (Fer 21-dic) ficha del cliente para llenar el paquete de venta: CURP, correo y domicilio, solo de ventas de moto facturadas.
+  #   Se piden solo las columnas que existan en este SICAR; si algo falla, las ventas suben igual que antes, sin ficha.
+  $fichas = @{}
+  try {
+    $colsC = @{}; foreach ($r in (Q "select lower(column_name) from information_schema.columns where table_schema='s' and table_name='cliente'")) { $colsC[[string]$r[0]] = 1 }
+    $CC = { param([string[]]$n) foreach ($x in $n) { if ($colsC.ContainsKey($x.ToLower())) { return "replace(replace(replace(ifnull(c.``$x``,''), char(13), ' '), char(10), ' '), char(9), ' ')" } }; "''" }
+    $sqlC = 'select v.ven_id, ' + ((@((& $CC 'curp'), (& $CC 'mail', 'email', 'correo'), (& $CC 'domicilio', 'calle'), (& $CC 'noExt'), (& $CC 'noInt'), (& $CC 'colonia'), (& $CC 'municipio', 'ciudad', 'localidad'))) -join ', ') +
+            " from venta v join ticket t on t.tic_id=v.tic_id join cliente c on c.cli_id=t.cli_id where v.ven_id in ($ids)"
+    foreach ($r in (Q $sqlC 's')) {
+      $x = @($r | ForEach-Object { ([string]$_).Trim() })
+      $dom = $x[3]; if ($dom -and $x[4] -and $dom -notmatch ('(^|\W)' + [regex]::Escape($x[4]) + '(\W|$)')) { $dom += ' ' + $x[4] }
+      if ($dom -and $x[5]) { $dom += ' INT ' + $x[5] }
+      $fichas[$r[0]] = [ordered]@{ curp = $x[1].ToUpper(); correo = $x[2]; domicilio = $dom; colonia = $x[6]; municipio = $x[7] }
+    }
+  } catch { L ('Ficha del cliente: ' + $_.Exception.Message); $fichas = @{} }
+
   $items = @{}
   foreach ($r in (Q "select ven_id, cantidad, clave, descripcion, importeCon from detallev where ven_id in ($ids) order by ven_id, orden" 's')) {
     if (-not $items.ContainsKey($r[0])) { $items[$r[0]] = New-Object Collections.Generic.List[object] }
@@ -389,10 +405,13 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
     $otros = New-Object Collections.Generic.List[object]
     foreach ($c in $cob) { $f = ([string]$c.forma).ToLower(); if (-not ($f.Contains('efectivo') -or $f.Contains('transfer') -or $f.Contains('vale'))) { $otros.Add($c) } }
     $aIts = A $its; $aCob = A $cob; $aOtros = A $otros
+    $moto = [bool](@($its | Where-Object { $_.importe -ge 10000 }).Count)
+    $cliV = [ordered]@{ nombre = $v[4]; celular = $(if ($v[5]) { $v[5] } else { $null }); telefono = $(if ($v[6]) { $v[6] } else { $null }); rfc = $v[7] }
+    if ($moto -and $fac -and $fichas.ContainsKey($ven)) { $cliV['ficha'] = $fichas[$ven] }
     $lista.Add([ordered]@{
       ticket = [int]$v[1]; fecha = $v[2]; total = (N $v[3])
-      es_moto = [bool](@($its | Where-Object { $_.importe -ge 10000 }).Count)
-      cliente = [ordered]@{ nombre = $v[4]; celular = $(if ($v[5]) { $v[5] } else { $null }); telefono = $(if ($v[6]) { $v[6] } else { $null }); rfc = $v[7] }
+      es_moto = $moto
+      cliente = $cliV
       articulos = $aIts; serie_vin = $serie; cobros = $aCob
       sugerido = [ordered]@{
         enganche = (& $suma 'efectivo'); financiera = (& $suma 'transfer'); nota_credito_vales = (& $suma 'vale')
