@@ -2262,7 +2262,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v474';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v475';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -6101,7 +6101,7 @@ function masView(){
 
 /* ---------- v473: Comisiones. La extensión «Registro Novamotos» (Maxikash) pasa a esta pestaña los celulares que cacha; aquí se guardan en el doc torre/comisiones
    y se comparan con los prospectos. Prueba: solo guarda y muestra en el perfil Fer. No llegan referencias, CURP, NIP ni ingresos. */
-const CMI={d:null,f:'v',q:Promise.resolve(),err:0},CMP='torre/comisiones';
+const CMI={d:null,f:'v',g:'d',q:Promise.resolve(),err:0},CMP='torre/comisiones';
 const cmTel=t=>{t=String(t||'').replace(/\D/g,'');return t.length===10?t:''},cmTx=(v,n)=>String(v==null?'':v).slice(0,n);
 function cmMerge(d,items){   // devuelve los ids que ya quedaron dentro
   d.n=d.n||{};const ok=[];
@@ -6125,23 +6125,74 @@ window.addEventListener('message',e=>{const m=e.data;if(e.source!==window||e.ori
   CMI.q=CMI.q.then(()=>cmSave(m.items)).then(ok=>{if(ok.length)window.postMessage({nm:'registro-ok',lote:m.lote,ids:ok},location.origin)}).catch(()=>{})});
 function cmDue(k,o){let b=null;[k].concat(o.a||[]).forEach(t=>{const l=S.leads.find(x=>x.tel===t);if(l&&(!b||!b.c||(l.c&&l.c<b.c)))b={own:l.own,c:l.c||0};else if(!l&&!b&&TAKEN.has(t))b={own:TAKEN.get(t),c:0}});return b}
 const cmDia=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('es-MX',{day:'numeric',month:'short'})};
+/* ---------- v475: red de Comisiones. Cada venta facturada en SICAR se sigue de dato en dato (número ↔ nombre ↔ Maxikash ↔ otras compras) hasta llegar a quien registró al cliente en el CRM.
+   Dueño = quien lo registró primero, antes de la venta. Un nombre solo liga si es idéntico y trae 3 palabras o más; un número que usan 3 personas o más no liga (es de la agencia). */
+const CMV={l:null,at:0,run:0,sin:[],mes:{}},CMSUC=[['lerma','Lerma'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['valle','Valle'],['aodes','Aodes'],['almoloya','Almoloya']];
+const cmNom=n=>{const w=[...new Set(tvTk(n))];return w.length>=3?w.sort().join(' '):''};
+const cmTe=t=>cmTel(String(t||'').replace(/\D/g,'').slice(-10));
+function cmRed(ventas,maxi,leads){   // arma los índices una vez y devuelve la función que sigue una venta
+  const pT=new Map(),pN=new Map(),gente=new Map(),add=(m,k,v)=>{if(!k)return;const a=m.get(k);if(a)a.push(v);else m.set(k,[v])};
+  const nodo=(org,tels,nom,lead)=>{const x={org:org,tels:[...new Set(tels.map(cmTe).filter(Boolean))],nom:cmNom(nom),lead:lead||null};x.tels.forEach(t=>{add(pT,t,x);if(x.nom){if(!gente.has(t))gente.set(t,new Set());gente.get(t).add(x.nom)}});add(pN,x.nom,x);return x};
+  leads.forEach(l=>{if(l&&l.tel&&!l.ph)nodo('CRM',[l.tel],l.name,l)});
+  Object.entries(maxi||{}).forEach(([t,o])=>nodo('Maxikash',[t].concat(o.a||[]),o.n));
+  ventas.forEach(v=>{const c=v.cliente||{};nodo('SICAR',[c.celular,c.telefono],c.nombre)});
+  const hub=t=>(gente.get(t)||new Set()).size>=3;
+  return v=>{const c=v.cliente||{},vt=new Map(),vn=new Map(),q=[],L=new Map();
+    const t0=(t,via)=>{t=cmTe(t);if(t&&!vt.has(t)&&!hub(t)){vt.set(t,via);q.push(['t',t,via])}},n0=(n,via)=>{if(n&&!vn.has(n)){vn.set(n,via);q.push(['n',n,via])}};
+    t0(c.celular,['Número']);t0(c.telefono,['Número']);n0(cmNom(c.nombre),['Nombre']);
+    let k=0;while(q.length&&k++<60){const [ty,val,via]=q.shift();if(via.length>5)continue;
+      (ty==='t'?pT:pN).get(val)?.forEach(x=>{const v2=x.org==='SICAR'&&via.length===1?via:via.concat(x.org);
+        if(x.lead&&!L.has(x.lead.tel))L.set(x.lead.tel,{l:x.lead,via:via});
+        x.tels.forEach(t=>t0(t,v2));if(ty==='t')n0(x.nom,v2)})}
+    const dv=anDay(String(v.fecha||'').replace(' ','T')),C=[...L.values()].filter(x=>x.l.own).sort((a,b)=>(a.l.c||0)-(b.l.c||0));
+    const A=C.filter(x=>!x.l.c||anDay(x.l.c)<=dv),g=A[0]||C[0];
+    return g?{w:g.l.own,wt:g.l.c||0,h:g.via.join(' → '),x:A.length?0:1,k:new Set(A.map(z=>z.l.own)).size,au:cmAuto(g.l)?1:0}:null}}
+const cmAuto=l=>{const c=(l.ctx||[])[0];return !!(l.src&&c&&c.auto&&/^Resumen de la conversaci/i.test(c.x||''))};   // cayó solo desde Ana, nadie lo capturó
+const cmMes=f=>'torre/comventas|'+String(f).slice(0,7);
+async function cmVentas(){
+  if(CMV.run||ME!=='Fer')return;CMV.run=1;
+  try{
+    const sin=[],R=await Promise.all(CMSUC.map(([k,n])=>api('tvent_sicar',{suc:k}).then(a=>{const V=a&&a.ok&&a.ventas?a.ventas:null;if(!V||!V.length){sin.push(n);return []}return V.map(v=>(v._suc=k,v))}).catch(()=>{sin.push(n);return []}))),T=[].concat(...R);
+    if(!T.length)throw 0;
+    if(!CMI.d){const g=await api('doc',{op:'doc_get',path:CMP});if(!g||g.ok===false)throw 0;CMI.d=g.exists&&g.data?g.data:{n:{}}}
+    const sigue=cmRed(T,CMI.d.n,S.leads),M={};
+    T.filter(v=>v.es_moto&&tvFol(v)).forEach(v=>{const m=cmMes(v.fecha);(M[m]=M[m]||[]).push(v)});
+    const out=[];
+    for(const m of Object.keys(M)){
+      const g=await api('doc',{op:'doc_get',path:m});if(!g||g.ok===false)throw 0;   // sin lectura no se escribe
+      const d=g.exists&&g.data&&g.data.v?g.data:{v:{}},antes=JSON.stringify(d.v);
+      M[m].forEach(v=>{const id=v._suc+'|'+tvFol(v),o=d.v[id]||{},c=v.cliente||{};
+        Object.assign(o,{f:String(v.fecha).slice(0,16),n:cmTx(c.nombre,70),t:cmTe(c.celular)||cmTe(c.telefono)||'',m:cmTx(tvMod(v),40),p:v.total||0});
+        const r=sigue(v);if(r&&(!o.w||(o.x&&!r.x)))Object.assign(o,r);   // el primer dueño encontrado se queda guardado aunque después muevan al prospecto
+        d.v[id]=o});
+      if(JSON.stringify(d.v)!==antes){d.u=Date.now();const w=await api('doc',{op:'doc_set',path:m,data:d});if(!w||w.ok===false)throw 0}
+      Object.entries(d.v).forEach(([id,o])=>out.push([id,o]))}
+    CMV.l=out.sort((a,b)=>String(b[1].f).localeCompare(String(a[1].f)));CMV.sin=sin;CMV.at=Date.now();CMV.err=0;
+  }catch(e){CMV.err=1}
+  CMV.run=0;cmPaint()}
+function cmVPaint(){
+  if(!CMV.l)return '<p class="note" style="text-align:center;margin-top:30px">'+(CMV.err?'Sin conexión':'Ligando ventas…')+'</p>';
+  const G={d:x=>x.w&&!x.x&&x.k<2,r:x=>x.w&&(x.x||x.k>1),s:x=>!x.w},N=k=>CMV.l.filter(z=>G[k](z[1])).length,L=CMV.l.filter(z=>G[CMI.g](z[1]));
+  return '<div class="cmg3">'+[['d','Con dueño'],['r','Revisar'],['s','Sin dueño']].map(([k,t])=>'<button type="button" data-cg="'+k+'"'+(CMI.g===k?' class="on"':'')+'><b>'+N(k)+'</b>'+t+'</button>').join('')+'</div>'
+   +(CMV.sin.length?'<p class="note" style="margin:0 2px 10px">Sin datos: '+esc(CMV.sin.join(', '))+'</p>':'')
+   +(L.length?'<div class="cmc">'+L.slice(0,300).map(([id,o])=>'<div class="cmr"><b>'+esc(o.n||'Sin nombre')+'</b><span class="'+(o.w?(o.x||o.k>1?'cmy':'cmg'):'cmn')+'">'+(o.w?esc(DN(o.w))+(o.au?' · por Ana':'')+(o.x?' · registrado después':o.k>1?' · '+o.k+' registros':''):'Sin dueño')+'</span><small>'+esc([id.split('|')[1],o.m,cmDia(String(o.f).replace(' ','T'))].filter(Boolean).join(' · '))+(o.w?'<br>'+esc(o.h)+' → CRM':'')+'</small></div>').join('')+'</div>':'<p class="note" style="text-align:center;margin-top:30px">Nada aquí</p>')}
 function cmPaint(){
   const w=document.getElementById('cmw');if(!w)return;
-  if(!CMI.d){w.innerHTML='<p class="note" style="text-align:center;margin-top:30px">'+(CMI.err?'Sin conexión':'Cargando…')+'</p>';return}
-  const A=Object.entries(CMI.d.n||{}).sort((a,b)=>String(b[1].t).localeCompare(String(a[1].t))),V=A.filter(x=>x[1].v),P=A.filter(x=>!x[1].v),L=CMI.f==='v'?V:P;
-  w.innerHTML='<div class="cmt"><button type="button" data-cm="v"'+(CMI.f==='v'?' class="on"':'')+'>Ventas '+V.length+'</button><button type="button" data-cm="p"'+(CMI.f==='p'?' class="on"':'')+'>Trámites '+P.length+'</button></div>'
-   +(L.length?'<div class="cmc">'+L.slice(0,200).map(([k,o])=>{const b=cmDue(k,o);   // v474: sin «registrado después»: la fecha del CRM suele ser la de carga, no la del primer contacto
+  if(!CMI.d&&CMI.f!=='v'){w.innerHTML='<p class="note" style="text-align:center;margin-top:30px">'+(CMI.err?'Sin conexión':'Cargando…')+'</p>';return}
+  const L=Object.entries((CMI.d||{}).n||{}).sort((a,b)=>String(b[1].t).localeCompare(String(a[1].t))),NV=CMV.l?CMV.l.length:'';
+  w.innerHTML='<div class="cmt"><button type="button" data-cm="v"'+(CMI.f==='v'?' class="on"':'')+'>Ventas '+NV+'</button><button type="button" data-cm="p"'+(CMI.f==='p'?' class="on"':'')+'>Trámites '+(CMI.d?L.length:'')+'</button></div>'
+   +(CMI.f==='v'?cmVPaint():L.length?'<div class="cmc">'+L.slice(0,200).map(([k,o])=>{const b=cmDue(k,o);   // v474: sin «registrado después»: la fecha del CRM suele ser la de carga, no la del primer contacto
      return '<div class="cmr"><b>'+esc(o.n||k)+'</b><span class="'+(b?'cmg':'cmn')+'">'+(b?esc(DN(b.own)):'Sin prospecto')+'</span><small>'+esc(k)+(o.t?' · '+cmDia(o.t):'')+(b&&b.c?' · en CRM '+cmDia(b.c):'')+'</small></div>'}).join('')+'</div>':'<p class="note" style="text-align:center;margin-top:30px">Nada todavía</p>');
 }
 function cmTrae(n){api('doc',{op:'doc_get',path:CMP}).then(r=>{if(!r||r.ok===false)throw 0;CMI.err=0;CMI.d=r.exists&&r.data?r.data:{n:{}};cmPaint()}).catch(()=>{if(n<2){setTimeout(()=>cmTrae(n+1),3000);return}CMI.err=1;cmPaint()})}
 function cmView(){
   const m=document.getElementById('menu');if(ME!=='Fer'){masView();return}
-  if(!document.getElementById('cmcss')){const st=document.createElement('style');st.id='cmcss';st.textContent='.cmt{display:flex;gap:8px;margin:10px 0 14px}.cmt button{flex:1;min-height:44px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:inherit;font:600 16px inherit;font-family:inherit;cursor:pointer}.cmt .on{background:#1b9dda;border-color:#1b9dda;color:#fff}.cmc{background:var(--card);border:1px solid var(--ln);border-radius:18px;overflow:hidden;margin-bottom:90px}.cmr{padding:13px 15px;border-bottom:1px solid var(--ln);display:grid;gap:3px}.cmr:last-child{border-bottom:0}.cmr b{font-size:16px}.cmr span{font-size:15px;font-weight:600}.cmr small{font-size:13px;color:var(--mu)}.cmg{color:#1a7f4b}.cmn{color:var(--mu)}';document.head.appendChild(st)}
+  if(!document.getElementById('cmcss')){const st=document.createElement('style');st.id='cmcss';st.textContent='.cmt{display:flex;gap:8px;margin:10px 0 14px}.cmt button{flex:1;min-height:44px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:inherit;font:600 16px inherit;font-family:inherit;cursor:pointer}.cmt .on{background:#1b9dda;border-color:#1b9dda;color:#fff}.cmc{background:var(--card);border:1px solid var(--ln);border-radius:18px;overflow:hidden;margin-bottom:90px}.cmr{padding:13px 15px;border-bottom:1px solid var(--ln);display:grid;gap:3px}.cmr:last-child{border-bottom:0}.cmr b{font-size:16px}.cmr span{font-size:15px;font-weight:600}.cmr small{font-size:13px;color:var(--mu)}.cmr small{line-height:1.45}.cmg3{display:flex;gap:8px;margin:0 0 12px}.cmg3 button{flex:1;padding:10px 4px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:var(--mu);font-size:13px;font-family:inherit;cursor:pointer}.cmg3 b{display:block;font-size:22px;color:var(--ink,inherit)}.cmg3 .on{border:2px solid #1b9dda;color:inherit}.cmy{color:#a15c00}.cmg{color:#1a7f4b}.cmn{color:var(--mu)}';document.head.appendChild(st)}
   m.innerHTML='<div class="in"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>Comisiones</b></div><div id="cmw"></div></div>';
   m.style.display='block';m.scrollTop=0;CMI.err=0;
-  document.getElementById('cmw').onclick=e=>{const b=e.target.closest&&e.target.closest('[data-cm]');if(b){CMI.f=b.dataset.cm;cmPaint()}};
-  cmPaint();cmTrae(0);
-  clearInterval(CMI.tm);CMI.tm=setInterval(()=>{if(!document.getElementById('cmw')){clearInterval(CMI.tm);return}if(!document.hidden)cmTrae(2)},30000);
+  document.getElementById('cmw').onclick=e=>{const b=e.target.closest&&e.target.closest('[data-cm]');if(b){CMI.f=b.dataset.cm;cmPaint();return}const c=e.target.closest&&e.target.closest('[data-cg]');if(c){CMI.g=c.dataset.cg;cmPaint()}};
+  cmPaint();cmTrae(0);if(Date.now()-CMV.at>6e4)cmVentas();
+  clearInterval(CMI.tm);CMI.tm=setInterval(()=>{if(!document.getElementById('cmw')){clearInterval(CMI.tm);return}if(!document.hidden){cmTrae(2);if(Date.now()-CMV.at>3e5)cmVentas()}},30000);
 }
 
 /* ---------- v198: Analisis del perfil ---------- */
