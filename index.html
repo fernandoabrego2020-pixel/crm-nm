@@ -2262,7 +2262,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v475';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v476';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -6130,23 +6130,41 @@ const cmDia=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('es-
 const CMV={l:null,at:0,run:0,sin:[],mes:{}},CMSUC=[['lerma','Lerma'],['atlacomulco','Atlacomulco'],['santiago','Santiago'],['tenancingo','Tenancingo'],['valle','Valle'],['aodes','Aodes'],['almoloya','Almoloya']];
 const cmNom=n=>{const w=[...new Set(tvTk(n))];return w.length>=3?w.sort().join(' '):''};
 const cmTe=t=>cmTel(String(t||'').replace(/\D/g,'').slice(-10));
+/* v476: si la búsqueda exacta no llega a nadie, se repite aceptando UN error chico por camino (un dígito cambiado, volteado o faltante; nombre a medias o con una letra mal; un número escrito en las notas).
+   Lo que sale de ahí es pista (pi), nunca dueño: se va a Revisar. */
+const cmPal=n=>[...new Set(tvTk(n))].filter(w=>w.length>2);
+const cmCasi=(a,b)=>{if(a===b)return true;if(Math.min(a.length,b.length)<5||Math.abs(a.length-b.length)>1)return false;let i=0;while(i<a.length&&a[i]===b[i])i++;
+  return a.slice(i+1)===b.slice(i+1)||a.slice(i+1)===b.slice(i)||a.slice(i)===b.slice(i+1)||(a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2))};
+const cmMedio=(A,B)=>{const c=A.length<=B.length?A:B,l=c===A?B:A;return c.length>=2&&c.every(w=>l.some(z=>cmCasi(w,z)))};   // todas las palabras del nombre corto están en el largo
 function cmRed(ventas,maxi,leads){   // arma los índices una vez y devuelve la función que sigue una venta
-  const pT=new Map(),pN=new Map(),gente=new Map(),add=(m,k,v)=>{if(!k)return;const a=m.get(k);if(a)a.push(v);else m.set(k,[v])};
-  const nodo=(org,tels,nom,lead)=>{const x={org:org,tels:[...new Set(tels.map(cmTe).filter(Boolean))],nom:cmNom(nom),lead:lead||null};x.tels.forEach(t=>{add(pT,t,x);if(x.nom){if(!gente.has(t))gente.set(t,new Set());gente.get(t).add(x.nom)}});add(pN,x.nom,x);return x};
-  leads.forEach(l=>{if(l&&l.tel&&!l.ph)nodo('CRM',[l.tel],l.name,l)});
+  const pT=new Map(),pN=new Map(),pM=new Map(),pX=new Map(),gente=new Map(),todos=[],memo=new Map(),add=(m,k,v)=>{if(!k)return;const a=m.get(k);if(a)a.push(v);else m.set(k,[v])};
+  const nodo=(org,tels,nom,lead)=>{const x={org:org,tels:[...new Set(tels.map(cmTe).filter(Boolean))],nom:cmNom(nom),pal:cmPal(nom),lead:lead||null};x.tels.forEach(t=>{if(!pT.has(t))for(let i=0;i<10;i++)add(pM,t.slice(0,i)+'_'+t.slice(i+1),t);add(pT,t,x);if(x.nom){if(!gente.has(t))gente.set(t,new Set());gente.get(t).add(x.nom)}});add(pN,x.nom,x);if(x.pal.length>1)todos.push(x);return x};
+  leads.forEach(l=>{if(!l||!l.tel||l.ph)return;const x=nodo('CRM',[l.tel],l.name,l),f=((l.ai||{}).facts||{}).nombre;if(f&&cmNom(f)!==x.nom)nodo('CRM',[l.tel],f,l);
+    const tx=[l.note].concat((l.ctx||[]).filter(c=>c&&!c.auto).map(c=>c.x)).join(' ');new Set((tx.match(/(?:\d[ .-]?){9}\d(?!\d)/g)||[]).map(cmTe)).forEach(t=>{if(t&&t!==cmTe(l.tel))add(pX,t,x)})});
   Object.entries(maxi||{}).forEach(([t,o])=>nodo('Maxikash',[t].concat(o.a||[]),o.n));
   ventas.forEach(v=>{const c=v.cliente||{};nodo('SICAR',[c.celular,c.telefono],c.nombre)});
   const hub=t=>(gente.get(t)||new Set()).size>=3;
-  return v=>{const c=v.cliente||{},vt=new Map(),vn=new Map(),q=[],L=new Map();
-    const t0=(t,via)=>{t=cmTe(t);if(t&&!vt.has(t)&&!hub(t)){vt.set(t,via);q.push(['t',t,via])}},n0=(n,via)=>{if(n&&!vn.has(n)){vn.set(n,via);q.push(['n',n,via])}};
-    t0(c.celular,['Número']);t0(c.telefono,['Número']);n0(cmNom(c.nombre),['Nombre']);
-    let k=0;while(q.length&&k++<60){const [ty,val,via]=q.shift();if(via.length>5)continue;
-      (ty==='t'?pT:pN).get(val)?.forEach(x=>{const v2=x.org==='SICAR'&&via.length===1?via:via.concat(x.org);
-        if(x.lead&&!L.has(x.lead.tel))L.set(x.lead.tel,{l:x.lead,via:via});
-        x.tels.forEach(t=>t0(t,v2));if(ty==='t')n0(x.nom,v2)})}
-    const dv=anDay(String(v.fecha||'').replace(' ','T')),C=[...L.values()].filter(x=>x.l.own).sort((a,b)=>(a.l.c||0)-(b.l.c||0));
-    const A=C.filter(x=>!x.l.c||anDay(x.l.c)<=dv),g=A[0]||C[0];
-    return g?{w:g.l.own,wt:g.l.c||0,h:g.via.join(' → '),x:A.length?0:1,k:new Set(A.map(z=>z.l.own)).size,au:cmAuto(g.l)?1:0}:null}}
+  const casiT=t=>{const o=new Set();for(let i=0;i<10;i++)(pM.get(t.slice(0,i)+'_'+t.slice(i+1))||[]).forEach(z=>o.add(z));for(let i=0;i<9;i++){const z=t.slice(0,i)+t[i+1]+t[i]+t.slice(i+2);if(pT.has(z))o.add(z)}o.delete(t);return [...o]};
+  const falta=d=>{const o=new Set();if(d.length===9)for(let i=0;i<10;i++)for(let k=0;k<10;k++){const z=d.slice(0,i)+k+d.slice(i);if(pT.has(z))o.add(z)}return [...o]};
+  const casiN=n=>{if(memo.has(n))return memo.get(n);const P=cmPal(n),r=todos.filter(x=>x.nom!==n&&cmMedio(P,x.pal)),gs=new Set(r.map(x=>x.tels[0]||x.nom)),o=gs.size>3?[]:r;memo.set(n,o);return o};   // un nombre que le queda a más de 3 personas no dice nada
+  const busca=(v,fl)=>{const c=v.cliente||{},yo=cmPal(c.nombre),vt=new Set(),vn=new Set(),q=[],L=new Map();
+    const t0=(t,via,z)=>{t=cmTe(t);if(t&&!vt.has(t+z)&&!vt.has(t+'0')&&!hub(t)){vt.add(t+z);q.push(['t',t,via,z])}},n0=(n,via,z)=>{if(n&&!vn.has(n+z)&&!vn.has(n+'0')){vn.add(n+z);q.push(['n',n,via,z])}};
+    const ve=(x,ty,via,z,ex)=>{const v2=x.org==='SICAR'&&via.length===1?via:via.concat(x.org);
+      if(x.lead&&!L.has(x.lead.tel))L.set(x.lead.tel,{l:x.lead,via:via,z:z});
+      x.tels.forEach(t=>t0(t,v2,z));if(ty==='t'||ex)n0(x.nom,v2,z)};
+    t0(c.celular,['Número'],0);t0(c.telefono,['Número'],0);n0(cmNom(c.nombre),['Nombre'],0);
+    if(fl)[c.celular,c.telefono].forEach(t=>falta(String(t||'').replace(/\D/g,'')).forEach(z=>t0(z,['Número al que le falta un dígito'],1)));
+    let k=0;while(q.length&&k++<120){const [ty,val,via,z]=q.shift();if(via.length>6)continue;
+      ((ty==='t'?pT:pN).get(val)||[]).forEach(x=>ve(x,ty,via,z));
+      if(fl&&!z){
+        if(ty==='t'){const Z=casiT(val).filter(t=>pT.get(t).some(x=>x.pal.length<2||x.pal.some(w=>yo.some(y=>cmCasi(w,y)))));if(Z.length<3)Z.forEach(t=>t0(t,via.concat('Número parecido'),1));   // si el otro número ya tiene un nombre que no se parece en nada, es coincidencia
+          const X=pX.get(val)||[];if(new Set(X.map(x=>x.lead.tel)).size<3)X.forEach(x=>ve(x,ty,via.concat('Número en notas'),1))}
+        else casiN(val).forEach(x=>ve(x,ty,via.concat('Nombre parecido'),1,1))}}
+    return [...L.values()].filter(x=>x.l.own).sort((a,b)=>(a.l.c||0)-(b.l.c||0))};
+  return v=>{let C=busca(v,0),pi=0;if(!C.length){C=busca(v,1);pi=1}
+    const dv=anDay(String(v.fecha||'').replace(' ','T')),A=C.filter(x=>!x.l.c||anDay(x.l.c)<=dv),g=A[0]||C[0];
+    if(!g)return null;const r={w:g.l.own,wt:g.l.c||0,h:g.via.join(' → '),x:A.length?0:1,k:new Set(A.map(z=>z.l.own)).size,au:cmAuto(g.l)?1:0};
+    if(pi){r.pi=1;r.pn=cmTx(g.l.name,50)+(cmTx(g.l.name,50).replace(/\D/g,'')===g.l.tel?'':' '+g.l.tel)}return r}}
 const cmAuto=l=>{const c=(l.ctx||[])[0];return !!(l.src&&c&&c.auto&&/^Resumen de la conversaci/i.test(c.x||''))};   // cayó solo desde Ana, nadie lo capturó
 const cmMes=f=>'torre/comventas|'+String(f).slice(0,7);
 async function cmVentas(){
@@ -6163,7 +6181,8 @@ async function cmVentas(){
       const d=g.exists&&g.data&&g.data.v?g.data:{v:{}},antes=JSON.stringify(d.v);
       M[m].forEach(v=>{const id=v._suc+'|'+tvFol(v),o=d.v[id]||{},c=v.cliente||{};
         Object.assign(o,{f:String(v.fecha).slice(0,16),n:cmTx(c.nombre,70),t:cmTe(c.celular)||cmTe(c.telefono)||'',m:cmTx(tvMod(v),40),p:v.total||0});
-        const r=sigue(v);if(r&&(!o.w||(o.x&&!r.x)))Object.assign(o,r);   // el primer dueño encontrado se queda guardado aunque después muevan al prospecto
+        const r=sigue(v);if(o.pi&&(!r||r.pi)){['w','wt','h','x','k','au','pi','pn'].forEach(z=>delete o[z])}   // la pista se vuelve a calcular cada vez
+        if(r&&(!o.w||(!r.pi&&(o.pi||(o.x&&!r.x))))){delete o.pi;delete o.pn;Object.assign(o,r)}   // el primer dueño encontrado se queda guardado aunque después muevan al prospecto
         d.v[id]=o});
       if(JSON.stringify(d.v)!==antes){d.u=Date.now();const w=await api('doc',{op:'doc_set',path:m,data:d});if(!w||w.ok===false)throw 0}
       Object.entries(d.v).forEach(([id,o])=>out.push([id,o]))}
@@ -6172,10 +6191,10 @@ async function cmVentas(){
   CMV.run=0;cmPaint()}
 function cmVPaint(){
   if(!CMV.l)return '<p class="note" style="text-align:center;margin-top:30px">'+(CMV.err?'Sin conexión':'Ligando ventas…')+'</p>';
-  const G={d:x=>x.w&&!x.x&&x.k<2,r:x=>x.w&&(x.x||x.k>1),s:x=>!x.w},N=k=>CMV.l.filter(z=>G[k](z[1])).length,L=CMV.l.filter(z=>G[CMI.g](z[1]));
+  const G={d:x=>x.w&&!x.pi&&!x.x&&x.k<2,r:x=>x.w&&(x.pi||x.x||x.k>1),s:x=>!x.w},N=k=>CMV.l.filter(z=>G[k](z[1])).length,L=CMV.l.filter(z=>G[CMI.g](z[1]));
   return '<div class="cmg3">'+[['d','Con dueño'],['r','Revisar'],['s','Sin dueño']].map(([k,t])=>'<button type="button" data-cg="'+k+'"'+(CMI.g===k?' class="on"':'')+'><b>'+N(k)+'</b>'+t+'</button>').join('')+'</div>'
    +(CMV.sin.length?'<p class="note" style="margin:0 2px 10px">Sin datos: '+esc(CMV.sin.join(', '))+'</p>':'')
-   +(L.length?'<div class="cmc">'+L.slice(0,300).map(([id,o])=>'<div class="cmr"><b>'+esc(o.n||'Sin nombre')+'</b><span class="'+(o.w?(o.x||o.k>1?'cmy':'cmg'):'cmn')+'">'+(o.w?esc(DN(o.w))+(o.au?' · por Ana':'')+(o.x?' · registrado después':o.k>1?' · '+o.k+' registros':''):'Sin dueño')+'</span><small>'+esc([id.split('|')[1],o.m,cmDia(String(o.f).replace(' ','T'))].filter(Boolean).join(' · '))+(o.w?'<br>'+esc(o.h)+' → CRM':'')+'</small></div>').join('')+'</div>':'<p class="note" style="text-align:center;margin-top:30px">Nada aquí</p>')}
+   +(L.length?'<div class="cmc">'+L.slice(0,300).map(([id,o])=>'<div class="cmr"><b>'+esc(o.n||'Sin nombre')+'</b><span class="'+(o.w?(o.pi||o.x||o.k>1?'cmy':'cmg'):'cmn')+'">'+(o.w?(o.pi?'Pista: ':'')+esc(DN(o.w))+(o.au?' · por Ana':'')+(o.x?' · registrado después':o.k>1?' · '+o.k+' registros':''):'Sin dueño')+'</span><small>'+esc([id.split('|')[1],o.m,cmDia(String(o.f).replace(' ','T'))].filter(Boolean).join(' · '))+(o.w?'<br>'+esc(o.h)+' → CRM'+(o.pn?': '+esc(o.pn):''):'')+'</small></div>').join('')+'</div>':'<p class="note" style="text-align:center;margin-top:30px">Nada aquí</p>')}
 function cmPaint(){
   const w=document.getElementById('cmw');if(!w)return;
   if(!CMI.d&&CMI.f!=='v'){w.innerHTML='<p class="note" style="text-align:center;margin-top:30px">'+(CMI.err?'Sin conexión':'Cargando…')+'</p>';return}
