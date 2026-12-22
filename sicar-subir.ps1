@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.4.0'
+$Version = '3.4.1'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -568,6 +568,28 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
 
 
   # ---- 9) PDF de facturas de moto (mismo motor de SICAR: su propio Java y librerias; plantilla y ajustes de esta compu) ----
+  # (Fer 21-dic) la factura en hoja blanca sale en cuanto se detecta, sin esperar a que se arme lo demas. Una sola vez por folio y solo si es de los ultimos 20 min.
+  #   El armado (crm-ventas, armar_datos.py, FACTURA_ANTES) ya no la repite hasta arriba en estas mismas sucursales: las dos listas van juntas.
+  function ImprimeFactura([string]$fol, [string]$ruta) {
+    if (-not (@('santiago') -contains [string]$cfg.suc) -or $cfg.factura_antes -eq $false) { return }
+    try {
+      $v = $lista | Where-Object { $_.factura -and $_.factura.serie_folio -eq $fol } | Select-Object -First 1
+      if (-not $v) { return }
+      $min = ((Get-Date) - [datetime]::ParseExact(([string]$v.factura.fecha).Substring(0, 19).Replace('T', ' '), 'yyyy-MM-dd HH:mm:ss', $Inv)).TotalMinutes
+      if ($min -lt -10 -or $min -gt 20) { return }
+      $yaF = Join-Path $Trabajo 'factura-impresa.txt'
+      if ((Test-Path $yaF) -and (@(Get-Content $yaF | ForEach-Object { ([string]$_).Trim() }) -contains $fol)) { return }
+      $sum = Join-Path $Aqui 'SumatraPDF.exe'; if (-not (Test-Path $sum)) { L "Factura ${fol}: no esta SumatraPDF"; return }
+      $malas = 'PDF|XPS|OneNote|Fax|SICAR|tick|POS|TM-|GTP'
+      $ps = @(Get-CimInstance Win32_Printer); $imp = [string](($ps | Where-Object { $_.Default } | Select-Object -First 1).Name)
+      if (-not $imp -or $imp -match $malas) { $imp = [string](($ps | Where-Object { $_.Name -match 'Brother|LaserJet|EPSON L|EcoTank|DCP-|MFC-' -and $_.Name -notmatch $malas } | Select-Object -First 1).Name) }
+      if (-not $imp) { L "Factura ${fol}: no hay impresora de hojas"; return }
+      Add-Content -Path $yaF -Value $fol   # antes de mandar: mejor que falte a que salga dos veces
+      $pi2 = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $ruta + '"')) -PassThru -WindowStyle Hidden
+      if ($pi2.WaitForExit(60000)) { L "Factura ${fol}: a la impresora $imp -> $($pi2.ExitCode)" } else { L "Factura ${fol}: la impresora $imp sigue ocupada" }
+    } catch { L ("Factura ${fol}: " + $_.Exception.Message) }
+  }
+
   function HacerPdfs([bool]$subir) {
     $hace = (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')
     $hechosF = Join-Path $Trabajo 'pdf-subidos.txt'
@@ -603,6 +625,7 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
         $xr = Q ("select c.cfdi from facturacfdi f join xmlcfdi c on c.xcf_id=f.xcf_id where f.serieFolio='" + ($fol -replace "'", "") + "' order by f.fcf_id desc limit 1") 's'
         if ($xr.Count -and $xr[0][0]) { [IO.File]::WriteAllText($rutaX, [string]$xr[0][0], $Utf8) } else { $rutaX = $null }
         if (-not $subir) { L "PDF prueba: $fol listo ($ruta)$(if ($rutaX) { ' + XML' })"; continue }
+        ImprimeFactura $fol $ruta
         if ($rutaX) {
           $tx = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = "$fol factura.xml"; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($rutaX)) })
           if ($tx -notmatch '"ok"\s*:\s*true') { L "XML ${fol}: el CRM no lo acepto: $tx" }
