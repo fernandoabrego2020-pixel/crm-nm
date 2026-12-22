@@ -8,7 +8,7 @@
 # - Si la compu no tiene SICAR, sale en silencio (vuelve a buscar una vez al dia).
 # - Si no encuentra el MySQL de SICAR, no reintenta hasta 6 horas despues.
 # - Lee cfg.json de su carpeta: {tok, suc}. Opcionales: url, dias, sicar (carpeta db\sicar).
-param([switch]$Corte)
+param([switch]$Corte, [switch]$Vigia)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Aqui   = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.3.3'
+$Version = '3.4.0'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -31,6 +31,44 @@ function L($t) {
 }
 function Reciente($f, $horas) { (Test-Path $f) -and ((Get-Date) - (Get-Item $f).LastWriteTime).TotalHours -lt $horas }
 function Marca($f, $t) { New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, $t, $Utf8) }
+
+# ---- 00) vigia (Fer 21-dic): un solo proceso que cada 5 s mira la fecha de los archivos de SICAR (no los abre, no usa internet).
+#       Cuando cambian y ya se quedaron quietos, corre este mismo script normal. Si se cierra, la corrida de cada 5 min lo vuelve a prender.
+#       Para apagarlo en una compu: "vigia": false en cfg.json.
+if ($Vigia) {
+  $mv = New-Object Threading.Mutex($false, 'Global\NovamotosSicarVigia')
+  try { if (-not $mv.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
+  try {
+    $yo = $MyInvocation.MyCommand.Path; $miFecha = (Get-Item $yo).LastWriteTimeUtc
+    $cv = Get-Content -Raw -Encoding UTF8 (Join-Path $Aqui 'cfg.json') | ConvertFrom-Json
+    $dir = $cv.sicar; $rutaF = Join-Path $Trabajo 'sicar-ruta.txt'
+    if (-not $dir -and (Test-Path $rutaF)) { $dir = (Get-Content -Raw $rutaF).Trim() }
+    if (-not $dir -or -not (Test-Path (Join-Path $dir 'venta.ibd'))) { exit 0 }
+    $firmaV = { ($TABLAS | ForEach-Object { $f = New-Object IO.FileInfo (Join-Path $dir "$_.ibd"); '{0}|{1}' -f $f.LastWriteTimeUtc.Ticks, $f.Length }) -join ';' }
+    $base = & $firmaV; $antes = $base; $ultV = [datetime]::MinValue
+    L 'vigia: arranca'
+    while ($true) {
+      Start-Sleep -Seconds 5
+      $h = (Get-Date).Hour
+      if ($h -lt 10 -or $h -ge 20) { break }
+      if ((Get-Item $yo).LastWriteTimeUtc -ne $miFecha) { break }   # llego version nueva: la siguiente corrida prende el vigia nuevo
+      $ahora = & $firmaV
+      if ($ahora -ne $base -and $ahora -eq $antes -and ((Get-Date) - $ultV).TotalSeconds -ge 30) {
+        # si hay una corrida en curso, se espera a que termine para no perder el cambio
+        $mt = New-Object Threading.Mutex($false, 'Global\NovamotosSicarSubir'); $libre = $false
+        try { $libre = $mt.WaitOne(0) } catch [Threading.AbandonedMutexException] { $libre = $true }
+        if ($libre) {
+          $mt.ReleaseMutex(); $base = $ahora; $ultV = Get-Date
+          Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $yo + '"')) -WindowStyle Hidden
+        }
+        $mt.Dispose()
+      }
+      $antes = $ahora
+    }
+  } catch { L ('vigia: ' + $_.Exception.Message) }
+  finally { try { $mv.ReleaseMutex() } catch { } }
+  exit 0
+}
 
 # ---- 0) Claude de escritorio: si alguien lo cerro, se vuelve a abrir (el agente corre esto cada 5 min) ----
 # Nunca detiene lo demas; deja una linea en el log solo cuando lo abre o si falla. Se apaga con "abrir_claude": false en cfg.json.
@@ -174,6 +212,17 @@ function ImpHojas {
     $Src = $v.DirectoryName
     Marca $cache $Src
     L "Base SICAR: $Src"
+  }
+
+  # ---- 1b) prender el vigia si no esta prendido (por ahora solo las sucursales de la lista) ----
+  if ((@('santiago') -contains [string]$cfg.suc) -and -not $cfg.prueba -and $cfg.vigia -ne $false -and (Get-Date).Hour -ge 10 -and (Get-Date).Hour -lt 20) {
+    try {
+      $mv = New-Object Threading.Mutex($false, 'Global\NovamotosSicarVigia'); $sinVigia = $false
+      try { $sinVigia = $mv.WaitOne(0) } catch [Threading.AbandonedMutexException] { $sinVigia = $true }
+      if ($sinVigia) { $mv.ReleaseMutex() }
+      $mv.Dispose()
+      if ($sinVigia) { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $MyInvocation.MyCommand.Path + '"'), '-Vigia') -WindowStyle Hidden }
+    } catch { L ('vigia: no prendio: ' + $_.Exception.Message) }
   }
 
   # ---- 2) firma de las tablas: si nada cambio desde la ultima subida, termino ----
