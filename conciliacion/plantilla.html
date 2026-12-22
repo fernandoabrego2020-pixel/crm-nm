@@ -1324,7 +1324,7 @@ button.p8h:hover { color: #0E7490; }
       var tvM = function (x) { return String(x || "").toUpperCase().replace(/[^0-9A-Z]/g, ""); };
       var tvU = {}, tvOk = {};   // v14: 1) mismo folio; 2) trámite sin folio = venta de la misma agencia y día; 3) mismo modelo
       (function () { var L = A.vsl, k, i, t, v;
-        for (k = 0; k < L.length; k++) { v = L[k]; if (!v.fo) continue; for (i = 0; i < (TR || []).length; i++) { t = TR[i]; if (!tvU[i] && t.s === v.s && t.fo && tvF(t.fo) === tvF(v.fo)) { tvU[i] = 1; tvOk[k] = 1; break; } } }
+        for (k = 0; k < L.length; k++) { v = L[k]; if (!v.fa && !v.fo) continue; for (i = 0; i < (TR || []).length; i++) { t = TR[i]; if (!tvU[i] && t.s === v.s && t.fo && tvF(t.fo) === tvF(v.fa || v.fo)) { tvU[i] = 1; tvOk[k] = 1; break; } } }
         for (k = 0; k < L.length; k++) { v = L[k]; if (tvOk[k]) continue; for (i = 0; i < (TR || []).length; i++) { t = TR[i]; if (tvU[i] || t.s !== v.s) continue;
           if ((!t.fo && t.d === v.d) || (t.d === v.d && v.mod && t.mod && (tvM(v.mod).indexOf(tvM(t.mod)) >= 0 || tvM(t.mod).indexOf(tvM(v.mod)) >= 0))) { tvU[i] = 1; tvOk[k] = 1; break; } } } })();
       var tvT = function (v) { return !!tvOk[A.vsl.indexOf(v)]; };

@@ -102,14 +102,14 @@ async function ejecutivo(maestro, extra) {
         g.app.rv[k] = { n: r.nombre, sh, ex: x.ex };
         try {   // v12 (Fer 15-dic): motos vendidas por día según el RepVentas (columna Fecha), para ver quién vende sin «Tramitar venta»
           for (const n of Object.keys(sh)) { if (!/vta|venta/i.test(n)) continue; const R = sh[n]; let hi = -1; for (let i = 0; i < Math.min(15, R.length); i++) if ((R[i] || []).some((c) => c && /^fecha/i.test(String(c[0]).trim()))) { hi = i; break; } if (hi < 0) continue;
-            const cF = R[hi].findIndex((c) => c && /^fecha/i.test(String(c[0]).trim())), cFo = R[hi].findIndex((c) => c && /^folio/i.test(String(c[0]).trim())), cT = R[hi].findIndex((c) => c && /^tipo/i.test(String(c[0]).trim())), cCl = R[hi].findIndex((c) => c && /^cliente/i.test(String(c[0]).trim())), SUCRX = /^(NOVAMOTOS.*|(SUCURSAL )?(LERMA|TENANCINGO|SANTIAGO( TIANGUISTENCO)?|VALLE( DE BRAVO)?|ATLACOMULCO|ALMOLOYA( DE JUAREZ)?|AODES))$/, cA = R[hi].findIndex((c) => c && /^articulo/i.test(String(c[0]).trim()));
+            const cF = R[hi].findIndex((c) => c && /^fecha/i.test(String(c[0]).trim())), cFo = R[hi].findIndex((c) => c && /^folio/i.test(String(c[0]).trim())), cT = R[hi].findIndex((c) => c && /^tipo/i.test(String(c[0]).trim())), cFa = R[hi].findIndex((c) => c && /^fact/i.test(String(c[0]).trim())), cCl = R[hi].findIndex((c) => c && /^cliente/i.test(String(c[0]).trim())), SUCRX = /^(NOVAMOTOS.*|(SUCURSAL )?(LERMA|TENANCINGO|SANTIAGO( TIANGUISTENCO)?|VALLE( DE BRAVO)?|ATLACOMULCO|ALMOLOYA( DE JUAREZ)?|AODES))$/, cA = R[hi].findIndex((c) => c && /^articulo/i.test(String(c[0]).trim()));
             for (let i = hi + 1; i < R.length; i++) { const r0 = R[i] || [], f = r0[cF] && r0[cF][0], t = String((r0[cT] && r0[cT][0]) || "").toUpperCase(), ar = String((r0[cA] && r0[cA][0]) || "");
               if (typeof f !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(f) || !t.startsWith("MOTO") || /TRASPASO/i.test(t + " " + ar) || SUCRX.test(String((cCl >= 0 && r0[cCl] && r0[cCl][0]) || "").trim().toUpperCase())) continue;   // v18 (Fer 17-dic): cliente = otra sucursal es traspaso, no venta
               const v = r0[13] && r0[13][0]; if (!(+v > 0)) continue;
               if (f <= hoyMx) ((vsd[f] = vsd[f] || {})[k] = (vsd[f][k] || 0) + 1);   // CRM 17-dic (Checklist #11): una fecha futura es un renglón mal fechado, no cuenta
               // v13 (Fer 15-dic): cada venta (folio y modelo) para cruzarla una por una contra «Tramitar venta»
               if (f > hoyMx) console.log("  fecha futura " + k + ": " + f + " folio " + String((cFo >= 0 && r0[cFo] && r0[cFo][0]) || "-").trim() + " " + ar.trim().slice(0, 25));
-              if (f >= hace3 && f <= hoyMx) vsl.push({ d: f, s: k, fo: String((cFo >= 0 && r0[cFo] && r0[cFo][0]) || "").trim(), mod: ar.trim().slice(0, 40) }); }
+              if (f >= hace3 && f <= hoyMx) vsl.push({ d: f, s: k, fo: String((cFo >= 0 && r0[cFo] && r0[cFo][0]) || "").trim(), fa: String((cFa >= 0 && r0[cFa] && r0[cFa][0]) || "").trim(), mod: ar.trim().slice(0, 40) }); }
             break; }
         } catch (e) { console.log("  diag " + k + ": " + (e && e.message || e)); } console.log("RepVentas " + k + ": " + r.nombre + " · " + Object.keys(sh).length + " hojas (renglones " + filas + ") · " + Math.round(tam / 1024) + " KB");
       } catch (e) { console.log("RepVentas " + k + ": " + (e && e.message || e)); }
@@ -118,7 +118,7 @@ async function ejecutivo(maestro, extra) {
   try { const vs = g.app.vsd || {}, td = g.app.vivo && g.app.vivo.vtd, dias = Object.keys(vs).sort().slice(-6);
     const tr = g.app.vivo && g.app.vivo.vtr; console.log("Ventas del RepVentas (3 días): " + (g.app.vsl || []).length + " · trámites de venta del CRM: " + (Array.isArray(tr) ? tr.length : "aún no llegan"));
     if (Array.isArray(tr)) { const L = g.app.vsl || [], U = {}, ok = {}, F = (x) => String(x || "").replace(/[^0-9A-Z]/gi, "").toUpperCase().replace(/^[A-Z]+0*/, "");
-      L.forEach((v, k) => { if (v.fo) { const i = tr.findIndex((t, j) => !U[j] && t.s === v.s && t.fo && F(t.fo) === F(v.fo)); if (i >= 0) { U[i] = 1; ok[k] = 1; } } });
+      L.forEach((v, k) => { const vf = v.fa || v.fo; if (vf) { const i = tr.findIndex((t, j) => !U[j] && t.s === v.s && t.fo && F(t.fo) === F(vf)); if (i >= 0) { U[i] = 1; ok[k] = 1; } } });
       L.forEach((v, k) => { if (ok[k]) return; const i = tr.findIndex((t, j) => !U[j] && t.s === v.s && !t.fo && t.d === v.d); if (i >= 0) { U[i] = 1; ok[k] = 1; } });
       console.log("Sin Tramitar venta (folio → mismo día): " + L.filter((v, k) => !ok[k]).map((v) => v.d + " " + v.s).join(", ") + " · trámites por día: " + JSON.stringify(tr.reduce((o, t) => { (o[t.d] = o[t.d] || []).push(t.s + (t.fo ? "+f" : "")); return o; }, {}))); }
     console.log("Motos RepVentas vs SICAR: " + dias.map((d) => d + " rep " + JSON.stringify(vs[d]) + " tram " + JSON.stringify(td && !Array.isArray(td) ? td[d] || {} : "?")).join(" | ")); } catch (e) { console.log("Motos: " + (e && e.message || e)); }
@@ -158,7 +158,7 @@ async function ejecutivo(maestro, extra) {
 // Solo conteos (sin nombres ni teléfonos): para revisar que lo en vivo tenga sentido.
 function resumenVivo(v) {
   try {
-    const dk = (d) => { const t = typeof d === "number" ? d : Date.parse(d); return isFinite(t) ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) : "sin-fecha"; };
+    const dk = (d) => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return String(d); const t = typeof d === "number" ? d : Date.parse(d); return isFinite(t) ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) : "sin-fecha"; };
     const hist = (l) => { const m = {}; (l || []).forEach((x) => { const k = dk(x && x.d); m[k] = (m[k] || 0) + 1; }); return JSON.stringify(m); };
     const campos = (l) => Object.keys(Object.assign({}, ...(l || []).slice(0, 20)));
     console.log("Vivo llaves: " + Object.keys(v).join(","));
@@ -225,7 +225,7 @@ async function vivoCRM() {
 // Van solo al Drive privado de Fer (op ejec_cifras del CRM); nunca al repo, a la página ni al log.
 function cifrasDe(app) {
   const r2 = (x) => Math.round((+x || 0) * 100) / 100, M = app.last, v = app.vivo || {};
-  const dk = (d) => { const t = typeof d === "number" ? d : Date.parse(d); return isFinite(t) ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) : "sin-fecha"; };
+  const dk = (d) => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) return String(d); const t = typeof d === "number" ? d : Date.parse(d); return isFinite(t) ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }) : "sin-fecha"; };
   const porDia = (l) => { const o = {}; (Array.isArray(l) ? l : []).forEach((x) => { const d = dk(x && x.d), s = String((x && x.s) || "(sin sucursal)"); o[d] = o[d] || {}; o[d][s] = (o[d][s] || 0) + 1; }); return o; };
   const porSuc = (l) => { const o = {}; (Array.isArray(l) ? l : []).forEach((x) => { const s = String((x && x.s) || "(sin sucursal)"); o[s] = (o[s] || 0) + 1; }); return o; };
   const ult = (o, n) => { const r = {}; if (o && typeof o === "object" && !Array.isArray(o)) Object.keys(o).sort().slice(-n).forEach((k) => { r[k] = o[k]; }); return r; };
@@ -235,9 +235,9 @@ function cifrasDe(app) {
       por_mes: { unidades: d.u.r, ventas: d.v.r.map(r2), utilidad_bruta: d.ub.r.map(r2) } }; });
   let sinTram = null; const tr = v.vtr;
   if (Array.isArray(tr)) { const L = app.vsl || [], U = {}, ok = {}, F = (x) => String(x || "").replace(/[^0-9A-Z]/gi, "").toUpperCase().replace(/^[A-Z]+0*/, "");
-    L.forEach((x, k) => { if (x.fo) { const i = tr.findIndex((t, j) => !U[j] && t.s === x.s && t.fo && F(t.fo) === F(x.fo)); if (i >= 0) { U[i] = 1; ok[k] = 1; } } });
+    L.forEach((x, k) => { const vf = x.fa || x.fo; if (vf) { const i = tr.findIndex((t, j) => !U[j] && t.s === x.s && t.fo && F(t.fo) === F(vf)); if (i >= 0) { U[i] = 1; ok[k] = 1; } } });
     L.forEach((x, k) => { if (ok[k]) return; const i = tr.findIndex((t, j) => !U[j] && t.s === x.s && !t.fo && t.d === x.d); if (i >= 0) { U[i] = 1; ok[k] = 1; } });
-    sinTram = L.filter((x, k) => !ok[k]).map((x) => ({ dia: x.d, sucursal: x.s, folio: x.fo, modelo: x.mod })); }
+    sinTram = L.filter((x, k) => !ok[k]).map((x) => ({ dia: x.d, sucursal: x.s, folio: x.fo, factura: x.fa || "", modelo: x.mod })); }
   const inv = {}; Object.keys(v.inv || {}).forEach((s) => { const l = v.inv[s] || []; inv[s] = { modelos: l.length, unidades: l.reduce((a, r) => a + (+(r && r[3]) || 0), 0) }; });
   const a = app.avance || {};
   return { generado: new Date().toISOString(), generado_mx: new Date().toLocaleString("es-MX", { timeZone: "America/Mexico_City" }), mes_abierto: M + 1,
