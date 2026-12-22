@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.3.2'
+$Version = '3.3.3'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -88,6 +88,42 @@ try {
     if ($cod -ge 300 -and $cod -lt 400 -and $loc) { $rp.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $rp = $q.GetResponse() }
     $rd = New-Object IO.StreamReader($rp.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $rp.Close()
     return $t
+  }
+
+  # ---- 0d) (Fer 21-dic) las hojas salen en la impresora de hojas por su nombre, no en la predeterminada de Windows (que a veces es la de tickets o PDF).
+  #      Cambia agente.ps1 una sola vez y lo reinicia. Respaldo: agente.ps1.antes-impresora. Solo en las sucursales de la lista; empieza en Tenancingo.
+  #      Para fijar otra: escribir el nombre exacto en impresora.txt de esta carpeta. Sin impresora de hojas, usa la predeterminada como antes.
+  if (@('tenancingo') -contains [string]$cfg.suc) {
+    try {
+      $ag = Join-Path $Aqui 'agente.ps1'
+      $viejo = "@('-print-to-default', '-silent',"
+      if ((Test-Path $ag) -and -not (Test-Path (Join-Path $Aqui 'trabajo_*.pdf'))) {
+        $t = [IO.File]::ReadAllText($ag)
+        if ($t.Contains($viejo) -and $t.Contains("Log 'arranca'") -and -not $t.Contains('function ImpHojas')) {
+          $fn = @'
+function ImpHojas {
+  $n = @(Get-CimInstance Win32_Printer | Select-Object -ExpandProperty Name)
+  $x = ''; $fi = Join-Path $D 'impresora.txt'
+  if (Test-Path $fi) { $x = ([IO.File]::ReadAllText($fi)).Trim() }
+  if (-not ($x -and ($n -contains $x))) { $x = $n | Where-Object { $_ -match 'Brother|LaserJet|EPSON L|EcoTank|DCP-|MFC-' -and $_ -notmatch 'PDF|XPS|OneNote|Fax|SICAR|tick|POS|TM-' } | Select-Object -First 1 }
+  if (-not $x) { $x = (Get-CimInstance Win32_Printer -Filter 'Default=TRUE' | Select-Object -First 1).Name }
+  return [string]$x
+}
+'@
+          $t2 = $t.Replace($viejo, "@('-print-to', ('`"' + (ImpHojas) + '`"'), '-silent',")
+          $t2 = $t2.Replace("(Get-CimInstance Win32_Printer -Filter 'Default=TRUE' | Select-Object -First 1).Name`r`n  `$b =", "ImpHojas`r`n  `$b =")
+          $t2 = $t2.Replace("Log 'arranca'", ($fn -replace "`r?`n", "`r`n") + "`r`nLog ('arranca; hojas en: ' + (ImpHojas))")
+          $err = $null; [void][Management.Automation.Language.Parser]::ParseInput($t2, [ref]$null, [ref]$err)
+          if ($err.Count) { throw 'el agente nuevo tiene un error de sintaxis; se queda el anterior' }
+          Copy-Item $ag "$ag.antes-impresora" -Force
+          [IO.File]::WriteAllText($ag, $t2, (New-Object Text.UTF8Encoding $true))
+          L 'agente: ahora imprime en la impresora de hojas por su nombre; se reinicia'
+          Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*NovamotosImprimir*agente.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $ag + '"')) -WindowStyle Hidden
+        }
+      }
+    } catch { L ('agente: no se pudo cambiar la impresora: ' + $_.Exception.Message) }
   }
 
   # ---- 0b) el CRM pide un corte (alguien abrio Tramitar reporte): op sic_corte responde {corte:1} una sola vez por pedido ----
