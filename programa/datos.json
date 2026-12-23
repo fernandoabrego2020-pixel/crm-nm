@@ -1,0 +1,78 @@
+{
+ "activas": [],
+ "agencias_listas": false,
+ "segundos": 30,
+ "vendedores": {
+  "lerma": [
+   "Yatzin",
+   "Daniel",
+   "Fer"
+  ],
+  "santiago": [
+   "Katya",
+   "Magy"
+  ],
+  "atlacomulco": [
+   "Abel",
+   "Luis",
+   "Cristian"
+  ],
+  "tenancingo": [
+   "Lola",
+   "Alexis",
+   "Antonio"
+  ],
+  "valle": [
+   "Andrea",
+   "Carlos",
+   "Armando"
+  ],
+  "aodes": [
+   "Karla",
+   "Armando",
+   "Andrea"
+  ],
+  "almoloya": [
+   "Jary"
+  ]
+ },
+ "origenes": {
+  "lerma": [
+   "Tienda",
+   "Facebook",
+   "Cambaceo",
+   "Recomendado"
+  ],
+  "santiago": [
+   "Tienda",
+   "Cambaceo",
+   "Lead",
+   "Referido"
+  ],
+  "atlacomulco": [
+   "Tienda",
+   "Facebook",
+   "Cambaceo"
+  ],
+  "tenancingo": [
+   "Cambaceo",
+   "Facebook",
+   "Piso",
+   "Recomendado"
+  ],
+  "valle": [
+   "Facebook",
+   "Cambaceo",
+   "Tienda",
+   "Referenciado"
+  ],
+  "aodes": [
+   "Tienda",
+   "Facebook"
+  ],
+  "almoloya": [
+   "Tienda",
+   "Publicidad"
+  ]
+ }
+}

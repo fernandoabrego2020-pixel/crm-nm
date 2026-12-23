@@ -1,0 +1,23 @@
+name: ventanas-prueba
+on:
+  push:
+    branches: [ventanas-prueba]
+permissions: { contents: read }
+jobs:
+  prueba:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar en Windows real
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\prueba.ps1
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: salida, path: salida, retention-days: 1 }
+      - name: Registros
+        if: always()
+        shell: powershell
+        run: Get-ChildItem "$env:LOCALAPPDATA\NovamotosImprimir" -Recurse -Include *.log,registro.txt | ForEach-Object { "--- $_"; Get-Content $_ -Tail 80 }

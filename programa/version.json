@@ -1,0 +1,26 @@
+{
+ "version": "1.0.0",
+ "modulos": [
+  {
+   "id": "ventanas",
+   "archivo": "ventanas.ps1",
+   "tipo": "siempre",
+   "sucs": [
+    "*"
+   ]
+  }
+ ],
+ "archivos": {
+  "agente.ps1": "1f3bc7487f7d9959f6f3c75feebf1ba5c3fb15ea2c74464f66b1b44a9ab29461",
+  "datos.json": "2064f85a9a0772202c67cc6f316bca38b6709ce35dcf2ab6bcee25de61a582de",
+  "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
+  "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
+  "ventanas.ps1": "a05be7e510d9dacc62097c72d6c853575f71f23b101d05c1c3db2b53295e46e4",
+  "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
+  "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
+  "extension/manifest.json": "d91ad32a94afd9e02ff0113780356e1e9ff8dee997427b2abec94608de77abb6",
+  "extension/panel.html": "9e61d7cb25423e8022aa7099053d2b3d2be5572fa179ef817d8069665367fda5",
+  "extension/panel.js": "41abb611c26e268ca8ff0e0f778e4e950e5e11e8603169de4792b0ffb68937a6",
+  "extension/puente.js": "91b25767d7f63b7156f832dd759a7da35924540d7a7bd654432c1f0461176e12"
+ }
+}
