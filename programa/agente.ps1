@@ -101,7 +101,7 @@ function Pon($de, $a) {   # copia sin tocar lo que es de esta compu (ventas en c
 function Actualiza {
   try {
     $wc = New-Object Net.WebClient; $b = $wc.DownloadData($Pag + 'programa/version.json?t=' + (Get-Date).Ticks)
-    $n = $Utf8.GetString($b) | ConvertFrom-Json
+    $n = $Utf8.GetString($b).TrimStart([char]0xFEFF) | ConvertFrom-Json
     if (-not $n.version -or -not $n.archivos) { return }
     if ($script:V -and [string]$n.version -eq [string]$script:V.version) { return }
     if ((Test-Path $MalaF) -and ([IO.File]::ReadAllText($MalaF)).Trim() -eq [string]$n.version) { return }

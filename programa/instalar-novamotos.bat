@@ -28,8 +28,8 @@ function Api($o) {
 }
 $wc = New-Object Net.WebClient
 Paso 'Bajando el programa'
-$vb = $wc.DownloadData($Pag + 'programa/version.json?t=' + (Get-Date).Ticks); $V = $Utf8.GetString($vb) | ConvertFrom-Json
-$Dat = $Utf8.GetString($wc.DownloadData($Pag + 'programa/datos.json?t=' + (Get-Date).Ticks)) | ConvertFrom-Json
+$vb = $wc.DownloadData($Pag + 'programa/version.json?t=' + (Get-Date).Ticks); $V = $Utf8.GetString($vb).TrimStart([char]0xFEFF) | ConvertFrom-Json
+$Dat = $Utf8.GetString($wc.DownloadData($Pag + 'programa/datos.json?t=' + (Get-Date).Ticks)).TrimStart([char]0xFEFF) | ConvertFrom-Json
 
 $S = @('prueba', 'lerma', 'santiago', 'atlacomulco', 'tenancingo', 'valle', 'aodes', 'almoloya')
 $N = @('PRUEBA (compu sin SICAR)', 'Lerma', 'Santiago', 'Atlacomulco', 'Tenancingo', 'Valle de Bravo', 'Aodes', 'Almoloya')

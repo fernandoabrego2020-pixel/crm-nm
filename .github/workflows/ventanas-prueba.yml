@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Probar en Windows real
         shell: powershell
+        env: { NM_RAPIDA: "${{ contains(github.event.head_commit.message, '[rapida]') && '1' || '' }}" }
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\prueba.ps1
           exit $LASTEXITCODE

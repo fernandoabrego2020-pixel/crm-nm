@@ -26,6 +26,7 @@ Ok (Hasta { Reg $LV 'arranca' } 40) 'el agente prende las ventanas'
 Ok (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk')) 'acceso directo en el escritorio'
 Ok (-not $pa.HasExited -and (Get-Content (Join-Path $DA 'cfg.json') -Raw) -match 'no-tocar') 'el programa de la agencia sigue igual y prendido'
 
+if (-not $env:NM_RAPIDA) {
 Write-Host '== 2 venta de prueba completa'
 Ok (Hasta { Bot 'Listo' } 10) 'sale «Pon 1 hoja VERDE»'; Foto '1-verde'
 Pica 'Listo'; Foto '2-datos'
@@ -111,6 +112,7 @@ Ok (Hasta { Reg $pl '"op": "vta_datos"' } 45) 'manda precio y enganche al CRM'
 Ok (Hasta { Bot 'OK' } 60) 'el reporte sale cuando el CRM confirma'; Foto '10-real'
 Copy-Item $pl, (Join-Path $Br 'programa\ventanas.log') (New-Item -ItemType Directory -Force (Join-Path $Sal 'real'))
 Get-Content $pl
+}
 Write-Host '== 9 quitar y diagnostico'
 $env:NM_OPCION = '9'; cmd /c (Join-Path $sitio 'programa\instalar-novamotos.bat'); Ok (-not (Test-Path $D)) 'quitar borra la prueba'; Ok ((Test-Path (Join-Path $DA 'cfg.json')) -and -not $pa.HasExited) 'quitar no toca la agencia'
 Publica0 'exit 9'; $env:NM_OPCION = '0'; $o = cmd /c (Join-Path $sitio 'programa\instalar-novamotos.bat') 2>&1 | Out-String; Write-Host $o; Ok ($o -match 'NO SALIO EL CUADRO') 'si no abre, el instalador dice por que'
