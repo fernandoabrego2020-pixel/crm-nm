@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Registro Novamotos",
+  "version": "0.5.0",
+  "description": "En Maxikash, guarda el celular del cliente en cuanto se escribe y lo pasa a tu CRM Novamotos abierto en este navegador.",
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "fondo.js"
+  },
+  "action": {
+    "default_popup": "panel.html",
+    "default_title": "Registro Novamotos"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://maxikash-app.com/*"
+      ],
+      "js": [
+        "lector.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://fernandoabrego2020-pixel.github.io/crm-nm/",
+        "https://fernandoabrego2020-pixel.github.io/crm-nm/?*",
+        "https://fernandoabrego2020-pixel.github.io/crm-nm/index.html*"
+      ],
+      "js": [
+        "puente.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

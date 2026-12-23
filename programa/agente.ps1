@@ -1,0 +1,177 @@
+﻿# agente.ps1 - Novamotos: programa base de la compu (uno solo por compu)
+# - Prende y cuida los modulos de la carpeta «programa» (ventanas y los que se agreguen despues).
+# - Se actualiza solo: cada 5 min mira version.json en la pagina del CRM. Si algo sale mal, regresa a la version anterior.
+# - En las agencias imprime lo que manda el CRM y corre sicar-subir.ps1, igual que siempre.
+param([switch]$Relevo)
+$ErrorActionPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$D = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Prog = Join-Path $D 'programa'
+$Utf8 = New-Object Text.UTF8Encoding $false
+$mx = New-Object Threading.Mutex($false, 'Local\NovamotosImprimir')
+$mio = $false; try { $mio = $mx.WaitOne($(if ($Relevo) { 20000 } else { 0 })) } catch [Threading.AbandonedMutexException] { $mio = $true }
+if (-not $mio) { exit }
+function Log($t) {
+  $f = Join-Path $D 'registro.txt'; if ((Test-Path $f) -and (Get-Item $f).Length -gt 2MB) { Move-Item $f "$f.1" -Force }
+  Add-Content -Path $f -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t)
+}
+$cfg = Get-Content (Join-Path $D 'cfg.json') -Raw | ConvertFrom-Json
+$U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'
+$Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
+if ($cfg.pagina) { $Pag = [string]$cfg.pagina }
+function Ver { $f = Join-Path $Prog 'version.json'; if (Test-Path $f) { try { return ([IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json) } catch {} }; return $null }
+$script:V = Ver
+
+# ---------- impresora ----------
+function ImpHojas {
+  $n = @(Get-CimInstance Win32_Printer | Select-Object -ExpandProperty Name)
+  $x = ''; $fi = Join-Path $D 'impresora.txt'
+  if (Test-Path $fi) { $x = ([IO.File]::ReadAllText($fi)).Trim() }
+  if (-not ($x -and ($n -contains $x))) { $x = $n | Where-Object { $_ -match 'Brother|LaserJet|EPSON L|EcoTank|DCP-|MFC-' -and $_ -notmatch 'PDF|XPS|OneNote|Fax|SICAR|tick|POS|TM-' } | Select-Object -First 1 }
+  if (-not $x) { $x = (Get-CimInstance Win32_Printer -Filter 'Default=TRUE' | Select-Object -First 1).Name }
+  return [string]$x
+}
+function Api($o) {
+  $o.impr = $cfg.tok; $o.impresora = ImpHojas; $o.prog = [string]$script:V.version
+  $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $o } | ConvertTo-Json -Compress -Depth 5))
+  $q = [Net.WebRequest]::Create($U); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $b.Length
+  $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close()
+  $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
+  if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $p = $q.GetResponse() }
+  $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close()
+  try { return ($t | ConvertFrom-Json) } catch {
+    Add-Type -AssemblyName System.Web.Extensions; $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue
+    return $js.DeserializeObject($t)
+  }
+}
+
+# ---------- SICAR (igual que antes) ----------
+$script:sicUlt = [datetime]::MinValue; $script:sicAct = [datetime]::MinValue
+function SicCorre([switch]$Corte) {
+  $script:sicUlt = Get-Date; $sp = Join-Path $D 'sicar-subir.ps1'
+  $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')); if ($Corte) { $a += '-Corte' }
+  if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
+}
+function SicActualiza {
+  try {
+    $n = (New-Object Net.WebClient).DownloadData($Pag + 'sicar-subir.ps1?t=' + (Get-Date).Ticks); $sp = Join-Path $D 'sicar-subir.ps1'
+    if ($n.Length -gt 5000 -and ([Text.Encoding]::UTF8.GetString($n)).Contains('sic_subir')) {
+      $v = ''; if (Test-Path $sp) { $v = [Convert]::ToBase64String([IO.File]::ReadAllBytes($sp)) }
+      if ($v -ne [Convert]::ToBase64String($n)) { [IO.File]::WriteAllBytes($sp, $n); Log 'sicar: script actualizado' }
+    }
+  } catch { Log ('sicar: no se pudo actualizar: ' + $_.Exception.Message) }
+}
+
+# ---------- modulos ----------
+$script:Mods = @{}
+function Lanza($m) {
+  $f = Join-Path $Prog $m.archivo; if (-not (Test-Path $f)) { return $null }
+  return (Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $f + '"')) -WindowStyle Hidden -PassThru)
+}
+function Modulos {
+  if (-not $script:V) { return }
+  foreach ($m in @($script:V.modulos)) {
+    if (-not $m.id) { continue }
+    $aqui = (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$cfg.suc) -or ($cfg.prueba -and @($m.sucs) -contains 'prueba')
+    $e = $script:Mods[$m.id]; if (-not $e) { $e = @{ p = $null; ult = [datetime]::MinValue; caidas = @() }; $script:Mods[$m.id] = $e }
+    if (-not $aqui) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; $e.p = $null }; continue }
+    if ($m.tipo -eq 'cada') {
+      if (((Get-Date) - $e.ult).TotalMinutes -ge [double]$m.minutos -and (-not $e.p -or $e.p.HasExited)) { $e.ult = Get-Date; $e.p = Lanza $m }
+      continue
+    }
+    if ($e.p -and -not $e.p.HasExited) { continue }
+    if ($e.p) {
+      $e.caidas = @($e.caidas | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 5 }) + (Get-Date)
+      Log ("modulo $($m.id): se cerro (codigo $($e.p.ExitCode))"); $e.p = $null
+      if ($e.caidas.Count -ge 3) { $e.caidas = @(); if (Revierte "el modulo $($m.id) se cerro 3 veces") { return }; $e.ult = (Get-Date).AddMinutes(5) }
+    }
+    if ((Get-Date) -ge $e.ult) { $e.p = Lanza $m; if ($e.p) { Log "modulo $($m.id): prendido" } }
+  }
+}
+function ParaModulos { foreach ($k in @($script:Mods.Keys)) { $e = $script:Mods[$k]; if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; [void]$e.p.WaitForExit(5000) }; $e.p = $null; $e.ult = [datetime]::MinValue } }
+
+# ---------- actualizacion a distancia ----------
+$script:actUlt = [datetime]::MinValue
+$Ant = Join-Path $D 'programa-anterior'; $Nue = Join-Path $D 'programa-nuevo'; $MalaF = Join-Path $D 'version-mala.txt'
+function Sha($b) { $h = [Security.Cryptography.SHA256]::Create(); return ([BitConverter]::ToString($h.ComputeHash($b)) -replace '-', '').ToLower() }
+function Pon($de, $a) {   # copia sin tocar lo que es de esta compu (ventas en curso, registros)
+  Get-ChildItem $de -Recurse -File | ForEach-Object { $r = $_.FullName.Substring($de.Length + 1); $x = Join-Path $a $r; New-Item -ItemType Directory -Force -Path (Split-Path $x) | Out-Null; Copy-Item $_.FullName $x -Force }
+}
+function Actualiza {
+  try {
+    $wc = New-Object Net.WebClient; $b = $wc.DownloadData($Pag + 'programa/version.json?t=' + (Get-Date).Ticks)
+    $n = $Utf8.GetString($b) | ConvertFrom-Json
+    if (-not $n.version -or -not $n.archivos) { return }
+    if ($script:V -and [string]$n.version -eq [string]$script:V.version) { return }
+    if ((Test-Path $MalaF) -and ([IO.File]::ReadAllText($MalaF)).Trim() -eq [string]$n.version) { return }
+    if (Test-Path $Nue) { Remove-Item $Nue -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $Nue | Out-Null
+    foreach ($a in $n.archivos.PSObject.Properties) {
+      if ($a.Name -match '\.\.|:|^[\\/]') { throw "nombre raro: $($a.Name)" }
+      $x = $wc.DownloadData($Pag + 'programa/' + $a.Name + '?v=' + $n.version + '&t=' + (Get-Date).Ticks)
+      if ((Sha $x) -ne [string]$a.Value) { throw "$($a.Name) llego incompleto" }   # se intenta otra vez en 5 min
+      $f = Join-Path $Nue ($a.Name -replace '/', '\'); New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllBytes($f, $x)
+      if ($f -like '*.ps1') { $er = $null; [void][Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$er); if ($er.Count) { throw "$($a.Name) tiene un error: $($er[0].Message)" } }
+    }
+    [IO.File]::WriteAllBytes((Join-Path $Nue 'version.json'), $b)
+  } catch { Log ('actualizar: ' + $_.Exception.Message); if (Test-Path $Nue) { Remove-Item $Nue -Recurse -Force } }
+}
+function Aplica {
+  if (-not (Test-Path (Join-Path $Nue 'version.json'))) { return }
+  $oc = Join-Path $Prog 'ocupado.txt'
+  if ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2) { return }   # hay una venta en curso: se espera
+  ParaModulos
+  if (Test-Path $Ant) { Remove-Item $Ant -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $Ant | Out-Null
+  if ($script:V) { foreach ($a in $script:V.archivos.PSObject.Properties) { $f = Join-Path $Prog ($a.Name -replace '/', '\'); if (Test-Path $f) { $x = Join-Path $Ant ($a.Name -replace '/', '\'); New-Item -ItemType Directory -Force -Path (Split-Path $x) | Out-Null; Copy-Item $f $x -Force } }; Copy-Item (Join-Path $Prog 'version.json') $Ant -Force }
+  $antes = [string]$script:V.version; Pon $Nue $Prog; Remove-Item $Nue -Recurse -Force; $script:V = Ver
+  Log "actualizado: $antes -> $($script:V.version)"
+  CambiaAgente
+}
+function Revierte($por) {
+  if (-not (Test-Path (Join-Path $Ant 'version.json'))) { return $false }
+  $mala = [string]$script:V.version; [IO.File]::WriteAllText($MalaF, $mala); ParaModulos; Pon $Ant $Prog; Remove-Item $Ant -Recurse -Force; $script:V = Ver
+  Log "REGRESO a $($script:V.version): $por (la $mala no sirvio)"; return $true
+}
+function CambiaAgente {   # el agente tambien se actualiza; si el nuevo no da senales en 60 s, se queda el de antes
+  $n = Join-Path $Prog 'agente.ps1'; $y = Join-Path $D 'agente.ps1'
+  if (-not (Test-Path $n) -or (Sha ([IO.File]::ReadAllBytes($n))) -eq (Sha ([IO.File]::ReadAllBytes($y)))) { return }
+  Copy-Item $y "$y.antes" -Force; Copy-Item $n $y -Force; $vivo = Join-Path $D 'vivo.txt'; if (Test-Path $vivo) { Remove-Item $vivo -Force }
+  $mx.ReleaseMutex()
+  $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $y + '"'), '-Relevo') -WindowStyle Hidden -PassThru
+  for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Seconds 1; if (Test-Path $vivo) { exit } }
+  if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+  Copy-Item "$y.antes" $y -Force; try { [void]$mx.WaitOne(5000) } catch [Threading.AbandonedMutexException] { }
+  Log 'el agente nuevo no arranco: se queda el de antes'; [void](Revierte 'el agente nuevo no arranco')
+}
+
+Log "arranca (programa $($script:V.version)$(if ($cfg.prueba) { ', prueba' }))"
+$colaUlt = [datetime]::MinValue; $espera = 10
+while ($true) {
+  [IO.File]::WriteAllText((Join-Path $D 'vivo.txt'), "$($script:V.version)|" + (Get-Date).ToString('s'))
+  $ya = Join-Path $D 'actualizar.txt'
+  if ((Test-Path $ya) -or ((Get-Date) - $script:actUlt).TotalMinutes -ge 5) { if (Test-Path $ya) { Remove-Item $ya -Force }; $script:actUlt = Get-Date; Actualiza }
+  Aplica
+  Modulos
+  $h = (Get-Date).Hour
+  if (-not $cfg.prueba -and $cfg.tok) {
+    if (((Get-Date) - $script:sicAct).TotalHours -ge 3) { $script:sicAct = Get-Date; SicActualiza }
+    if ($h -ge 10 -and $h -lt 20 -and ((Get-Date) - $script:sicUlt).TotalMinutes -ge 5) { SicCorre }
+    if ($h -ge 7 -and $h -lt 22 -and ((Get-Date) - $colaUlt).TotalSeconds -ge $espera) {
+      $colaUlt = Get-Date; $espera = 10
+      try {
+        $r = Api @{ op = 'imp_cola' }
+        if ($r.sic -and ($r.corte -or ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45)) { Log 'sicar: pedido desde el CRM'; if ($r.corte) { SicCorre -Corte } else { SicCorre } }
+        if ($r.err -eq 'auth') { Log 'la llave ya no sirve: vuelve a correr el instalador'; $espera = 600 }
+        if ($r.j) {
+          $f = Join-Path $D ('trabajo_' + $r.j + '.pdf'); [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String($r.b64))
+          $p = Start-Process -FilePath (Join-Path $D 'SumatraPDF.exe') -ArgumentList @('-print-to', ('"' + (ImpHojas) + '"'), '-silent', ('"' + $f + '"')) -Wait -PassThru -WindowStyle Hidden
+          $ok = ($p.ExitCode -eq 0); Log ('trabajo ' + $r.j + ' hoja ' + $r.n + ' -> ' + $p.ExitCode)
+          Api @{ op = 'imp_hecho'; j = $r.j; ok = $ok; msg = $(if ($ok) { '' } else { 'la impresora no lo acepto (codigo ' + $p.ExitCode + ')' }) } | Out-Null
+          Remove-Item $f -Force; $espera = 0
+        }
+      } catch { Log ('error: ' + $_.Exception.Message) }
+    }
+  }
+  Start-Sleep -Seconds 3
+}
