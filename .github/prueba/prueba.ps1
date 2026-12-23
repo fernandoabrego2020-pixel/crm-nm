@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $R = $env:GITHUB_WORKSPACE; $Sal = Join-Path $R 'salida'; New-Item -ItemType Directory -Force -Path $Sal | Out-Null
-$D = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $P = Join-Path $D 'programa'; $script:mal = 0
+$DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $D = Join-Path $env:LOCALAPPDATA 'NovamotosPrueba'; $P = Join-Path $D 'programa'; $script:mal = 0
 function Ok($c, $t) { if ($c) { Write-Host "OK    $t" -ForegroundColor Green } else { Write-Host "FALLA $t" -ForegroundColor Red; $script:mal++ } }
 function Hasta([scriptblock]$c, $s = 30) { $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt $s) { try { if (& $c) { return $true } } catch {}; Start-Sleep -Milliseconds 300 }; return $false }
 $AE = [Windows.Automation.AutomationElement]; $PC = [Windows.Automation.PropertyCondition]
@@ -10,20 +10,23 @@ function Bot($n) { $w = Vent; if (-not $w) { return $null }; $w.FindFirst('Desce
 function Pica($n) { if (-not (Hasta { Bot $n } 20)) { Ok $false "aparece el boton $n"; return }; (Bot $n).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 }
 function Foto($n) { Start-Sleep -Milliseconds 500; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save((Join-Path $Sal "$n.png")) }
 function Cajas { (Vent).FindAll('Descendants', (New-Object $PC ($AE::ControlTypeProperty, [Windows.Automation.ControlType]::Edit))) }
+function Publica0($txt) { $f = Join-Path $sitio 'programa\ventanas.ps1'; [IO.File]::WriteAllText($f, $txt); $v = Join-Path $sitio 'programa\version.json'; $j = Get-Content $v -Raw | ConvertFrom-Json; $j.archivos.'ventanas.ps1' = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText($v, ($j | ConvertTo-Json -Depth 6)) }
 function Reg($f, $t) { (Test-Path $f) -and ([IO.File]::ReadAllText($f) -match $t) }
 $LV = Join-Path $P 'ventanas.log'; $LA = Join-Path $D 'registro.txt'
 $sitio = Join-Path $env:RUNNER_TEMP 'sitio'; Copy-Item (Join-Path $R 'programa') (Join-Path $sitio 'programa') -Recurse -Force
 Start-Process python -ArgumentList @('-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', $sitio) -WindowStyle Hidden; Start-Sleep 3
 
-Write-Host '== 1 instalador'
+Write-Host '== 1 instalador (en una compu que ya trabaja para una agencia)'
+New-Item -ItemType Directory -Force $DA | Out-Null; [IO.File]::WriteAllText((Join-Path $DA 'cfg.json'), '{"suc":"santiago","tok":"no-tocar"}')
+[IO.File]::WriteAllText((Join-Path $DA 'agente.ps1'), '$m = New-Object Threading.Mutex($false, "Local\NovamotosImprimir"); [void]$m.WaitOne(0); Start-Sleep 3000')
+$pa = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $DA 'agente.ps1') + '"')) -WindowStyle Hidden -PassThru; Start-Sleep 2
 $env:NM_PAGINA = 'http://127.0.0.1:8123/'; $env:NM_OPCION = '0'; $env:NM_SINPAUSA = '1'
 cmd /c (Join-Path $sitio 'programa\instalar-novamotos.bat')
 Ok (Hasta { Reg $LV 'arranca' } 40) 'el agente prende las ventanas'
 Ok (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk')) 'acceso directo en el escritorio'
-Ok (-not (Vent)) 'sin venta no hay ningun cuadro'
+Ok (-not $pa.HasExited -and (Get-Content (Join-Path $DA 'cfg.json') -Raw) -match 'no-tocar') 'el programa de la agencia sigue igual y prendido'
 
 Write-Host '== 2 venta de prueba completa'
-Start-Process wscript.exe -ArgumentList ('"' + (Join-Path $P 'probar.vbs') + '"')
 Ok (Hasta { Bot 'Listo' } 10) 'sale «Pon 1 hoja VERDE»'; Foto '1-verde'
 Pica 'Listo'; Foto '2-datos'
 $b = 'S' + [char]237 + ', datos correctos'; Ok ([bool](Bot $b)) 'pasa directo a los datos'
@@ -41,7 +44,8 @@ Pica 'OK'; Ok (Hasta { -not (Vent) } 5) 'al picar OK se quita el cuadro'
 $x = Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'REPVENTAS PRUEBA*.xlsx' | Select-Object -First 1; Ok ([bool]$x) "reporte en Descargas: $($x.Name)"; if ($x) { Copy-Item $x.FullName $Sal }
 
 Write-Host '== 3 sin tocar nada'
-[IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; $t0 = Get-Date
+Ok (-not (Vent)) 'sin venta no hay ningun cuadro'
+Start-Process wscript.exe -ArgumentList ('"' + (Join-Path $P 'probar.vbs') + '"'); Pica 'Listo'; $t0 = Get-Date
 $q = [char]191 + 'De qui' + [char]233 + 'n es la venta?'
 Ok (Hasta { Bot 'Daniel' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
 $rg = Bot 'Regresar'; Ok (-not $rg -or $rg.Current.IsOffscreen) 'ya impreso, no se puede regresar a los datos'; Foto '3b-sin-regresar'
@@ -53,17 +57,17 @@ function Publica($v, $arch, $txt) {
   $j = Get-Content $vf -Raw | ConvertFrom-Json; $j.version = $v; $j.archivos.$arch = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText($vf, ($j | ConvertTo-Json -Depth 6))
   [IO.File]::WriteAllText((Join-Path $D 'actualizar.txt'), '')
 }
-$dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.0.1' 'datos.json' $dj
-Start-Sleep 12; Ok (-not (Reg $LA '-> 1.0.1')) 'espera a que termine la venta'
+$dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.0.1b' 'datos.json' $dj
+Start-Sleep 12; Ok (-not (Reg $LA '-> 1.0.1b')) 'espera a que termine la venta'
 Pica 'Daniel'; Pica 'Tienda'; Pica 'OK'
-Ok (Hasta { Reg $LA '1.0.0 -> 1.0.1' } 30) 'se actualiza solo'
+Ok (Hasta { Reg $LA '1.0.1 -> 1.0.1b' } 30) 'se actualiza solo'
 Start-Sleep 5; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; Pica $b; Ok (Hasta { Bot 'Nuevo' } 5) 'el cambio a distancia ya se ve'; Foto '9-actualizado'
 Pica 'Nuevo'; Pica 'Tienda'; Pica 'OK'; Start-Sleep 32
 
 Write-Host '== 5 actualizacion descompuesta: regresa sola'
 $bueno = [IO.File]::ReadAllText((Join-Path $sitio 'programa\ventanas.ps1'))
 Publica '1.0.2' 'ventanas.ps1' 'exit 3'
-Ok (Hasta { Reg $LA 'REGRESO a 1.0.1' } 60) 'regresa a la anterior'
+Ok (Hasta { Reg $LA 'REGRESO a 1.0.1b' } 60) 'regresa a la anterior'
 Start-Sleep 6; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Ok (Hasta { Bot 'Listo' } 15) 'y sigue funcionando'
 Pica 'Listo'; Pica $b; Pica 'Fer'; Pica 'Tienda'; Pica 'OK'; Start-Sleep 32
 Publica '1.0.3' 'ventanas.ps1' ($bueno + "`r`nif (")
@@ -76,10 +80,10 @@ $ag = [IO.File]::ReadAllText((Join-Path $sitio 'programa\agente.ps1')); $n0 = ([
 Publica '1.0.4' 'agente.ps1' ($ag + "`r`n# cambio")
 Ok (Hasta { Reg $LA '-> 1.0.4' } 30) 'baja la version con agente nuevo'
 Ok (Hasta { ([regex]::Matches([IO.File]::ReadAllText($LA), 'arranca \(programa')).Count -gt $n0 } 40) 'el agente nuevo toma el lugar'
-Start-Sleep 5; $np = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir.*agente\.ps1' }).Count; Ok ($np -eq 1) "queda un solo agente ($np)"
+Start-Sleep 5; $np = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*agente\.ps1' }).Count; Ok ($np -eq 1) "queda un solo agente ($np)"
 Publica '1.0.5' 'agente.ps1' 'exit 1'
 Ok (Hasta { Reg $LA 'se queda el de antes' } 90) 'agente descompuesto: se queda el de antes'
-$nv = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir.*ventanas\.ps1' }).Count; Ok (Hasta { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir.*ventanas\.ps1' }).Count -eq 1 } 30) 'queda una sola de ventanas'
+$nv = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*ventanas\.ps1' }).Count; Ok (Hasta { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*ventanas\.ps1' }).Count -eq 1 } 30) 'queda una sola de ventanas'
 
 Write-Host '== 7 modulo nuevo agregado a distancia'
 [IO.File]::WriteAllText((Join-Path $sitio 'programa\nuevo.ps1'), "[IO.File]::WriteAllText((Join-Path (Split-Path `$MyInvocation.MyCommand.Path) 'nuevo-corrio.txt'), 'si')")
@@ -94,7 +98,7 @@ $Br = Join-Path $env:RUNNER_TEMP 'real'; Copy-Item (Join-Path $R 'programa') (Jo
 $pl = Join-Path $env:RUNNER_TEMP 'pedidos.txt'; Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\mock.py'), $pl) -WindowStyle Hidden
 [IO.File]::WriteAllText((Join-Path $Br 'cfg.json'), '{"suc":"lerma","tok":"falso-de-prueba","url":"http://127.0.0.1:8124/"}')
 $dd = [IO.File]::ReadAllText((Join-Path $Br 'programa\datos.json')).Replace('"activas": []', '"activas": ["lerma"]'); [IO.File]::WriteAllText((Join-Path $Br 'programa\datos.json'), $dd)
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir.*(agente|ventanas)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*(agente|ventanas)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 $vj = Join-Path $Br 'sicar-trabajo\ventas-locales.json'
 function Vta($fo, $min) { '{"es_moto":true,"ticket":999,"serie_vin":"LXXPRUEBA00000001","total":32900,"cliente":{"nombre":"CLIENTE DE PRUEBA"},"articulos":[{"descripcion":"MOTO 125"}],"sugerido":{"enganche":3000,"financiera":29900},"factura":{"serie_folio":"' + $fo + '","fecha":"' + (Get-Date).AddMinutes(-$min).ToString('yyyy-MM-dd HH:mm:ss') + '","total":32900}}' }
 [IO.File]::WriteAllText($vj, '{"ventas":[' + (Vta 'LER-900' 5) + ']}')
@@ -107,4 +111,7 @@ Ok (Hasta { Reg $pl '"op": "vta_datos"' } 45) 'manda precio y enganche al CRM'
 Ok (Hasta { Bot 'OK' } 60) 'el reporte sale cuando el CRM confirma'; Foto '10-real'
 Copy-Item $pl, (Join-Path $Br 'programa\ventanas.log') (New-Item -ItemType Directory -Force (Join-Path $Sal 'real'))
 Get-Content $pl
+Write-Host '== 9 quitar y diagnostico'
+$env:NM_OPCION = '9'; cmd /c (Join-Path $sitio 'programa\instalar-novamotos.bat'); Ok (-not (Test-Path $D)) 'quitar borra la prueba'; Ok ((Test-Path (Join-Path $DA 'cfg.json')) -and -not $pa.HasExited) 'quitar no toca la agencia'
+Publica0 'exit 9'; $env:NM_OPCION = '0'; $o = cmd /c (Join-Path $sitio 'programa\instalar-novamotos.bat') 2>&1 | Out-String; Write-Host $o; Ok ($o -match 'NO SALIO EL CUADRO') 'si no abre, el instalador dice por que'
 Write-Host "FALLAS: $($script:mal)"; if ($script:mal) { exit 1 }

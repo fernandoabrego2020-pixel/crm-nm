@@ -11,12 +11,11 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'
 $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'; if ($env:NM_PAGINA) { $Pag = $env:NM_PAGINA }
-$D = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $Prog = Join-Path $D 'programa'; $cfgF = Join-Path $D 'cfg.json'
 $Utf8 = New-Object Text.UTF8Encoding $false
-$Escritorio = [Environment]::GetFolderPath('Desktop'); $Inicio = Join-Path ([Environment]::GetFolderPath('Startup')) 'Novamotos Imprimir.vbs'
+$Escritorio = [Environment]::GetFolderPath('Desktop'); $Arr = [Environment]::GetFolderPath('Startup')
 function Paso($t) { Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
-function Apaga {
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'NovamotosImprimir.*(agente|ventanas)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+function Apaga($dir) {
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ([regex]::Escape($dir) + '\\.*(agente|ventanas)\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 1
 }
 function Api($o) {
@@ -27,7 +26,6 @@ function Api($o) {
   if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $p = $q.GetResponse() }
   $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close(); return ($t | ConvertFrom-Json)
 }
-New-Item -ItemType Directory -Force -Path $Prog | Out-Null
 $wc = New-Object Net.WebClient
 Paso 'Bajando el programa'
 $vb = $wc.DownloadData($Pag + 'programa/version.json?t=' + (Get-Date).Ticks); $V = $Utf8.GetString($vb) | ConvertFrom-Json
@@ -35,15 +33,24 @@ $Dat = $Utf8.GetString($wc.DownloadData($Pag + 'programa/datos.json?t=' + (Get-D
 
 $S = @('prueba', 'lerma', 'santiago', 'atlacomulco', 'tenancingo', 'valle', 'aodes', 'almoloya')
 $N = @('PRUEBA (compu sin SICAR)', 'Lerma', 'Santiago', 'Atlacomulco', 'Tenancingo', 'Valle de Bravo', 'Aodes', 'Almoloya')
-Write-Host ''; for ($i = 0; $i -lt $S.Count; $i++) { Write-Host "   $i) $($N[$i])" }; Write-Host '   9) Quitar el programa de esta compu'; Write-Host ''
+Write-Host ''; for ($i = 0; $i -lt $S.Count; $i++) { Write-Host "   $i) $($N[$i])" }; Write-Host '   9) Quitar la prueba de esta compu'; Write-Host ''
 $k = $env:NM_OPCION; while ($k -notmatch '^[0-79]$') { $k = Read-Host 'Escribe el numero y pica Enter' }
-if ($k -eq '9') {
-  Apaga; Remove-Item $Inicio, (Join-Path $Escritorio 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item $D -Recurse -Force -ErrorAction SilentlyContinue
-  Write-Host 'Listo: ya no queda nada del programa.' -ForegroundColor Green; return
+# la prueba va en su propia carpeta: nunca toca el programa de una agencia
+$DP = Join-Path $env:LOCALAPPDATA 'NovamotosPrueba'; $DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'
+if ($k -eq '9' -or $k -eq '0') {
+  Apaga $DP
+  $v0 = $null; try { $v0 = Get-Content -Raw (Join-Path $DA 'cfg.json') -ErrorAction Stop | ConvertFrom-Json } catch {}
+  if ($v0 -and $v0.prueba) { Apaga $DA; Remove-Item (Join-Path $Arr 'Novamotos Imprimir.vbs'), $DA -Recurse -Force -ErrorAction SilentlyContinue }   # prueba 1.0.0, que iba en la otra carpeta
 }
+if ($k -eq '9') {
+  Remove-Item (Join-Path $Arr 'Novamotos Prueba.vbs'), (Join-Path $Escritorio 'Probar venta.lnk'), $DP -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Host 'Listo: ya no queda nada de la prueba.' -ForegroundColor Green; return
+}
+$D = $DA; $Inicio = Join-Path $Arr 'Novamotos Imprimir.vbs'
+if ($k -eq '0') { $D = $DP; $Inicio = Join-Path $Arr 'Novamotos Prueba.vbs' }
+$Prog = Join-Path $D 'programa'; $cfgF = Join-Path $D 'cfg.json'; New-Item -ItemType Directory -Force -Path $Prog | Out-Null
 $suc = $S[[int]$k]; $c0 = $null; if (Test-Path $cfgF) { try { $c0 = Get-Content -Raw $cfgF | ConvertFrom-Json } catch {} }
 if ($suc -eq 'prueba') {
-  if ($c0 -and $c0.tok) { Write-Host "Esta compu ya trabaja para $($c0.suc). No se instala la prueba encima." -ForegroundColor Red; return }
   $cfg = [ordered]@{ prueba = $true; suc = 'lerma' }
 } else {
   if (-not $Dat.agencias_listas) { Write-Host 'Las agencias se abren cuando Fer termine la prueba. Por ahora elige 0.' -ForegroundColor Yellow; return }
@@ -66,7 +73,7 @@ if ($suc -eq 'prueba') {
   try { $wc.DownloadFile($Pag + 'sicar-subir.ps1', (Join-Path $D 'sicar-subir.ps1')) } catch { Write-Host 'Sin parte de SICAR por ahora' }
 }
 if ($env:NM_PAGINA) { $cfg['pagina'] = $env:NM_PAGINA }
-Apaga
+Apaga $D
 $h = [Security.Cryptography.SHA256]::Create()
 foreach ($a in $V.archivos.PSObject.Properties) {
   $x = $wc.DownloadData($Pag + 'programa/' + $a.Name + '?v=' + $V.version + '&t=' + (Get-Date).Ticks)
@@ -86,7 +93,29 @@ if ($suc -eq 'prueba') {
   [IO.File]::WriteAllText($pv, 'CreateObject("Scripting.FileSystemObject").CreateTextFile("' + (Join-Path $Prog 'probar.txt') + '", True).Close', [Text.Encoding]::Default)
   $l = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $Escritorio 'Probar venta.lnk')); $l.TargetPath = 'wscript.exe'; $l.Arguments = '"' + $pv + '"'; $l.IconLocation = (Join-Path $Prog 'icono.ico'); $l.Save()
 }
+$lv = Join-Path $Prog 'ventanas.log'
+if ($suc -eq 'prueba') { Remove-Item (Join-Path $Prog 'ventas'), $lv, (Join-Path $Prog 'probar.txt') -Recurse -Force -ErrorAction SilentlyContinue }
 Start-Process wscript.exe -ArgumentList ('"' + $Inicio + '"')
-Paso "Listo (version $($V.version))"
-if ($suc -eq 'prueba') { Write-Host 'En el escritorio quedo "Probar venta": dale doble clic y sale el primer cuadro.' -ForegroundColor Green }
-Write-Host 'Ya puedes cerrar esta ventana.'
+if ($suc -ne 'prueba') { Paso "Listo (version $($V.version))"; Write-Host 'Ya puedes cerrar esta ventana.'; return }
+# prueba: se abre sola la primera venta y se comprueba que el cuadro si salio
+Paso 'Abriendo una venta de prueba'
+function Dice($t) { if (-not (Test-Path $lv)) { return $false }; return ([IO.File]::ReadAllText($lv) -match $t) }
+for ($i = 0; $i -lt 45 -and -not (Dice 'listo para ventas'); $i++) {
+  Start-Sleep -Seconds 1
+  if ($i -eq 15) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $D 'agente.ps1') + '"')) -WindowStyle Hidden }   # por si esta compu no deja correr .vbs
+}
+if (Dice 'listo para ventas') { [IO.File]::WriteAllText((Join-Path $Prog 'probar.txt'), ''); for ($i = 0; $i -lt 10 -and -not (Dice 'cuadro abierto'); $i++) { Start-Sleep -Seconds 1 } }
+if (Dice 'cuadro abierto') {
+  Write-Host "Listo (version $($V.version)). Ya salio el primer cuadro." -ForegroundColor Green
+  Write-Host 'Para repetir: doble clic a "Probar venta" en el escritorio. Ya puedes cerrar esta ventana.'
+} else {
+  Write-Host ''; Write-Host 'NO SALIO EL CUADRO. Mandale foto de esto a Claude:' -ForegroundColor Red
+  Write-Host ("Windows " + [Environment]::OSVersion.Version + " / PowerShell " + $PSVersionTable.PSVersion + " / " + $ExecutionContext.SessionState.LanguageMode + " / version " + $V.version)
+  Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' } | ForEach-Object { Write-Host "$($_.Scope): $($_.ExecutionPolicy)" }
+  $np = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba' }).Count; Write-Host "programas prendidos: $np"
+  foreach ($f in (Join-Path $D 'registro.txt'), $lv) { Write-Host "--- $(Split-Path -Leaf $f)"; if (Test-Path $f) { Get-Content $f -Tail 8 } else { Write-Host 'no existe' } }
+  Write-Host '--- arranque directo'
+  $dg = Join-Path $Prog 'revisar.ps1'
+  [IO.File]::WriteAllText($dg, 'try { . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "ventanas.ps1") -SoloFunciones; Ventana; "la ventana si se puede crear" } catch { $_.Exception.Message }')
+  & powershell.exe -NoProfile -Sta -ExecutionPolicy Bypass -File $dg 2>&1 | Select-Object -Last 6
+}

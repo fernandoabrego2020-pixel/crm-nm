@@ -8,7 +8,8 @@ $ErrorActionPreference = 'SilentlyContinue'
 $D = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Prog = Join-Path $D 'programa'
 $Utf8 = New-Object Text.UTF8Encoding $false
-$mx = New-Object Threading.Mutex($false, 'Local\NovamotosImprimir')
+# la prueba vive en otra carpeta y no estorba al programa de la agencia
+$mx = New-Object Threading.Mutex($false, ('Local\' + (Split-Path -Leaf $D)))
 $mio = $false; try { $mio = $mx.WaitOne($(if ($Relevo) { 20000 } else { 0 })) } catch [Threading.AbandonedMutexException] { $mio = $true }
 if (-not $mio) { exit }
 function Log($t) {

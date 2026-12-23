@@ -28,4 +28,4 @@ jobs:
       - name: Registros
         if: always()
         shell: powershell
-        run: Get-ChildItem "$env:LOCALAPPDATA\NovamotosImprimir" -Recurse -Include *.log,registro.txt | ForEach-Object { "--- $_"; Get-Content $_ -Tail 80 }
+        run: Get-ChildItem "$env:LOCALAPPDATA\NovamotosPrueba" -ErrorAction SilentlyContinue -Recurse -Include *.log,registro.txt | ForEach-Object { "--- $_"; Get-Content $_ -Tail 80 }
