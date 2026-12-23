@@ -19,10 +19,12 @@ jobs:
         shell: powershell
         run: |
           Add-Type -AssemblyName System.Drawing
-          Get-ChildItem salida -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+          function Saca($t, $n, $b) { $x = [Convert]::ToBase64String($b); for ($k = 0; $k -lt $x.Length; $k += 4000) { "$t|$n|" + $x.Substring($k, [math]::Min(4000, $x.Length - $k)) } }
+          "carpeta: " + (Get-ChildItem salida -Recurse | Measure-Object).Count
+          Get-ChildItem salida -Filter *.png | ForEach-Object {
             $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-            "FOTO|$($_.BaseName)|" + [Convert]::ToBase64String($m.ToArray()) }
-          Get-ChildItem salida -Recurse -Filter *.xlsx | ForEach-Object { "XLSX|$($_.BaseName)|" + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }
+            Saca 'FOTO' $_.BaseName $m.ToArray() }
+          Get-ChildItem salida -Recurse -Filter *.xlsx | ForEach-Object { Saca 'XLSX' $_.BaseName ([IO.File]::ReadAllBytes($_.FullName)) }
       - name: Registros
         if: always()
         shell: powershell

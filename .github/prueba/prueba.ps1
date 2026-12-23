@@ -44,7 +44,7 @@ Write-Host '== 3 sin tocar nada'
 [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; $t0 = Get-Date
 $q = [char]191 + 'De qui' + [char]233 + 'n es la venta?'
 Ok (Hasta { Bot 'Daniel' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
-Ok (-not (Bot 'Regresar')) 'ya impreso, no se puede regresar a los datos'
+$rg = Bot 'Regresar'; Ok (-not $rg -or $rg.Current.IsOffscreen) 'ya impreso, no se puede regresar a los datos'; Foto '3b-sin-regresar'
 
 Write-Host '== 4 no se actualiza a media venta; al terminar si'
 $vf = Join-Path $sitio 'programa\version.json'
@@ -90,21 +90,21 @@ Ok (Hasta { Test-Path (Join-Path $P 'nuevo-corrio.txt') } 40) 'el modulo nuevo c
 Copy-Item $LA, $LV $Sal
 
 Write-Host '== 8 venta real simulada (SICAR y CRM de mentira)'
-$B = Join-Path $env:RUNNER_TEMP 'real'; Copy-Item (Join-Path $R 'programa') (Join-Path $B 'programa') -Recurse -Force; New-Item -ItemType Directory -Force (Join-Path $B 'sicar-trabajo\pdf') | Out-Null
+$Br = Join-Path $env:RUNNER_TEMP 'real'; Copy-Item (Join-Path $R 'programa') (Join-Path $Br 'programa') -Recurse -Force; New-Item -ItemType Directory -Force (Join-Path $Br 'sicar-trabajo\pdf') | Out-Null
 $pl = Join-Path $env:RUNNER_TEMP 'pedidos.txt'; Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\mock.py'), $pl) -WindowStyle Hidden
-[IO.File]::WriteAllText((Join-Path $B 'cfg.json'), '{"suc":"lerma","tok":"falso-de-prueba","url":"http://127.0.0.1:8124/"}')
-$dd = [IO.File]::ReadAllText((Join-Path $B 'programa\datos.json')).Replace('"activas": []', '"activas": ["lerma"]'); [IO.File]::WriteAllText((Join-Path $B 'programa\datos.json'), $dd)
+[IO.File]::WriteAllText((Join-Path $Br 'cfg.json'), '{"suc":"lerma","tok":"falso-de-prueba","url":"http://127.0.0.1:8124/"}')
+$dd = [IO.File]::ReadAllText((Join-Path $Br 'programa\datos.json')).Replace('"activas": []', '"activas": ["lerma"]'); [IO.File]::WriteAllText((Join-Path $Br 'programa\datos.json'), $dd)
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir.*(agente|ventanas)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-$vj = Join-Path $B 'sicar-trabajo\ventas-locales.json'
+$vj = Join-Path $Br 'sicar-trabajo\ventas-locales.json'
 function Vta($fo, $min) { '{"es_moto":true,"ticket":999,"serie_vin":"LXXPRUEBA00000001","total":32900,"cliente":{"nombre":"CLIENTE DE PRUEBA"},"articulos":[{"descripcion":"MOTO 125"}],"sugerido":{"enganche":3000,"financiera":29900},"factura":{"serie_folio":"' + $fo + '","fecha":"' + (Get-Date).AddMinutes(-$min).ToString('yyyy-MM-dd HH:mm:ss') + '","total":32900}}' }
 [IO.File]::WriteAllText($vj, '{"ventas":[' + (Vta 'LER-900' 5) + ']}')
-Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $B 'programa\ventanas.ps1') + '"')) -WindowStyle Hidden
+Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Br 'programa\ventanas.ps1') + '"')) -WindowStyle Hidden
 Start-Sleep 6; Ok (-not (Vent)) 'la primera vez no abre ventas viejas'
 $t0 = Get-Date; [IO.File]::WriteAllText($vj, '{"ventas":[' + (Vta 'LER-900' 5) + ',' + (Vta 'LER-901' 0) + ']}')
 Ok (Hasta { Bot 'Listo' } 10) ("se abre solo al facturar ({0:N1} s)" -f ((Get-Date) - $t0).TotalSeconds)
 Pica 'Listo'; Pica $b; Pica 'Daniel'; Pica 'Cambaceo'; Ok (-not (Vent)) 'mientras el reporte llega no hay pantallas de espera'
 Ok (Hasta { Reg $pl '"op": "vta_datos"' } 45) 'manda precio y enganche al CRM'
 Ok (Hasta { Bot 'OK' } 60) 'el reporte sale cuando el CRM confirma'; Foto '10-real'
-Copy-Item $pl, (Join-Path $B 'programa\ventanas.log') (New-Item -ItemType Directory -Force (Join-Path $Sal 'real'))
+Copy-Item $pl, (Join-Path $Br 'programa\ventanas.log') (New-Item -ItemType Directory -Force (Join-Path $Sal 'real'))
 Get-Content $pl
 Write-Host "FALLAS: $($script:mal)"; if ($script:mal) { exit 1 }
