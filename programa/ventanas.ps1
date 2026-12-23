@@ -10,7 +10,7 @@ $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Base = Split-Path -Parent $Aqui
 $DirV = Join-Path $Aqui 'ventas'
 $Utf8 = New-Object Text.UTF8Encoding $false
-$Mx = [Globalization.CultureInfo]::GetCultureInfo('es-MX')
+$CulMx = [Globalization.CultureInfo]::GetCultureInfo('es-MX')
 $Inv = [Globalization.CultureInfo]::InvariantCulture
 New-Item -ItemType Directory -Force -Path $DirV | Out-Null
 
@@ -30,7 +30,7 @@ function ListaDe($que) { if ($Datos -and $Datos.$que -and $Datos.$que.$Suc) { re
 
 # ---------- dinero ----------
 function Num($t) { $s = ([string]$t) -replace '[^\d.]', ''; $n = 0.0; if ($s -and [double]::TryParse($s, [Globalization.NumberStyles]::AllowDecimalPoint, $Inv, [ref]$n)) { return [math]::Round($n, 2) }; return 0.0 }
-function Pesos($n) { $n = [double]$n; if ($n -eq [math]::Floor($n)) { return '$' + $n.ToString('N0', $Mx) }; return '$' + $n.ToString('N2', $Mx) }
+function Pesos($n) { $n = [double]$n; if ($n -eq [math]::Floor($n)) { return '$' + $n.ToString('N0', $CulMx) }; return '$' + $n.ToString('N2', $CulMx) }
 
 # ---------- ventas: cada una se guarda en disco para seguir donde iba si se apaga la compu ----------
 $script:Ventas = New-Object Collections.ArrayList
@@ -192,7 +192,7 @@ function ReportePrueba($v) {
     'xl/styles.xml' = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4C2"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs></styleSheet>'
     'xl/worksheets/sheet1.xml' = $x
   }
-  $f = LibreEn (Descargas) ('REPVENTAS PRUEBA ' + (Get-Date).ToString('dd MMM yyyy', $Mx).Replace('.', '').ToUpper() + '.xlsx')
+  $f = LibreEn (Descargas) ('REPVENTAS PRUEBA ' + (Get-Date).ToString('dd MMM yyyy', $CulMx).Replace('.', '').ToUpper() + '.xlsx')
   $fs = [IO.File]::Open($f, [IO.FileMode]::Create)
   try {
     $z = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
@@ -253,7 +253,7 @@ $Marco = @"
   <Border.Effect><DropShadowEffect BlurRadius="38" ShadowDepth="10" Direction="270" Opacity="0.35" Color="#0F1C26"/></Border.Effect>
   <StackPanel Margin="24,14,24,24">
    <Grid x:Name="Cabeza" Background="Transparent" Height="34" Margin="0,0,0,8" Cursor="SizeAll">
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="Atras" Style="{StaticResource Atras}" Margin="-10,0,2,0"/><Border Width="20" Height="20" CornerRadius="5"><Border.Background><ImageBrush x:Name="Icono"/></Border.Background></Border><TextBlock x:Name="Marca" Text="Novamotos" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold" Foreground="#65737E" VerticalAlignment="Center"/></StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="Atras" AutomationProperties.Name="Regresar" Style="{StaticResource Atras}" Margin="-10,0,2,0"/><Border Width="20" Height="20" CornerRadius="5"><Border.Background><ImageBrush x:Name="Icono"/></Border.Background></Border><TextBlock x:Name="Marca" Text="Novamotos" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold" Foreground="#65737E" VerticalAlignment="Center"/></StackPanel>
    </Grid>
    <ContentControl x:Name="Cuerpo" Focusable="False"/>
   </StackPanel>

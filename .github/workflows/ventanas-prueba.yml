@@ -14,9 +14,15 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\prueba.ps1
           exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v4
+      - name: Fotos
         if: always()
-        with: { name: salida, path: salida, retention-days: 1 }
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem salida -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "FOTO|$($_.BaseName)|" + [Convert]::ToBase64String($m.ToArray()) }
+          Get-ChildItem salida -Recurse -Filter *.xlsx | ForEach-Object { "XLSX|$($_.BaseName)|" + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }
       - name: Registros
         if: always()
         shell: powershell
