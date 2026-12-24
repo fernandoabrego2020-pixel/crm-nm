@@ -80,7 +80,18 @@ function Junta($doc, $tipo, $conValor) {   # todos los textos o campos de una ve
   return , $r
 }
 function Texto($doc) { $sb = New-Object Text.StringBuilder; foreach ($e in (Junta $doc $CT::Text $false)) { $n = $e.Cached.Name; if ($n) { [void]$sb.AppendLine($n.Trim()) }; if ($sb.Length -gt 120000) { break } }; return $sb.ToString() }
-function Campos($doc) { $o = @(); foreach ($tp in $CT::Edit, $CT::ComboBox) { foreach ($e in (Junta $doc $tp $true)) { if ($e.Cached.IsPassword) { continue }; $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; if ($v) { $o += @{ n = $e.Cached.Name; v = $v } } } }; return , $o }
+$MixTx = New-Object Windows.Automation.OrCondition ([Windows.Automation.Condition[]]@((Con $CT::Text), (Con $CT::Edit), (Con $CT::ComboBox)))
+function Campos($doc) {   # si el cuadro no trae nombre se usa el id de la pagina o el letrero de arriba
+  $cr = New-Object Windows.Automation.CacheRequest; foreach ($k in $AE::NameProperty, $AE::HelpTextProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::IsPasswordProperty, $VP::ValueProperty) { $cr.Add($k) }
+  $a = $cr.Activate(); try { $r = $doc.FindAll([Windows.Automation.TreeScope]::Descendants, $MixTx) } finally { $a.Dispose() }; $o = @(); $ult = ''
+  foreach ($e in $r) {
+    $n = ([string]$e.Cached.Name).Trim(); if ($e.Cached.ControlType -eq $CT::Text) { if ($n.Length -gt 2 -and $n -match '[A-Za-z]{2}') { $ult = $n }; continue }
+    $l = $ult; $ult = ''; if ($e.Cached.IsPassword) { continue }; $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; if (-not $v) { continue }
+    $id = [string]$e.Cached.AutomationId; if ($id -match 'Alterno') { continue }; if ($id -eq 'formularioSolicitudTelefonoCelular') { $n = 'Celular' } elseif (-not $n) { $n = ([string]$e.Cached.HelpText).Trim(); if (-not $n -and $l.Length -lt 60) { $n = $l } }
+    if ($n) { $o += @{ n = $n; v = $v } }
+  }
+  return , $o
+}
 function UneRenglones($t) {   # «Cliente:» y el nombre llegan como dos textos: se vuelven a juntar
   $o = New-Object Collections.Generic.List[string]
   foreach ($l in ($t -split "\r?\n")) { $l = $l.Trim(); if (-not $l) { continue }; if ($o.Count -and $o[$o.Count - 1] -match ':\s*$' -and $l -notmatch "^(?:$ETQ)\s*:") { $o[$o.Count - 1] += ' ' + $l } else { $o.Add($l) } }

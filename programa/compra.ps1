@@ -9,11 +9,18 @@ $Utf8 = New-Object Text.UTF8Encoding $false
 function Log($t) { try { $f = Join-Path $Aqui 'compra.log'; if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }; [IO.File]::AppendAllText($f, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t + "`r`n", $Utf8) } catch {} }
 $Cfg = New-Object psobject; $fc = Join-Path $Base 'cfg.json'; if (Test-Path $fc) { try { $Cfg = [IO.File]::ReadAllText($fc, $Utf8) | ConvertFrom-Json } catch {} }
 $Proc = 'claude'; if ($Cfg.claude_proc) { $Proc = [string]$Cfg.claude_proc }
-$Pedido = Join-Path $Aqui 'compra-pedida.json'; $Est = Join-Path $Aqui 'compra-estado.json'; $Avisos = Join-Path $Aqui 'avisos'
+$Pedido = Join-Path $Aqui 'compra-pedida.json'; $Est = Join-Path $Aqui 'compra-estado.json'; $PedF = Join-Path $Aqui 'factura-pedida.json'; $EstF = Join-Path $Aqui 'factura-estado.json'; $Avisos = Join-Path $Aqui 'avisos'
 
+function ElChrome {   # como sabe Claude cual de los Chrome conectados es el de esta compu (ver compu.ps1)
+  $j = $null; try { $j = [IO.File]::ReadAllText((Join-Path $Base 'compu-id.json'), $Utf8) | ConvertFrom-Json } catch {}; if ([string]$j.cod -notmatch '^[A-Z0-9]{6}$') { return '' }
+  $u = "http://127.0.0.1:$([int]$j.puerto)/"
+  $x = $(if ([string]$j.chrome -match '^[0-9a-f\-]{36}$') { "El Chrome de esta compu es el deviceId $($j.chrome): elígelo con select_browser y compruébalo abriendo $u, que debe decir CODIGO $($j.cod). Si no lo dice o no está conectado, búscalo así: " } else { 'Para usar el Chrome de ESTA compu (hay varios conectados): ' })
+  return "`n`nCUÁL CHROME. ${x}list_connected_browsers y, uno por uno, select_browser y abre $u; el que muestre CODIGO $($j.cod) es el de aquí (en los demás no carga o sale otro código). Guárdalo abriendo ahí ${u}soy/$($j.cod)/<su deviceId>. Si ninguno lo muestra, pide que abran Chrome con Claude in Chrome en esta compu."
+}
 function Texto($q) {
+  if ($q.tipo -eq 'fac') { return "FACTURA F$($q.fid) | JOB=$($q.job)`n`nEl robot de facturas del CRM no pudo con este ticket y te lo pasa a ti, que estás en la compu de $($q.suc) con gente cerca. Hazlo con «instrucciones ayuda facturas v1.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para los tickets que manda este programa." + (ElChrome) }
   if ($q.prueba) { return "PRUEBA $($q.id): Fer está probando que el programa de la compu abre Claude y le escribe. Contesta solo «Listo, sí llegué» y no hagas nada más." }
-  return "COMPRA $($q.id) | ultimos 4 digitos: $($q.digitos)`n`nFer picó «Comprar» en el CRM. Haz esta compra con «instrucciones tramitar compra v5.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para las compras de ese botón. Dos cambios: el pedido te llega aquí directo, no por el Buzón, y esta compu es la de $($q.suc). Fer lee el chat de Tramitar compra del CRM: avísale por ahí." + $(if ($q.primera) { "`n`nEs la primera compra de esta agencia, así que revísala con una persona: cuando ya esté todo capturado y ANTES de guardar en SICAR, detente y manda por el chat del CRM un solo mensaje corto con estado 'confirma' (motos, serie, costo y total). Lee torre/tcomp|Fer cada 20 s. Si contestan «Sí», guarda y sigue. Si contestan «No, porque…», corrige eso y vuelve a preguntar igual. Al seguir, regresa el estado a 'trabajando'." })
+  return "COMPRA $($q.id) | ultimos 4 digitos: $($q.digitos)`n`nFer picó «Comprar» en el CRM. Haz esta compra con «instrucciones tramitar compra v5.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para las compras de ese botón. Dos cambios: el pedido te llega aquí directo, no por el Buzón, y esta compu es la de $($q.suc). Fer lee el chat de Tramitar compra del CRM: avísale por ahí." + (ElChrome) + $(if ($q.primera) { "`n`nEs la primera compra de esta agencia, así que revísala con una persona: cuando ya esté todo capturado y ANTES de guardar en SICAR, detente y manda por el chat del CRM un solo mensaje corto con estado 'confirma' (motos, serie, costo y total). Lee torre/tcomp|Fer cada 20 s. Si contestan «Sí», guarda y sigue. Si contestan «No, porque…», corrige eso y vuelve a preguntar igual. Al seguir, regresa el estado a 'trabajando'." })
 }
 function Enlace($q) { return 'claude://claude.ai/new?q=' + [Uri]::EscapeDataString((Texto $q)) }
 
@@ -67,7 +74,7 @@ function Voy($x) { $f = Join-Path $Avisos 'voy.json'; if (Test-Path $f) { return
 $Url = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'; if ($Cfg.url) { $Url = [string]$Cfg.url }
 function Dile($q, $st, $por, $x) {   # al CRM, para que Fer lo vea en su celular
   if ($q.prueba -or $Cfg.prueba -or -not $Cfg.tok) { return $null }
-  $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = @{ op = 'vta_compra'; impr = [string]$Cfg.tok; id = $q.id; st = $st; por = $por; x = $x } } | ConvertTo-Json -Compress -Depth 5))
+  $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = @{ op = $(if ($q.tipo -eq 'fac') { 'vta_fac' } else { 'vta_compra' }); impr = [string]$Cfg.tok; id = $(if ($q.tipo -eq 'fac') { $q.fid } else { $q.id }); st = $st; por = $por; x = $x } } | ConvertTo-Json -Compress -Depth 5))
   for ($i = 0; $i -lt $(if ($st -eq 'vigila') { 1 } else { 5 }); $i++) {
     try {
       $w = [Net.WebRequest]::Create($Url); $w.Method = 'POST'; $w.ContentType = 'text/plain;charset=utf-8'; $w.AllowAutoRedirect = $false; $w.Timeout = 60000; $w.ContentLength = $b.Length
@@ -78,7 +85,7 @@ function Dile($q, $st, $por, $x) {   # al CRM, para que Fer lo vea en su celular
   }
   return $null
 }
-function Pon($q, $st) { $q.st = $st; $q.t = (Get-Date).ToString('s'); [IO.File]::WriteAllText($Est, ($q | ConvertTo-Json -Compress), $Utf8) }
+function Pon($q, $st) { $q.st = $st; $q.t = (Get-Date).ToString('s'); [IO.File]::WriteAllText($(if ($q.tipo -eq 'fac') { $EstF } else { $Est }), ($q | ConvertTo-Json -Compress), $Utf8) }
 
 # ---------- abrir y mandar ----------
 function HayClaude { return (Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') -or [bool](Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue) }
@@ -91,7 +98,7 @@ function Abre($q) {
     Start-Process (Enlace $q); $des = Get-Date
     $c = Hasta { $x = Caja $q.id; if ($x) { $x } elseif (-not $ses -and ((Get-Date) - $des).TotalSeconds -gt 12 -and (HayBoton $ENTRAR)) { 'entrar' } } $(if ($n -eq 1 -and -not $estaba) { 60 } else { 25 }); if ($c -eq 'entrar') { $c = $null }; if ($c) { break }
     $u = @(Ventanas | ForEach-Object { Direccion $_ }) -join ' '; Log "intento ${n}: el pedido todavia no aparece ($(($u -replace '\?.*', '') -replace '[0-9a-f\-]{20,}', '(chat)'))"
-    if ($u -match '/login' -or (HayBoton $ENTRAR)) { if (-not $ses) { $ses = $true; Log 'Claude pide iniciar sesion'; Aviso 'sesion' 'Inicia sesión en Claude' 'La compra empieza sola cuando entres'; [void](Dile $q 'sesion') } }
+    if ($u -match '/login' -or (HayBoton $ENTRAR)) { if (-not $ses) { $ses = $true; Log 'Claude pide iniciar sesion'; Aviso 'sesion' 'Inicia sesión en Claude' $(if ($q.tipo -eq 'fac') { 'La factura empieza sola cuando entres' } else { 'La compra empieza sola cuando entres' }); [void](Dile $q 'sesion') } }
     elseif ($n -ge 3) { break }
   }
   if (-not $c) { if ($ses) { return 'sesion' }; return 'no-abre' }
@@ -108,7 +115,7 @@ function Abre($q) {
   }
   if (-not $k -and @(Ventanas).Count) { Log 'el pedido salio del cuadro pero no se ve la conversacion: lo doy por mandado'; return 'enviado' }   # mejor revisarlo que comprar dos veces
   if (-not $k) { return 'no-envia' }   # cerraron Claude antes de mandarlo
-  Log 'no se mando solo: lo pide a quien este en la compu'; Aviso 'enviar' 'Pícale a enviar en Claude' 'El pedido de la compra ya está escrito'
+  Log 'no se mando solo: lo pide a quien este en la compu'; Aviso 'enviar' 'Pícale a enviar en Claude' 'El pedido ya está escrito'
   if (Hasta { Mandado $q.id } 180) { return 'enviado' }
   return 'no-envia'
 }
@@ -125,6 +132,7 @@ function Haz($q) {
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   if ($r -eq 'enviado') { Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
 }
+function FinF($q, $x) { Log "factura $($q.fid): $x"; Pon $q 'fin'; Remove-Item (Join-Path $Avisos 'factura.json') -Force -ErrorAction SilentlyContinue }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Compra-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   Log 'arranca'; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}; $q = $null; $pideAt = [datetime]::MinValue; $script:PerHay = $false; $err = ''
@@ -134,6 +142,8 @@ if (-not $SoloFunciones) {
     if ($q -and ((Get-Date) - [datetime]$q.t).TotalMinutes -gt 90) { $q = $null }
     if ($q -and $q.st -eq 'abriendo') { try { Haz $q } catch { Log "ERROR: $($_.Exception.Message)" } } elseif ($q -and $q.st -eq 'mandando') { Pon $q 'enviado'; [void](Dile $q 'enviado') }
   }
+  $qf = $null; $pideF = [datetime]::MinValue; $pidio = ''
+  if (Test-Path $EstF) { try { $qf = [IO.File]::ReadAllText($EstF, $Utf8) | ConvertFrom-Json } catch {}; if ($qf -and @('abriendo', 'mandando') -contains $qf.st) { [void](Dile $qf 'fallo' 'apagada'); Pon $qf 'fallo' } }
   while ($true) {
     try {
       $pr = Join-Path $Aqui 'probar-compra.txt'
@@ -143,6 +153,19 @@ if (-not $SoloFunciones) {
       if (Test-Path $Pedido) {
         $j = $null; try { $j = [IO.File]::ReadAllText($Pedido, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $Pedido -Force
         if ($j -and [string]$j.id -match '^C\d{8,16}$' -and [string]$j.digitos -match '^\d{4}(, \d{4}){0,19}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $q = [pscustomobject]@{ id = [string]$j.id; digitos = [string]$j.digitos; suc = [string]$j.suc; prueba = $false; primera = [bool]$j.primera; st = ''; t = '' }; Haz $q } else { Log 'pedido raro: no se usa' }
+      }
+      if ((Test-Path $PedF) -and -not ($q -and $q.st -eq 'enviado')) {   # un ticket que el robot no pudo facturar; una compra siempre va primero
+        $j = $null; try { $j = [IO.File]::ReadAllText($PedF, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $PedF -Force
+        if ($j -and [string]$j.id -match '^[0-9a-f]{8}$' -and [string]$j.job -match '^[0-9a-f\-]{30,60}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $qf = [pscustomobject]@{ tipo = 'fac'; id = 'F' + [string]$j.id; fid = [string]$j.id; job = [string]$j.job; suc = [string]$j.suc; prueba = $false; primera = $false; st = ''; t = '' }; Log "factura $($qf.fid)"; Haz $qf; $pideF = [datetime]::MinValue } else { Log 'factura rara: no se usa' }
+      }
+      if ($qf -and $qf.st -eq 'enviado') {
+        if (((Get-Date) - [datetime]$qf.t).TotalMinutes -gt 60) { [void](Dile $qf 'tiempo'); FinF $qf 'se acabo el tiempo' }
+        else {
+          Permisos $qf
+          if ((Get-Date) -ge $pideF) { $pideF = (Get-Date).AddSeconds(30); $r = Dile $qf 'vigila'; $fa = Join-Path $Avisos 'factura.json'
+            if ($r.fin) { FinF $qf 'terminada' } elseif ($r.pide -and $r.pide -ne $pidio) { $pidio = [string]$r.pide; Aviso 'factura' 'Una factura necesita tu ayuda' $pidio; Log 'pide ayuda a quien esta en la compu' } elseif ($r -and -not $r.pide) { $pidio = ''; Remove-Item $fa -Force -ErrorAction SilentlyContinue } }
+        }
+        if (-not ($q -and $q.st -eq 'enviado')) { Start-Sleep -Seconds 4 }
       }
       if ($q -and $q.st -eq 'enviado') {
         if (((Get-Date) - [datetime]$q.t).TotalMinutes -gt $(if ($q.prueba) { 5 } else { 90 })) { Pon $q 'fin' }

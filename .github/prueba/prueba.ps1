@@ -124,7 +124,7 @@ Ok (Hasta { Reg (Join-Path $Br 'programa\ventanas.log') 'reporte en pantalla com
 Copy-Item $pl, (Join-Path $Br 'programa\ventanas.log') (New-Item -ItemType Directory -Force (Join-Path $Sal 'real'))
 Get-Content $pl
 }
-tzutil /s 'Central Standard Time (Mexico)'; [TimeZoneInfo]::ClearCachedData()
+$uh = (Get-Date).ToUniversalTime().Hour; $z = @([TimeZoneInfo]::GetSystemTimeZones() | Where-Object { $x = ($uh + $_.GetUtcOffset((Get-Date)).TotalHours + 24) % 24; $x -ge 12 -and $x -lt 15 })[0].Id; Write-Host "  zona de prueba: $z"; tzutil /s $z; [TimeZoneInfo]::ClearCachedData()
 Write-Host '== 10 se instala solo en una agencia que ya tenia el programa de antes'
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '\\real\\programa' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 if (-not (Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match 'mock' })) { $pl = Join-Path $env:RUNNER_TEMP 'pedidos.txt'; Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\mock.py'), $pl) -WindowStyle Hidden; Start-Sleep 2 }

@@ -147,6 +147,7 @@ function CambiaAgente {   # el agente tambien se actualiza; si el nuevo no da se
 }
 
 Log "arranca (programa $($script:V.version)$(if ($cfg.prueba) { ', prueba' }))"
+function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.json', 'factura-pedida.json') { $x = Join-Path $Prog $f; if (-not (Test-Path $x)) { continue }; if ($f -eq 'factura-pedida.json') { return $true }; try { $j = [IO.File]::ReadAllText($x) | ConvertFrom-Json; if (@('abriendo', 'mandando', 'enviado') -contains $j.st -and ((Get-Date) - [datetime]$j.t).TotalMinutes -lt 95) { return $true } } catch {} }; return $false }   # un Claude a la vez usando esta compu
 $colaUlt = [datetime]::MinValue; $espera = 10; $YaH = Join-Path $Prog 'hojas-ya.txt'
 while ($true) {
   [IO.File]::WriteAllText((Join-Path $D 'vivo.txt'), "$($script:V.version)|" + (Get-Date).ToString('s'))
@@ -162,9 +163,10 @@ while ($true) {
       if (Test-Path $YaH) { Remove-Item $YaH -Force -ErrorAction SilentlyContinue }   # acaban de confirmar una venta: las hojas ya estan listas en el CRM
       $colaUlt = Get-Date; $espera = 10
       try {
-        $pc = @{ op = 'imp_cola' }; if ($script:Mods['compra'] -and $script:Mods['compra'].p -and -not $script:Mods['compra'].p.HasExited) { $pc.cmp = 1 }   # este programa ya sabe abrir Claude para las compras
+        $pc = @{ op = 'imp_cola' }; if ($script:Mods['compra'] -and $script:Mods['compra'].p -and -not $script:Mods['compra'].p.HasExited) { $pc.cmp = 1; if (-not (CompraOcupada)) { $pc.fac = 1 } }   # este programa ya sabe abrir Claude para las compras
         $r = Api $pc
         if ($r.cmp) { Log "compra $($r.cmp.id): pedida desde el CRM"; [IO.File]::WriteAllText((Join-Path $Prog 'compra-pedida.json'), ($r.cmp | ConvertTo-Json -Compress)) }
+        if ($r.fac) { Log "factura $($r.fac.id): el robot no pudo, la ve Claude aqui"; [IO.File]::WriteAllText((Join-Path $Prog 'factura-pedida.json'), ($r.fac | ConvertTo-Json -Compress)) }
         if ($r.sic -and ($r.corte -or ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45)) { Log 'sicar: pedido desde el CRM'; if ($r.corte) { SicCorre -Corte } else { SicCorre } }
         if ($r.err -eq 'auth') { Log 'la llave ya no sirve: vuelve a correr el instalador'; $espera = 600 }
         if ($r.j) {

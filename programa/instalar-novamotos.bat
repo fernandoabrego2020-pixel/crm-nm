@@ -16,7 +16,7 @@ $Utf8 = New-Object Text.UTF8Encoding $false
 $Escritorio = [Environment]::GetFolderPath('Desktop'); $Arr = [Environment]::GetFolderPath('Startup')
 function Paso($t) { Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
 function Apaga($dir) {
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ([regex]::Escape($dir) + '\\.*(agente|ventanas|financieras|compra|asistente)\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ([regex]::Escape($dir) + '\\.*(agente|ventanas|financieras|compra|asistente|compu)\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 1
 }
 function Api($o) {
