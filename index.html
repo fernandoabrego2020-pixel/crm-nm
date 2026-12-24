@@ -3190,11 +3190,14 @@ function imprView(){
   imprLoad();
 }
 async function imprLoad(){
-  let r=null;try{r=await api('imp_lista')}catch(e){}
+  let r=null,nv='';try{[r,nv]=await Promise.all([api('imp_lista'),fetch('programa/version.json?t='+Date.now()).then(x=>x.json()).then(x=>String(x.version||'')).catch(()=>'')])}catch(e){}
   const w=document.getElementById('impw');if(!w)return;if(!r||!r.ok){w.innerHTML='<p class="note" style="text-align:center">Sin conexión</p>';return}
   const hace=t=>{if(!t)return '';const mi=Math.round((Date.now()-t)/6e4);return mi<11?'conectada':mi<90?'hace '+mi+' min':'hace '+Math.round(mi/60)+' h'};
+  /* v498 (Fer 24-dic): palomita o tache por paquete; cada compu confirma su versión del Programa Novamotos */
+  const pcs=(k,x)=>{if(!r.pcs)return '';const L=r.pcs[k]||[],ln=(q,p)=>{const ok=p&&p.v&&(!nv||p.v===nv);return '<br><small>'+(ok?'✅':p&&!p.v?'⏳':p?'🔄':'❌')+' '+q+(p?(p.r==='v'?' · '+esc(p.pc):'')+' <span style="color:var(--mu)">'+(p.v?esc(p.v)+(ok?'':' → '+esc(nv)):'sin confirmar')+'</span>':'')+'</small>'},
+    g=L.filter(p=>p.r==='g').sort((a,b)=>b.t-a.t),v=L.filter(p=>p.r!=='g');return ln('Gerente',g[0])+(v.length?v.map(p=>ln('Vendedores',p)).join(''):ln('Vendedores'))};
   w.innerHTML=IMPS.map(([k,n])=>{const x=r.sucs[k]||{},on=x.visto&&Date.now()-x.visto<11*6e4;
-    return '<div class="sgc" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px"><span style="width:9px;height:9px;border-radius:50%;background:'+(on?'var(--g8)':x.tiene?'#e0a030':'var(--ln)')+'"></span><span style="flex:1"><b>'+n+'</b><br><small style="color:var(--mu)">'+(x.pide?'Pide conectar: '+esc(x.pide):x.tiene?esc(hace(x.visto)||'sin conectar')+(x.imp?' · '+esc(x.imp):''):'Sin instalar')+'</small></span>'+(x.pide?'<button type="button" class="sgmini" data-ia="'+k+'" style="background:var(--g8);color:#fff;border-color:transparent">Aprobar</button>':'')+'</div>'}).join('');
+    return '<div class="sgc" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px"><span style="width:9px;height:9px;border-radius:50%;background:'+(on?'var(--g8)':x.tiene?'#e0a030':'var(--ln)')+'"></span><span style="flex:1"><b>'+n+'</b><br><small style="color:var(--mu)">'+(x.pide?'Pide conectar: '+esc(x.pide):x.tiene?esc(hace(x.visto)||'sin conectar')+(x.imp?' · '+esc(x.imp):''):'Sin instalar')+'</small>'+pcs(k,x)+'</span>'+(x.pide?'<button type="button" class="sgmini" data-ia="'+k+'" style="background:var(--g8);color:#fff;border-color:transparent">Aprobar</button>':'')+'</div>'}).join('');
   clearTimeout(window.IMPT);window.IMPT=setTimeout(()=>{if(document.getElementById('impw'))imprLoad()},15000);
   w.onclick=async e=>{const b=e.target.closest&&e.target.closest('[data-ia]');if(!b)return;b.disabled=true;b.textContent='Aprobando…';let c=null;try{c=await api('imp_aprobar',{suc:b.dataset.ia})}catch(x){}
     if(c&&c.ok){toast('Aprobada ✓ en un momento queda conectada',1);imprLoad()}else{b.disabled=false;b.textContent='Aprobar';toast((c&&c.err)||'No se pudo',1)}};

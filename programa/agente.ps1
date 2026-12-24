@@ -36,7 +36,7 @@ function ImpHojas {
   return [string]$x
 }
 function Api($o) {
-  $o.impr = $cfg.tok; $o.impresora = ImpHojas; $o.prog = [string]$script:V.version
+  if (-not $o.impr) { $o.impr = $cfg.tok }; if (-not $Vend) { $o.impresora = ImpHojas }; $o.prog = [string]$script:V.version
   $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $o } | ConvertTo-Json -Compress -Depth 5))
   $q = [Net.WebRequest]::Create($U); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $b.Length
   $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close()
@@ -156,6 +156,15 @@ function Accesos {   # los iconos de la barra tambien se corrigen a distancia (u
   if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos\Atrato.lnk')) -or -not (Test-Path (Join-Path $Prog 'equipo.ps1'))) { return }
   Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Prog 'equipo.ps1') + '"'), '-Accesos') -WindowStyle Hidden; [IO.File]::WriteAllText($y, $n)
 }
+# (Fer 24-dic) cada compu, tambien las de vendedores, le confirma al CRM que version trae: cada vez que se actualiza; el dia de la instalacion, cada 5 min
+$script:AqAt = [datetime]::MinValue; $AqF = Join-Path $D 'version-avisada.txt'
+function Aviso {
+  $n = [string]$script:V.version; $tk = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); if ($cfg.prueba -or -not $n -or -not $tk -or (Get-Date) -lt $script:AqAt) { return }
+  $hoy = (Get-Date).ToString('yyyy-MM-dd') -eq '2026-12-24'; $ya = ''; if (Test-Path $AqF) { $ya = ([IO.File]::ReadAllText($AqF)).Trim() }
+  if ($ya -eq $n -and -not $hoy) { $script:AqAt = (Get-Date).AddMinutes(5); return }
+  $script:AqAt = (Get-Date).AddMinutes(5)   # si no lo recibio el CRM, se intenta otra vez
+  try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
+}
 function Revierte($por) {
   if (-not (Test-Path (Join-Path $Ant 'version.json'))) { return $false }
   $mala = [string]$script:V.version; [IO.File]::WriteAllText($MalaF, $mala); ParaModulos; Pon $Ant $Prog; Remove-Item $Ant -Recurse -Force; $script:V = Ver
@@ -238,6 +247,7 @@ while ($true) {
   Aplica
   Accesos
   Modulos
+  Aviso
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
   if (-not $cfg.prueba -and $cfg.tok -and -not $Vend) {

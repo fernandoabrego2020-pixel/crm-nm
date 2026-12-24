@@ -1,5 +1,5 @@
 {
- "version": "1.6.2",
+ "version": "1.6.3",
  "modulos": [
   {
    "id": "ventanas",
@@ -45,7 +45,7 @@
   }
  ],
  "archivos": {
-  "agente.ps1": "b6fdbfe2358804ddc6ef83f757c67f1463b838ffa78663f2404020b43c961228",
+  "agente.ps1": "13d6fcda4ebcba1c215e9ebea86253f357506ef2346b3cce518d67c9010d4c6d",
   "asistente.ps1": "8aeca457c52a1890cb836223495cd3e1ef789a599ab1f7ba0cf5ae3717ea1867",
   "compra.ps1": "8701ee6c0301ea5d3764df882119d2575ed6ff1bdd0833414c14e31c8ff9cd8d",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
