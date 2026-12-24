@@ -871,7 +871,7 @@ button.p8h:hover { color: #0E7490; }
   function pfPhoto(m) { var U = String(m.i || '').split(/[\s,;]+/).filter(function (u) { return /^https?:/i.test(u); }); return U[0] || ''; }
   function pfCell(m, I, tag, falta) { var k = pfSlug(m.n), L = pfLab(m), src = I[k] ? '<img src="' + I[k] + '" alt="">' : (pfPhoto(m) ? '<img class="pfp" src="' + esc(pfPhoto(m)) + '" alt="" referrerpolicy="no-referrer">' : '<span class="pfh"></span>');
     return '<div class="pfm' + (falta ? ' pfx' : '') + '"><span class="pfi">' + src + '</span><b>' + esc(L[0]) + '</b>' + (L[1] ? '<small>' + esc(L[1]) + '</small>' : '') + (tag ? '<i class="pfq">' + esc(tag) + '</i>' : '') + '</div>'; }
-  function invMatch(desc) { var C = V.cat || []; var t0 = invTk(String(desc || '').replace(/\bSERIE\b.*$/i, '')).map(function (w) { return w === 'CATT' ? 'CAT' : w; });
+  function invMatch(desc) { var C = V.cat || []; var t0 = invTk(String(desc || '').replace(/\bBICIMOTO\b/gi, ' ').replace(/\bAT10W\b/gi, 'AT1000 W').replace(/^\s*ATV\s*50\b/i, 'SCALA 50').replace(/\bSERIE\b.*$/i, '')).map(function (w) { return w === 'CATT' ? 'CAT' : w; });
     var ic = t0.findIndex(function (w, i) { return i > 0 && INVCOL.has(w); }); if (ic > 0) t0 = t0.slice(0, ic);
     var d = t0.filter(function (w) { return !INVCOL.has(w) && !INVRUI.has(w) && !/^20[2-3]\d$/.test(w); }), al = d.filter(function (w) { return /[A-Z]/.test(w); }), nu = d.filter(function (w) { return !/[A-Z]/.test(w); }); if (!al.length || !C.length) return null; var c = [];
     C.forEach(function (m) { var n = invTk(m.n).filter(function (w) { return w !== 'CC'; }), nn = n.filter(function (w) { return !/[A-Z]/.test(w); }), na = n.filter(function (w) { return /[A-Z]/.test(w); }), pr = na.slice(1).map(function (w, i) { return na[i] + w; });
@@ -888,7 +888,7 @@ button.p8h:hover { color: #0E7490; }
   var PFJ = null;
   function pfFotos() {   // las mismas fotos de Info (pf1.js … pf7.js del CRM)
     if (PFJ) return PFJ;
-    PFJ = Promise.all(["pf1.js?v=3", "pf2.js?v=3", "pf3.js?v=1", "pf4.js?v=1", "pf5.js?v=2", "pf6.js?v=1", "pf7.js?v=7"].map(function (f) { return new Promise(function (r) { var e = document.createElement("script"); e.src = "../" + f; e.onload = e.onerror = function () { r(); }; document.head.appendChild(e); }); }))
+    PFJ = Promise.all(["pf1.js?v=3", "pf2.js?v=4", "pf3.js?v=2", "pf4.js?v=1", "pf5.js?v=3", "pf6.js?v=1", "pf7.js?v=7"].map(function (f) { return new Promise(function (r) { var e = document.createElement("script"); e.src = "../" + f; e.onload = e.onerror = function () { r(); }; document.head.appendChild(e); }); }))
       .then(function () { if (V.pfo) window.PFI = Object.assign(window.PFI || {}, V.pfo); var I = window.PFI; if (I) Object.keys(PFAL).forEach(function (a) { if (!I[a] && I[PFAL[a]]) I[a] = I[PFAL[a]]; }); });
     return PFJ;
   }
