@@ -17,3 +17,4 @@ $tt.add_Tick({ $tt.Stop()
   Write-Host "$Nombre pantalla $($b.Width)x$($b.Height) cuadro $($q.Width)x$($q.Height)"; [Environment]::Exit(0) })
 $tt.Start(); [void]$app.Run()
 # 2
+# 3

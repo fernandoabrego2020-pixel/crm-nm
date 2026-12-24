@@ -17,9 +17,8 @@ jobs:
             $t = [IO.File]::ReadAllText($f); if ($a) { $t = $t.Replace($a, $b) }; [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $true))
             powershell -NoProfile -Sta -ExecutionPolicy Bypass -File .github\prueba\comparar.ps1 $f $n $paso
           }
-          Una 'a-antes' 'origin/main' 'WorkArea.Height / 720' '1024 / 720' 'datos'
-          Una 'b-datos' '' 'WorkArea.Height / 720' '1024 / 720' 'datos'
-          Una 'c-verde' '' 'WorkArea.Height / 720' '1024 / 720' 'verde'
-          Una 'd-quien' '' 'WorkArea.Height / 720' '1024 / 720' 'quien'
-          Una 'e-donde' '' 'WorkArea.Height / 720' '1024 / 720' 'donde'
-          Una 'f-reporte' '' 'WorkArea.Height / 720' '1024 / 720' 'reporte'
+          Una 'b-datos' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'datos'
+          Una 'c-verde' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'verde'
+          Una 'd-quien' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'quien'
+          Una 'e-donde' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'donde'
+          Una 'f-reporte' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'reporte'
