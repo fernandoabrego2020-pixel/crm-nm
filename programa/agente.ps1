@@ -168,13 +168,26 @@ function UsoLee {   # lo que usaron en los ultimos 3 dias: «2026-12-24:fin=3@17
   return ($o -join ';')
 }
 $UsF = Join-Path $D 'uso-enviado.txt'
+# (Fer 24-dic) medir que programas se usan: se prende y se apaga desde su CRM (el servidor lo dice cada 15 min); aqui solo se mandan los totales del dia
+$script:AcAt = [datetime]::MinValue; $script:AmAt = (Get-Date).AddMinutes(4); $ActF = Join-Path $Prog 'actividad-on.txt'; $ActE = Join-Path $D 'act-enviado.txt'
+function ActSwitch($v) { if ($null -eq $v) { return }; if ([int]$v) { if (-not (Test-Path $ActF)) { [IO.File]::WriteAllText($ActF, (Get-Date).ToString('s')); Log 'actividad: a medir' } } elseif (Test-Path $ActF) { Remove-Item $ActF -Force; Log 'actividad: apagada' } }
+function ActManda {
+  $tk = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); if ($cfg.prueba -or -not $tk -or (Get-Date) -lt $script:AmAt) { return }; $script:AmAt = (Get-Date).AddMinutes(1)
+  $L = @(Get-ChildItem $Prog -Filter 'act-20*.json' -ErrorAction SilentlyContinue); if (-not $L.Count) { return }; $script:AmAt = (Get-Date).AddMinutes(20); $ya = @{}; if (Test-Path $ActE) { foreach ($x in [IO.File]::ReadAllLines($ActE)) { $q = $x -split '\|', 2; $ya[$q[0]] = $q[1] } }; $c = $false
+  foreach ($f in ($L | Sort-Object Name)) {
+    if ($f.LastWriteTime -lt (Get-Date).AddDays(-16)) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue; [void]$ya.Remove($f.Name); $c = $true; continue }; if ($f.LastWriteTime -lt (Get-Date).AddDays(-6)) { continue }
+    $t = [IO.File]::ReadAllText($f.FullName, $Utf8); $h = Sha ($Utf8.GetBytes($t)); if ($ya[$f.Name] -eq $h) { continue }
+    try { $r = Api @{ op = 'pnd_act'; impr = $tk; pc = $env:COMPUTERNAME; dia = $f.BaseName.Substring(4); j = $t }; if ($r.ok) { $ya[$f.Name] = $h; $c = $true } else { Log "actividad: $($r.err)" } } catch { Log "actividad: $($_.Exception.Message)"; break }
+  }
+  if ($c) { [IO.File]::WriteAllLines($ActE, [string[]]@($ya.Keys | Sort-Object | ForEach-Object { "$_|$($ya[$_])" })) }
+}
 function Aviso {
   $n = [string]$script:V.version; $tk = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); if ($cfg.prueba -or -not $n -or -not $tk -or (Get-Date) -lt $script:AqAt) { return }
   $hoy = (Get-Date).ToString('yyyy-MM-dd') -eq '2026-12-24'; $ya = ''; if (Test-Path $AqF) { $ya = ([IO.File]::ReadAllText($AqF)).Trim() }
   $apa = [int](Test-Path (Join-Path $Prog 'asistente-apagado.txt')); $us = ''; try { $us = UsoLee } catch { Log "uso: $($_.Exception.Message)" }; $sg = "$n|$apa|$us"; $sa = ''; if (Test-Path $UsF) { $sa = [IO.File]::ReadAllText($UsF) }
-  if ($ya -eq $n -and -not $hoy -and $sa -eq $sg) { $script:AqAt = (Get-Date).AddMinutes(5); return }
+  if ($ya -eq $n -and -not $hoy -and $sa -eq $sg -and (Get-Date) -lt $script:AcAt) { $script:AqAt = (Get-Date).AddMinutes(5); return }
   $script:AqAt = (Get-Date).AddMinutes(5)   # si no lo recibio el CRM, se intenta otra vez
-  try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; uso = $us; apa = $apa; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); [IO.File]::WriteAllText($UsF, $sg); if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
+  try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; uso = $us; apa = $apa; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); [IO.File]::WriteAllText($UsF, $sg); $script:AcAt = (Get-Date).AddMinutes(15); ActSwitch $r.act; if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
 }
 $script:ApAt = (Get-Date).AddMinutes(3)   # primero que terminen de prender los cuadros
 function AutoPrueba {   # revision silenciosa pedida a distancia (campo «autoprueba» de version.json): una vez por clave
@@ -266,6 +279,7 @@ while ($true) {
   Accesos
   Modulos
   Aviso
+  ActManda
   AutoPrueba
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
