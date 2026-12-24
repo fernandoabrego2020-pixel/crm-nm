@@ -1,5 +1,5 @@
 ﻿# ventanas.ps1 - Novamotos: cuadros de «Tramitar venta» en la compu de la agencia
-# Se factura -> hoja verde -> precio y enganche (30 s) -> de donde llego -> de quien es -> se abre el reporte de ventas.
+# Se factura -> hoja verde -> precio y enganche (30 s) -> de quien es -> de donde llego -> se abre el reporte de ventas.
 # Lo prende y lo cuida agente.ps1. Se actualiza solo desde la pagina del CRM (carpeta programa).
 # Una venta de prueba se abre dejando el archivo probar.txt en esta carpeta (acceso directo «Probar venta»).
 param([switch]$SoloFunciones)
@@ -137,7 +137,7 @@ function Trabaja($v) {
   # 2) el paquete sale hasta que se acaban los 30 segundos, aunque ya hayan picado «Si, datos correctos»
   if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) {
     $v.paquete = 'si'; $v._limite = $null
-    if ($v.paso -eq 'datos') { $v.paso = 'donde' }
+    if ($v.paso -eq 'datos') { $v.paso = 'quien' }
     Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)"
     if ($v.prueba) { [void](ImprimePrueba 'Paquete de venta' @("Precio de venta real: $(Pesos $v.precio)", "Enganche real: $(Pesos $v.enganche)")) }
     else { MandaDatos $v }
@@ -326,7 +326,7 @@ function Pinta {
   $x = Xaml $Vistas_[$nom]; $script:C = @{ raiz = $x }
   $script:W.FindName('Cuerpo').Content = $x
   # se puede regresar a corregir los datos solo mientras no se haya impreso
-  $ver = ($v.paso -eq 'quien') -or ($v.paso -eq 'donde' -and $v.paquete -eq 'no')
+  $ver = ($v.paso -eq 'donde') -or ($v.paso -eq 'quien' -and $v.paquete -eq 'no')
   $at = N 'Atras'; if ($at) { $at.Style = $script:W.FindResource('Atras'); $at.Visibility = $(if ($ver) { 'Visible' } else { 'Collapsed' }); $at.add_Click({ Regresa }) }
   $si = N 'Si'; if ($si) { $si.Style = $script:W.FindResource('Azul') }
   switch ($v.paso) {
@@ -342,7 +342,7 @@ function Pinta {
       if (-not $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) { $v._limite = (Get-Date).AddSeconds($Seg) }
       $si.add_Click({ $v = $script:Activa
           if ($v._edita) { $v._edita = $false; $v._limite = (Get-Date).AddSeconds($Seg) }   # acaban de corregir: los 30 s cuentan desde aqui
-          Pasa 'donde' })
+          Pasa 'quien' })
       Reloj
     }
     { $_ -eq 'quien' -or $_ -eq 'donde' } {
@@ -373,12 +373,12 @@ function Pasa($p) { $v = $script:Activa; $v.paso = $p; Guarda $v; Turno }
 function Elige($t) {
   if (-not $t) { return }
   $v = $script:Activa
-  if ($v.paso -eq 'donde') { $v.orig = $t; Pasa 'quien'; return }
-  $v.vend = $t; $v.quienAt = (Get-Date).ToString('s'); $v._sig = Get-Date; Log "venta $($v.fol): de $($v.vend), llego por $($v.orig)"
+  if ($v.paso -eq 'quien') { $v.vend = $t; Pasa 'donde'; return }
+  $v.orig = $t; $v.quienAt = (Get-Date).ToString('s'); $v._sig = Get-Date; Log "venta $($v.fol): de $($v.vend), llego por $($v.orig)"
   if (-not $v.prueba) { MandaQuien $v }
   Pasa 'espera'; Trabaja $v
 }
-function Regresa { $v = $script:Activa; if ($v.paso -eq 'quien') { Pasa 'donde' } elseif ($v.paso -eq 'donde' -and $v.paquete -eq 'no') { Pasa 'datos' } }
+function Regresa { $v = $script:Activa; if ($v.paso -eq 'donde') { Pasa 'quien' } elseif ($v.paso -eq 'quien' -and $v.paquete -eq 'no') { Pasa 'datos' } }
 # una venta a la vez: la mas vieja que tenga algo que preguntar
 function Turno {
   $a = $null; foreach ($v in $script:Ventas) { if (@('verde', 'datos', 'donde', 'quien') -contains $v.paso) { $a = $v; break } }

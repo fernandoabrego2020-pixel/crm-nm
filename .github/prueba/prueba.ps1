@@ -34,12 +34,12 @@ Ok (Hasta { Bot 'Listo' } 10) 'sale «Pon 1 hoja VERDE»'; Foto '1-verde'
 Pica 'Listo'; Foto '2-datos'
 $b = 'S' + [char]237 + ', datos correctos'; Ok ([bool](Bot $b)) 'pasa directo a los datos'
 $c = Cajas; $c[1].SetFocus(); Start-Sleep -Milliseconds 400; [Windows.Forms.SendKeys]::SendWait('4500'); Start-Sleep -Milliseconds 500; Foto '3-editando'
-$t0 = Get-Date; Pica $b; Ok ([bool](Bot 'Facebook')) 'primero pregunta de donde llego'; Foto '4-donde'
+$t0 = Get-Date; Pica $b; Ok ([bool](Bot 'Daniel')) 'primero pregunta de quien es'; Foto '4-quien'
 Ok (-not (Reg $LV 'datos confirmados')) 'al picar Si todavia NO imprime'
 Pica 'Regresar'; Ok ([bool](Bot $b)) 'se puede regresar a corregir'; Foto '5-regreso'; Pica $b
-Pica 'Facebook'; Ok ([bool](Bot 'Daniel')) 'luego de quien es la venta'; Foto '5b-quien'
 Pica 'Otro'; Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('Luis Prueba'); Foto '6-otro'; Pica 'Listo'
-Ok (-not (Vent)) 'al elegir de quien es ya no hay mas cuadros'
+Ok ([bool](Bot 'Facebook')) 'la ultima pregunta es de donde llego'; Foto '7-donde'; Pica 'Facebook'
+Ok (-not (Vent)) 'al elegir de donde llego ya no hay mas cuadros'
 Ok (Hasta { Reg $LV 'reporte en pantalla completa: si' } 20) 'el reporte se abre solo en pantalla completa'; Foto '8-abierto'
 Add-Type 'using System;using System.Runtime.InteropServices;public class Fr{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);}'
 $pf = [uint32]0; [void][Fr]::GetWindowThreadProcessId([Fr]::GetForegroundWindow(), [ref]$pf); Ok ((Get-Process -Id $pf).ProcessName -match 'notepad') "el reporte queda al frente ($((Get-Process -Id $pf).ProcessName))"
@@ -53,7 +53,7 @@ Write-Host '== 3 sin tocar nada'
 Ok (-not (Vent)) 'sin venta no hay ningun cuadro'
 Start-Process wscript.exe -ArgumentList ('"' + (Join-Path $P 'probar.vbs') + '"'); Pica 'Listo'; $t0 = Get-Date
 $q = [char]191 + 'De qui' + [char]233 + 'n es la venta?'
-Ok (Hasta { Bot 'Tienda' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
+Ok (Hasta { Bot 'Daniel' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
 $rg = Bot 'Regresar'; Ok (-not $rg -or $rg.Current.IsOffscreen) 'ya impreso, no se puede regresar a los datos'; Foto '3b-sin-regresar'
 
 Write-Host '== 4 no se actualiza a media venta; al terminar si'
@@ -65,17 +65,17 @@ function Publica($v, $arch, $txt) {
 }
 $dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.0.3b' 'datos.json' $dj
 Start-Sleep 12; Ok (-not (Reg $LA '-> 1.0.3b')) 'espera a que termine la venta'
-Pica 'Tienda'; Pica 'Daniel'
+Pica 'Daniel'; Pica 'Tienda'
 Ok (Hasta { Reg $LA '1.0.3 -> 1.0.3b' } 30) 'se actualiza solo'
-Start-Sleep 5; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; Pica $b; Pica 'Tienda'; Ok (Hasta { Bot 'Nuevo' } 5) 'el cambio a distancia ya se ve'; Foto '9-actualizado'
-Pica 'Nuevo'; Start-Sleep 32
+Start-Sleep 5; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; Pica $b; Ok (Hasta { Bot 'Nuevo' } 5) 'el cambio a distancia ya se ve'; Foto '9-actualizado'
+Pica 'Nuevo'; Pica 'Tienda'; Start-Sleep 32
 
 Write-Host '== 5 actualizacion descompuesta: regresa sola'
 $bueno = [IO.File]::ReadAllText((Join-Path $sitio 'programa\ventanas.ps1'))
 Publica '1.0.3c' 'ventanas.ps1' 'exit 3'
 Ok (Hasta { Reg $LA 'REGRESO a 1.0.3b' } 60) 'regresa a la anterior'
 Start-Sleep 6; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Ok (Hasta { Bot 'Listo' } 15) 'y sigue funcionando'
-Pica 'Listo'; Pica $b; Pica 'Tienda'; Pica 'Fer'; Start-Sleep 32
+Pica 'Listo'; Pica $b; Pica 'Fer'; Pica 'Tienda'; Start-Sleep 32
 Publica '1.0.3d' 'ventanas.ps1' ($bueno + "`r`nif (")
 Ok (Hasta { Reg $LA 'ventanas.ps1 tiene un error' } 20) 'un archivo con error no se instala'
 
@@ -112,7 +112,7 @@ Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPo
 Start-Sleep 6; Ok (-not (Vent)) 'la primera vez no abre ventas viejas'
 $t0 = Get-Date; [IO.File]::WriteAllText($vj, '{"ventas":[' + (Vta 'LER-900' 5) + ',' + (Vta 'LER-901' 0) + ']}')
 Ok (Hasta { Bot 'Listo' } 10) ("se abre solo al facturar ({0:N1} s)" -f ((Get-Date) - $t0).TotalSeconds)
-Pica 'Listo'; Pica $b; Pica 'Cambaceo'; Pica 'Daniel'; Ok (-not (Vent)) 'mientras el reporte llega no hay pantallas de espera'
+Pica 'Listo'; Pica $b; Pica 'Daniel'; Pica 'Cambaceo'; Ok (-not (Vent)) 'mientras el reporte llega no hay pantallas de espera'
 Ok (Hasta { Reg $pl '"op": "vta_datos"' } 45) 'manda precio y enganche al CRM'
 Ok (Hasta { Reg (Join-Path $Br 'programa\ventanas.log') 'reporte en pantalla completa: si' } 60) 'el reporte se abre cuando el CRM confirma'; Foto '10-real'
 Copy-Item $pl, (Join-Path $Br 'programa\ventanas.log') (New-Item -ItemType Directory -Force (Join-Path $Sal 'real'))
