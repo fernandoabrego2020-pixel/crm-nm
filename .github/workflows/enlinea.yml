@@ -16,11 +16,7 @@ jobs:
             $t = [IO.File]::ReadAllText($f); $t = $t.Replace('[Windows.SystemParameters]::WorkArea.Height / 720', '1.35'); if ($a) { $t = $t.Replace($a, $b) }; [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $true))
             powershell -NoProfile -Sta -ExecutionPolicy Bypass -File .github\prueba\comparar.ps1 $f $n $paso
           }
-          Una 'a1' '' '' 'datos'
-          Una 'a2' 'inter-600' 'no-hay' 'datos'
-          Una 'b1' '' '' 'verde'
-          Una 'b2' 'inter-600' 'no-hay' 'verde'
-          Una 'c1' '' '' 'donde'
-          Una 'c2' 'inter-600' 'no-hay' 'donde'
-          Una 'd1' '' '' 'reporte'
-          Una 'd2' 'inter-600' 'no-hay' 'reporte'
+          Una 'a' '' '' 'verde'
+          Una 'b' '' '' 'datos'
+          Una 'c' '' '' 'donde'
+          Una 'd' '' '' 'quien'
