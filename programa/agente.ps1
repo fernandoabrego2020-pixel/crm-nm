@@ -5,6 +5,7 @@
 param([switch]$Relevo)
 $ErrorActionPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Net.ServicePointManager]::DefaultConnectionLimit = 24   # una respuesta con error deja la conexion tomada un rato; con el limite normal (2) lo demas se quedaba esperando
 $D = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Prog = Join-Path $D 'programa'
 $Utf8 = New-Object Text.UTF8Encoding $false
@@ -20,6 +21,8 @@ $cfg = Get-Content (Join-Path $D 'cfg.json') -Raw | ConvertFrom-Json
 $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'
 $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
 if ($cfg.pagina) { $Pag = [string]$cfg.pagina }; if ($cfg.url) { $U = [string]$cfg.url }
+$Vend = ([string]$cfg.rol -eq 'vendedor')   # compu de vendedor: solo el CRM como app, Pendientes y financieras; sin SICAR, impresora ni compra
+function NoVa($n) { return ($Vend -and $n -match '^compra\.ps1$|^extension/') }
 function Ver { $f = Join-Path $Prog 'version.json'; if (Test-Path $f) { try { return ([IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json) } catch {} }; return $null }
 $script:V = Ver
 
@@ -80,6 +83,7 @@ function Modulos {
   foreach ($m in @($script:V.modulos)) {
     if (-not $m.id) { continue }
     $aqui = (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$cfg.suc) -or ($cfg.prueba -and @($m.sucs) -contains 'prueba')
+    if ($Vend -and @('ventanas', 'financieras', 'asistente') -notcontains $m.id) { continue }
     $e = $script:Mods[$m.id]; if (-not $e) { $e = @{ p = $null; ult = [datetime]::MinValue; caidas = @() }; $script:Mods[$m.id] = $e }
     if (-not $aqui) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; $e.p = $null }; continue }
     if ($m.tipo -eq 'pedido') {   # solo prende cuando se ocupa y se apaga solo: en compus de poca memoria no debe estar de mas
@@ -123,7 +127,7 @@ function Actualiza {
     if (Test-Path $Nue) { Remove-Item $Nue -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $Nue | Out-Null
     foreach ($a in $n.archivos.PSObject.Properties) {
-      if ($a.Name -match '\.\.|:|^[\\/]') { throw "nombre raro: $($a.Name)" }
+      if ($a.Name -match '\.\.|:|^[\\/]') { throw "nombre raro: $($a.Name)" }; if (NoVa $a.Name) { continue }
       $x = $wc.DownloadData($Pag + 'programa/' + $a.Name + '?v=' + $n.version + '&t=' + (Get-Date).Ticks)
       if ((Sha $x) -ne [string]$a.Value) { throw "$($a.Name) llego incompleto" }   # se intenta otra vez en 5 min
       $f = Join-Path $Nue ($a.Name -replace '/', '\'); New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllBytes($f, $x)
@@ -181,7 +185,7 @@ function Responde($linea, $host_) {   # da @( codigo http, titulo, texto )
   return @(404, 'No', 'No')
 }
 $script:Oye = $null; $script:Avisa = $false; $script:AvAt = [datetime]::MinValue
-try { $j = Placa; $script:Avisa = [bool]$j.chrome; $script:Oye = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $PUERTO; $script:Oye.Start() } catch { $script:Oye = $null; Log "placa: $($_.Exception.Message)" }
+if (-not $Vend) { try { $j = Placa; $script:Avisa = [bool]$j.chrome; $script:Oye = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $PUERTO; $script:Oye.Start() } catch { $script:Oye = $null; Log "placa: $($_.Exception.Message)" } }
 function Contesta {
   if (-not $script:Oye) { return }
   while ($script:Oye.Pending()) {
@@ -225,9 +229,9 @@ while ($true) {
   if ((Test-Path $ya) -or ((Get-Date) - $script:actUlt).TotalMinutes -ge 5) { if (Test-Path $ya) { Remove-Item $ya -Force }; $script:actUlt = Get-Date; Actualiza }
   Aplica
   Modulos
-  FacturasADescargas
+  if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
-  if (-not $cfg.prueba -and $cfg.tok) {
+  if (-not $cfg.prueba -and $cfg.tok -and -not $Vend) {
     if (((Get-Date) - $script:sicAct).TotalHours -ge 3) { $script:sicAct = Get-Date; SicActualiza }
     if ($h -ge 10 -and $h -lt 20 -and ((Get-Date) - $script:sicUlt).TotalMinutes -ge 5) { SicCorre }
     if ($h -ge 7 -and $h -lt 22 -and (((Get-Date) - $colaUlt).TotalSeconds -ge $espera -or (Test-Path $YaH))) {
