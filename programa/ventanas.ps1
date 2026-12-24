@@ -40,11 +40,12 @@ function Guarda($v) {
   [IO.File]::WriteAllText("$f.tmp", ($o | ConvertTo-Json -Depth 4), $Utf8)
   Move-Item "$f.tmp" $f -Force
 }
+function Limpia($v) { $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue; $v._rq = [datetime]::MinValue; $v._pide = $false; $v._parte = 0; $v._b64 = ''; $v._nom = ''; if (-not $v.Contains('quien')) { $v.quien = 'no' } }
 function NuevaVenta($d) {
   $v = [ordered]@{ fol = ''; serie = ''; articulo = ''; cliente = ''; ticket = 0; precio = 0.0; enganche = 0.0; prueba = $false; pdf = ''
-    paso = 'verde'; vend = ''; orig = ''; verde = 'no'; paquete = 'no'; reporte = 'no'; archivo = ''; creada = (Get-Date).ToString('s'); quienAt = '' }
+    paso = 'verde'; vend = ''; orig = ''; verde = 'no'; paquete = 'no'; reporte = 'no'; archivo = ''; creada = (Get-Date).ToString('s'); quienAt = ''; quien = 'no' }
   foreach ($k in $d.Keys) { $v[$k] = $d[$k] }
-  $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue
+  Limpia $v
   [void]$script:Ventas.Add($v); Guarda $v; Log ("venta $($v.fol): entra")
   return $v
 }
@@ -54,8 +55,9 @@ function Retoma {
     if (((Get-Date) - $f.LastWriteTime).TotalDays -gt 7) { Remove-Item $f.FullName -Force; continue }
     if (($j.paso -eq 'fin' -and $j.paquete -eq 'si' -and $j.verde -ne 'pedida') -or ((Get-Date) - $f.LastWriteTime).TotalHours -gt 12) { continue }
     $v = [ordered]@{}; foreach ($p in $j.PSObject.Properties) { $v[$p.Name] = $p.Value }
-    $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue
+    Limpia $v; if ($v.quien -eq 'mandando') { $v.quien = 'fallo' }
     if ($v.paquete -eq 'mandando') { $v.paquete = 'fallo' }
+    if ($v.paso -eq 'espera' -and $v.quien -eq 'no') { $v.quien = 'fallo' }
     if ($v.paso -eq 'reporte') { $v.paso = 'fin' }   # cuadro que ya no existe
     [void]$script:Ventas.Add($v); Log ("venta $($v.fol): sigue en $($v.paso)")
   }
@@ -155,7 +157,7 @@ function Trabaja($v) {
   if ($v.paquete -eq 'no' -and -not $v._limite -and -not $v._edita -and @('donde', 'quien', 'espera', 'fin') -contains $v.paso) { $v._limite = (Get-Date).AddSeconds($Seg) }
   if ($v.paquete -eq 'fallo' -and (Get-Date) -ge $v._re) { MandaDatos $v }   # sin internet: se vuelve a intentar solo
   # 2) el paquete sale hasta que se acaban los 30 segundos, aunque ya hayan picado «Si, datos correctos»
-  if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) {
+  if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio) {
     $v.paquete = 'si'; $v._limite = $null
     if ($v.paso -eq 'datos') { $v.paso = 'quien' }
     Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)"
@@ -163,29 +165,47 @@ function Trabaja($v) {
     else { MandaDatos $v }
     if ($script:Activa -eq $v) { Pinta }
   }
+  if ($v.quien -eq 'fallo' -and (Get-Date) -ge $v._rq) { MandaQuien $v }
   # 3) reporte
   if ($v.paso -eq 'espera' -and (Get-Date) -ge $v._sig) {
     if ($v.prueba) { $v.archivo = ReportePrueba $v; Termina $v }
-    else { $v._sig = (Get-Date).AddSeconds(30); PideReporte $v }
+    elseif (-not $v._pide) {
+      if ($v.quienAt -and ((Get-Date) - [datetime]$v.quienAt).TotalMinutes -gt 12) { Log "venta $($v.fol): el reporte no llego en 12 min"; $v.paso = 'aviso'; Guarda $v; return }
+      $v._sig = (Get-Date).AddSeconds(60); PideReporte $v }
   }
 }
 function MandaDatos($v) {
   $v.paquete = 'mandando'; $v._re = (Get-Date).AddSeconds(30); Guarda $v
   $vv = $v; Crm @{ op = 'vta_datos'; folio = $v.fol; precio = $v.precio; enganche = $v.enganche } { param($r, $e)
-    if ($r -and $r.ok) { $vv.paquete = 'si'; Guarda $vv; Log "venta $($vv.fol): el CRM ya arma el paquete" } else { $vv.paquete = 'fallo'; Guarda $vv; Log "venta $($vv.fol): el CRM no recibio los datos: $e $($r.err)" } }.GetNewClosure()
+    if ($r -and $r.ok) { $vv.paquete = 'si'; Log "venta $($vv.fol): el CRM ya arma el paquete$(if ($r.tarde) { ' (OJO: ya se habia armado antes con los datos de SICAR)' })" }
+    elseif ($r -and $r.err -and $r.err -ne 'auth') { $vv.paquete = 'si'; Log "venta $($vv.fol): el CRM rechazo los datos: $($r.err)" }
+    else { $vv.paquete = 'fallo'; Log "venta $($vv.fol): el CRM no recibio los datos, se reintenta: $e $($r.err)" }
+    Guarda $vv }.GetNewClosure()
+}
+# el reporte de ventas necesita un corte de SICAR que ya traiga esta venta: se pide desde la hoja verde para que este listo al terminar las preguntas
+$CorteF = Join-Path $Base 'sicar-trabajo\corte-pedido.txt'; $script:CorteAt = [datetime]::MinValue; $script:CorteFin = [datetime]::MinValue
+function PideCorte { if (Test-Path (Split-Path $CorteF)) { [IO.File]::WriteAllText($CorteF, 'cuadros'); $script:CorteFin = (Get-Date).AddMinutes(10); $script:CorteAt = (Get-Date).AddSeconds(3) } }
+function CorteVuelta {   # si sicar-subir esta ocupado con otra corrida, se vuelve a intentar hasta que lo tome
+  $n = Get-Date; if ($n -gt $script:CorteFin -or $n -lt $script:CorteAt) { return }
+  if (-not (Test-Path $CorteF)) { $script:CorteFin = [datetime]::MinValue; return }
+  $script:CorteAt = $n.AddSeconds(12); $sp = Join-Path $Base 'sicar-subir.ps1'
+  if (Test-Path $sp) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden }
 }
 function MandaQuien($v) {
-  $vv = $v; Crm @{ op = 'vta_quien'; folio = $v.fol; serie = $v.serie; vendedor = $v.vend; origen = $v.orig } { param($r, $e) if (-not ($r -and $r.ok)) { Log "venta $($vv.fol): vendedor/origen no se guardo: $e $($r.err)" } }.GetNewClosure()
-  $sp = Join-Path $Base 'sicar-subir.ps1'
-  if (Test-Path $sp) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"'), '-Corte') -WindowStyle Hidden }
+  $v.quien = 'mandando'; $v._rq = (Get-Date).AddSeconds(20); $vv = $v
+  Crm @{ op = 'vta_quien'; folio = $v.fol; serie = $v.serie; ticket = $v.ticket; vendedor = $v.vend; origen = $v.orig } { param($r, $e)
+    if ($r -and $r.ok) { $vv.quien = 'si' } elseif ($r -and $r.err -and $r.err -ne 'auth') { $vv.quien = 'si'; Log "venta $($vv.fol): el CRM rechazo vendedor/origen: $($r.err)" } else { $vv.quien = 'fallo'; Log "venta $($vv.fol): vendedor/origen no llego, se reintenta: $e $($r.err)" }
+    Guarda $vv }.GetNewClosure()
 }
 function PideReporte($v) {
-  # el reporte se abre hasta que el CRM confirma que el panel de Sergio ya trae esta venta
-  $vv = $v; Crm @{ op = 'vta_rep'; folio = $v.fol; desde = $v.quienAt } { param($r, $e)
-    if ($r -and $r.ok -and $r.listo -and $r.b64 -and $vv.paso -eq 'espera') {
-      $f = LibreEn (Descargas) ([string]$r.nombre); [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String([string]$r.b64))
-      $vv.archivo = $f; Termina $vv
-    } }.GetNewClosure()
+  # se abre solo cuando el CRM confirma que el reporte YA trae esta venta. Llega por partes si es grande
+  $v._pide = $true; $vv = $v; Crm @{ op = 'vta_rep'; folio = $v.fol; i = $v._parte } { param($r, $e)
+    $vv._pide = $false; $vv._sig = (Get-Date).AddSeconds(8)
+    if (-not ($r -and $r.ok -and $r.listo -and $r.b64) -or $vv.paso -ne 'espera') { return }
+    $n = [math]::Max(1, [int]$r.n); if ($vv._parte -eq 0) { $vv._b64 = ''; $vv._nom = [string]$r.nombre } elseif ($vv._nom -ne [string]$r.nombre) { $vv._parte = 0; return }
+    $vv._b64 += [string]$r.b64; $vv._parte++; if ($vv._parte -lt $n) { $vv._sig = Get-Date; return }
+    $f = LibreEn (Descargas) $vv._nom; [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String($vv._b64)); $vv._b64 = ''
+    $vv.archivo = $f; Termina $vv }.GetNewClosure()
 }
 
 # ---------- reporte de prueba (Excel) ----------
@@ -276,7 +296,7 @@ function BuscaVentas {
     [void](NuevaVenta @{ fol = 'PRUEBA-' + (Get-Date).ToString('HHmmss'); articulo = 'MOTO 125 DE PRUEBA'; cliente = 'CLIENTE DE PRUEBA'; precio = 32900.0; enganche = 3000.0; prueba = $true })
   }
   # ventas reales: sicar-subir.ps1 deja aqui lo ultimo que leyo de SICAR; solo en las agencias prendidas en datos.json
-  if ($Cfg.prueba -or -not ($Datos -and (@($Datos.activas) -contains $Suc))) { return }
+  if ($Cfg.prueba -or -not $script:CrmListo -or -not ($Datos -and (@($Datos.activas) -contains $Suc))) { return }
   $f = Join-Path $Base 'sicar-trabajo\ventas-locales.json'; if (-not (Test-Path $f)) { return }
   $i = Get-Item $f; $h = "$($i.LastWriteTimeUtc.Ticks)|$($i.Length)"; if ($h -eq $script:HuellaV) { return }
   $j = LeeJson $f; if (-not $j) { return }
@@ -288,7 +308,9 @@ function BuscaVentas {
     [IO.File]::AppendAllText($Vistas, "$fo`r`n", $Utf8); $ya[$fo] = 1
     $t = [datetime]::MinValue; [void][datetime]::TryParse(([string]$x.factura.fecha).Replace('T', ' '), $Inv, [Globalization.DateTimeStyles]::None, [ref]$t)
     if ($primera -or ((Get-Date) - $t).TotalMinutes -gt 30) { continue }   # solo lo recien facturado
-    $tot = Num $x.factura.total; $eng = Num $x.sugerido.enganche; if (-not $eng -and -not (Num $x.sugerido.financiera)) { $eng = $tot }
+    $tot = Num $x.factura.total; $vale = Num $x.sugerido.nota_credito_vales; if ($vale -gt 0 -and $vale -lt $tot * 0.5) { $tot = $tot - $vale }   # precio real = factura menos la nota de credito
+    $eng = Num $x.sugerido.enganche; if ((-not $eng -and -not (Num $x.sugerido.financiera)) -or $eng -gt $tot) { $eng = $tot }
+    Crm @{ op = 'vta_abre'; folio = $fo; ticket = [int]$x.ticket; serie = [string]$x.serie_vin } { param($r, $e) if (-not ($r -and $r.ok)) { Log "vta_abre: $e $($r.err)" } }   # el CRM espera estos datos antes de armar las hojas
     [void](NuevaVenta @{ fol = $fo; serie = [string]$x.serie_vin; articulo = [string]@($x.articulos)[0].descripcion; cliente = [string]$x.cliente.nombre; ticket = [int]$x.ticket; precio = $tot; enganche = $eng
         pdf = (Join-Path $Base "sicar-trabajo\pdf\$fo factura.pdf") })
   }
@@ -332,6 +354,7 @@ $Impresora = '<Canvas Width="120" Height="92" HorizontalAlignment="Center" Margi
 $Vistas_ = @{
   verde   = "<StackPanel $NS>$Impresora<TextBlock $Tit HorizontalAlignment=`"Center`">Pon 1 hoja <Run Foreground=`"#1F7F4C`" FontWeight=`"Bold`">VERDE</Run></TextBlock><Button x:Name=`"Si`" Content=`"Listo`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
   datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
+  aviso   = "<StackPanel $NS><TextBlock Text=`"El reporte sigue en camino`" $Tit HorizontalAlignment=`"Center`"/><TextBlock Text=`"Búscalo en el CRM, Tramitar reporte`" FontSize=`"15`" Foreground=`"#55626D`" HorizontalAlignment=`"Center`" Margin=`"0,8,0,0`"/><Button x:Name=`"Si`" Content=`"OK`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
   lista   = "<StackPanel $NS><StackPanel Orientation=`"Horizontal`" Margin=`"0,0,0,14`"><Button x:Name=`"Atras`" AutomationProperties.Name=`"Regresar`" Margin=`"-10,0,4,0`"/><TextBlock x:Name=`"Titulo`" $Tit VerticalAlignment=`"Center`"/></StackPanel><UniformGrid x:Name=`"Opciones`" Columns=`"2`" Margin=`"-5,-5,-5,0`"/><Grid x:Name=`"Solo`" Margin=`"-5,0`"/><Grid x:Name=`"Otro`" Visibility=`"Collapsed`" Margin=`"0,10,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"Auto`"/></Grid.ColumnDefinitions><TextBox x:Name=`"Texto`" MaxLength=`"30`"/><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Listo`" IsDefault=`"True`" IsEnabled=`"False`" Height=`"48`" Margin=`"10,0,0,0`"/></Grid></StackPanel>"
 }
 $script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue; $script:OcupadoAt = [datetime]::MinValue
@@ -358,7 +381,8 @@ function Pinta {
   $at = N 'Atras'; if ($at) { $at.Style = $script:W.FindResource('Atras'); $at.Visibility = $(if ($ver) { 'Visible' } else { 'Collapsed' }); $at.add_Click({ Regresa }) }
   $si = N 'Si'; if ($si) { $si.Style = $script:W.FindResource('Azul') }
   switch ($v.paso) {
-    'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Pasa 'datos' }) }
+    'aviso' { $si.add_Click({ $v = $script:Activa; $v.reporte = 'no'; Pasa 'fin' }) }
+    'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Pasa 'datos'; if (-not $v.prueba) { PideCorte } }) }
     'datos' {
       foreach ($k in 'Precio', 'Enganche') {
         $t = N $k; $t.Style = $script:W.FindResource('Caja'); $t.Tag = $k.ToLower(); $n = [double]$v[$t.Tag]; $t.Text = $(if ($n -gt 0) { Pesos $n } else { '' })
@@ -400,7 +424,7 @@ function Mueve($antes) {   # la tarjeta cambia de alto y lo nuevo entra suave, s
 }
 function Reloj {
   $v = $script:Activa; if (-not $v -or $v.paso -ne 'datos') { return }
-  $ok = ($v.precio -gt 0 -and $v.enganche -gt 0); $r = [double]$Seg; $anda = [bool]($v._limite -and -not $v._edita)
+  $ok = ($v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio); $r = [double]$Seg; $anda = [bool]($v._limite -and -not $v._edita)
   if ($anda) { $r = [math]::Max(0.0, ($v._limite - (Get-Date)).TotalSeconds) }
   $t = [string][int][math]::Ceiling($r); $x = N 'Segundos'; if ($x.Text -ne $t) { $x.Text = $t }
   $h = "$anda|$ok|$(if ($anda) { $v._limite.Ticks })"; if ($script:C.reloj -eq $h) { return }; $script:C.reloj = $h
@@ -428,8 +452,8 @@ function Elige($t) {
 function Regresa { $v = $script:Activa; if ($v.paso -eq 'donde') { Pasa 'quien' } elseif ($v.paso -eq 'quien' -and $v.paquete -eq 'no') { Pasa 'datos' } }
 # una venta a la vez: la mas vieja que tenga algo que preguntar
 function Turno {
-  $a = $null; foreach ($v in $script:Ventas) { if (@('verde', 'datos', 'donde', 'quien') -contains $v.paso) { $a = $v; break } }
-  foreach ($v in @($script:Ventas)) { if ($v.paso -eq 'fin' -and $v.paquete -eq 'si' -and $v.verde -ne 'pedida') { $script:Ventas.Remove($v) } }
+  $a = $null; foreach ($v in $script:Ventas) { if (@('verde', 'datos', 'donde', 'quien', 'aviso') -contains $v.paso) { $a = $v; break } }
+  foreach ($v in @($script:Ventas)) { if ($v.paso -eq 'fin' -and $v.paquete -eq 'si' -and $v.verde -ne 'pedida' -and @('si', 'no') -contains $v.quien) { $script:Ventas.Remove($v) } }
   if (-not $a) { $script:Activa = $null; $script:PasoV = ''; if ($script:W.IsVisible) { $script:W.Hide() }; return }
   if ($script:Activa -ne $a -or $script:PasoV -ne $a.paso) { $script:Activa = $a; Pinta }
   if (-not $script:W.IsVisible) { $script:W.FindName('Placa').Opacity = 1; $script:W.Show(); Mueve 0; [void]$script:W.Activate(); Log "cuadro abierto ($($a.paso))" }
@@ -459,11 +483,16 @@ function Calienta {   # la primera vez todo es lento: al prender se recorre comp
     $a = [Windows.SystemParameters]::WorkArea; $w.Left = $a.Left + ($a.Width - $w.Width) / 2; $w.Top = $a.Top + ($a.Height - $w.Height) / 2
   }
 }
+$script:AvisaAt = [datetime]::MinValue; $script:CrmListo = $false   # sin el CRM listo no se abre ningun cuadro real
+function Avisa {   # cada 10 min; si esta compu se apaga, el CRM deja de esperar y arma las ventas solo, como antes
+  if ($Cfg.prueba -or -not $Cfg.tok -or (Get-Date) -lt $script:AvisaAt -or -not ($Datos -and (@($Datos.activas) -contains $Suc))) { return }
+  $script:AvisaAt = (Get-Date).AddMinutes(10); Crm @{ op = 'vta_on' } { param($r, $e) if ($r -and $r.ok -and $r.vta) { if (-not $script:CrmListo) { Log 'el CRM ya recibe los cuadros' }; $script:CrmListo = $true } else { $script:AvisaAt = (Get-Date).AddMinutes(1); Log "vta_on: $e $($r.err)" } }
+}
 function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
   try {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
-    BuscaVentas; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
+    BuscaVentas; Avisa; CorteVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
     Turno; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso

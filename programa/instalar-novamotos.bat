@@ -10,12 +10,13 @@ exit /b
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'
+if ($env:NM_URL) { $U = $env:NM_URL }
 $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'; if ($env:NM_PAGINA) { $Pag = $env:NM_PAGINA }
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Escritorio = [Environment]::GetFolderPath('Desktop'); $Arr = [Environment]::GetFolderPath('Startup')
 function Paso($t) { Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
 function Apaga($dir) {
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ([regex]::Escape($dir) + '\\.*(agente|ventanas)\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ([regex]::Escape($dir) + '\\.*(agente|ventanas|financieras)\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 1
 }
 function Api($o) {

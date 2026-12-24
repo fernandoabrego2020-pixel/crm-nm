@@ -19,7 +19,7 @@ function Log($t) {
 $cfg = Get-Content (Join-Path $D 'cfg.json') -Raw | ConvertFrom-Json
 $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'
 $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
-if ($cfg.pagina) { $Pag = [string]$cfg.pagina }
+if ($cfg.pagina) { $Pag = [string]$cfg.pagina }; if ($cfg.url) { $U = [string]$cfg.url }
 function Ver { $f = Join-Path $Prog 'version.json'; if (Test-Path $f) { try { return ([IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json) } catch {} }; return $null }
 $script:V = Ver
 
