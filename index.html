@@ -734,12 +734,10 @@ body.p2lock #toast{z-index:90}
 .mxl{display:flex;flex-direction:column;gap:8px}
 .mxb{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;box-sizing:border-box;min-height:52px;padding:8px 16px;border-radius:12px;border:1.5px solid var(--ln);background:var(--card);color:var(--tx);font:inherit;font-size:15px;font-weight:600;text-align:left;text-decoration:none;cursor:pointer}
 .mxb svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--mu);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.mxg{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;gap:10px;margin-top:14px}
+.mxg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .mxt.mxwa{background:#1fa855;border-color:#1fa855;color:#fff}.mxt.mxwa span{color:#fff}
 .mxt{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;width:100%;height:96px;padding:10px 22px;border-radius:14px;border:1.5px solid var(--ln);background:var(--card);color:var(--tx);font:inherit;font-size:15px;font-weight:600;line-height:1.25;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mxt:active{background:var(--ln);transform:scale(.97)}
-.mxt small{display:block;margin-top:5px;font-size:12px;font-weight:400;line-height:1.4;color:var(--mu);opacity:.75}
-#menu .mxt.mxas{grid-column:1/-1;height:auto;padding:16px 20px}
 .mxt{box-shadow:0 2px 0 var(--ln),0 4px 10px rgba(24,32,43,.08);height:84px;font-weight:700}
 .i10{background:var(--card);border:1.5px solid var(--ln);border-radius:14px;padding:18px 16px}
 .pfva a.i10a{background:#18202b;color:#fff}
@@ -1657,7 +1655,7 @@ body.vxon{overflow:hidden}
 #tvw .zz details.tvhist>summary::-webkit-details-marker,#sgw .zz details.tvhist>summary::-webkit-details-marker{display:none}
 #tvw .zz .zin input,#sgw .zz .zin input{height:46px;border:1.5px solid var(--ln);border-radius:12px;padding:0 12px;font-size:16px;background:var(--sf2,#eff3f4)}
 .zz .zrow{display:flex;align-items:center;gap:10px}.zz .zrow .zp{color:var(--tx);font-weight:600;border-style:solid}.zz .zrow a{flex:none;width:78px;text-align:right;font-size:16px;font-weight:600;color:var(--za);text-decoration:none}
-.zz #agz{flex:none;width:78px;text-align:right;font-size:13px;line-height:1.25;color:var(--mu)}.zz [hidden]{display:none!important}
+.zz #agz{text-align:center;font-size:20px;font-weight:600;color:var(--mu)}.zz [hidden]{display:none!important}
 .zz .zmsg{color:var(--mu);font-size:14px;text-align:center;margin:0 0 4px}
 .tvdlw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.tvdlw:empty{display:none}.tvdl{height:44px;border-radius:12px;border:1.5px solid #1d9bd8;background:#e8f5fc;color:#0f6d9c;font:600 14px/1 inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}.tvdl.off{border-color:#d5dbe0;background:#eef1f3;color:#8a949c;cursor:default}
 </style>
@@ -2271,7 +2269,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v503';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v504';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3979,6 +3977,16 @@ async function geoAsisTxt(who){
   const ev=d.dia===hoy?(d.ev||[]):[],nom=k=>(MSUC.find(x=>x[0]===k)||['',k])[1],e1=ev.find(x=>x[1]===1),hu=d.dia===hoy?(d.hu||[]):[];
   const est=!ev.length?'Hoy sin puntos de 9 a 20 h.':(e1?'Entrada: <b>'+hm(e1[0])+'</b>'+(e1[2]?' en '+esc(nom(e1[2])):'')+' · ':'Hoy no ha llegado a agencia · ')+'Ahora: <b>'+(d.en?'en agencia':'fuera')+'</b>';
   return est+'<br><span style="opacity:.75;font-size:12px">Último punto: hace '+(min<90?min+' min':Math.round(min/60)+' h')+(min>30&&e1?' ⚠️':'')+'</span>'+(hu.length?'<br><span style="color:#e77919;font-size:12px">Sin señal: '+hu.map(h=>hm(h[0])+' a '+hm(h[1])).join(', ')+'</span>':'');
+}
+/* v504: el botón Asistencia solo enseña este texto. La instalación (bgRuta) queda escondida: 5 toques seguidos al título. */
+function asInfo(){
+  const old=document.getElementById('asov');if(old)old.remove();
+  const o=document.createElement('div');o.id='asov';
+  o.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center';
+  o.innerHTML='<div role="dialog" aria-label="Asistencia" style="background:var(--card,#fff);color:var(--tx,#1f2a33);width:100%;max-width:560px;box-sizing:border-box;border-radius:18px 18px 0 0;padding:22px 20px calc(18px + env(safe-area-inset-bottom,0px));font:15px/1.5 system-ui,sans-serif"><b id="ast" style="display:inline-block;font-size:18px;-webkit-user-select:none;user-select:none;touch-action:manipulation">Asistencia</b><p style="margin:10px 0 20px;color:var(--mu,#65737e);opacity:.8">Este bot\u00f3n te ayuda a checar tu asistencia sin abrir la aplicaci\u00f3n de asistencia. Usa GPS para detectar cu\u00e1ndo llegaste a la agencia y cu\u00e1ndo saliste. Pide a Fer que te lo instale.</p><button id="asx" style="width:100%;padding:13px;font-size:15px">Cerrar</button></div>';
+  document.body.appendChild(o);
+  let n=0,t=0;
+  o.onclick=e=>{if(e.target===o||e.target.id==='asx')return o.remove();if(e.target.id!=='ast')return;const k=Date.now();n=k-t<900?n+1:1;t=k;if(n>=5){o.remove();bgRuta()}};
 }
 function bgRuta(){
   const old=document.getElementById('bgov');if(old)old.remove();
@@ -6115,10 +6123,8 @@ function verYa(){try{if(Date.now()-(window.__vy||0)<15000)return;window.__vy=Dat
    Se quita sola cuando vuelve a entrar un mensaje. Si no se pudo revisar, no dice nada. */
 const AGK='crm-agcaida';let AGQ=null;
 async function agRev(){const r=await api('mk_ag');if(!r||!r.ok||(r.c!==0&&r.c!==1))throw 0;return r.c}
-function agPon(c){
-  document.querySelectorAll('#menu .mxt[data-nv="ine10"] span').forEach(e=>{e.innerHTML='INE'+(c?'<small>Fuera de servicio</small>':'')});
-  const a=document.getElementById('agan'),z=document.getElementById('agz');if(!a||!z)return;
-  a.hidden=!!c;z.hidden=!c;const g=document.getElementById('agm');if(g)g.hidden=!!c;
+function agPon(c){   // v504: al abrir INE, si Ana General está caída, toda la pantalla dice solo «Fuera de servicio»
+  const a=document.getElementById('agok'),z=document.getElementById('agz');if(a&&z){a.style.display=c?'none':'contents';z.hidden=!c}
 }
 function agVer(){
   let o=null;try{o=JSON.parse(lget(AGK)||'null')}catch(e){}
@@ -6137,7 +6143,7 @@ function masView(){
   const G=a=>'<div class="mxg">'+a.concat(TAIL).join('')+'</div>';
   const ANAT=[N('Ana','ana')],QJT='<button class="mxt" data-nv="quejas"><span>Quejas</span><i class="qjb"'+(QJ.nw?'':' hidden')+'>'+(QJ.nw||'')+'</i></button>';
   try{pfTi()}catch(e){}
-  const QUIEN=N('Clientes que escribieron','quien'),ASI=asVer()?[N('Checar asistencia','asis')]:[],ASIU=['<button class="mxt mxas" onclick="bgRuta()"><span>Asistencia<small>Este bot\u00f3n te ayuda a checar tu asistencia sin abrir la aplicaci\u00f3n de asistencia. Usa GPS para detectar cu\u00e1ndo llegaste a la agencia y cu\u00e1ndo saliste. Pide a Fer que te lo instale.</small></span></button>'];   /* v466: todo Novamotos puede activar su GPS */   // v385: en el perfil de Fer ya no sale «Checar asistencia»; su prueba por ubicación baja a Administración
+  const QUIEN=N('Clientes que escribieron','quien'),ASI=asVer()?[N('Checar asistencia','asis')]:[],ASIU=['<button class="mxt" onclick="asInfo()"><span>Asistencia</span></button>'];   /* v466: todo Novamotos puede activar su GPS */   // v385: en el perfil de Fer ya no sale «Checar asistencia»; su prueba por ubicación baja a Administración
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
   /* v487: escondidos (con 1 vuelven a salir): Comisiones, Análisis y Revisar asistencia. Tramitar venta, Tramitar reporte y Reporte de cambaceo ya no tienen botón (las pantallas siguen ahí: navGo('tvent'), navGo('trep'), navGo('rdia')) */
@@ -6511,7 +6517,7 @@ function navGo0(id){
   else if(id==='tvent'){tvView();return}
   else if(id==='img')body=`<button class="mback" data-nv="moto" style="margin-bottom:12px;border:1px solid var(--ln);background:var(--card);border-radius:999px;padding:6px 12px;color:var(--tx)">← Motos</button>`+IMG.map(x=>`<a class="big" style="--k:var(--g${x[2]})" target="_blank" rel="noopener" href="https:\x2F\x2Fdrive.google.com/drive/folders/${x[1]}">${x[0]}<small>Ver y subir fotos</small></a>`).join('');
   else if(id==='flujo')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>'+FLOWH;
-  else if(id==='ine10')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p class="zmsg" id="agm">Manda a Ana INE, correo y tel\u00e9fono.</p><div class="zrow"><span class="zp">Maxikash y Galgo</span><a id="agan" target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/'+ANA+'">Mandar</a><span id="agz" hidden>Fuera de servicio</span></div><div class="zrow"><span class="zp">Atrato</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister">Abrir</a></div></div>';
+  else if(id==='ine10')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p id="agz" hidden>Fuera de servicio</p><div id="agok" style="display:contents"><p class="zmsg">Manda a Ana INE, correo y tel\u00e9fono.</p><div class="zrow"><span class="zp">Maxikash y Galgo</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/'+ANA+'">Mandar</a></div><div class="zrow"><span class="zp">Atrato</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister">Abrir</a></div></div></div>';
   else if(id==='trep'){trepView();return}
   else if(id==='tfac'){tfacView();return}
   else if(id==='tcomp'){tcompView();return}
