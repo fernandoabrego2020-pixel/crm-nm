@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.5.0'
+$Version = '3.6.0'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -164,6 +164,24 @@ function ImpHojas {
     } catch { L ('agente: no se pudo cambiar la impresora: ' + $_.Exception.Message) }
   }
 
+  # ---- 0e) (Fer 23-dic) programa Novamotos (cuadros de venta, financieras): se instala solo en las sucursales de «instalar» de programa/datos.json. Nadie pica nada.
+  #      Usa la misma llave que ya tiene esta compu. Si falla, se intenta otra vez en 1 hora y todo sigue como antes. Para no instalarlo aqui: "programa": false en cfg.json.
+  try {
+    $marP = Join-Path $Trabajo 'programa-intento.txt'
+    if (-not $cfg.prueba -and $cfg.tok -and $cfg.programa -ne $false -and -not (Test-Path (Join-Path $Aqui 'programa\version.json')) -and -not (Reciente $marP 1)) {
+      $pag = if ($cfg.pagina) { [string]$cfg.pagina } else { 'https://fernandoabrego2020-pixel.github.io/crm-nm/' }
+      $wcP = New-Object Net.WebClient
+      $dP = $Utf8.GetString($wcP.DownloadData($pag + 'programa/datos.json?t=' + (Get-Date).Ticks)).TrimStart([char]0xFEFF) | ConvertFrom-Json
+      if (@($dP.instalar) -contains [string]$cfg.suc) {
+        Marca $marP (Get-Date).ToString('s')
+        $ins = Join-Path $Trabajo 'instalar-novamotos.bat'; $wcP.DownloadFile($pag + 'programa/instalar-novamotos.bat?t=' + (Get-Date).Ticks, $ins)
+        $env:NM_OPCION = [string]([array]::IndexOf(@('prueba', 'lerma', 'santiago', 'atlacomulco', 'tenancingo', 'valle', 'aodes', 'almoloya'), [string]$cfg.suc)); $env:NM_SINPAUSA = '1'; if ($cfg.pagina) { $env:NM_PAGINA = $pag }
+        L 'programa Novamotos: se instala'
+        Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', ('""' + $ins + '" > "' + (Join-Path $Trabajo 'instalar.log') + '" 2>&1"')) -WindowStyle Hidden
+      }
+    }
+  } catch { L ('programa Novamotos: ' + $_.Exception.Message) }
+
   # ---- 0b) el CRM pide un corte (alguien abrio Tramitar reporte): op sic_corte responde {corte:1} una sola vez por pedido ----
   if (-not $cfg.prueba -and -not $Corte) {
     try { if ((Subir ([ordered]@{ op = 'sic_corte'; impr = $cfg.tok })) -match '"corte"\s*:\s*1') { $Corte = $true; L 'El CRM pidio un corte' } } catch { }
@@ -215,7 +233,7 @@ function ImpHojas {
   }
 
   # ---- 1b) prender el vigia si no esta prendido (por ahora solo las sucursales de la lista) ----
-  if ((@('santiago') -contains [string]$cfg.suc) -and -not $cfg.prueba -and $cfg.vigia -ne $false -and (Get-Date).Hour -ge 10 -and (Get-Date).Hour -lt 20) {
+  if ((@('santiago', 'lerma') -contains [string]$cfg.suc) -and -not $cfg.prueba -and $cfg.vigia -ne $false -and (Get-Date).Hour -ge 10 -and (Get-Date).Hour -lt 20) {
     try {
       $mv = New-Object Threading.Mutex($false, 'Global\NovamotosSicarVigia'); $sinVigia = $false
       try { $sinVigia = $mv.WaitOne(0) } catch [Threading.AbandonedMutexException] { $sinVigia = $true }
@@ -392,6 +410,12 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
 
   # arreglo plano (JSON siempre como lista, aunque traiga 1 elemento)
   function A($x) { $r = New-Object Collections.ArrayList; if ($null -ne $x) { foreach ($i in $x) { [void]$r.Add($i) } }; return , $r.ToArray() }
+  # (23-dic) la serie de la moto casi nunca viene en la venta: sale de las Caracteristicas de su articulo. Si algo falla, todo sigue como antes.
+  $vinArt = @{}
+  try {
+    $cls = @($items.Values | ForEach-Object { $_ } | Where-Object { $_.importe -ge 10000 -and $_.clave } | ForEach-Object { "'" + ([string]$_.clave).Replace('\', '\\').Replace("'", "''") + "'" } | Select-Object -Unique)
+    if ($cls.Count) { foreach ($r in (Q ("select clave, replace(replace(replace(ifnull(caracteristicas,''), char(13), ' '), char(10), ' '), char(9), ' ') from articulo where clave in (" + ($cls -join ',') + ")") 's')) { $m = $VIN.Matches(([string]$r[1]).ToUpper()); if ($m.Count -eq 1 -and $m[0].Value -match '[A-Z]' -and ($m[0].Value -replace '\D', '').Length -ge 4) { $vinArt[[string]$r[0]] = $m[0].Value } } }
+  } catch { L ('Serie del articulo: ' + $_.Exception.Message); $vinArt = @{} }
   $lista = New-Object Collections.Generic.List[object]
   foreach ($v in $ventas) {
     $ven = $v[0]
@@ -401,6 +425,7 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
     $serie = $null
     $textos = @($its | ForEach-Object { [string]$_.clave }) + @($its | ForEach-Object { [string]$_.descripcion }) + @([string]$(if ($fac) { $fac.xml }))
     foreach ($tx in $textos) { if (-not $tx) { continue }; $m = $VIN.Match(([string]$tx).ToUpper()); if ($m.Success) { $serie = $m.Value; break } }
+    if (-not $serie) { foreach ($it in $its) { if ($it.importe -ge 10000 -and $vinArt.ContainsKey([string]$it.clave)) { $serie = $vinArt[[string]$it.clave]; break } } }
     $suma = { param($p) [math]::Round((($cob | Where-Object { ([string]$_.forma).ToLower().Contains($p) } | ForEach-Object { $_.monto }) | Measure-Object -Sum).Sum, 2) }
     $otros = New-Object Collections.Generic.List[object]
     foreach ($c in $cob) { $f = ([string]$c.forma).ToLower(); if (-not ($f.Contains('efectivo') -or $f.Contains('transfer') -or $f.Contains('vale'))) { $otros.Add($c) } }
@@ -420,6 +445,17 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
       }
       factura = $fac
     })
+  }
+  # ---- 6a) (Fer 23-dic) las motos facturadas de hoy quedan tambien en esta compu: los cuadros de venta se abren sin esperar a internet ----
+  if (Test-Path (Join-Path $Aqui 'programa\version.json')) {
+    try {
+      $hoyL = (Get-Date).ToString('yyyy-MM-dd'); $loc = New-Object Collections.Generic.List[object]
+      foreach ($x in $lista) { if ($x.es_moto -and $x.factura -and ([string]$x.factura.fecha).StartsWith($hoyL)) {
+          $fl = [ordered]@{ serie_folio = $x.factura.serie_folio; fecha = $x.factura.fecha; total = $x.factura.total }
+          $loc.Add([ordered]@{ ticket = $x.ticket; es_moto = $true; serie_vin = $x.serie_vin; total = $x.total; cliente = [ordered]@{ nombre = $x.cliente.nombre }; articulos = $x.articulos; sugerido = $x.sugerido; factura = $fl }) } }
+      $fL = Join-Path $Trabajo 'ventas-locales.json'; $jL = ([ordered]@{ ventas = (A $loc) } | ConvertTo-Json -Depth 8 -Compress)
+      if (-not (Test-Path $fL) -or [IO.File]::ReadAllText($fL) -ne $jL) { [IO.File]::WriteAllText("$fL.tmp", $jL, $Utf8); Move-Item "$fL.tmp" $fL -Force }
+    } catch { L ('ventas-locales: ' + $_.Exception.Message) }
   }
   # ---- 6b) inventario: articulos activos con existencia (motos = una por unidad, con datos de Caracteristicas) ----
   function Campo([string]$txt, [string]$pat) { $m = [regex]::Match($txt, "(?im)^\s*(?:$pat)\s*:\s*(.+?)\s*$"); if ($m.Success) { $m.Groups[1].Value.Trim() } else { $null } }

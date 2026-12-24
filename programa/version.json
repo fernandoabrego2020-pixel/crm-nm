@@ -1,5 +1,5 @@
 {
- "version": "1.2.0",
+ "version": "1.2.1",
  "modulos": [
   {
    "id": "ventanas",
@@ -14,7 +14,8 @@
    "archivo": "financieras.ps1",
    "tipo": "siempre",
    "sucs": [
-    "prueba"
+    "prueba",
+    "lerma"
    ]
   },
   {
@@ -22,14 +23,15 @@
    "archivo": "compra.ps1",
    "tipo": "siempre",
    "sucs": [
-    "prueba"
+    "prueba",
+    "lerma"
    ]
   }
  ],
  "archivos": {
   "agente.ps1": "0745830b9fc17bf8fb1b332d20c03810b3416ee42f93db3083f7b3bda07ee966",
   "compra.ps1": "cfb1388ee68084722b75c41c04cf2b42a7b5b5e6e6dfd179243b80ba1a512e32",
-  "datos.json": "2d607ab192f48a8fda74d560921d002aa22adb59c4e3bb4f1d7dfe7ed17bbe66",
+  "datos.json": "d044fd363f8824b6a7109c1c72ba83972cb2755a9ec141b0259d20eecef41172",
   "financieras.ps1": "0828fa6738f9fdc083b795d13719924eee1bab0c7bbb54f848facc62b6418b1c",
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
