@@ -1,5 +1,5 @@
 {
- "version": "1.2.1",
+ "version": "1.3.0",
  "modulos": [
   {
    "id": "ventanas",
@@ -29,13 +29,13 @@
   }
  ],
  "archivos": {
-  "agente.ps1": "0745830b9fc17bf8fb1b332d20c03810b3416ee42f93db3083f7b3bda07ee966",
+  "agente.ps1": "064d0767c83a01021726bc21e748fe796a6e8ca198715ff869150d43a76fc617",
   "compra.ps1": "cfb1388ee68084722b75c41c04cf2b42a7b5b5e6e6dfd179243b80ba1a512e32",
-  "datos.json": "d044fd363f8824b6a7109c1c72ba83972cb2755a9ec141b0259d20eecef41172",
+  "datos.json": "bb26444fedb8a1205c981b75971d758f78ebb36385fbe74499f692b5c039ca62",
   "financieras.ps1": "0828fa6738f9fdc083b795d13719924eee1bab0c7bbb54f848facc62b6418b1c",
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
-  "ventanas.ps1": "19fbad15b3b64cd433b304d929555b8ebb7afcc986b899bb72bc679492ef7655",
+  "ventanas.ps1": "e2a42c00c94dc8aefac4ea54d6bc2eaad64c0fefcfd3639346ef444c571a155a",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
   "extension/manifest.json": "d91ad32a94afd9e02ff0113780356e1e9ff8dee997427b2abec94608de77abb6",

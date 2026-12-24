@@ -41,10 +41,10 @@ function Guarda($v) {
   [IO.File]::WriteAllText("$f.tmp", ($o | ConvertTo-Json -Depth 4), $Utf8)
   Move-Item "$f.tmp" $f -Force
 }
-function Limpia($v) { $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue; $v._rq = [datetime]::MinValue; $v._pide = $false; $v._parte = 0; $v._b64 = ''; $v._nom = ''; if (-not $v.Contains('quien')) { $v.quien = 'no' } }
+function Limpia($v) { if (-not $v.Contains('conf')) { $v.conf = '' }; $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue; $v._rq = [datetime]::MinValue; $v._pide = $false; $v._parte = 0; $v._b64 = ''; $v._nom = ''; if (-not $v.Contains('quien')) { $v.quien = 'no' } }
 function NuevaVenta($d) {
   $v = [ordered]@{ fol = ''; serie = ''; articulo = ''; cliente = ''; ticket = 0; precio = 0.0; enganche = 0.0; prueba = $false; pdf = ''
-    paso = 'verde'; vend = ''; orig = ''; verde = 'no'; paquete = 'no'; reporte = 'no'; archivo = ''; creada = (Get-Date).ToString('s'); quienAt = ''; quien = 'no' }
+    paso = 'verde'; vend = ''; orig = ''; verde = 'no'; paquete = 'no'; conf = ''; reporte = 'no'; archivo = ''; creada = (Get-Date).ToString('s'); quienAt = ''; quien = 'no' }
   foreach ($k in $d.Keys) { $v[$k] = $d[$k] }
   Limpia $v
   [void]$script:Ventas.Add($v); Guarda $v; Log ("venta $($v.fol): entra")
@@ -157,9 +157,11 @@ function Trabaja($v) {
   # si se apago la compu a media espera, los 30 s vuelven a contar
   if ($v.paquete -eq 'no' -and -not $v._limite -and -not $v._edita -and @('donde', 'quien', 'espera', 'fin') -contains $v.paso) { $v._limite = (Get-Date).AddSeconds($Seg) }
   if ($v.paquete -eq 'fallo' -and (Get-Date) -ge $v._re) { MandaDatos $v }   # sin internet: se vuelve a intentar solo
-  # 2) el paquete sale hasta que se acaban los 30 segundos, aunque ya hayan picado «Si, datos correctos»
+  # si regresaron a revisar y no cambiaron nada, a los 30 s sigue adelante
+  if ($v.paso -eq 'datos' -and $v.conf -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio) { Confirma $v; if ($v.paquete -ne 'no') { $v.paso = 'quien'; if ($script:Activa -eq $v) { Pinta }; return } }
+  # 2) se confirma al picar «Si, datos correctos» o solo a los 30 segundos
   if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio) {
-    $v.paquete = 'si'; $v._limite = $null
+    $v.paquete = 'si'; $v._limite = $null; $v.conf = "$($v.precio)|$($v.enganche)"
     if ($v.paso -eq 'datos') { $v.paso = 'quien' }
     Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)"
     if ($v.prueba) { MandaImprimir @{ que = 'Paquete de venta'; lineas = @("Precio de venta real: $(Pesos $v.precio)", "Enganche real: $(Pesos $v.enganche)") } $v }
@@ -178,7 +180,9 @@ function Trabaja($v) {
 function MandaDatos($v) {
   $v.paquete = 'mandando'; $v._re = (Get-Date).AddSeconds(30); Guarda $v
   $vv = $v; Crm @{ op = 'vta_datos'; folio = $v.fol; precio = $v.precio; enganche = $v.enganche } { param($r, $e)
-    if ($r -and $r.ok) { $vv.paquete = 'si'; Log "venta $($vv.fol): el CRM ya arma el paquete$(if ($r.tarde) { ' (OJO: ya se habia armado antes con los datos de SICAR)' })" }
+    if ($vv.paquete -eq 'no') { return }   # corrigieron mientras se mandaba: ya van en camino los nuevos
+    if ($r -and $r.ok) { $vv.paquete = 'si'; [IO.File]::WriteAllText((Join-Path $Aqui 'hojas-ya.txt'), ''); Log "venta $($vv.fol): el CRM recibio los datos$(if ($r.tarde) { ' (ya habia salido con otros: sale corregida)' })"
+      if ($r.tarde) { [void](New-Item -ItemType Directory -Force $DirA); [IO.File]::WriteAllText((Join-Path $DirA 'corregida.json'), '{"t":"Salen hojas corregidas","x":"Tira las hojas blancas anteriores"}', $Utf8) } }
     elseif ($r -and $r.err -and $r.err -ne 'auth') { $vv.paquete = 'si'; Log "venta $($vv.fol): el CRM rechazo los datos: $($r.err)" }
     else { $vv.paquete = 'fallo'; Log "venta $($vv.fol): el CRM no recibio los datos, se reintenta: $e $($r.err)" }
     Guarda $vv }.GetNewClosure()
@@ -393,8 +397,8 @@ function Pinta {
   $x = Xaml $Vistas_[$nom]; $script:C = @{ raiz = $x }
   $pl = $script:W.FindName('Placa'); $antes = $(if ($script:W.IsVisible) { $pl.ActualHeight } else { 0 })
   $script:W.FindName('Cuerpo').Content = $x
-  # se puede regresar a corregir los datos solo mientras no se haya impreso
-  $ver = ($v.paso -eq 'donde') -or ($v.paso -eq 'quien' -and $v.paquete -eq 'no')
+  # siempre se puede regresar a corregir: si ya se habian mandado, se rehacen
+  $ver = ($v.paso -eq 'donde') -or ($v.paso -eq 'quien')
   $at = N 'Atras'; if ($at) { $at.Style = $script:W.FindResource('Atras'); $at.Visibility = $(if ($ver) { 'Visible' } else { 'Collapsed' }); $at.add_Click({ Regresa }) }
   $si = N 'Si'; if ($si) { $si.Style = $script:W.FindResource('Azul') }
   switch ($v.paso) {
@@ -412,9 +416,7 @@ function Pinta {
         $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { Pesos $n } else { '' }); if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
       if (-not $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) { $v._limite = (Get-Date).AddSeconds($Seg) }
-      $si.add_Click({ $v = $script:Activa
-          if ($v._edita) { $v._edita = $false; $v._limite = (Get-Date).AddSeconds($Seg) }   # acaban de corregir: los 30 s cuentan desde aqui
-          Pasa 'quien' })
+      $si.add_Click({ $v = $script:Activa; $v._edita = $false; Confirma $v; Pasa 'quien' })   # Fer 23-dic: al picar Si sale de inmediato; los 30 s son solo por si nadie pica
       Reloj
     }
     { $_ -eq 'quien' -or $_ -eq 'donde' } {
@@ -469,7 +471,12 @@ function Elige($t) {
   if (-not $v.prueba) { MandaQuien $v }
   Pasa 'espera'; Trabaja $v
 }
-function Regresa { $v = $script:Activa; if ($v.paso -eq 'donde') { Pasa 'quien' } elseif ($v.paso -eq 'quien' -and $v.paquete -eq 'no') { Pasa 'datos' } }
+function Regresa { $v = $script:Activa; if ($v.paso -eq 'donde') { Pasa 'quien' } elseif ($v.paso -eq 'quien') { $v._limite = $null; Pasa 'datos' } }
+# lo que se confirmo; si regresan y cambian algo, se vuelve a mandar y el CRM rehace las hojas
+function Confirma($v) {
+  $h = "$($v.precio)|$($v.enganche)"; if ($v.conf -eq $h) { $v._limite = $null; return }
+  if ($v.conf) { Log "venta $($v.fol): corrigieron los datos" }; $v.paquete = 'no'; $v._limite = Get-Date
+}
 # una venta a la vez: la mas vieja que tenga algo que preguntar
 function Turno {
   $a = $null; foreach ($v in $script:Ventas) { if (@('verde', 'datos', 'donde', 'quien', 'aviso') -contains $v.paso) { $a = $v; break } }

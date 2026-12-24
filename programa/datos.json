@@ -1,10 +1,6 @@
 {
- "activas": [
-  "lerma"
- ],
- "instalar": [
-  "lerma"
- ],
+ "activas": ["lerma"],
+ "instalar": ["lerma"],
  "agencias_listas": true,
  "segundos": 30,
  "vendedores": {
