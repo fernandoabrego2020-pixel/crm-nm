@@ -193,6 +193,29 @@ function Contesta {
   }
 }
 function Aqui($id) { foreach ($m in @($script:V.modulos)) { if ($m.id -eq $id) { return (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$cfg.suc) } }; return $false }
+# ---------- (Fer 24-dic) la factura y su XML quedan solos en Descargas al facturar, con el mismo nombre que da el boton de Tramitar venta ----------
+# sicar-subir.ps1 arma el PDF real de SICAR en sicar-trabajo\pdf; aqui solo se copia, una vez por archivo (si lo borran o lo mueven, no regresa)
+$FacDir = Join-Path $D 'sicar-trabajo\pdf'; $FacYaF = Join-Path $D 'descargas-ya.txt'; $script:FacAt = [datetime]::MinValue; $script:FacPend = $true
+function Descargas {
+  try { $k = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'; if ($k) { $k = [Environment]::ExpandEnvironmentVariables($k); if (Test-Path $k) { return $k } } } catch {}
+  $k = Join-Path $env:USERPROFILE 'Downloads'; if (Test-Path $k) { return $k }; return [Environment]::GetFolderPath('MyDocuments')
+}
+function FacturasADescargas {
+  if (-not [IO.Directory]::Exists($FacDir)) { return }
+  $t = [IO.Directory]::GetLastWriteTimeUtc($FacDir); if (-not $script:FacPend -and $t -eq $script:FacAt) { return }
+  $script:FacAt = $t; $script:FacPend = $false; $n = Get-Date
+  $ya = @{}; if (Test-Path $FacYaF) { foreach ($x in [IO.File]::ReadAllLines($FacYaF)) { $ya[$x] = 1 } }
+  foreach ($f in (New-Object IO.DirectoryInfo $FacDir).GetFiles('* factura.*')) {
+    if ($f.Extension -notmatch '^\.(pdf|xml)$' -or $ya[$f.Name] -or ($n - $f.LastWriteTime).TotalHours -gt 12) { continue }
+    try {
+      if (($n - $f.LastWriteTime).TotalSeconds -lt 2) { throw 'se esta escribiendo' }
+      $h = [IO.File]::Open($f.FullName, 'Open', 'Read', 'None'); $h.Close(); $b = [IO.File]::ReadAllBytes($f.FullName)
+      if ($b.Length -lt 200 -or ($f.Extension -eq '.pdf' -and [Text.Encoding]::ASCII.GetString($b, 0, 4) -ne '%PDF')) { throw 'incompleto' }
+      $de = Descargas; $a = Join-Path $de $f.Name; for ($i = 2; (Test-Path $a) -and $i -lt 20; $i++) { $a = Join-Path $de ('{0} ({1}){2}' -f $f.BaseName, $i, $f.Extension) }
+      [IO.File]::WriteAllBytes($a, $b); [IO.File]::AppendAllText($FacYaF, $f.Name + "`r`n"); Log "a Descargas: $($f.Name)"
+    } catch { $script:FacPend = $true }
+  }
+}
 $script:SueltaAt = (Get-Date).AddMinutes(1)
 function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.json', 'factura-pedida.json') { $x = Join-Path $Prog $f; if (-not (Test-Path $x)) { continue }; if ($f -eq 'factura-pedida.json') { return $true }; try { $j = [IO.File]::ReadAllText($x) | ConvertFrom-Json; if (@('abriendo', 'mandando', 'enviado') -contains $j.st -and ((Get-Date) - [datetime]$j.t).TotalMinutes -lt 95) { return $true } } catch {} }; return $false }   # un Claude a la vez usando esta compu
 $colaUlt = [datetime]::MinValue; $espera = 10; $YaH = Join-Path $Prog 'hojas-ya.txt'
@@ -202,6 +225,7 @@ while ($true) {
   if ((Test-Path $ya) -or ((Get-Date) - $script:actUlt).TotalMinutes -ge 5) { if (Test-Path $ya) { Remove-Item $ya -Force }; $script:actUlt = Get-Date; Actualiza }
   Aplica
   Modulos
+  FacturasADescargas
   $h = (Get-Date).Hour
   if (-not $cfg.prueba -and $cfg.tok) {
     if (((Get-Date) - $script:sicAct).TotalHours -ge 3) { $script:sicAct = Get-Date; SicActualiza }
