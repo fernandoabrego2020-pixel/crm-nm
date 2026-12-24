@@ -187,7 +187,7 @@ function ReportePrueba($v) {
   $P = [ordered]@{
     '[Content_Types].xml' = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><Types xmlns=`"$k/content-types`"><Default Extension=`"rels`" ContentType=`"application/vnd.openxmlformats-package.relationships+xml`"/><Default Extension=`"xml`" ContentType=`"application/xml`"/><Override PartName=`"/xl/workbook.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml`"/><Override PartName=`"/xl/worksheets/sheet1.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml`"/><Override PartName=`"/xl/styles.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml`"/></Types>"
     '_rels/.rels' = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><Relationships xmlns=`"$k/relationships`"><Relationship Id=`"rId1`" Type=`"$r/officeDocument`" Target=`"xl/workbook.xml`"/></Relationships>"
-    'xl/workbook.xml' = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><workbook xmlns=`"http://schemas.openxmlformats.org/spreadsheetml/2006/main`" xmlns:r=`"$r`"><sheets><sheet name=`"PRUEBA`" sheetId=`"1`" r:id=`"rId1`"/></sheets></workbook>"
+    'xl/workbook.xml' = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><workbook xmlns=`"http://schemas.openxmlformats.org/spreadsheetml/2006/main`" xmlns:r=`"$r`"><bookViews><workbookView xWindow=`"0`" yWindow=`"0`" windowWidth=`"28800`" windowHeight=`"15600`"/></bookViews><sheets><sheet name=`"PRUEBA`" sheetId=`"1`" r:id=`"rId1`"/></sheets></workbook>"
     'xl/_rels/workbook.xml.rels' = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><Relationships xmlns=`"$k/relationships`"><Relationship Id=`"rId1`" Type=`"$r/worksheet`" Target=`"worksheets/sheet1.xml`"/><Relationship Id=`"rId2`" Type=`"$r/styles`" Target=`"styles.xml`"/></Relationships>"
     'xl/styles.xml' = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4C2"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs></styleSheet>'
     'xl/worksheets/sheet1.xml' = $x
@@ -200,6 +200,40 @@ function ReportePrueba($v) {
     $z.Dispose()
   } finally { $fs.Close() }
   Log "reporte de prueba: $f"; return $f
+}
+
+# ---------- abrir el reporte en pantalla completa ----------
+$Grande = {
+  param($a)
+  Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class NmV {
+  delegate bool P(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(P p, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  public static IntPtr Busca(string t) { IntPtr r = IntPtr.Zero; EnumWindows((h, l) => { if (!IsWindowVisible(h)) return true; var s = new StringBuilder(400); GetWindowText(h, s, 400); if (s.ToString().IndexOf(t, StringComparison.OrdinalIgnoreCase) < 0) return true; r = h; return false; }, IntPtr.Zero); return r; }
+  public static void Crece(IntPtr h) { ShowWindowAsync(h, 3); SetForegroundWindow(h); }
+}
+'@
+  $t = [IO.Path]::GetFileNameWithoutExtension($a); $fin = (Get-Date).AddSeconds(60); $bien = 0
+  while ((Get-Date) -lt $fin) {
+    Start-Sleep -Milliseconds 300
+    $h = [NmV]::Busca($t); if ($h -eq [IntPtr]::Zero) { continue }
+    if ([NmV]::IsZoomed($h)) { $bien++ } else { $bien = 0; [NmV]::Crece($h) }
+    if ($bien -lt 5) { continue }   # Excel a veces se vuelve a achicar al terminar de abrir
+    # Excel viejo: el libro es otro cuadro dentro de Excel
+    try { $x = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application'); foreach ($w in @($x.Windows)) { if (([string]$w.Caption).StartsWith($t) -and $w.WindowState -ne -4137) { $w.WindowState = -4137 } } } catch {}
+    return 'si'
+  }
+  return 'no'
+}
+function AbreGrande($f) {
+  try { Start-Process -FilePath $f -WindowStyle Maximized } catch { Log "no abrio el reporte: $($_.Exception.Message)"; return }
+  Fondo $Grande $f { param($r, $e) Log "reporte en pantalla completa: $r $e" }
 }
 
 # ---------- de donde salen las ventas ----------
@@ -235,7 +269,7 @@ function BuscaVentas {
 $NS = 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
 function Xaml($t) { return [Windows.Markup.XamlReader]::Parse($t) }
 $Marco = @"
-<Window $NS Title="Novamotos" Width="520" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Inter, Segoe UI" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+<Window $NS Title="Novamotos" SizeToContent="WidthAndHeight" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Inter, Segoe UI" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
  <Window.Resources>
   <Style x:Key="Azul" TargetType="Button"><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="MinHeight" Value="54"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Background="#1B9DDA" CornerRadius="12" Padding="22,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -246,18 +280,20 @@ $Marco = @"
   <Style x:Key="Atras" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="ToolTip" Value="Regresar"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="Transparent"><Path Data="M12,5 L5,12 L12,19" Stroke="#1F2A33" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
   <Style x:Key="Caja" TargetType="TextBox"><Setter Property="Height" Value="46"/><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#1F2A33"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="b" Background="#EFF3F4" BorderBrush="#E0E5E3" BorderThickness="1.5" CornerRadius="12" Padding="10,0"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/></Border>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="b" Background="#EFF3F4" BorderBrush="#E0E5E3" BorderThickness="1.5" CornerRadius="12" Padding="10,0"><ScrollViewer x:Name="PART_ContentHost" RenderOptions.ClearTypeHint="Enabled" VerticalAlignment="Center"/></Border>
     <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1B9DDA"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
  </Window.Resources>
- <Border Margin="40" Background="#F2F4F3" CornerRadius="18" BorderBrush="#D5DBDE" BorderThickness="1">
-  <Border.Effect><DropShadowEffect BlurRadius="38" ShadowDepth="10" Direction="270" Opacity="0.35" Color="#0F1C26"/></Border.Effect>
+ <Grid x:Name="Todo" Width="520">
+ <Border Margin="41" Background="#F2F4F3" CornerRadius="18"><Border.Effect><DropShadowEffect BlurRadius="38" ShadowDepth="10" Direction="270" Opacity="0.35" Color="#0F1C26"/></Border.Effect></Border>
+ <Border Margin="40" Background="#F2F4F3" CornerRadius="18" BorderBrush="#D5DBDE" BorderThickness="1" RenderOptions.ClearTypeHint="Enabled">
   <StackPanel Margin="24,14,24,24">
    <Grid x:Name="Cabeza" Background="Transparent" Height="34" Margin="0,0,0,8" Cursor="SizeAll">
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="Atras" AutomationProperties.Name="Regresar" Style="{StaticResource Atras}" Margin="-10,0,2,0"/><Border Width="20" Height="20" CornerRadius="5"><Border.Background><ImageBrush x:Name="Icono"/></Border.Background></Border><TextBlock x:Name="Marca" Text="Novamotos" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold" Foreground="#65737E" VerticalAlignment="Center"/></StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Button x:Name="Atras" AutomationProperties.Name="Regresar" Style="{StaticResource Atras}" Margin="-10,0,2,0"/><Border Width="20" Height="20" CornerRadius="5"><Border.Background><ImageBrush x:Name="Icono" RenderOptions.BitmapScalingMode="HighQuality"/></Border.Background></Border><TextBlock x:Name="Marca" Text="Novamotos" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold" Foreground="#65737E" VerticalAlignment="Center"/></StackPanel>
    </Grid>
    <ContentControl x:Name="Cuerpo" Focusable="False"/>
   </StackPanel>
  </Border>
+ </Grid>
 </Window>
 "@
 $Impresora = '<Canvas Width="210" Height="112" HorizontalAlignment="Center" Margin="0,0,0,14"><Rectangle Canvas.Left="60" Canvas.Top="0" Width="90" Height="60" RadiusX="3" RadiusY="3" Fill="#8FD3AD" Stroke="#1F2A33" StrokeThickness="2.5"/><Rectangle Canvas.Left="18" Canvas.Top="42" Width="174" Height="64" RadiusX="11" RadiusY="11" Fill="#1F2A33"/><Rectangle Canvas.Left="42" Canvas.Top="86" Width="126" Height="6" RadiusX="3" RadiusY="3" Fill="#65737E"/><Ellipse Canvas.Left="168" Canvas.Top="58" Width="10" Height="10" Fill="#1B9DDA"/></Canvas>'
@@ -270,8 +306,10 @@ $Vistas_ = @{
 $script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}
 function Ventana {
   $w = Xaml $Marco; $script:W = $w
+  # en monitores normales (100%) va mas grande: mas puntos por letra, se ve mas nitido
+  $esc = [math]::Max(1.0, [math]::Min(1.35, [Windows.SystemParameters]::WorkArea.Height / 720)); $w.FindName('Todo').LayoutTransform = New-Object Windows.Media.ScaleTransform $esc, $esc
   $ic = Join-Path $Aqui 'icono.png'
-  if (Test-Path $ic) { $b = New-Object Windows.Media.Imaging.BitmapImage; $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.UriSource = New-Object Uri $ic; $b.EndInit(); $w.FindName('Icono').ImageSource = $b; $w.Icon = $b }
+  if (Test-Path $ic) { $b = New-Object Windows.Media.Imaging.BitmapImage; $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.UriSource = New-Object Uri $ic; $b.DecodePixelWidth = 64; $b.EndInit(); $w.FindName('Icono').ImageSource = $b; $w.Icon = $b }
   $w.FindName('Cabeza').add_MouseLeftButtonDown({ try { $script:W.DragMove() } catch {} })
   $w.FindName('Atras').add_Click({ Regresa })
   $w.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } })   # no se cierra a media venta
@@ -316,13 +354,13 @@ function Pinta {
       (N 'Texto').add_TextChanged({ param($s, $e) (N 'Si').IsEnabled = [bool]$s.Text.Trim() })
       $si.add_Click({ Elige ((N 'Texto').Text.Trim()) })
     }
-    'reporte' { $si.add_Click({ $v = $script:Activa; $v.paso = 'fin'; Guarda $v; Log "venta $($v.fol): terminada"; if ($v.archivo -and (Test-Path $v.archivo) -and -not $script:NoAbrir) { try { Start-Process -FilePath $v.archivo } catch { Log "no abrio el reporte: $($_.Exception.Message)" } }; Turno }) }
+    'reporte' { $si.add_Click({ $v = $script:Activa; $v.paso = 'fin'; Guarda $v; Log "venta $($v.fol): terminada"; if ($v.archivo -and (Test-Path $v.archivo) -and -not $script:NoAbrir) { AbreGrande $v.archivo }; Turno }) }
   }
 }
 function Reloj {
   $v = $script:Activa; if (-not $v -or $v.paso -ne 'datos') { return }
   $ok = ($v.precio -gt 0 -and $v.enganche -gt 0); $r = [double]$Seg
-  if ($v._limite -and -not $v._edita) { $r = [math]::Max(0, ($v._limite - (Get-Date)).TotalSeconds) }
+  if ($v._limite -and -not $v._edita) { $r = [math]::Max(0.0, ($v._limite - (Get-Date)).TotalSeconds) }
   (N 'Segundos').Text = [string][int][math]::Ceiling($r)
   $largo = [math]::PI * 51 / 7; $d = New-Object Windows.Media.DoubleCollection; $d.Add($largo * $r / $Seg); $d.Add(200); (N 'Aro').StrokeDashArray = $d
   (N 'Reloj').Opacity = $(if ($v._edita -or -not $ok) { 0.35 } else { 1 })
