@@ -135,7 +135,7 @@ $ss = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPoli
 Get-Content (Join-Path $DA 'sicar-subir.log'); $LVA = Join-Path $DA 'programa\ventanas.log'
 Ok (Hasta { Reg $LVA 'el CRM ya recibe los cuadros' } 120) 'se instalo solo y quedo conectado'; if (Test-Path (Join-Path $DA 'sicar-trabajo\instalar.log')) { Get-Content (Join-Path $DA 'sicar-trabajo\instalar.log') }
 Ok ($pa.HasExited) 'el programa viejo se apago (solo queda uno)'; $c9 = Get-Content (Join-Path $DA 'cfg.json') -Raw | ConvertFrom-Json; Ok ($c9.tok -match '^no-tocar' -and $c9.suc -eq 'lerma') 'conserva la llave de la agencia'
-Ok (Hasta { Reg (Join-Path $DA 'programa\financieras.log') 'arranca' } 75) 'el lector de financieras quedo prendido'
+Ok (Hasta { Reg (Join-Path $DA 'programa\financieras.log') 'arranca' } 120) 'el lector de financieras quedo prendido'
 Ok (Hasta { Reg $pl '"op": "imp_cola"' } 40) 'sigue preguntando por hojas para imprimir'
 Ok (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'x'))) 'sin nada nuevo en el escritorio'
 $vja = Join-Path $DA 'sicar-trabajo\ventas-locales.json'; [IO.File]::WriteAllText($vja, '{"ventas":[]}'); Start-Sleep 3

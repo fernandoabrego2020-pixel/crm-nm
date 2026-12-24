@@ -69,7 +69,12 @@ function Lanza($m) {
   $f = Join-Path $Prog $m.archivo; if (-not (Test-Path $f)) { return $null }
   return (Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $f + '"')) -WindowStyle Hidden -PassThru)
 }
-function VentanasLista { $e = $script:Mods['ventanas']; return (-not $e -or -not $e.p -or $e.p.HasExited -or ((Get-Date) - $e.p.StartTime).TotalSeconds -gt 25) }
+$script:LanzaAt = [datetime]::MinValue
+function VentanasLista {   # los demas prenden de uno en uno, ya con los cuadros listos y nunca a media venta
+  if (((Get-Date) - $script:LanzaAt).TotalSeconds -lt 8) { return $false }
+  $oc = Join-Path $Prog 'ocupado.txt'; if ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2) { return $false }
+  $e = $script:Mods['ventanas']; return (-not $e -or -not $e.p -or $e.p.HasExited -or ((Get-Date) - $e.p.StartTime).TotalSeconds -gt 25)
+}
 function Modulos {
   if (-not $script:V) { return }
   foreach ($m in @($script:V.modulos)) {
@@ -88,7 +93,7 @@ function Modulos {
       if ($e.caidas.Count -ge 3) { $e.caidas = @(); if (Revierte "el modulo $($m.id) se cerro 3 veces") { return }; $e.ult = (Get-Date).AddMinutes(5) }
     }
     if ($m.id -ne 'ventanas' -and -not (VentanasLista)) { continue }   # primero los cuadros de venta; lo demas prende despues, para no trabarlos
-    if ((Get-Date) -ge $e.ult) { $e.p = Lanza $m; if ($e.p) { Log "modulo $($m.id): prendido" } }
+    if ((Get-Date) -ge $e.ult) { $e.p = Lanza $m; if ($m.id -ne 'ventanas') { $script:LanzaAt = Get-Date }; if ($e.p) { Log "modulo $($m.id): prendido" } }
   }
 }
 function ParaModulos { foreach ($k in @($script:Mods.Keys)) { $e = $script:Mods[$k]; if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; [void]$e.p.WaitForExit(5000) }; $e.p = $null; $e.ult = [datetime]::MinValue } }
