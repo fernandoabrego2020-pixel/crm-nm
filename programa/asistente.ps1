@@ -11,8 +11,13 @@ function Log($t) { try { $f = Join-Path $Aqui 'asistente.log'; if ((Test-Path $f
 $Cfg = New-Object psobject; $fc = Join-Path $Base 'cfg.json'; if (Test-Path $fc) { try { $Cfg = [IO.File]::ReadAllText($fc, $Utf8) | ConvertFrom-Json } catch {} }
 $DEF = @{ precio = '36400'; enganche = '4000'; cuando = 'Entre una semana y un mes'; uso = 'Para generar ingresos' }   # solo preferencias de compra; se pueden cambiar en datos.json
 try { $j = [IO.File]::ReadAllText((Join-Path $Aqui 'datos.json'), $Utf8) | ConvertFrom-Json; foreach ($k in @($DEF.Keys)) { if ($j.asistente.$k) { $DEF[$k] = [string]$j.asistente.$k } } } catch {}
+$SUCN = @{ lerma = 'Lerma'; atlacomulco = 'Atlacomulco'; santiago = 'Santiago'; tenancingo = 'Tenancingo'; valle = 'Valle'; aodes = 'Aodes'; almoloya = 'Almoloya' }   # el link de Atrato ya no trae agencia fija (24-dic: a todas les salia Lerma); se elige la de esta compu
+$DEF.comercio = 'Novamotos'; $sn = $SUCN[[string]$Cfg.suc]; if ($sn) { $DEF.sucursal = "Novamotos $sn" }
+$ApaF = Join-Path $Aqui 'asistente-apagado.txt'; $ActF = Join-Path $Aqui 'asistente-activo.txt'   # el cuadro para apagarlo lo pone ventanas.ps1
+function Vivo { try { if ($script:S) { [IO.File]::WriteAllText($ActF, $script:S.id) } } catch {} }
+function Apagado { return [IO.File]::Exists($ApaF) }
 $SITIOS = [ordered]@{ MAXIKASH = '(^|\.)maxikash-app\.com$'; GALGO = '(^|\.)galgo\.com$'; ATRATO = '(^|\.)atratopago\.com$' }
-$ABRE = @{ MAXIKASH = 'https://maxikash-app.com/MaxiKash/'; GALGO = 'https://www.galgo.com/mx/dealer/deals'; ATRATO = 'https://app.atratopago.com/v3/accounts/register?com=2023&suc=4246&advisorId=9697&origin=link' }
+$ABRE = @{ MAXIKASH = 'https://maxikash-app.com/MaxiKash/'; GALGO = 'https://www.galgo.com/mx/dealer/deals'; ATRATO = 'https://app.atratopago.com/v3/accounts/register' }
 if ($Cfg.asis_urls) { foreach ($k in @($ABRE.Keys)) { if ($Cfg.asis_urls.$k) { $ABRE[$k] = [string]$Cfg.asis_urls.$k } } }
 
 # ---------- que dato es cada campo ----------
@@ -37,6 +42,7 @@ function Clave($c) {   # $c = @{ n; id }
   if ($e -match '\bcuando\b.*\bcompra') { return 'cuando' }; if ($e -match '\b(uso|para que)\b') { return 'uso' }
   if ($e -match '\benganche\b') { return 'enganche' }; if ($e -match '\b(valor|precio|monto)\b' -and $e -notmatch 'credito|financia') { return 'precio' }
   if ($e -match '\bocupacion\b') { return 'ocupacion' }; if ($e -match '\bactividad\b') { return 'actividad' }; if ($e -match '\bingresos?\b' -and $e -notmatch 'otro|extra|comprob') { return 'ingreso' }
+  if ($e -match '\bsucursal\b') { return 'sucursal' }; if ($e -match '\bcomercio\b') { return 'comercio' }
   if ($e -match '\bmarca\b') { return 'marca' }; if ($e -match '\bmodelo\b') { return 'modelo' }
   return ''
 }
@@ -136,7 +142,7 @@ function Mira($h) {   # la pestana al frente de esa ventana; $null si no es de u
     elseif ($t -eq $CT::ListItem) { }
     else { if ($n) { [void]$sb.AppendLine($n) }; if ($t -ne $CT::CheckBox) { $p.botones += @{ e = $e; n = $n; si = $c.IsEnabled } } }
   }
-  foreach ($c in $p.campos) { if (-not $c.pw) { $c.k = Clave $c } }
+  foreach ($c in $p.campos) { if (-not $c.pw) { $c.k = Clave $c; if ($fin -ne 'ATRATO' -and @('sucursal', 'comercio') -contains $c.k) { $c.k = '' } } }
   $p.textos = $sb.ToString(); $p.paso = Paso $fin $p.ruta $p.textos; return $p
 }
 function Pica($e) {
@@ -179,13 +185,13 @@ function Cierra($h) {   # las de la consulta anterior que abrio este programa y 
   $script:Abri = @()
 }
 function Empieza($p) {
-  $script:S = @{ at = (Get-Date); fin = $p.fin; D = @{}; V = @{} }; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"
+  $script:S = @{ id = (Get-Date).ToString('s'); at = (Get-Date); fin = $p.fin; D = @{}; V = @{} }; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"; Vivo
   if (((Get-Date) - $script:AbreAt).TotalSeconds -lt 60) { Log 'acaba de abrir pestanas: no abre mas'; return }; $script:AbreAt = Get-Date   # candado: nunca se quedan abriendose solas
   $exe = ''; try { $exe = (Get-Process -Id ([NmA]::Pid($p.h))).Path } catch {}; if (-not $exe) { Log 'no se cual navegador es'; return }
   $mia = Actual $p.h; if (-not $mia) { Log 'no encontre las pestanas: no abre nada'; return }
   Cierra $p.h; $t = Get-Date; $casa = Nombre $mia
   foreach ($k in $SITIOS.Keys) {
-    if ($k -eq $p.fin) { continue }; $an = @(Pestanas $p.h | ForEach-Object { Nombre $_ }); Start-Process $exe -ArgumentList @($ABRE[$k]); $nu = $null
+    if ($k -eq $p.fin) { continue }; if (Apagado) { return }; $an = @(Pestanas $p.h | ForEach-Object { Nombre $_ }); Start-Process $exe -ArgumentList @($ABRE[$k]); $nu = $null
     for ($i = 0; $i -lt 80 -and -not $nu; $i++) { Start-Sleep -Milliseconds 60; foreach ($e in (Pestanas $p.h)) { $q = Nombre $e; if ($q -and $an -notcontains $q) { $nu = $e } } }
     if ($nu) { $script:Abri += @{ fin = $k; id = (Nombre $nu); vista = $false } } else { Log "${k}: no vi su pestana" }
   }
@@ -226,7 +232,7 @@ function Vuelta {
   $script:VistaAt = Get-Date; $p = Mira $f; if (-not $p) { return }; $ps = $p.paso
   if ($ps.inicio) { if (-not $script:S -or ($p.fin -eq $script:S.fin -and $script:S.V[$p.fin].paso -eq 'otra-vez')) { Empieza $p; return } }
   elseif ($script:S -and $p.fin -eq $script:S.fin -and $ps.id -eq 'tablero') { $script:S.V[$p.fin].paso = 'otra-vez' }   # regreso al tablero: lo que empiece despues es otro cliente
-  if (-not $script:S) { return }; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
+  if (-not $script:S) { return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
   if (-not $mia) { foreach ($a in $script:Abri) { if ($a.fin -eq $p.fin) { $a.vista = $true } } }
   Junta $p $w
   $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
@@ -245,8 +251,9 @@ function Vuelta {
 }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Asistente-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
-  Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+  if (Apagado) { exit 0 }; Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
   while ($true) {
+    if (Apagado) { Log 'lo apagaron desde el cuadro'; exit 0 }
     if (-not $script:S -and ((Get-Date) - $script:VistaAt).TotalMinutes -gt 3) { Log 'ya no hay financieras a la vista: se apaga'; exit 0 }
     $ms = $(if ($script:S) { 600 } else { 1500 })
     try { $sw = [Diagnostics.Stopwatch]::StartNew(); Vuelta; if ($sw.ElapsedMilliseconds -gt 500) { $ms = [math]::Min($(if ($script:S) { 2000 } else { 6000 }), $sw.ElapsedMilliseconds * 3) } }   # pagina pesada: se mira menos seguido

@@ -523,6 +523,11 @@ function Pinta {
         $b.add_Click({ param($s, $e) $v = $script:Activa; if ($v.pd) { $v.pk = [string]$s.Tag; $v.rollo = 0.0; $v.creada = (Get-Date).ToString('s'); Pasa 'pendl' } })
         [void](N 'T1').Children.Add($b)
       }
+      if ($script:AsHay) {
+        $on = AsisOn; $b = New-Object Windows.Controls.Button; $b.Style = $script:W.FindResource('Limpio'); $b.Margin = New-Object Windows.Thickness 16, 6, 16, 10; $g = New-Object Windows.Controls.DockPanel; $t1 = New-Object Windows.Controls.TextBlock; $t2 = New-Object Windows.Controls.TextBlock; [Windows.Controls.DockPanel]::SetDock($t1, 'Right')
+        $t1.Text = $(if ($on) { 'Prendido' } else { 'Apagado' }); $t2.Text = 'Asistente de financieras'; foreach ($x in $t1, $t2) { $x.FontSize = 13; $x.Foreground = Pincel '#55626D' }; $t1.FontWeight = 'SemiBold'; if ($on) { $t1.Foreground = Pincel '#1590CC' }
+        [void]$g.Children.Add($t1); [void]$g.Children.Add($t2); $b.Content = $g; [Windows.Automation.AutomationProperties]::SetName($b, 'Asistente de financieras'); $b.add_Click({ [void](PendToca); AsisPon (-not (AsisOn)); Pinta }); [void](N 'T1').Children.Add($b)
+      }
       if ($v.mal -and -not $v.pd) { (N 'AvX').Text = 'Sin conexión con el CRM. Se intenta otra vez solo.'; (N 'AvX').Visibility = 'Visible' }
     }
     'pendl' {
@@ -746,6 +751,28 @@ function Burbuja {
       if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { $script:PendClic = $true; Vuelta } else { try { [IO.File]::WriteAllText($BurF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
   $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Bur = $b; Log 'burbuja lista'
 }
+# ---------- cuadro para apagar el asistente de financieras (Fer 24-dic: «poder desactivar al asistente de financieras con un cuadro por si llega a estorbar») ----------
+# Sale solo mientras esta ayudando en una pagina de financiera. Apagado se queda asi hasta que lo prendan, aqui o abajo en Pendientes
+$AsApaF = Join-Path $Aqui 'asistente-apagado.txt'; $AsActF = Join-Path $Aqui 'asistente-activo.txt'; $script:As = $null; $script:AsNo = ''; $script:AsHasta = [datetime]::MinValue
+$script:AsHay = $false; foreach ($m in @((LeeJson (Join-Path $Aqui 'version.json')).modulos)) { if ($m.id -eq 'asistente') { $script:AsHay = (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$Cfg.suc) -or ($Cfg.prueba -and @($m.sucs) -contains 'prueba') } }
+function AsisOn { return -not [IO.File]::Exists($AsApaF) }
+function AsisPon([bool]$on) {
+  try { if ($on) { Remove-Item $AsApaF -Force -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($AsApaF, (Get-Date).ToString('s')); Remove-Item $AsActF -Force -ErrorAction SilentlyContinue } } catch { Log "asistente: $($_.Exception.Message)" }
+  Log "asistente de financieras: $(if ($on) { 'prendido' } else { 'apagado' }) por una persona"; $script:AsHasta = (Get-Date).AddSeconds(8); if ($script:As -and $script:As.IsVisible) { AsisTexto }
+}
+function AsisTexto { $o = AsisOn; $script:As.FindName('T').Text = $(if ($o) { 'Asistente de financieras' } else { 'Asistente apagado' }); $script:As.FindName('B').Content = $(if ($o) { 'Apagar' } else { 'Prender' }) }
+function AsisCuadro {
+  $b = Xaml "<Window $NS Title=`"Asistente de financieras`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border Background=`"#FFFFFF`" CornerRadius=`"12`" BorderBrush=`"#CBD5DC`" BorderThickness=`"1`" Padding=`"16,8,6,8`" RenderOptions.ClearTypeHint=`"Enabled`"><StackPanel Orientation=`"Horizontal`"><TextBlock x:Name=`"T`" FontSize=`"14`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" VerticalAlignment=`"Center`" Margin=`"0,0,14,0`"/><Button x:Name=`"B`" MinWidth=`"82`"/><Button x:Name=`"X`" AutomationProperties.Name=`"Quitar`" VerticalAlignment=`"Center`" Margin=`"4,0,0,0`"/></StackPanel></Border></Window>"
+  $b.FindName('B').Style = $script:W.FindResource('Chico'); $b.FindName('X').Style = $script:W.FindResource('Cierra')
+  $b.FindName('B').add_Click({ AsisPon (-not (AsisOn)) }); $b.FindName('X').add_Click({ try { $script:AsNo = [IO.File]::ReadAllText($AsActF) } catch {}; $script:AsHasta = [datetime]::MinValue; $script:As.Hide() })
+  $b.add_MouseLeftButtonDown({ try { $script:As.DragMove() } catch {} }); $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:As = $b; AsisTexto
+}
+function AsisVe {
+  if (-not $script:AsHay) { return }; $ve = (Get-Date) -lt $script:AsHasta -and $script:As -and $script:As.IsVisible
+  if (-not $ve -and (AsisOn) -and [IO.File]::Exists($AsActF) -and ((Get-Date) - [IO.File]::GetLastWriteTime($AsActF)).TotalSeconds -lt 10) { try { $ve = [IO.File]::ReadAllText($AsActF) -ne $script:AsNo } catch { $ve = $script:As -and $script:As.IsVisible } }
+  if ($ve) { if (-not $script:As) { AsisCuadro }; if (-not $script:As.IsVisible) { AsisTexto; $script:As.Left = -20000; $script:As.Show(); $a = [Windows.SystemParameters]::WorkArea; $script:As.Left = $a.Right - $script:As.ActualWidth - 20; $script:As.Top = $a.Bottom - 100 - $script:As.ActualHeight; Log 'asistente: cuadro para apagarlo' } }
+  elseif ($script:As -and $script:As.IsVisible) { $script:As.Hide() }
+}
 function BurbujaVe {
   if (-not $script:Bur) { return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
@@ -756,7 +783,7 @@ function Vuelta {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
     if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
-    Turno; BurbujaVe; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
+    Turno; BurbujaVe; AsisVe; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if (@($script:Ventas | Where-Object { $_.paso -notlike 'pend*' }).Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }
