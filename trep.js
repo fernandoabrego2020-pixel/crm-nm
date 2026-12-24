@@ -2123,6 +2123,16 @@ function facturas(el, cfg) {
   const yo = {}; el._trp = yo;
   const fechaTxt = (s) => { if (!s) return ""; const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.getDate() + " " + MESES[d.getMonth()]; };
   const bajar = (nombre, u8, mime) => { const url = URL.createObjectURL(new Blob([u8], { type: mime || "application/octet-stream" })); const a = h("a", { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+  // v51: en iPhone una descarga que llega después de esperar se pierde sin avisar: el archivo se queda listo y se baja (o se comparte) con un toque
+  const IOS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+  const entregar = (nombre, u8, mime) => { S.salida = { nombre, u8, mime }; if (!IOS) bajar(nombre, u8, mime); };
+  async function tomar() {
+    const o = S.salida; if (!o) return;
+    if (IOS && navigator.canShare) {
+      try { const f = new File([o.u8], o.nombre, { type: o.mime }); if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    bajar(o.nombre, o.u8, o.mime);
+  }
   const abierto = (x) => x.estado === "pendiente" || x.estado === "reintentar" || x.estado === "procesando";
   async function conectar() {
     const tok = (prompt("Pega el código de Ana") || "").trim(); if (!tok) return;
@@ -2138,7 +2148,7 @@ function facturas(el, cfg) {
   async function subir(fs) {
     if (!fs.length || S.sube) return; let ok = 0; S.err = "";
     for (let n = 0; n < fs.length; n++) { S.sube = `Subiendo ${n + 1} de ${fs.length}`; pintar(); try { const r = await cfg.api("tfac_up", { b: await jpg(fs[n]) }); if (r && r.ok) ok++; } catch (e) { /* sigue con las demás */ } }
-    S.sube = ""; if (ok < fs.length) S.err = `${fs.length - ok} no se subieron. Intenta otra vez.`;
+    S.sube = ""; S.salida = null; if (ok < fs.length) S.err = `${fs.length - ok} no se subieron. Intenta otra vez.`;
     await cargarLista();
   }
   // archivos que ya se tenían: XML/PDF de facturas (se juntan por nombre) o un reporte de reembolso en Excel
@@ -2160,7 +2170,7 @@ function facturas(el, cfg) {
         const r = await cfg.api("tfac_cfdi_up", q); if (r && r.ok) n++; else mal++;
       } catch (e) { mal++; }
     }
-    S.sube = ""; if (mal) S.err = `${mal} archivo${mal > 1 ? "s" : ""} no se pudo${mal > 1 ? "eron" : ""} agregar.` + (S.raro ? " Sirven fotos de tickets, XML, PDF o el Excel de reembolso." : ""); S.raro = 0;
+    S.sube = ""; S.salida = null; if (mal) S.err = `${mal} archivo${mal > 1 ? "s" : ""} no se pudo${mal > 1 ? "eron" : ""} agregar.` + (S.raro ? " Sirven fotos de tickets, XML, PDF o el Excel de reembolso." : ""); S.raro = 0;
     await cargarLista();
   }
   // reporte de reembolso (el mismo formato): CON FACTURA -> facturado, SIN FACTURA -> sin factura con su motivo
@@ -2189,10 +2199,10 @@ function facturas(el, cfg) {
     if (!monto || !(+monto > 0)) { S.err = "Pon el monto."; pintar(); return; }
     S.ocupado = "Guardando…"; S.err = ""; pintar();
     const r = await cfg.api("tfac_add", { estado: "no", monto, fecha: g.fecha, articulo: g.articulo, emisor: g.emisor, motivo: g.motivo || "Sin comprobante" }).catch(() => null);
-    S.ocupado = false; if (r && r.ok) { S.gasto = null; await cargarLista(); } else { S.err = "No se guardó. Intenta otra vez."; pintar(); }
+    S.ocupado = false; if (r && r.ok) { S.gasto = null; S.salida = null; await cargarLista(); } else { S.err = "No se guardó. Intenta otra vez."; pintar(); }
   }
   async function archivoDe(id, tipo) {
-    try { const r = await cfg.api("tfac_cfdi", { id, tipo }); if (!r || !r.ok) throw 0; bajar(r.nombre, deB64(r.b), r.mime); } catch (e) { S.err = "No se pudo bajar."; pintar(); }
+    try { const r = await cfg.api("tfac_cfdi", { id, tipo }); if (!r || !r.ok) throw 0; S.err = ""; entregar(r.nombre, deB64(r.b), r.mime); pintar(); } catch (e) { S.err = "No se pudo bajar."; pintar(); }
   }
   // v27: factura hecha por fuera (XML y/o PDF) para un ticket de la lista
   async function subirFactura(id, fs) {
@@ -2244,7 +2254,7 @@ function facturas(el, cfg) {
       [[r - 1, 5], [r - 1, 6], [r, 5], [r, 6]].forEach(([y, x]) => { const c = ws.getCell(y, x); c.border = borde; c.font = f9; c.alignment = { horizontal: "center" }; });
       [1, 2, 3].forEach((i) => { ws.getCell(r, i).font = f9; });
       const hoy = new Date(), buf = await wb.xlsx.writeBuffer();
-      bajar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      entregar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       if (marca) await cfg.api("tfac_reporte", { ids: lista.map((x) => x.id) }).catch(() => null);
       S.ocupado = false; await cargarLista();
     } catch (e) { S.ocupado = false; S.err = "No se pudo armar el reporte."; pintar(); }
@@ -2288,7 +2298,11 @@ function facturas(el, cfg) {
       filas.length ? h("button", { class: "lnk", type: "button", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:4px;cursor:pointer", onclick: () => { S.ver = !S.ver; pintar(); } }, S.ver ? "Ocultar facturas" : `Ver facturas (${filas.length})`) : null,
       filas.length && S.ver ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.cargando ? h("p", { class: "msg", style: "font-size:13px" }, "Cargando facturas…") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
-      h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
+      S.salida && !S.ocupado ? h("div", { style: "display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:40px" },
+        h("p", { class: "msg", style: "font-size:13px;overflow-wrap:anywhere;text-align:center;margin:0" }, S.salida.nombre),
+        h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;padding:0 28px", onclick: tomar }, "Descargar"),
+        listos.length ? h("button", { class: "cb", type: "button", style: "min-height:40px", onclick: () => { S.salida = null; reporte(); } }, "Reporte") : null)
+        : h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
       S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
   }
   pintar(); cargarLista();

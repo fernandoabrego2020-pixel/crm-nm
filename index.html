@@ -1080,6 +1080,7 @@ html.fdv .nv .bdg{box-shadow:0 0 0 2px var(--dk)}
 .pfpk{position:sticky;top:calc(4px + env(safe-area-inset-top,0px));z-index:6;display:flex;align-items:center;gap:10px;margin:0 0 6px;padding:10px 8px 10px 14px;border-radius:14px;background:#18202b;color:#fff;font:600 14px/1.2 system-ui,-apple-system,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}.pfpk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pfpk button{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:15px;cursor:pointer}
 .pfvw{align-self:center;flex:none;margin:4px 0 0;border:0;background:none;color:#5b6676;opacity:.6;font:600 12px/1 system-ui,-apple-system,sans-serif;padding:10px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pfbar .pfvw{margin:0;padding:10px 6px}
+.pfft{display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px;margin:18px 0 8px}.pfft .pfvw{margin:0;padding:14px 10px}
 #pfvww{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
 .pfvg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #mxs .mxsa{position:absolute;left:12px;top:calc(22px + env(safe-area-inset-top,0px));display:flex;gap:8px;z-index:5}
@@ -1723,6 +1724,9 @@ const AG=['Fer','Lerma Zayuri','Lerma Mario','Lerma Leo','Santiago Katy','Santia
 /* GONE: perfiles dados de baja. Ya no entran ni salen en listas; siguen en el selector de Fer mientras tengan leads */
 const GONE=[],AGA=()=>AG.filter(a=>GONE.indexOf(a)<0);
 const GER=a=>/^Gerente /.test(String(a||''));
+/* v487 (Fer 24-dic): botones por perfil. Gerentes: GTES. Con todo (gerente y vendedor): AMBOS. Los demás son vendedores. Usar esGte(ME)/esVen(ME) para cualquier botón o aviso nuevo */
+const GTES=['Santiago Juan Carlos','Valle Aodes Alberto','Tenancingo Lola'],AMBOS=['Fer','Director Ortega'];
+const esGte=a=>AMBOS.includes(a)||GTES.includes(a),esVen=a=>!GTES.includes(a);
 const ACC={Fer:'fer','Lerma Zayuri':'lerma','Lerma Mario':'lerma','Lerma Leo':'lerma','Santiago Katy':'santiago','Santiago Maggy':'santiago','Valle Andrea':'valle','Valle Carlos':'valle','Valle Aodes Karla':'aodes','Valle Aodes Armando':'aodes',Atlacomulco:'atlacomulco','Atlacomulco David':'atlacomulco',Almoloya:'almoloya','Almoloya Armando':'almoloya','Tenancingo Alexis':'tenancingo','Tenancingo Toño':'tenancingo','Santiago Juan Carlos':'santiago','Valle Aodes Alberto':'aodes','Tenancingo Lola':'tenancingo'};
 const REN={'Gerente Alberto':'Valle Aodes Alberto','Gerente Juan Carlos':'Santiago Juan Carlos','Gerente Maria Dolores':'Tenancingo Lola','Gerente Daniel':'Director Ortega',Zayuri:'Lerma Zayuri',Lerma:'Lerma Zayuri',Mario:'Lerma Mario',Santiago:'Santiago Katy',Tenancingo:'Tenancingo Alexis','Valle de Bravo':'Valle Andrea',Aodes:'Valle Aodes Karla',Maggy:'Santiago Maggy'};
 /* v313: entradas que trabajan la misma lista de leads. Carlos entra con su perfil (asistencia, tiempo de uso y monedas siguen siendo suyos),
@@ -2263,7 +2267,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v486';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v487';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2922,7 +2926,7 @@ const DEFRX=new Set(ANA_CON);
 const navKey=role=>role;
 const NLINK={panel:()=>GS(SH_PANEL),inv:()=>pisoUrl()};
 const NDEF={vendedor:'p2',director:'p2',tecnico:'conv',admin:'tram'};
-const NTIT={uso:'Tiempo de uso',quien:'Escribieron',conv:'Chats',make:'Gasto de Make',onoff:'Prender y apagar Anas',venta:'Registrar venta',tram:'Trámites',tfac:'Tramitar facturas',junt:'Juntar archivos'};
+const NTIT={uso:'Tiempo de uso',quien:'Escribieron',conv:'Chats',make:'Gasto de Make',onoff:'Prender y apagar Anas',venta:'Registrar venta',tram:'Trámites',tfac:'Facturar',junt:'Juntar archivos'};
 const FERDEV=()=>{const f=lget('crm-ferdev');if(f==='1')return true;if(f==='0'||!ME)return false;return (ROLE||roleOf(ME))==='vendedor'};
 function swCur(){return ME==='Fer'?(ROLE==='tecnico'?'@tecnico':'@vendedor'):'@'+ME}
 const SWL={'@vendedor':'Vendedores'};
@@ -2950,7 +2954,7 @@ function navInit(){
   /* v291: la primera pantalla al abrir es Info (las motos); si ya estabas en otra pestana (p. ej. al cambiar de perfil) te quedas ahi */
   navGo(CUR&&NV.some(x=>x[0]===CUR)?CUR:NV.some(x=>x[0]==='moto')?'moto':NV.some(x=>x[0]==='p2')?'p2':(NDEF[role]||'p2'));
 }
-function navSet(id){try{document.documentElement.classList.toggle('fdv',FERDEV())}catch(e){}CUR=id;const bs=document.querySelectorAll('#nav .nv');let hit=0;bs.forEach(b=>{if(b.dataset.nv===id)hit=1});bs.forEach(b=>b.classList.toggle('on',b.dataset.nv===id||(!hit&&b.dataset.nv==='mas')))}
+function navSet(id){try{document.documentElement.classList.toggle('fdv',FERDEV())}catch(e){}CUR=id;const bs=document.querySelectorAll('#nav .nv');let hit=0;bs.forEach(b=>{if(b.dataset.nv===id)hit=1});bs.forEach(b=>b.classList.toggle('on',b.dataset.nv===id||(!hit&&b.dataset.nv===(id==='ubic'||(id==='ana'&&AV.from)?'moto':'mas'))))}
 const IMG=[['Traslado diario','13DaPNJGQ8pwbCu0AI67puE6OhTKkkrBm',1],['Cuatrimoto','1ERQ5iCoFhkiYnnpXUvRd_REuSkKFqhLe',3],['Doble propósito','1fucT_n1HVF5bG7kDzNsj6qTQgGFJcXwK',4],['Deportiva','1zLSfk9ofF5EFZKZyA4TjqfLkzWOcPREj',6],['Scooter','1OQ_dsaspqImVZN6-bcmuxVS7NmO7Axj8',9],['Trabajo y carga','1AbFJPcvTrudYnClp5hnafaeZ51VPLpp0',2],['Chopper y custom','1OXa0XsgW6oQBeOk0qgNt9Mrn1Tc_9qb9',5]];
 const SEG=[["200/MH",46500,1852,5508,6916,2261,7745,9856],["250/MH 250CC",55000,1852,6176,7764,2261,8747,11128],["Acorazada 150cc",30500,1852,4250,5319,2261,5858,7462],["CCR200 (Plus)",39900,1852,4989,6257,2261,6966,8869],["Chopper Krathos 250",46500,1852,5508,6916,2261,7745,9856],["Jin 150cc",25000,1852,3818,4769,2261,5209,6637],["K29",69900,1852,7347,9252,2261,10504,13360],["KB300",35000,1852,4604,5768,2261,6389,8135],["KPM 250",69900,1852,7347,9252,2261,10504,13360],["KPR 250",69900,1852,7347,9252,2261,10504,13360],["KPT200",55000,1852,6176,7764,2261,8747,11128],["KPT400",139900,1852,12850,16238,2261,18758,23840],["LF110-2G",19900,1852,3417,4261,2261,4608,5874],["LF150-5",19900,1852,3417,4261,2261,4608,5874],["LF150T-12C",27900,1852,4046,5059,2261,5551,7072],["LF200-5",27800,1852,4038,5049,2261,5540,7056],["M12 150cc",27900,1852,4046,5059,2261,5551,7072],["Matt 150cc",27000,1852,3975,4970,2261,5445,6938],["Matt 250cc",33000,1852,4446,5568,2261,6153,7835],["MH150X",28700,1852,4108,5139,2261,5646,7192],["Motocarro Rampante 250cc (Plus)",65000,1852,6962,8762,2261,9926,12626],["MT 125cc",20000,1852,3424,4271,2261,4620,5889],["Pathcross 300",99000,1852,9635,12155,2261,13935,17716],["Pathcross 550 L (Lux / Defensa alta)",169000,1852,15138,19143,2261,22190,28197],["Pathcross 550 L (Pro)",165000,1852,14823,18742,2261,21718,27597],["Pathcross 550 L (Standard)",145000,1852,13251,16747,2261,19360,24603],["Pathcross 650 L",199000,1852,17496,22137,2261,25727,32688],["Pathcross L Mud Pro 1000",299000,1852,25357,32117,2261,37519,47659],["Raven 300cc",43500,1852,5272,6616,2261,7391,9407],["SS3",53000,1852,6019,7565,2261,8511,10830],["Starship 4",159900,1852,14422,18234,2261,21117,26834],["Starship 6",239000,1852,20641,26129,2261,30444,38677],["TigerCat 300cc",41700,1852,5130,6436,2261,7179,9137],["Titán 300cc",109000,1852,10421,13153,2261,15115,19213],["Trapper 150",18900,1852,3338,4161,2261,4490,5725],["V16S",89900,1852,8919,11247,2261,12862,16354],["V400",139900,1852,12850,16238,2261,18758,23840],["Worcross 650 (Sencillo)",299000,1852,25357,32117,2261,37519,47659],["Worcross 650 X3 (Puertas y winch)",329000,1852,27716,35111,2261,41057,52150],["Workcross 1000 X3 (HVAC)",409000,1852,34005,43096,2261,50490,64128],["Workcross 1000 X6 (HVAC)",529000,1852,43438,55074,2261,64640,82094],["X-Trail 150",29900,1852,4203,5259,2261,5787,7372]];
 const mxn=n=>'$'+Math.round(n).toLocaleString('es-MX');
@@ -2969,7 +2973,7 @@ function trepView(){
 }
 function trepLoad(go){
   if(window.TREP){go();return}
-  const sc=document.createElement('script');sc.src='trep.js?v=50';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
+  const sc=document.createElement('script');sc.src='trep.js?v=51';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
 }
 /* Juntar archivos: REPVENTAS de cada sucursal -> libro maestro. Pide contraseña una vez por aparato. */
 const JUNS={tenancingo:'Tenancingo',lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',almoloya:'Almoloya',valle:'Valle de Bravo',aodes:'Aodes'};
@@ -3778,7 +3782,7 @@ function evFlush(){
 }
 setInterval(evFlush,180000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)evFlush()});
-const EVLAB={'nv:p2':'Pestaña Prospectos','nv:moto':'Pestaña Info','nv:mapa':'Pestaña Cambaceo','nv:mas':'Pestaña Más','nv:conv':'Pestaña Chats','nv:quien':'Pestaña Escribieron','nv:onoff':'Pestaña Anas','nv:uso':'Pestaña Uso','nv:vip':'Invitación al cliente','nv:ana':'Ana','nv:tvent':'Tramitar venta','nv:seg':'Tramitar seguro','nv:ine10':'Tramitar INE','nv:ubic':'Ubicación','p2:fab':'+ Cliente','p2:cat':'Cambiar pestaña (Basura/Neutros/Importantes)','p2:ph':'Etapa','p2:setph':'Elegir etapa','p2:chat':'WhatsApp del lead','p2:pin':'Fijar lead','p2:ed':'Editar un campo','p2:num':'Agregar número','p2:neu':'Pasar a Neutro','p2:bas':'Pasar a Basura','p2:imp':'Pasar a Importante','p2:eli':'Eliminar','p2:ia':'Preguntar a la IA','p2:mo':'Más opciones','rg:save':'Guardar leads (registro)','rg:add':'Escribir a mano','rg:pick':'Leer fotos con IA','rg:read':'Leer fotos','rg:keepdup':'Guardar igual (repetido)','rg:opendup':'Abrir el existente','rg:rmr':'Quitar fila','rg:x':'Cerrar registro','id:mlo':'Cerrar sesión','id:undo':'Deshacer','nip:make':'Crear NIP','off:try':'Reintentar (sin conexión)','off:retry':'Reintentar (sin conexión)','ay:yes':'Confirmar invitación'};
+const EVLAB={'nv:p2':'Pestaña Prospectos','nv:moto':'Pestaña Info','nv:mapa':'Pestaña Cambaceo','nv:mas':'Pestaña Más','nv:conv':'Pestaña Chats','nv:quien':'Pestaña Escribieron','nv:onoff':'Pestaña Anas','nv:uso':'Pestaña Uso','nv:vip':'Invitación al cliente','nv:ana':'Ana','nv:tvent':'Tramitar venta','nv:seg':'Seguro emitir','nv:tcomp':'Comprar en SICAR','nv:tfac':'Facturar','nv:rdia':'Reporte de cambaceo','nv:anacat':'Editar precio','nv:ine10':'Tramitar INE automáticamente','nv:ubic':'Ubicación','p2:fab':'+ Cliente','p2:cat':'Cambiar pestaña (Basura/Neutros/Importantes)','p2:ph':'Etapa','p2:setph':'Elegir etapa','p2:chat':'WhatsApp del lead','p2:pin':'Fijar lead','p2:ed':'Editar un campo','p2:num':'Agregar número','p2:neu':'Pasar a Neutro','p2:bas':'Pasar a Basura','p2:imp':'Pasar a Importante','p2:eli':'Eliminar','p2:ia':'Preguntar a la IA','p2:mo':'Más opciones','rg:save':'Guardar leads (registro)','rg:add':'Escribir a mano','rg:pick':'Leer fotos con IA','rg:read':'Leer fotos','rg:keepdup':'Guardar igual (repetido)','rg:opendup':'Abrir el existente','rg:rmr':'Quitar fila','rg:x':'Cerrar registro','id:mlo':'Cerrar sesión','id:undo':'Deshacer','nip:make':'Crear NIP','off:try':'Reintentar (sin conexión)','off:retry':'Reintentar (sin conexión)','ay:yes':'Confirmar invitación'};
 Object.assign(EVLAB,{'nv:asis':'Checar asistencia','nv:asrep':'Revisar asistencia','nv:catd':'Cat\u00e1logo','nv:anacat':'Precios','nv:rank':'Ranking','nv:comis':'Comisiones','nv:analisis':'An\u00e1lisis','nv:trep':'Tramitar reporte','nv:tfac':'Tramitar facturas','nv:junt':'Juntar archivos','nv:venta':'Registrar una venta','nv:make':'Gasto de Ana','mxs:x':'Visor: tache (regresar)','mxs:ft':'Visor: ficha t\u00e9cnica','mxs:up':'Visor: me gusta','mxs:dn':'Visor: no me gusta','mxs:copy':'Visor: mandar por WhatsApp','p2:fotos':'Mandar fotos (prospecto)','pfpk:x':'Mandar fotos: cancelar','mxs:add':'Visor: agregar foto o video','mxs:del':'Visor: quitar','as:mk':'Asistencia: checar','as:retry':'Asistencia: reintentar c\u00e1mara','as:go':'Bot\u00f3n Checar asistencia','as:pick':'Asistencia: cambiar qui\u00e9n checa','as:who':'Asistencia: elegir persona','as:undo':'Asistencia: me equivoqu\u00e9','as:shot':'Asistencia: tomar foto','as:x':'Asistencia: cerrar','pfvv:__def':'Info: vista normal','pfvv:__all':'Info: cat\u00e1logo completo','id:asgo':'Bot\u00f3n Checar asistencia'});
 const evLab=k=>EVLAB[k]||(k.indexOf('pf:')===0?'Moto: '+k.slice(3):k.indexOf('pfvv:')===0?'Info: vista '+k.slice(5):k);
 const SCRLAB={asis:'Asistencia',asrep:'Revisar asistencia',catd:'Cat\u00e1logo',analisis:'An\u00e1lisis',p2:'Prospectos',moto:'Info',mapa:'Cambaceo',mas:'Más',conv:'Chats',quien:'Escribieron',onoff:'Anas',uso:'Uso',registro:'Registro de leads',nip:'Pantalla de NIP',hoja:'Hoja',invitacion:'Invitación al cliente',confirmar:'Confirmación',ana:'Ana',vendedor:'Inicio vendedor',tecnico:'Inicio Fer'};
@@ -3972,7 +3976,7 @@ function bgRuta(){
   const old=document.getElementById('bgov');if(old)old.remove();
   const o=document.createElement('div');o.id='bgov';
   o.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center';
-  o.innerHTML='<div style="background:var(--card,#13181b);color:var(--tx,#eee);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));font:15px/1.45 system-ui,sans-serif"><b style="font-size:18px">Asistencia por GPS</b><div id="bga" style="margin:10px 0;padding:10px 12px;border:1px solid rgba(128,128,128,.35);border-radius:12px">Cargando…</div><div id="bgb">Cargando…</div><div id="bgt"></div><div style="height:10px"></div><button id="bgx" style="width:100%;padding:13px;font-size:15px">Cerrar</button></div>';
+  o.innerHTML='<div style="background:var(--card,#13181b);color:var(--tx,#eee);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));font:15px/1.45 system-ui,sans-serif"><b style="font-size:18px">Asistencia automática</b><div id="bga" style="margin:10px 0;padding:10px 12px;border:1px solid rgba(128,128,128,.35);border-radius:12px">Cargando…</div><div id="bgb">Cargando…</div><div id="bgt"></div><div style="height:10px"></div><button id="bgx" style="width:100%;padding:13px;font-size:15px">Cerrar</button></div>';
   document.body.appendChild(o);
   o.querySelector('#bgx').onclick=()=>o.remove();
   geoAsisTxt().then(t=>{const e=o.querySelector('#bga');if(e)e.innerHTML=t||'Sin conexión'});
@@ -4251,7 +4255,7 @@ const PFAL={'lifan-kpr-roja-250':'lifan-kpr-250','aodes-pathcross-550-variante-p
 function pfAlias(){const I=window.PFI;if(!I)return;Object.keys(PFAL).forEach(a=>{if(!I[a]&&I[PFAL[a]])I[a]=I[PFAL[a]]})}
 function pfDraw1(){
   const p=document.getElementById('pf');if(!p)return;const I=window.PFI||{};p.className='pf';
-  p.innerHTML=PF1.map(([t,L])=>'<div class="pfr">'+esc(t)+'</div><div class="pfg" style="--n:'+Math.ceil(L.length/3)+'">'+L.map(x=>'<button class="pfm" data-pf="'+x[0]+'"><span class="pfi">'+(I[x[0]]?'<img src="'+I[x[0]]+'" alt="">':'<span class="pfh"></span>')+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<small>'+esc(x[2])+'</small>':'')+'</button>').join('')+'</div>').join('')+PFVB;pfPickDraw()
+  p.innerHTML=PF1.map(([t,L])=>'<div class="pfr">'+esc(t)+'</div><div class="pfg" style="--n:'+Math.ceil(L.length/3)+'">'+L.map(x=>'<button class="pfm" data-pf="'+x[0]+'"><span class="pfi">'+(I[x[0]]?'<img src="'+I[x[0]]+'" alt="">':'<span class="pfh"></span>')+'</span><b>'+esc(x[1])+'</b>'+(x[2]?'<small>'+esc(x[2])+'</small>':'')+'</button>').join('')+'</div>').join('')+pfPie(1);pfPickDraw()
 }
 function pfView(){
   const m=document.getElementById('menu');m.classList.add('pfon');PFS.v=1;PFS.k='';PFS.m='';PFS.s=pfSuc0();if(PFS.pk1)PFS.pk1=0;else PFS.pick=null;
@@ -4506,7 +4510,7 @@ function ubicView(){
   const m=document.getElementById('menu');
   const k=ubK0();UBS.k=k;
   mxsOff();m.classList.add('pfon');
-  m.innerHTML='<div class="pf pf3" id="ubw"><div id="mxs" class="none">'+MXSH+'</div><div class="mxacts" id="mxacts"><div id="mxab"></div><input id="mxpf" type="file" accept="image/*" multiple hidden><input id="mxaf0" type="file" accept="video/*" hidden></div>'
+  m.innerHTML='<div class="pf pf3" id="ubw"><div class="pfbar" style="margin:0 0 8px"><button type="button" class="pfbk" data-nv="moto">← Motos</button></div><div id="mxs" class="none">'+MXSH+'</div><div class="mxacts" id="mxacts"><div id="mxab"></div><input id="mxpf" type="file" accept="image/*" multiple hidden><input id="mxaf0" type="file" accept="video/*" hidden></div>'
   +'<div class="pfc"><label class="pfss pfls"><select id="ubs" aria-label="Sucursal">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===k?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><i>▼</i></label><textarea id="mxsv" class="mxsv" rows="10" style="margin-top:12px" aria-label="Texto que se copia"></textarea><div class="pfva"><button data-ub="c">Copiar ubicación</button></div></div></div>';
   m.style.display='block';m.scrollTop=0;
   const w=document.getElementById('ubw'),M=ubM(k),on=()=>CUR==='ubic'&&UBS.k===k&&!!document.getElementById('ubw');
@@ -4937,6 +4941,8 @@ function pfSucSet(v){try{localStorage.setItem(pfVw()?'crm-pfl':'crm-pfs',v||'all
 function pfVw(){let v=null;try{v=localStorage.getItem('crm-pfv')}catch(e){}return v===''||v==='n'?'':'l'}
 function pfVwSet(v){try{localStorage.setItem('crm-pfv',v||'')}catch(e){}}
 const PFVB='<button type="button" class="pfvw" data-pfvw="1">Cambiar sucursal</button>';
+/* v487: al final de Info, discretos: Cambiar sucursal, Ubicación y Editar precio (solo quien puede cambiar precios) */
+const pfPie=c=>'<div class="pfft">'+(c?PFVB:'')+'<button type="button" class="pfvw" data-nv="ubic">Ubicación</button>'+(canPrice()?'<button type="button" class="pfvw" data-nv="anacat">Editar precio</button>':'')+'</div>';
 function pfVwMenu(){
   let w=document.getElementById('pfvww');if(w)w.remove();w=document.createElement('div');w.id='pfvww';
   const cur=pfVw()?(PFS.s||'__all'):'__def',bt=(v,t)=>'<button type="button"'+(v===cur?' class="y"':'')+' data-pfvv="'+v+'">'+t+'</button>';
@@ -5000,8 +5006,8 @@ function pfDraw4(){
   /* v295: en la vista por sucursal, las categorias que no llenan una fila de 3 se juntan en "Otras" */
   if(pfVw()){const sm=Object.keys(G).filter(g=>G[g].length<3);if(sm.length>=2){G.__o=[];sm.forEach(g=>{G.__o=G.__o.concat(G[g]);delete G[g]})}}
   const ks=Object.keys(G).sort((a,b)=>{const i=PFGO.indexOf(a),j=PFGO.indexOf(b);return ((a==='__o')-(b==='__o'))||(Math.min(3,G[b].length)-Math.min(3,G[a].length))||(i<0?99:i)-(j<0?99:j)||a.localeCompare(b)});mxWarm(d.m);
-  const low=!!pfVw(),bar=low?'<div class="pfbar" style="margin:18px 0 8px">'+PFVB+'</div>':'<div class="pfbar">'+'<button class="pfbk" data-pfb="1">\u2190 Motos</button>'+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>';
-  p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">'+(PFS.s&&INV.d&&!invSuc(PFS.s)?esc((MSUC.find(x=>x[0]===PFS.s)||[,''])[1])+' todav\u00eda no manda su inventario de SICAR':INV.d?'SICAR no tiene motos en esta sucursal':'Cargando inventario de SICAR\u2026')+'</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg'+(low?(G[g].length>3?' hx at0':' hx hx3'):'')+'">'+(low&&G[g].length>3?PFAR[0]:'')+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+(low&&G[g].length>3?PFAR[1]:'')+'</div>').join('')+(low?bar:'');if(low)pfFill(p);pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
+  const low=!!pfVw(),bar=low?pfPie(1):'<div class="pfbar">'+'<button class="pfbk" data-pfb="1">\u2190 Motos</button>'+'<label class="pfss"><span>Sucursal</span><select id="pfs">'+MSUC.map(x=>'<option value="'+x[0]+'"'+(x[0]===PFS.s?' selected':'')+'>'+x[1]+'</option>').join('')+'<option value="__all"'+(PFS.s?'':' selected')+'>Cat\u00e1logo completo</option></select><i>\u25bc</i></label></div>';
+  p.innerHTML=(low?'':bar)+(ks.length?'':'<div class="pfem">'+(PFS.s&&INV.d&&!invSuc(PFS.s)?esc((MSUC.find(x=>x[0]===PFS.s)||[,''])[1])+' todav\u00eda no manda su inventario de SICAR':INV.d?'SICAR no tiene motos en esta sucursal':'Cargando inventario de SICAR\u2026')+'</div>')+ks.map(g=>'<div class="pfr">'+esc(PFG[g]||g)+'</div><div class="pfg'+(low?(G[g].length>3?' hx at0':' hx hx3'):'')+'">'+(low&&G[g].length>3?PFAR[0]:'')+G[g].sort((a,b)=>(a.p||9e9)-(b.p||9e9)).map(m=>pfCell(m,I,false,'')).join('')+(low&&G[g].length>3?PFAR[1]:'')+'</div>').join('')+(low?bar:pfPie(0));if(low)pfFill(p);pfPickDraw();if(PFS.s){const PL=[];ks.forEach(g=>G[g].forEach(m=>PL.push(m)));clearTimeout(mxPrefetch.t);mxPrefetch.t=setTimeout(()=>mxPrefetch(PL),2500)}
 }
 function mxWarm(L){try{(L||[]).forEach(m=>{const k=pfSlug(m.n);const pre=o=>{try{o.vd.forEach(v=>{if(v.del)return;if(v.f)v.url=mxUrl(v);else if(v.l){const x=pfVid(v.l);if(x.k==='dr')mxvGet(x.id)}})}catch(e){}};if(MXD[k])pre(MXD[k]);else mxLoad(k).then(pre)})}catch(e){}}
 function pfShow(v){PFS.v=v;if(v===3&&!PFS.inv){PFS.inv=1;invLoad().then(()=>{PFS.inv=0;if(CUR==='moto'&&PFS.v===3&&document.getElementById('pf'))pfDraw3()})}   // v433: al abrir la ficha se trae el inventario de SICAR
@@ -5075,7 +5081,7 @@ function avCatDraw(){const b=document.getElementById('avb');if(!b)return;
   const qs=AV.q.toLowerCase().split(/\s+/).filter(Boolean).map(mnorm);
   const L=c.m.filter(m=>!qs.length||qs.every(w=>mnorm(m.n).indexOf(w)>=0)).sort((a,b)=>(b.p>0?0:1)-(a.p>0?0:1));
   const nch=Object.keys(AV.ed).length,w=!c.ro&&canPrice();
-  b.innerHTML=`<button class="mback" data-av="back" style="margin-bottom:10px">← Ana</button>${w?'<button class="avb ft" data-av="foto">Actualizar con foto</button>':''}<div class="sg"><b>Inventario</b><a class="avb sec" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="${pisoUrl()}">Abrir inventario</a></div>
+  b.innerHTML=`${AV.from?'<button class="mback" data-nv="moto" style="margin-bottom:10px">← Motos</button>':'<button class="mback" data-av="back" style="margin-bottom:10px">← Ana</button>'}${w?'<button class="avb ft" data-av="foto">Actualizar con foto</button>':''}<div class="sg"><b>Inventario</b><a class="avb sec" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="${pisoUrl()}">Abrir inventario</a></div>
   <div class="mtw"><svg viewBox="0 0 24 24">${IC.search}</svg><input id="avq" type="search" placeholder="Buscar moto" value="${esc(AV.q)}" autocomplete="off"></div>
   <div id="avs">${avSaveBtn()}</div>
   <div id="avl">${L.map(m=>{const e=AV.ed[m.r];return `<div class="avc${e!==undefined?' ch':''}"><span>${esc(m.n)}</span><input type="text" inputmode="numeric" data-r="${m.r}" value="${e!==undefined?e:(m.p||'')}" placeholder="Sin precio"${w?'':' disabled'}></div>`}).join('')||'<div class="soonp">Sin resultados</div>'}</div><input type="file" id="avf" accept="image/\x2A" hidden>`}
@@ -5111,7 +5117,7 @@ function avClick(e){const t=e.target,bt=t.closest&&t.closest('button,input');if(
   else if(a==='apply'){const items=AV.ft.ch.filter(x=>x.on).map(x=>({r:x.r,n:x.n,p:x.p}));if(items.length)avCatSave(items)}}
 async function anaView(){
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
-  m.innerHTML=`<div class="in" id="avi"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>${RO?'<div class="note" style="margin-bottom:8px">Solo lectura</div>':''}<div id="avb"><div class="soonp">Cargando…</div></div></div>`;m.style.display='block';
+  m.innerHTML=`<div class="in" id="avi">${AV.from?'':'<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>'}${RO?'<div class="note" style="margin-bottom:8px">Solo lectura</div>':''}<div id="avb"><div class="soonp">Cargando…</div></div></div>`;m.style.display='block';
   const b=document.getElementById('avb');AV.sub='';AV.ft=null;AV.ed={};
   b.onclick=avClick;
   b.onchange=e=>{const t=e.target;
@@ -5809,7 +5815,7 @@ function vipClick(ev){
 
 /* ---------- v266: quejas de clientes dentro del CRM, con aviso cuando hay nuevas ---------- */
 const QJ={total:0,nw:0,d:null,t:0,op:{}};
-const qjCan=()=>(ROLE||roleOf(ME))!=='admin';
+const qjCan=()=>(ROLE||roleOf(ME))!=='admin'&&esGte(ME);   // v487: las quejas (botón y aviso) son de gerentes
 const qjSeenK=()=>'crm-qj-seen-'+(ME||'');
 function qjBadge(){
   const n=QJ.nw;document.querySelectorAll('.qjb').forEach(b=>{b.hidden=!n;b.textContent=n>99?'99+':String(n||'')});
@@ -6090,10 +6096,6 @@ async function axSubmit(f){
 /* v282: pagina para clientes (motos.html): una liga por sucursal y, con moto, directo a sus fotos y videos */
 const cliSuc=()=>ADMIN?mSucKey(S.ag):(MSUC.some(x=>x[0]===ACC[ME])?ACC[ME]:'lerma');
 function cliUrl(k,s){let b='motos.html';try{b=new URL('motos.html',location.href.split('#')[0].split('?')[0]).href}catch(e){}return b+'?s='+(s||cliSuc())+(k?'&m='+encodeURIComponent(k):'')}
-/* v301: Pagina para clientes ya no abre la pagina: copia la liga y el mismo boton se vuelve Mandar por WhatsApp unos segundos */
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cli]');if(!b)return;const u=cliUrl(),sp=b.querySelector('span');
-  if(b.dataset.cli==='2'){window.open('https:\x2F\x2Fwa.me/?text='+encodeURIComponent(u),'_blank','noopener');return}
-  pfCopy(u,'Link copiado');b.dataset.cli='2';b.classList.add('mxwa');if(sp)sp.textContent='Mandar por WhatsApp';clearTimeout(b._t);b._t=setTimeout(()=>{if(!b.isConnected)return;b.dataset.cli='1';b.classList.remove('mxwa');if(sp)sp.textContent='Pag clientes'},15000)});
 // v408: al abrir «Más» se revisa si hay versi\u00f3n nueva y se carga (antes, estando en Más y sus pantallas, el cel se quedaba con la vieja)
 /* v485: en las compus (Windows) el CRM abre al instante con lo último guardado; ver sw.js */
 try{if('serviceWorker' in navigator&&/Windows/.test(navigator.userAgent)&&/^https:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}))}catch(e){}
@@ -6105,14 +6107,21 @@ function masView(){
   const L=(t,h)=>'<a class="mxt" target="_blank" rel="noopener" href="'+h+'"><span>'+t+'</span>'+ex+'</a>';
   const N=(t,v)=>'<button class="mxt" data-nv="'+v+'"><span>'+t+'</span></button>';
   const SICB=0;   // v377: botón «SICAR autónomo» escondido; con 1 vuelve a salir
-  const TAIL=(ME==='Fer'?[]:['<button class="mxt" id="mlo2"><span>Cerrar sesión</span></button>']).concat(['<button class="mxt" id="casago"><span>Trabajar</span></button>'],ME==='Fer'?[N('Comisiones','comis')]:[]);   // v473: Comisiones, hasta el final y solo en el perfil Fer (prueba)
+  const TAIL=ME==='Fer'?[]:['<button class="mxt" id="mlo2"><span>Cerrar sesión</span></button>'];   // v487: sin «Trabajar» ni «Comisiones»
   const G=a=>'<div class="mxg">'+a.concat(TAIL).join('')+'</div>';
   const ANAT=[N('Ana','ana')],QJT='<button class="mxt" data-nv="quejas"><span>Quejas</span><i class="qjb"'+(QJ.nw?'':' hidden')+'>'+(QJ.nw||'')+'</i></button>';
   try{pfTi()}catch(e){}
-  const QUIEN=N('Clientes que escribieron','quien'),ASI=asVer()?[N('Checar asistencia','asis')]:[],ASIU=['<button class="mxt" onclick="bgRuta()"><span>Asistencia por GPS</span></button>'];   /* v466: todo Novamotos puede activar su GPS */   // v385: en el perfil de Fer ya no sale «Checar asistencia»; su prueba por ubicación baja a Administración
+  const QUIEN=N('Clientes que escribieron','quien'),ASI=asVer()?[N('Checar asistencia','asis')]:[],ASIU=['<button class="mxt" onclick="bgRuta()"><span>Asistencia automática</span></button>'];   /* v466: todo Novamotos puede activar su GPS */   // v385: en el perfil de Fer ya no sale «Checar asistencia»; su prueba por ubicación baja a Administración
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
-  if(role==='vendedor')h=Gs([['Equipo',ASI.concat(ASIU,[N('Ranking','rank')])]].concat([['Tr\u00e1mites',[N('Tramitar venta','tvent'),N('Tramitar seguro','seg'),N('Tramitar compra','tcomp'),N('Tramitar reporte','trep'),N('Tramitar facturas','tfac')].concat(SICB?[L('SICAR aut\u00f3nomo','claude.html')]:[])],['Mi trabajo',[QJT].concat(ANAT,[N('Ubicación','ubic'),N('Precios','anacat'),N('INE','ine10'),N('Cambaceo','rdia')])]].concat([['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]],['Otros',[N('Inv clientes','vip'),'<button class="mxt" data-cli="1"><span>Pag clientes</span></button>',N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep')].concat(ASIU,[N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Impresoras','impr'),N('Trámites INE','trin')])]])));
+  /* v487: escondidos (con 1 vuelven a salir): Comisiones, Análisis y Revisar asistencia. Tramitar venta ya no tiene botón (la pantalla sigue ahí: navGo('tvent')) */
+  const OCU=0,gte=esGte(ME),ven=esVen(ME),sec=(t,b)=>b.length?[[t,b]]:[];
+  if(role==='vendedor')h=Gs([].concat(
+    sec('Equipo',ASI.concat(ASIU,[N('Ranking','rank')])),
+    sec('Tr\u00e1mites',(ven?[N('Tramitar INE automáticamente','ine10')]:[]).concat(gte?[N('Seguro emitir','seg'),N('Comprar en SICAR','tcomp'),N('Facturar','tfac')]:[],[N('Tramitar reporte','trep')],SICB?[L('SICAR aut\u00f3nomo','claude.html')]:[])),
+    sec('Mi trabajo',(gte?[QJT]:[]).concat(ven?ANAT.concat([N('Reporte de cambaceo','rdia')]):[])),
+    [['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]]],
+    sec('Otros',[N('Inv clientes','vip'),N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso')].concat(OCU?[N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis')]:[],[N('Juntar archivos','junt'),N('Impresoras','impr'),N('Trámites INE','trin')],OCU&&ME==='Fer'?[N('Comisiones','comis')]:[]))));
   else if(role==='tecnico')h=G(ASI.concat(ASIU,[QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('Juntar archivos','junt')],ANAT,[N('Inv clientes','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat(ASIU,[N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Inv clientes','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Juntar archivos','junt'),N('Inv clientes','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
@@ -6450,6 +6459,7 @@ function navGo0(id){
   if(id!=='asrep')try{asRepClose()}catch(e){}
   try{mxsOff()}catch(e){}
   if(CUR==='p2'){const m0=document.getElementById('menu');if(id==='p2')P2.sv=null;else if(m0&&document.getElementById('p2b'))P2.sv={sc:m0.scrollTop}}
+  AV.from=id==='anacat'&&CUR==='moto'?'moto':'';   // v487: Editar precio desde Info regresa a Info
   if(id==='anacat'){AV.go='cat';id='ana'}
   if(id==='pros'||id==='lead')id='p2';   /* v468: la pantalla vieja de fases ya no existe */
   MAPM.hide();navSet(id);
@@ -6906,7 +6916,6 @@ window.addEventListener('message',e=>{const f=document.getElementById('casaf');i
   if(d.casa==='sync'){const pend=(CASA.gs==null||CASA.g==null)?0:CASA.gs-CASA.g;CASA.s=n;CASA.g=n;CASA.gs=n+pend;return}
   if(d.casa!=='saldo')return;CASA.gs=n;clearTimeout(CASA.tm);CASA.tm=setTimeout(casaPush,250)});
 document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target:null;if(!t)return;
-  if(t.closest('#casago')){casaOpen();return}
   const a=t.closest('a[href]');if(a){const m=String(a.getAttribute('href')||'').match(/wa\.me\/52(\d{10})(?!\d)/);if(m)casaEarn('wa',m[1])}},true);
 (function casaBoot(){if(!ready||!TOK){setTimeout(casaBoot,3000);return}casaGet()})();
 setInterval(()=>{if(Date.now()-lastAct<12e4)casaPing()},120000);
