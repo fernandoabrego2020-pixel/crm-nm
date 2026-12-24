@@ -168,6 +168,9 @@ function Trabaja($v) {
     else { MandaDatos $v }
     if ($script:Activa -eq $v) { Pinta }
   }
+  # si una respuesta se perdio en el camino, no se queda esperando para siempre
+  if ($v.quien -eq 'mandando' -and (Get-Date) -ge $v._rq.AddSeconds(50)) { $v.quien = 'fallo'; Log "venta $($v.fol): vendedor/origen sin respuesta, va otra vez" }
+  if ($v.paquete -eq 'mandando' -and -not $v.prueba -and (Get-Date) -ge $v._re.AddSeconds(60)) { $v.paquete = 'fallo'; Log "venta $($v.fol): datos sin respuesta, van otra vez" }
   if ($v.quien -eq 'fallo' -and (Get-Date) -ge $v._rq) { MandaQuien $v }
   # 3) reporte
   if ($v.paso -eq 'espera' -and (Get-Date) -ge $v._sig) {
@@ -296,13 +299,13 @@ $Trae = { param($h) Add-Type -Namespace NM -Name Tr -MemberDefinition '[DllImpor
 $DirA = Join-Path $Aqui 'avisos'; $script:AvAt = [datetime]::MinValue
 function BuscaAvisos {
   if ((Get-Date) -lt $script:AvAt) { return }; $script:AvAt = (Get-Date).AddMilliseconds(900)
-  foreach ($v in @($script:Ventas)) { if ($v.avA -and $v.paso -eq 'aviso' -and -not (Test-Path $v.avA)) { $script:Ventas.Remove($v) } elseif ($v.avA -and $v.paso -eq 'fin') { if (Test-Path $v.avA) { Remove-Item $v.avA -Force }; $script:Ventas.Remove($v) } }
+  foreach ($v in @($script:Ventas)) { if ($v.avA -and @('aviso', 'voy') -contains $v.paso -and -not (Test-Path $v.avA)) { $script:Ventas.Remove($v) } elseif ($v.avA -and $v.paso -eq 'fin') { if (Test-Path $v.avA) { Remove-Item $v.avA -Force }; $script:Ventas.Remove($v) } }
   if (-not (Test-Path $DirA)) { return }
   foreach ($f in (Get-ChildItem $DirA -Filter '*.json')) {
     if (((Get-Date) - $f.LastWriteTime).TotalHours -gt 2) { Remove-Item $f.FullName -Force; continue }
     if (@($script:Ventas | Where-Object { $_.avA -eq $f.FullName }).Count) { continue }
     $j = LeeJson $f.FullName; if (-not $j -or -not $j.t) { continue }
-    $v = [ordered]@{ fol = '_aviso'; paso = 'aviso'; avT = [string]$j.t; avX = [string]$j.x; avA = $f.FullName; frente = [string]$j.frente; prueba = $true; paquete = 'si'; verde = 'no'; quien = 'aviso'; precio = 0.0; enganche = 0.0; creada = (Get-Date).ToString('s') }
+    $v = [ordered]@{ fol = '_aviso'; paso = $(if ($j.voy) { 'voy' } else { 'aviso' }); avT = [string]$j.t; avX = [string]$j.x; avA = $f.FullName; frente = [string]$j.frente; prueba = $true; paquete = 'si'; verde = 'no'; quien = 'aviso'; precio = 0.0; enganche = 0.0; creada = (Get-Date).ToString('s') }
     [void]$script:Ventas.Add($v); Log "aviso: $($j.t)"
   }
 }
@@ -376,6 +379,7 @@ $Vistas_ = @{
   verde   = "<StackPanel $NS>$Impresora<TextBlock $Tit HorizontalAlignment=`"Center`">Pon 1 hoja <Run Foreground=`"#1F7F4C`" FontWeight=`"Bold`">VERDE</Run></TextBlock><Button x:Name=`"Si`" Content=`"Listo`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
   datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
   aviso   = "<StackPanel $NS><TextBlock x:Name=`"AvT`" Text=`"El reporte sigue en camino`" $Tit HorizontalAlignment=`"Center`"/><TextBlock x:Name=`"AvX`" Text=`"Búscalo en el CRM, Tramitar reporte`" FontSize=`"15`" Foreground=`"#55626D`" HorizontalAlignment=`"Center`" Margin=`"0,8,0,0`"/><Button x:Name=`"Si`" Content=`"OK`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
+  voy     = "<StackPanel $NS><TextBlock Text=`"¿Voy bien?`" $Tit/><TextBlock x:Name=`"AvX`" FontSize=`"16`" Foreground=`"#17212B`" TextWrapping=`"Wrap`" MaxHeight=`"230`" Margin=`"0,10,0,0`"/><Grid x:Name=`"Dos`" Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"NoB`" Content=`"No, porque…`"/><Button x:Name=`"Si`" Grid.Column=`"2`" Content=`"Sí`"/></Grid><Grid x:Name=`"Otro`" Visibility=`"Collapsed`" Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"Auto`"/></Grid.ColumnDefinitions><TextBox x:Name=`"Texto`" MaxLength=`"250`" AutomationProperties.Name=`"Porque`"/><Button x:Name=`"Manda`" Grid.Column=`"1`" Content=`"Listo`" IsDefault=`"True`" IsEnabled=`"False`" Height=`"48`" Margin=`"10,0,0,0`"/></Grid></StackPanel>"
   lista   = "<StackPanel $NS><StackPanel Orientation=`"Horizontal`" Margin=`"0,0,0,14`"><Button x:Name=`"Atras`" AutomationProperties.Name=`"Regresar`" Margin=`"-10,0,4,0`"/><TextBlock x:Name=`"Titulo`" $Tit VerticalAlignment=`"Center`"/></StackPanel><UniformGrid x:Name=`"Opciones`" Columns=`"2`" Margin=`"-5,-5,-5,0`"/><Grid x:Name=`"Solo`" Margin=`"-5,0`"/><Grid x:Name=`"Otro`" Visibility=`"Collapsed`" Margin=`"0,10,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"Auto`"/></Grid.ColumnDefinitions><TextBox x:Name=`"Texto`" MaxLength=`"30`"/><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Listo`" IsDefault=`"True`" IsEnabled=`"False`" Height=`"48`" Margin=`"10,0,0,0`"/></Grid></StackPanel>"
 }
 $script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue; $script:OcupadoAt = [datetime]::MinValue
@@ -406,6 +410,13 @@ function Pinta {
       if ($v.avT) { (N 'AvT').Text = [string]$v.avT; (N 'AvX').Text = [string]$v.avX }
       $si.add_Click({ $v = $script:Activa; $v.reporte = 'no'; $fr = [string]$v.frente; Pasa 'fin'; if ($fr) { $pf = Get-Process -Name $fr -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1; if ($pf) { Fondo $Trae $pf.MainWindowHandle { param($r, $e) } } } })
     }
+    'voy' {
+      (N 'AvX').Text = [string]$v.avX; (N 'NoB').Style = $script:W.FindResource('Opcion'); (N 'NoB').Margin = New-Object Windows.Thickness 0; (N 'NoB').Height = $si.Height; (N 'Texto').Style = $script:W.FindResource('Caja'); (N 'Manda').Style = $script:W.FindResource('Azul')
+      $si.add_Click({ Contesta 'Sí' })
+      (N 'NoB').add_Click({ (N 'Dos').Visibility = 'Collapsed'; (N 'Otro').Visibility = 'Visible'; [void](N 'Texto').Focus() })
+      (N 'Texto').add_TextChanged({ param($s, $e) (N 'Manda').IsEnabled = [bool]$s.Text.Trim() })
+      (N 'Manda').add_Click({ Contesta ('No, porque ' + (N 'Texto').Text.Trim()) })
+    }
     'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Pasa 'datos'; if (-not $v.prueba) { PideCorte } }) }
     'datos' {
       foreach ($k in 'Precio', 'Enganche') {
@@ -435,6 +446,7 @@ function Pinta {
   }
   $script:PintaAt = Get-Date; if ($antes) { Mueve $antes }
 }
+function Contesta($x) { [IO.File]::WriteAllText((Join-Path $Aqui 'compra-resp.json'), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "compra: contestaron $($x.Substring(0, 2))"; Pasa 'fin' }
 function Curva($de, $a, $ms) { $n = New-Object Windows.Media.Animation.DoubleAnimation $de, $a, (New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))); $n.FillBehavior = 'Stop'; $n.EasingFunction = $script:Suave; return $n }
 $script:Suave = New-Object Windows.Media.Animation.CubicEase; $script:Suave.EasingMode = 'EaseOut'
 function Mueve($antes) {   # la tarjeta cambia de alto y lo nuevo entra suave, sin brincos
@@ -479,7 +491,7 @@ function Confirma($v) {
 }
 # una venta a la vez: la mas vieja que tenga algo que preguntar
 function Turno {
-  $a = $null; foreach ($v in $script:Ventas) { if (@('verde', 'datos', 'donde', 'quien', 'aviso') -contains $v.paso) { $a = $v; break } }
+  $a = $null; foreach ($g in @('verde', 'datos', 'donde', 'quien'), @('aviso', 'voy')) { foreach ($v in $script:Ventas) { if ($g -contains $v.paso) { $a = $v; break } }; if ($a) { break } }   # una venta siempre va primero
   foreach ($v in @($script:Ventas)) { if ($v.paso -eq 'fin' -and $v.paquete -eq 'si' -and $v.verde -ne 'pedida' -and @('si', 'no') -contains $v.quien) { $script:Ventas.Remove($v) } }
   if (-not $a) { $script:Activa = $null; $script:PasoV = ''; if ($script:W.IsVisible) { $script:W.Hide() }; return }
   if ($script:Activa -ne $a -or $script:PasoV -ne $a.paso) { $script:Activa = $a; Pinta }
@@ -515,6 +527,49 @@ function Avisa {   # cada 10 min; si esta compu se apaga, el CRM deja de esperar
   if ($Cfg.prueba -or -not $Cfg.tok -or (Get-Date) -lt $script:AvisaAt -or -not ($Datos -and (@($Datos.activas) -contains $Suc))) { return }
   $script:AvisaAt = (Get-Date).AddMinutes(10); Crm @{ op = 'vta_on' } { param($r, $e) if ($r -and $r.ok -and $r.vta) { if (-not $script:CrmListo) { Log 'el CRM ya recibe los cuadros' }; $script:CrmListo = $true } else { $script:AvisaAt = (Get-Date).AddMinutes(1); Log "vta_on: $e $($r.err)" } }
 }
+# ---------- boton del CRM en la barra de tareas ----------
+# Windows no deja que un programa ancle iconos: es una ventana siempre minimizada; al picarla abre el CRM y se vuelve a minimizar
+$UrlCrm = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
+if (-not ('NmB' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.Text;using System.Runtime.InteropServices;
+public static class NmB{
+ [StructLayout(LayoutKind.Sequential,Pack=4)]struct K{public Guid g;public uint i;}
+ [StructLayout(LayoutKind.Explicit)]struct V{[FieldOffset(0)]public ushort t;[FieldOffset(8)]public IntPtr p;[FieldOffset(16)]public IntPtr q;}
+ [ComImport,Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]interface S{int C(out uint n);int A(uint i,out K k);int G(ref K k,out V v);[PreserveSig]int P(ref K k,ref V v);[PreserveSig]int M();}
+ [DllImport("shell32.dll")]static extern int SHGetPropertyStoreForWindow(IntPtr h,ref Guid i,out S s);
+ delegate bool E(IntPtr h,IntPtr l);[DllImport("user32.dll")]static extern bool EnumWindows(E e,IntPtr l);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll")]static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr h,int n);[DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);
+ public static void Id(IntPtr h,string id,string cmd,string ico,string nom){var g=typeof(S).GUID;S s;if(SHGetPropertyStoreForWindow(h,ref g,out s)!=0)return;var a=new[]{cmd,ico,nom,id};uint n=2;foreach(var x in a){var k=new K{g=new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"),i=n++};var v=new V{t=31,p=Marshal.StringToCoTaskMemUni(x)};s.P(ref k,ref v);Marshal.FreeCoTaskMem(v.p);}s.M();}
+ public static IntPtr Busca(string t,bool app){IntPtr r=IntPtr.Zero;EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;var c=new StringBuilder(99);GetClassName(h,c,99);if(c.ToString()!="Chrome_WidgetWin_1")return true;var s=new StringBuilder(300);GetWindowText(h,s,300);var x=s.ToString();if(!x.StartsWith(t)||(app&&(x.EndsWith("Google Chrome")||x.EndsWith("Edge"))))return true;r=h;return false;},IntPtr.Zero);return r;}
+ public static bool Frente(string t){var r=Busca(t,true);if(r==IntPtr.Zero)r=Busca(t,false);if(r==IntPtr.Zero)return false;if(IsIconic(r))ShowWindowAsync(r,9);SetForegroundWindow(r);return true;}
+}
+'@ }
+function ExeCrm {   # el navegador de siempre: ahi ya esta la sesion del CRM
+  $id = ''; try { $id = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice').ProgId } catch {}
+  $n = $(if ($id -match 'Edge') { 'msedge.exe' } elseif (-not $id -or $id -match 'Chrome') { 'chrome.exe' } else { '' })
+  if ($n) { foreach ($k in 'HKCU:', 'HKLM:') { try { $x = [string](Get-ItemProperty "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$n").'(default)'; if ($x -and (Test-Path $x)) { return $x } } catch {} } }
+  return ''
+}
+function AbreCrm {
+  if ([NmB]::Frente('CRM Novamotos')) { Log 'CRM: al frente'; return }   # ya estaba abierto
+  $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$UrlCrm") } else { Start-Process $UrlCrm }; Log 'CRM: abierto'
+}
+function IconoCrm {   # el CRM como app en el escritorio: su propia ventana, sin barra de direcciones; es la misma pagina y la misma sesion
+  $lk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'CRM Novamotos.lnk'; $x = ExeCrm; if (-not $x) { return }; $ar = "--app=$UrlCrm"
+  $l = (New-Object -ComObject WScript.Shell).CreateShortcut($lk); if ($l.TargetPath -eq $x -and $l.Arguments -eq $ar) { return }
+  $l.TargetPath = $x; $l.Arguments = $ar; $l.WorkingDirectory = Split-Path $x; $l.IconLocation = (Join-Path $Aqui 'crm.ico'); $l.Description = 'CRM Novamotos'; $l.Save(); Log 'CRM: icono en el escritorio'
+}
+# con el CRM abierto ya sale su propio icono en la barra: el nuestro se esconde y vuelve al cerrarlo
+function BarraVe { if (-not $script:BarraV) { return }; $ab = [NmB]::Busca('CRM Novamotos', $true) -ne [IntPtr]::Zero; if ($ab -eq $script:BarraV.IsVisible) { if ($ab) { $script:BarraV.Hide() } else { $script:BarraV.WindowState = 'Minimized'; $script:BarraV.Show() } } }
+function Barra {
+  $b = New-Object Windows.Window; $b.Title = 'CRM Novamotos'; $b.WindowStyle = 'None'; $b.ResizeMode = 'CanMinimize'; $b.AllowsTransparency = $true; $b.Background = [Windows.Media.Brushes]::Transparent
+  $b.Width = 1; $b.Height = 1; $b.Left = -20000; $b.Top = 0; $b.ShowActivated = $false; $b.ShowInTaskbar = $true; $b.WindowState = 'Minimized'
+  $ic = Join-Path $Aqui 'crm.png'; if (Test-Path $ic) { $im = New-Object Windows.Media.Imaging.BitmapImage; $im.BeginInit(); $im.CacheOption = 'OnLoad'; $im.UriSource = New-Object Uri $ic; $im.EndInit(); $b.Icon = $im }
+  $b.add_SourceInitialized({ param($s, $e) try { [NmB]::Id((New-Object Windows.Interop.WindowInteropHelper $s).Handle, 'Novamotos.CRM', "explorer.exe `"$UrlCrm`"", (Join-Path $Aqui 'crm.ico'), 'CRM Novamotos') } catch { Log "barra: $($_.Exception.Message)" } })
+  $b.add_StateChanged({ param($s, $e) if ($s.WindowState -ne 'Minimized') { $s.WindowState = 'Minimized'; $script:BarraAt = (Get-Date).AddSeconds(4); try { AbreCrm } catch { Log "CRM: $($_.Exception.Message)" } } })
+  $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true; $s.WindowState = 'Minimized' } })
+  $b.Show(); $script:BarraV = $b; Log 'boton del CRM en la barra'
+}
 function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
   try {
@@ -536,6 +591,9 @@ if (-not $SoloFunciones) {
   try { Ventana } catch { Log "NO PUDO ABRIR LA VENTANA: $($_.Exception.Message)"; exit 4 }
   try { Calienta } catch { Log "calienta: $($_.Exception.Message)" }
   Retoma; Log 'listo para ventas'
+  try { Barra } catch { Log "barra: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }
+  $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(2); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {} }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
+  if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)
   $tm.add_Tick({ Vuelta }); $tm.Start()
   $tl = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Normal); $tl.Interval = [TimeSpan]::FromMilliseconds(100); $tl.add_Tick({ try { Latido } catch { Log "latido: $($_.Exception.Message)" } }); $tl.Start()
