@@ -87,7 +87,7 @@ if ($env:NM_PAGINA) { $cfg['pagina'] = $env:NM_PAGINA }
 Apaga $D
 $h = [Security.Cryptography.SHA256]::Create()
 foreach ($a in $V.archivos.PSObject.Properties) {
-  if ($Ven -and $a.Name -match '^(compra|financieras|asistente)\.ps1$|^extension/') { continue }
+  if ($Ven -and $a.Name -match '^compra\.ps1$|^extension/') { continue }
   $x = $wc.DownloadData($Pag + 'programa/' + $a.Name + '?v=' + $V.version + '&t=' + (Get-Date).Ticks)
   if ((([BitConverter]::ToString($h.ComputeHash($x))) -replace '-', '').ToLower() -ne [string]$a.Value) { throw "No bajo completo $($a.Name). Vuelve a abrir este archivo." }
   $f = Join-Path $Prog ($a.Name -replace '/', '\'); New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllBytes($f, $x)

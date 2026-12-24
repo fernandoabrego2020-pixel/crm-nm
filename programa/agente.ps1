@@ -20,8 +20,8 @@ $cfg = Get-Content (Join-Path $D 'cfg.json') -Raw | ConvertFrom-Json
 $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'
 $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
 if ($cfg.pagina) { $Pag = [string]$cfg.pagina }; if ($cfg.url) { $U = [string]$cfg.url }
-$Vend = ([string]$cfg.rol -eq 'vendedor')   # compu de vendedor: solo el CRM como app y Pendientes; sin SICAR, impresora, compra ni financieras
-function NoVa($n) { return ($Vend -and $n -match '^(compra|financieras|asistente)\.ps1$|^extension/') }
+$Vend = ([string]$cfg.rol -eq 'vendedor')   # compu de vendedor: solo el CRM como app, Pendientes y financieras; sin SICAR, impresora ni compra
+function NoVa($n) { return ($Vend -and $n -match '^compra\.ps1$|^extension/') }
 function Ver { $f = Join-Path $Prog 'version.json'; if (Test-Path $f) { try { return ([IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json) } catch {} }; return $null }
 $script:V = Ver
 
@@ -82,7 +82,7 @@ function Modulos {
   foreach ($m in @($script:V.modulos)) {
     if (-not $m.id) { continue }
     $aqui = (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$cfg.suc) -or ($cfg.prueba -and @($m.sucs) -contains 'prueba')
-    if ($Vend -and $m.id -ne 'ventanas') { continue }
+    if ($Vend -and @('ventanas', 'financieras', 'asistente') -notcontains $m.id) { continue }
     $e = $script:Mods[$m.id]; if (-not $e) { $e = @{ p = $null; ult = [datetime]::MinValue; caidas = @() }; $script:Mods[$m.id] = $e }
     if (-not $aqui) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; $e.p = $null }; continue }
     if ($m.tipo -eq 'pedido') {   # solo prende cuando se ocupa y se apaga solo: en compus de poca memoria no debe estar de mas

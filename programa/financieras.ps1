@@ -114,8 +114,9 @@ function UneRenglones($t) {   # «Cliente:» y el nombre llegan como dos textos:
 
 # ---------- mandar ----------
 $Url = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'; if ($Cfg.url) { $Url = [string]$Cfg.url }
+$Llave = $(if ($Cfg.tok) { [string]$Cfg.tok } else { [string]$Cfg.tokp })   # la de gerentes o la de vendedores
 function Crm($req) {
-  $req.impr = [string]$Cfg.tok; $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $req } | ConvertTo-Json -Compress -Depth 6))
+  $req.impr = $Llave; $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $req } | ConvertTo-Json -Compress -Depth 6))
   $q = [Net.WebRequest]::Create($Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 60000; $q.ContentLength = $b.Length
   $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close(); $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
   if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Timeout = 60000; $p = $q.GetResponse() }
@@ -130,7 +131,7 @@ function Anota($x) {
 function Manda {
   if (-not $script:Cola.Count -or (Get-Date) -lt $script:ColaAt) { return }
   $l = @($script:Cola | Select-Object -First 60); $script:ColaAt = (Get-Date).AddSeconds(20)
-  if ($Cfg.prueba -or -not $Cfg.tok) { foreach ($x in $l) { [IO.File]::AppendAllText((Join-Path $Aqui 'financieras-prueba.txt'), "$($x.fin)|$($x.id)|$($x.nombre)|$($x.tel)|$($x.precio)|$($x.enganche)|$($x.etapa)`r`n", $Utf8); $script:Cola.Remove($x) }; return }
+  if ($Cfg.prueba -or -not $Llave) { foreach ($x in $l) { [IO.File]::AppendAllText((Join-Path $Aqui 'financieras-prueba.txt'), "$($x.fin)|$($x.id)|$($x.nombre)|$($x.tel)|$($x.precio)|$($x.enganche)|$($x.etapa)`r`n", $Utf8); $script:Cola.Remove($x) }; return }
   try {
     $r = Crm @{ op = 'vta_fin'; l = @($l | ForEach-Object { @{ fin = $_.fin; id = $_.id; nombre = $_.nombre; tel = $_.tel; precio = $_.precio; enganche = $_.enganche; etapa = $_.etapa; moto = $_.moto } }) }
     if ($r.ok) { foreach ($x in $l) { $script:Cola.Remove($x) }; Log "$($l.Count) solicitudes al CRM ($($r.n) nuevas o cambiadas)"; if ($script:Cola.Count) { $script:ColaAt = Get-Date } } else { Log "el CRM no las acepto: $($r.err)"; $script:ColaAt = (Get-Date).AddMinutes(5) }

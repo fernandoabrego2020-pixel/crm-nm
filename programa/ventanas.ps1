@@ -516,7 +516,7 @@ function Pinta {
         elseif ($der) { $a3 = New-Object Windows.Controls.TextBlock; $a3.Text = $der; $a3.FontSize = 13; $a3.HorizontalAlignment = 'Right'; $a3.Foreground = $gris; [void]$d.Children.Add($a3) }
         if ($tel -and $der -ne 'r') { $a4 = New-Object Windows.Controls.TextBlock; $a4.Text = 'WhatsApp'; $a4.FontSize = 13; $a4.HorizontalAlignment = 'Right'; $a4.Foreground = $gris; [void]$d.Children.Add($a4) }
         $b = New-Object Windows.Controls.Button; $b.Style = $script:W.FindResource('Fila'); $b.Content = $g; $b.Tag = $tel; [Windows.Automation.AutomationProperties]::SetName($b, [string]$f[0])
-        if ($tel) { $b.ToolTip = 'Abrir su WhatsApp'; $b.add_Click({ param($s, $e) if ($e.OriginalSource -eq $s) { PendWa ([string]$s.Tag) } }) } else { $b.IsHitTestVisible = $false; $b.Focusable = $false }
+        if ($tel) { $b.add_Click({ param($s, $e) if ($e.OriginalSource -eq $s) { PendWa ([string]$s.Tag) } }) } else { $b.IsHitTestVisible = $false; $b.Focusable = $false }
         [void](N 'Filas').Children.Add($b)
       }
       $nt = $(if ($null -eq $n) { 'No se pudo leer. Se intenta otra vez solo.' } elseif ($n -lt 0) { 'El WhatsApp de esta agencia está desconectado de Ana.' } elseif (-not $hay.Count) { 'Nada pendiente.' } elseif ($n -gt $hay.Count) { "Y $($n - $hay.Count) más." } else { '' })
