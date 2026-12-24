@@ -5,6 +5,7 @@
 param([switch]$Relevo)
 $ErrorActionPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Net.ServicePointManager]::DefaultConnectionLimit = 24   # una respuesta con error deja la conexion tomada un rato; con el limite normal (2) lo demas se quedaba esperando
 $D = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Prog = Join-Path $D 'programa'
 $Utf8 = New-Object Text.UTF8Encoding $false

@@ -139,7 +139,7 @@ Ok (Hasta { Reg $pl '"op": "vta_abre"' } 5) 'avisa que se abrio el cuadro de esa
 Ok (Hasta { Reg $pl '"op": "vta_quien"' } 60) 'sin internet reintenta vendedor y origen'
 Ok (Hasta { Reg (Join-Path $Br 'programa\ventanas.log') 'reporte en pantalla completa: si' } 90) 'el reporte se abre cuando el CRM confirma'; $rs = Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'REPVENTAS LERMA SIMULADO*' | Select-Object -First 1; Ok ($rs -and $rs.Length -eq 3000002) "llego completo aunque venga en partes ($($rs.Length))"; Foto '10-real'
 Copy-Item $pl, (Join-Path $Br 'programa\ventanas.log') (New-Item -ItemType Directory -Force (Join-Path $Sal 'real'))
-Get-Content $pl
+Get-Content $pl; Get-Content (Join-Path $Br 'programa\ventanas.log') | ForEach-Object { Write-Host "   $_" }
 }
 $uh = (Get-Date).ToUniversalTime().Hour; $z = @([TimeZoneInfo]::GetSystemTimeZones() | Where-Object { $x = ($uh + $_.GetUtcOffset((Get-Date)).TotalHours + 24) % 24; $x -ge 12 -and $x -lt 15 })[0].Id; Write-Host "  zona de prueba: $z"; tzutil /s $z; [TimeZoneInfo]::ClearCachedData()
 Write-Host '== 10 se instala solo en una agencia que ya tenia el programa de antes'

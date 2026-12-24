@@ -5,6 +5,7 @@
 param([switch]$SoloFunciones)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Net.ServicePointManager]::DefaultConnectionLimit = 24   # una respuesta con error deja la conexion tomada un rato; con el limite normal (2) lo demas se quedaba esperando
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing, System.IO.Compression
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Base = Split-Path -Parent $Aqui
@@ -118,7 +119,8 @@ $Pide = {
   $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $a.req } | ConvertTo-Json -Compress -Depth 5))
   $q = [Net.WebRequest]::Create($a.url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $b.Length
   $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close()
-  $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
+  try { $p = $q.GetResponse() } catch { $x = $_.Exception; while ($x -and -not ($x -is [Net.WebException])) { $x = $x.InnerException }; if ($x -and $x.Response) { $x.Response.Close() }; throw }   # si no se suelta, las que siguen se atoran
+  $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
   if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $p = $q.GetResponse() }
   $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close()
   Add-Type -AssemblyName System.Web.Extensions; $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue
@@ -596,7 +598,7 @@ function Queja($f) {
   $b1 = New-Object Windows.Controls.Button; $b1.Style = $script:W.FindResource('Opcion'); $b1.Content = 'Comentar'; $b2 = New-Object Windows.Controls.Button; $b2.Style = $script:W.FindResource('Verde'); $b2.Content = 'Queja resuelta'; foreach ($b in $b1, $b2) { $b.Height = 42; $b.FontSize = 14; $b.Margin = New-Object Windows.Thickness 4, 0, 4, 0; $b.Tag = @{ f = $f; t = $tb }; [void]$u.Children.Add($b) }
   $b1.add_Click({ param($s, $e) if ($s.Tag.t.Text.Trim()) { $s.IsEnabled = $false; PendComenta $s.Tag.f $s.Tag.t.Text } else { [void]$s.Tag.t.Focus() } })
   $b2.add_Click({ param($s, $e) $q = [string]$s.Tag.f['k']; PendManda (PendToca) 'qj' $q @{ op = 'pnd_qres'; k = $q; com = $s.Tag.t.Text.Trim() } })
-  $cab.Tag = @{ d = $d; q = $q }; $cab.add_Click({ param($s, $e) $v = PendToca; $a = $s.Tag.d.Visibility -ne 'Visible'; $s.Tag.d.Visibility = $(if ($a) { 'Visible' } else { 'Collapsed' }); $v.op[$s.Tag.q] = $a })
+  $cab.Tag = @{ d = $d; q = $q }; $cab.add_Click({ param($s, $e) $v = PendToca; $a = $s.Tag.d.Visibility -ne 'Visible'; $s.Tag.d.Visibility = $(if ($a) { 'Visible' } else { 'Collapsed' }); $v.op[$s.Tag.q] = $a; if ($a) { $s.Tag.d.UpdateLayout(); $s.Tag.d.BringIntoView() } })
   return $c
 }
 function Contesta($x) { [IO.File]::WriteAllText((Join-Path $Aqui 'compra-resp.json'), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "compra: contestaron $($x.Substring(0, 2))"; Pasa 'fin' }

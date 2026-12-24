@@ -20,35 +20,39 @@ function Botones($f){ return @(Get-Content $LG -Encoding UTF8 | Where-Object { $
 function Foto($n){ Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); New-Item -ItemType Directory -Force (Join-Path $R 'salida')|Out-Null; $i.Save((Join-Path $R "salida\$n.png")) }
 $exe=if($env:NAV -eq 'edge'){"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"}else{"$env:ProgramFiles\Google\Chrome\Application\chrome.exe"}
 $pn=[IO.Path]::GetFileNameWithoutExtension($exe); Get-Process $pn -EA SilentlyContinue|Stop-Process -Force
-function De($fin){ foreach($h in [NmA]::Todas()){ $x=Mira $h; if($x -and $x.fin -eq $fin){return $x} }; return $null }
-function Dale($fin,$t){ $x=De $fin; [void][NmA]::Vuelve($x.h); Start-Sleep -Milliseconds 300; $b=$x.botones|Where-Object{$_.n -eq $t}|Select-Object -First 1; [void](Pica $b.e) }
-function Al($h){ for($i=0;$i -lt 10;$i++){ if([NmA]::Vuelve($h)){Start-Sleep -Milliseconds 400; if([NmA]::GetForegroundWindow() -eq $h){Write-Host '  (de regreso en Maxikash)';return}}; Start-Sleep -Milliseconds 200 }; Write-Host '  (NO pude regresar a Maxikash)' }
-function Escribe($fin,$k,$v){ $x=De $fin; $c=$x.campos|Where-Object{$_.k -eq $k}|Select-Object -First 1; if($c.lista){[void](Pon $x $c $v)}else{$c.e.GetCurrentPattern($VP::Pattern).SetValue($v)} }
-Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--disable-popup-blocking','--start-maximized','http://maxikash-app.com:8182/MaxiKash/'); [void](Espera { De 'MAXIKASH' } 40)
+function Ven { foreach($h in [NmA]::Todas()){ return $h } }
+function De($fin){ $x=Mira (Ven); if($x -and $x.fin -eq $fin){return $x}; return $null }
+function Dale($t){ $x=Mira (Ven); $b=$x.botones|Where-Object{$_.n -eq $t}|Select-Object -First 1; [void](Pica $b.e) }
+function Ir($re){ foreach($e in (Pestanas (Ven))){ if([string]$e.Current.Name -match $re){ $e.GetCurrentPattern($SI::Pattern).Select(); Start-Sleep -Milliseconds 500; return $true } }; Write-Host "  no hay pestana $re"; return $false }
+function Escribe($k,$v){ $x=Mira (Ven); $c=$x.campos|Where-Object{$_.k -eq $k}|Select-Object -First 1; if($c.lista){[void](Pon $x $c $v)}else{$c.e.GetCurrentPattern($VP::Pattern).SetValue($v)} }
+function NP { return @(Pestanas (Ven)).Count }
+Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--start-maximized','http://maxikash-app.com:8182/MaxiKash/'); [void](Espera { De 'MAXIKASH' } 40)
+Write-Host "  pestanas: $((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | ')"
 $mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
+$al=Join-Path $P 'asistente.log'
 Write-Host '== consulta'
-Ok ([NmA]::Todas().Count -eq 1) 'en el tablero no abre nada'
-$mx=(De 'MAXIKASH').h; Al $mx; Dale 'MAXIKASH' 'Nueva solicitud'
-$fuera=0;$tot=0;$t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt 14){ $tot++; if([NmA]::GetForegroundWindow() -ne $mx){$fuera++}; Start-Sleep -Milliseconds 25 }
-Ok ([NmA]::Todas().Count -eq 3) "abre las otras dos ($([NmA]::Todas().Count) ventanas)"; Ok ([NmA]::GetForegroundWindow() -eq $mx) 'la que se usa sigue al frente'; Write-Host "  tiempo sin el teclado: $($fuera*25) ms aprox de $($tot*25)"; Foto 'a1-abre'; Add-Type 'using System;using System.Runtime.InteropServices;public class Mz{[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);}'; [void][Mz]::ShowWindow($mx,3); Get-Content (Join-Path $P 'asistente.log') -Encoding UTF8
-Dale 'MAXIKASH' 'Omitir'; [void](Espera { @((De 'MAXIKASH').campos).Count -gt 5 })
-foreach($x in @('nombres','JUAN'),@('paterno','PEREZ'),@('materno','ROJAS'),@('curp',$CU),@('direccion','AV JUAREZ SUR 15'),@('cp','52760'),@('tel','722 123 4567'),@('correo','juan.perez@gmail.com')){ Escribe 'MAXIKASH' $x[0] $x[1] }
-Ok (Espera { (Ultimo 'ATRATO' 'tel') -eq '7221234567' -and (Ultimo 'ATRATO' 'correo') -eq 'juan.perez@gmail.com' }) 'Atrato: celular y correo solos'
-Start-Sleep 5; Ok ((Ultimo 'ATRATO' 'clave') -eq '' -and -not (Botones 'ATRATO').Count) 'Atrato: no toca la contrasena ni crea la cuenta'; Ok (-not (Botones 'GALGO').Count) 'Galgo: espera a que inicien sesion'
-Dale 'GALGO' 'Entrar'; Start-Sleep 1; Al $mx
-$t=Get-Date; Ok (Espera { (Ultimo 'GALGO' 'pagina') -eq 'glab' } 90) ("Galgo: al entrar sigue solo hasta el trabajo ({0:N0} s)" -f ((Get-Date)-$t).TotalSeconds); Foto 'a2-galgo'
+Ok ((NP) -eq 1) 'en el tablero no abre nada'; $v0=[long](Ven)
+Dale 'Nueva solicitud'; [void](Espera { [IO.File]::ReadAllText($al) -match 'regrese' } 30); Start-Sleep 1
+Ok (@([NmA]::Todas()).Count -eq 1 -and [long](Ven) -eq $v0) 'no abre otra ventana del navegador'; Ok ((NP) -eq 3) "abre las otras dos en pestanas ($((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | '))"; Ok ([bool](De 'MAXIKASH')) 'y regresa a la que estaban usando'; Foto 'a1-abre'; Get-Content $al -Encoding UTF8
+Dale 'Omitir'; [void](Espera { @((De 'MAXIKASH').campos).Count -gt 5 })
+foreach($x in @('nombres','JUAN'),@('paterno','PEREZ'),@('materno','ROJAS'),@('curp',$CU),@('direccion','AV JUAREZ SUR 15'),@('cp','52760'),@('tel','722 123 4567'),@('correo','juan.perez@gmail.com')){ Escribe $x[0] $x[1] }
+Start-Sleep 5; Ok ((NP) -eq 3) 'no sigue abriendo pestanas'; Ok ([bool](De 'MAXIKASH')) 'ni cambia de pestana mientras escriben'
+$t=Get-Date; [void](Ir 'atrato'); Ok (Espera { (Ultimo 'ATRATO' 'tel') -eq '7221234567' -and (Ultimo 'ATRATO' 'correo') -eq 'juan.perez@gmail.com' } 20) ("Atrato: al entrar a su pestana se llena sola ({0:N1} s)" -f ((Get-Date)-$t).TotalSeconds); Foto 'a2-atrato'
+Start-Sleep 4; Ok ((Ultimo 'ATRATO' 'clave') -eq '' -and -not (Botones 'ATRATO').Count) 'Atrato: no toca la contrasena ni crea la cuenta'
+[void](Ir 'galgo'); Start-Sleep 3; Ok (-not (Botones 'GALGO').Count) 'Galgo: espera a que inicien sesion'; Dale 'Entrar'
+$t=Get-Date; Ok (Espera { (Ultimo 'GALGO' 'pagina') -eq 'glab' } 90) ("Galgo: al entrar sigue solo hasta el trabajo ({0:N0} s)" -f ((Get-Date)-$t).TotalSeconds); Foto 'a3-galgo'
 Ok ((Ultimo 'GALGO' 'curp') -eq $CU -and (Ultimo 'GALGO' 'tel') -eq '7221234567' -and (Ultimo 'GALGO' 'cuando') -eq 'Entre una semana y un mes' -and (Ultimo 'GALGO' 'uso') -eq 'Para generar ingresos' -and (Ultimo 'GALGO' 'precio') -eq '36400' -and (Ultimo 'GALGO' 'enganche') -eq '4000') 'Galgo: datos copiados y los de siempre'
-Start-Sleep 8; Ok ((Ultimo 'GALGO' 'pagina') -eq 'glab' -and (Ultimo 'GALGO' 'ingreso') -eq '' -and (Ultimo 'GALGO' 'ocupacion') -eq '') 'Galgo: trabajo e ingreso NO los inventa, espera'
-[void][NmA]::Vuelve((De 'GALGO').h); Start-Sleep 1; Escribe 'GALGO' 'ocupacion' 'Negocio propio'; Escribe 'GALGO' 'ingreso' '9500'; Start-Sleep 6; Al $mx
+Start-Sleep 6; Ok ((Ultimo 'GALGO' 'pagina') -eq 'glab' -and (Ultimo 'GALGO' 'ingreso') -eq '' -and (Ultimo 'GALGO' 'ocupacion') -eq '') 'Galgo: trabajo e ingreso NO los inventa, espera'
+Escribe 'ocupacion' 'Negocio propio'; Escribe 'ingreso' '9500'
 Ok (Espera { (Ultimo 'GALGO' 'pagina') -eq 'gmapa' } 60) 'Galgo: llega hasta el mapa'; Ok ((Ultimo 'GALGO' 'calle') -eq 'AV JUAREZ SUR' -and (Ultimo 'GALGO' 'numext') -eq '15' -and (Ultimo 'GALGO' 'cp') -eq '52760') 'Galgo: domicilio'
-Start-Sleep 10; Ok ((Ultimo 'GALGO' 'pagina') -eq 'gmapa') 'Galgo: NO manda el codigo al cliente'
-Escribe 'MAXIKASH' 'tel' '7229998877'; Ok (Espera { (Ultimo 'ATRATO' 'tel') -eq '7229998877' }) 'si corrigen el celular, se corrige en las otras'
-Dale 'ATRATO' 'Crear mi cuenta'; Start-Sleep 1; Al $mx
-Write-Host "  frente es maxi: $([NmA]::GetForegroundWindow() -eq $mx)"; Ok (Espera { (Ultimo 'ATRATO' 'pagina') -eq 'adom' } 90) 'Atrato: compra, manualmente y CURP solos'; Start-Sleep 8; Ok ((Ultimo 'ATRATO' 'calle') -eq 'AV JUAREZ SUR' -and (Ultimo 'ATRATO' 'pagina') -eq 'adom') 'Atrato: llena domicilio y ahi espera'
+Start-Sleep 8; Ok ((Ultimo 'GALGO' 'pagina') -eq 'gmapa') 'Galgo: NO manda el codigo al cliente'
+[void](Ir 'maxikash'); Start-Sleep 1; Escribe 'tel' '7229998877'; Start-Sleep 3; [void](Ir 'atrato'); Ok (Espera { (Ultimo 'ATRATO' 'tel') -eq '7229998877' } 20) 'si corrigen el celular, se corrige en las otras'
+Dale 'Crear mi cuenta'; Ok (Espera { (Ultimo 'ATRATO' 'pagina') -eq 'adom' } 90) 'Atrato: compra, manualmente y CURP solos'; Start-Sleep 6; Ok ((Ultimo 'ATRATO' 'calle') -eq 'AV JUAREZ SUR' -and (Ultimo 'ATRATO' 'pagina') -eq 'adom') 'Atrato: llena domicilio y ahi espera'
 Ok (-not ((Botones 'MAXIKASH') + (Botones 'MAXI') -match 'Siguiente')) 'Maxikash: no pica Siguiente'; Ok ((Ultimo 'MAXI' 'alt') -eq '') 'telefono alterno vacio'
-$fg=[NmA]::GetForegroundWindow(); if($fg -ne $mx){Write-Host "  al frente: $($AE::FromHandle($fg).Current.Name) mias=$([NmA]::Pid($fg))"}; Ok ($fg -eq $mx) 'nunca se quedo con la pantalla'
-$lg=[IO.File]::ReadAllText((Join-Path $P 'asistente.log')); Ok ($lg -notmatch '7221234567|7229998877|JUAREZ|PEREZ|9500|52760' -and $lg -notmatch $CU) 'el registro no guarda datos del cliente'
-Foto 'a3-fin'; $lg; Stop-Process -Id $mod.Id -Force; Get-Process $pn -EA SilentlyContinue|Stop-Process -Force; Stop-Process -Id $py.Id -Force
+$ms=(Measure-Command { [void](Mira (Ven)) }).TotalMilliseconds; Write-Host ("  leer la pagina tarda {0:N0} ms" -f $ms); Ok (@([NmA]::Todas()).Count -eq 1) 'todo en una sola ventana'
+Start-Process $exe -ArgumentList @('http://127.0.0.1:8182/otra'); Start-Sleep 3; $n9=NP; Start-Sleep 5; Ok ((NP) -eq $n9) 'otra pagina: no hace nada'
+$lg=[IO.File]::ReadAllText($al); Ok ($lg -notmatch '7221234567|7229998877|JUAREZ|PEREZ|9500|52760' -and $lg -notmatch $CU) 'el registro no guarda datos del cliente'
+Foto 'a4-fin'; $lg; Stop-Process -Id $mod.Id -Force; Get-Process $pn -EA SilentlyContinue|Stop-Process -Force; Stop-Process -Id $py.Id -Force
 Write-Host '== paginas de verdad (solo mirar)'
 try{ $hs="$env:SystemRoot\System32\drivers\etc\hosts"; [IO.File]::WriteAllText($hs,([IO.File]::ReadAllText($hs) -replace '(?m)^127\.0\.0\.1 maxikash.*$','')); ipconfig /flushdns|Out-Null
  foreach($u in 'https://app.atratopago.com/v3/accounts/register?com=2023&suc=4246&advisorId=9697&origin=link','https://www.galgo.com/mx/dealer/login','https://maxikash-app.com/MaxiKash/'){ Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check',"--user-data-dir=$T\real",'--new-window',$u); $x=$null; $t9=Get-Date; while(((Get-Date)-$t9).TotalSeconds -lt 45){ Start-Sleep 3; foreach($h in [NmA]::Todas()){ $y=$null; try{$y=Mira $h}catch{"  real   $($_.Exception.Message)"}; if($y -and $y.fin -eq (Que $u)){$x=$y} }; if($x -and $x.campos.Count){break} }
