@@ -14,5 +14,5 @@ $o = cmd /c "`"$ig`" 2>&1" | Out-String; Write-Host $o; Ok ($o -match 'archivos 
 Write-Host '== falla a medias'; $vf = Join-Path $sitio 'programa\compra.ps1'; $bk = [IO.File]::ReadAllBytes($vf); [IO.File]::WriteAllText($vf, 'cortado'); $o = cmd /c "`"$ig`" 2>&1" | Out-String; Write-Host $o; [IO.File]::WriteAllBytes($vf, $bk)
 Ok ($o -match 'NO SE TERMINO' -and $o -match 'sigue trabajando como antes') 'lo dice claro'; Ok (Prende) 'y vuelve a prender lo que tenia'
 Write-Host '== archivo viejo'; $vj = Join-Path $env:RUNNER_TEMP 'viejo.bat'; [IO.File]::WriteAllText($vj, [IO.File]::ReadAllText($ig).Replace("'Bajando el programa'", "'SOY EL VIEJO'")); $o = cmd /c "`"$vj`" 2>&1" | Out-String; Ok ($o -notmatch 'SOY EL VIEJO' -and $o -match 'Listo \(version') 'baja solo el instalador nuevo'
-Write-Host '== agencia equivocada'; $env:NM_OPCION = '2'; $o = cmd /c "`"$ig`" 2>&1" | Out-String; Write-Host $o; Ok ($o -match 'Avisale a Fer') 'si cambian de agencia pide permiso otra vez'
+Write-Host '== agencia equivocada'; $env:NM_OPCION = '2'; $o = cmd /c "`"$ig`" 2>&1" | Out-String; Write-Host $o; Ok ($o -match 'Avisale a Fer' -and $o -match 'Listo \(version' -and [IO.File]::ReadAllText((Join-Path $DA 'cfg.json')) -match 'santiago') 'si se equivocaron de agencia, con abrirlo otra vez se corrige'
 Write-Host "FALLAS: $($script:mal)"; if ($script:mal) { exit 1 }
