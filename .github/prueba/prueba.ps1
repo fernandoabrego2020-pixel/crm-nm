@@ -56,6 +56,7 @@ $q = [char]191 + 'De qui' + [char]233 + 'n es la venta?'
 Ok (Hasta { Bot 'Daniel' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
 $rg = Bot 'Regresar'; Ok (-not $rg -or $rg.Current.IsOffscreen) 'ya impreso, no se puede regresar a los datos'; Foto '3b-sin-regresar'
 
+$tb = @([IO.File]::ReadAllLines($LV) | Where-Object { $_ -match 'se trabo' }); $tb | ForEach-Object { Write-Host $_ }; Ok ($tb.Count -eq 0) "el cuadro nunca se traba ($($tb.Count))"
 Write-Host '== 4 no se actualiza a media venta; al terminar si'
 $vf = Join-Path $sitio 'programa\version.json'
 function Publica($v, $arch, $txt) {
@@ -63,28 +64,28 @@ function Publica($v, $arch, $txt) {
   $j = Get-Content $vf -Raw | ConvertFrom-Json; $j.version = $v; $j.archivos.$arch = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText($vf, ($j | ConvertTo-Json -Depth 6))
   [IO.File]::WriteAllText((Join-Path $D 'actualizar.txt'), '')
 }
-$dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.0.3b' 'datos.json' $dj
-Start-Sleep 12; Ok (-not (Reg $LA '-> 1.0.3b')) 'espera a que termine la venta'
+$dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.0.4b' 'datos.json' $dj
+Start-Sleep 12; Ok (-not (Reg $LA '-> 1.0.4b')) 'espera a que termine la venta'
 Pica 'Daniel'; Pica 'Tienda'
-Ok (Hasta { Reg $LA '1.0.3 -> 1.0.3b' } 30) 'se actualiza solo'
+Ok (Hasta { Reg $LA '1.0.4 -> 1.0.4b' } 30) 'se actualiza solo'
 Start-Sleep 5; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; Pica $b; Ok (Hasta { Bot 'Nuevo' } 5) 'el cambio a distancia ya se ve'; Foto '9-actualizado'
 Pica 'Nuevo'; Pica 'Tienda'; Start-Sleep 32
 
 Write-Host '== 5 actualizacion descompuesta: regresa sola'
 $bueno = [IO.File]::ReadAllText((Join-Path $sitio 'programa\ventanas.ps1'))
-Publica '1.0.3c' 'ventanas.ps1' 'exit 3'
-Ok (Hasta { Reg $LA 'REGRESO a 1.0.3b' } 60) 'regresa a la anterior'
+Publica '1.0.4c' 'ventanas.ps1' 'exit 3'
+Ok (Hasta { Reg $LA 'REGRESO a 1.0.4b' } 60) 'regresa a la anterior'
 Start-Sleep 6; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Ok (Hasta { Bot 'Listo' } 15) 'y sigue funcionando'
 Pica 'Listo'; Pica $b; Pica 'Fer'; Pica 'Tienda'; Start-Sleep 32
-Publica '1.0.3d' 'ventanas.ps1' ($bueno + "`r`nif (")
+Publica '1.0.4d' 'ventanas.ps1' ($bueno + "`r`nif (")
 Ok (Hasta { Reg $LA 'ventanas.ps1 tiene un error' } 20) 'un archivo con error no se instala'
 
 Write-Host '== 6 el programa base tambien se actualiza'
 [IO.File]::WriteAllText((Join-Path $sitio 'programa\ventanas.ps1'), $bueno, (New-Object Text.UTF8Encoding $true))
 $j = Get-Content $vf -Raw | ConvertFrom-Json; $j.archivos.'ventanas.ps1' = (Get-FileHash (Join-Path $sitio 'programa\ventanas.ps1') -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText($vf, ($j | ConvertTo-Json -Depth 6))
 $ag = [IO.File]::ReadAllText((Join-Path $sitio 'programa\agente.ps1')); $n0 = ([regex]::Matches([IO.File]::ReadAllText($LA), 'arranca \(programa')).Count
-Publica '1.0.4' 'agente.ps1' ($ag + "`r`n# cambio")
-Ok (Hasta { Reg $LA '-> 1.0.4' } 30) 'baja la version con agente nuevo'
+Publica '1.0.4e' 'agente.ps1' ($ag + "`r`n# cambio")
+Ok (Hasta { Reg $LA '-> 1.0.4e' } 30) 'baja la version con agente nuevo'
 Ok (Hasta { ([regex]::Matches([IO.File]::ReadAllText($LA), 'arranca \(programa')).Count -gt $n0 } 40) 'el agente nuevo toma el lugar'
 Start-Sleep 5; $np = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*agente\.ps1' }).Count; Ok ($np -eq 1) "queda un solo agente ($np)"
 Publica '1.0.5' 'agente.ps1' 'exit 1'
