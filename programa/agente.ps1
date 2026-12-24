@@ -161,7 +161,9 @@ while ($true) {
     if ($h -ge 7 -and $h -lt 22 -and ((Get-Date) - $colaUlt).TotalSeconds -ge $espera) {
       $colaUlt = Get-Date; $espera = 10
       try {
-        $r = Api @{ op = 'imp_cola' }
+        $pc = @{ op = 'imp_cola' }; if ($script:Mods['compra'] -and $script:Mods['compra'].p -and -not $script:Mods['compra'].p.HasExited) { $pc.cmp = 1 }   # este programa ya sabe abrir Claude para las compras
+        $r = Api $pc
+        if ($r.cmp) { Log "compra $($r.cmp.id): pedida desde el CRM"; [IO.File]::WriteAllText((Join-Path $Prog 'compra-pedida.json'), ($r.cmp | ConvertTo-Json -Compress)) }
         if ($r.sic -and ($r.corte -or ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45)) { Log 'sicar: pedido desde el CRM'; if ($r.corte) { SicCorre -Corte } else { SicCorre } }
         if ($r.err -eq 'auth') { Log 'la llave ya no sirve: vuelve a correr el instalador'; $espera = 600 }
         if ($r.j) {

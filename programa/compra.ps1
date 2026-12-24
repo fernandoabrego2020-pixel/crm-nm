@@ -1,0 +1,150 @@
+﻿# compra.ps1 - Novamotos: Fer pica «Comprar» en el CRM y aqui se abre Claude con el pedido ya escrito y mandado
+# Abre un CHAT nuevo (aunque Claude este cerrado o en Code), comprueba que el texto llego y lo manda. Si Claude pide un permiso, avisa: el permiso siempre lo da una persona.
+# Solo escribe el texto fijo de abajo con los 4 digitos del pedido. No lee otras conversaciones ni contesta nada.
+param([switch]$SoloFunciones)
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui
+$Utf8 = New-Object Text.UTF8Encoding $false
+function Log($t) { try { $f = Join-Path $Aqui 'compra.log'; if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }; [IO.File]::AppendAllText($f, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t + "`r`n", $Utf8) } catch {} }
+$Cfg = New-Object psobject; $fc = Join-Path $Base 'cfg.json'; if (Test-Path $fc) { try { $Cfg = [IO.File]::ReadAllText($fc, $Utf8) | ConvertFrom-Json } catch {} }
+$Proc = 'claude'; if ($Cfg.claude_proc) { $Proc = [string]$Cfg.claude_proc }
+$Pedido = Join-Path $Aqui 'compra-pedida.json'; $Est = Join-Path $Aqui 'compra-estado.json'; $Avisos = Join-Path $Aqui 'avisos'
+
+function Texto($q) {
+  if ($q.prueba) { return "PRUEBA $($q.id): Fer está probando que el programa de la compu abre Claude y le escribe. Contesta solo «Listo, sí llegué» y no hagas nada más." }
+  return "COMPRA $($q.id) | ultimos 4 digitos: $($q.digitos)`n`nFer picó «Comprar» en el CRM. Haz esta compra con «instrucciones tramitar compra v5.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para las compras de ese botón. Dos cambios: el pedido te llega aquí directo, no por el Buzón, y esta compu es la de $($q.suc). Fer lee el chat de Tramitar compra del CRM: avísale por ahí."
+}
+function Enlace($q) { return 'claude://claude.ai/new?q=' + [Uri]::EscapeDataString((Texto $q)) }
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms
+if (-not ('NmC' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.Collections.Generic;using System.Runtime.InteropServices;
+public static class NmC{
+ delegate bool P(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")]static extern bool EnumWindows(P p,IntPtr l);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]static extern void SwitchToThisWindow(IntPtr h,bool a);
+ [DllImport("user32.dll")]static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr h,int n);[DllImport("user32.dll")]static extern int GetWindowTextLength(IntPtr h);
+ public static IntPtr[] De(int[] ids){var s=new HashSet<uint>();foreach(var i in ids)s.Add((uint)i);var r=new List<IntPtr>();EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(s.Contains(p)&&IsWindowVisible(h)&&GetWindowTextLength(h)>0)r.Add(h);return true;},IntPtr.Zero);return r.ToArray();}
+ public static bool Frente(IntPtr h){if(IsIconic(h))ShowWindowAsync(h,9);if(GetForegroundWindow()!=h&&!SetForegroundWindow(h))SwitchToThisWindow(h,true);System.Threading.Thread.Sleep(300);return GetForegroundWindow()==h;}
+}
+'@ }
+$AE = [Windows.Automation.AutomationElement]; $CT = [Windows.Automation.ControlType]; $VP = [Windows.Automation.ValuePattern]; $TP = [Windows.Automation.TextPattern]
+function Con($tipo) { return (New-Object Windows.Automation.PropertyCondition ($AE::ControlTypeProperty, $tipo)) }
+function Ventanas { $p = @(Get-Process -Name $Proc -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }); if (-not $p.Count) { return @() }; return @([NmC]::De([int[]]$p)) }
+function Todos($h, $tipo) {
+  $cr = New-Object Windows.Automation.CacheRequest; $cr.Add($AE::NameProperty); $cr.Add($AE::IsEnabledProperty); $cr.Add($VP::ValueProperty); $a = $cr.Activate()
+  try { return , @($AE::FromHandle($h).FindAll([Windows.Automation.TreeScope]::Descendants, (Con $tipo))) } catch { return , @() } finally { $a.Dispose() }
+}
+function ValorDe($e) {
+  $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}
+  if (-not $v) { try { $v = $e.GetCurrentPattern($TP::Pattern).DocumentRange.GetText(3000) } catch {} }
+  if (-not $v) { try { foreach ($x in $e.FindAll([Windows.Automation.TreeScope]::Descendants, (Con $CT::Text))) { $v += $x.Current.Name } } catch {} }
+  return $v
+}
+function Caja($id) {   # el cuadro de escribir que ya trae ESTE pedido (el id no se repite)
+  foreach ($h in (Ventanas)) { foreach ($e in (Todos $h $CT::Edit)) { if ((ValorDe $e) -match [regex]::Escape($id)) { return @{ h = $h; e = $e } } } }
+  return $null
+}
+function Direccion($h) { foreach ($e in (Todos $h $CT::Document)) { $u = ''; try { $u = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; if ($u -match '^https?://') { return $u } }; return '' }
+$ENVIAR = '^(send( message)?|enviar( mensaje)?|mandar( mensaje)?)$'
+$ENTRAR = '^(continue with (google|email)|continuar con (google|el correo.*|correo.*)|log in|iniciar sesi[oó]n|sign in|get started|comenzar)$'
+$PERMISO = '^(allow|always allow|allow (once|always)|allow (for|in|on) .{2,40}|permitir|permitir siempre|permitir (una vez|siempre)|permitir (en|para|por|durante) .{2,40}|approve|aprobar)( .{0,12})?$'
+function Boton($h, $re) { foreach ($e in (Todos $h $CT::Button)) { if ($e.Cached.IsEnabled -and ([string]$e.Cached.Name).Trim() -match $re) { return $e } }; return $null }
+function HayBoton($re) { foreach ($h in (Ventanas)) { if (Boton $h $re) { return $true } }; return $false }
+function Hasta([scriptblock]$c, $s) { $f = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $f) { $r = $null; try { $r = & $c } catch {}; if ($r) { return $r }; Start-Sleep -Milliseconds 700 }; return $null }
+
+# ---------- avisos ----------
+function Aviso($k, $t, $x) {   # lo pinta ventanas.ps1, con el mismo estilo de los demas cuadros; al picar OK pone a Claude al frente
+  try { New-Item -ItemType Directory -Force $Avisos | Out-Null; [IO.File]::WriteAllText((Join-Path $Avisos "$k.json"), (@{ t = $t; x = $x; frente = $Proc } | ConvertTo-Json -Compress), $Utf8) } catch { Log "aviso: $($_.Exception.Message)" }
+}
+$Url = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'; if ($Cfg.url) { $Url = [string]$Cfg.url }
+function Dile($q, $st, $por) {   # al CRM, para que Fer lo vea en su celular
+  if ($q.prueba -or $Cfg.prueba -or -not $Cfg.tok) { return $null }
+  $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = @{ op = 'vta_compra'; impr = [string]$Cfg.tok; id = $q.id; st = $st; por = $por } } | ConvertTo-Json -Compress -Depth 5))
+  for ($i = 0; $i -lt $(if ($st -eq 'vigila') { 1 } else { 5 }); $i++) {
+    try {
+      $w = [Net.WebRequest]::Create($Url); $w.Method = 'POST'; $w.ContentType = 'text/plain;charset=utf-8'; $w.AllowAutoRedirect = $false; $w.Timeout = 60000; $w.ContentLength = $b.Length
+      $s = $w.GetRequestStream(); $s.Write($b, 0, $b.Length); $s.Close(); $p = $w.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
+      if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $w = [Net.WebRequest]::Create($loc); $w.Timeout = 60000; $p = $w.GetResponse() }
+      $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close(); return ($t | ConvertFrom-Json)
+    } catch { if ($i -eq 0) { Log "sin internet ($st): $($_.Exception.Message)" }; Start-Sleep -Seconds (5 * ($i + 1)) }
+  }
+  return $null
+}
+function Pon($q, $st) { $q.st = $st; $q.t = (Get-Date).ToString('s'); [IO.File]::WriteAllText($Est, ($q | ConvertTo-Json -Compress), $Utf8) }
+
+# ---------- abrir y mandar ----------
+function HayClaude { return (Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') -or [bool](Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue) }
+function Abre($q) {
+  if (-not (HayClaude)) { return 'sin-claude' }
+  $estaba = [bool](Get-Process -Name $Proc -ErrorAction SilentlyContinue); Log "compra $($q.id): abro un chat nuevo$(if (-not $estaba) { ' (Claude estaba cerrado)' })"
+  $c = $null; $ses = $false; $ini = Get-Date
+  for ($n = 1; $n -le 8 -and -not $c; $n++) {
+    if ($n -gt 1 -and ((Get-Date) - $ini).TotalSeconds -gt 260) { break }
+    Start-Process (Enlace $q); $c = Hasta { Caja $q.id } $(if ($n -eq 1 -and -not $estaba) { 60 } else { 25 }); if ($c) { break }
+    $u = @(Ventanas | ForEach-Object { Direccion $_ }) -join ' '; Log "intento ${n}: el pedido todavia no aparece ($(($u -replace '\?.*', '') -replace '[0-9a-f\-]{20,}', '(chat)'))"
+    if ($u -match '/login' -or (HayBoton $ENTRAR)) { if (-not $ses) { $ses = $true; Log 'Claude pide iniciar sesion'; Aviso 'sesion' 'Inicia sesión en Claude' 'La compra empieza sola cuando entres'; [void](Dile $q 'sesion') } }
+    elseif ($n -ge 3) { break }
+  }
+  if (-not $c) { if ($ses) { return 'sesion' }; return 'no-abre' }
+  Start-Sleep -Milliseconds 900; [void][NmC]::Frente($c.h)
+  Pon $q 'mandando'
+  $b = Hasta { Boton $c.h $ENVIAR } 6
+  if ($b) { try { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Log "boton enviar: $($_.Exception.Message)" } }
+  if (Hasta { -not (Caja $q.id) } 6) { return 'enviado' }
+  # segundo camino: Enter, solo si Claude esta al frente y el cursor quedo dentro del pedido
+  $k = Caja $q.id
+  if ($k -and [NmC]::Frente($k.h)) {
+    try { $k.e.SetFocus(); Start-Sleep -Milliseconds 300; if ((ValorDe ($AE::FocusedElement)) -match [regex]::Escape($q.id) -or $k.e.Current.HasKeyboardFocus) { [Windows.Forms.SendKeys]::SendWait('{ENTER}') } } catch { Log "enter: $($_.Exception.Message)" }
+    if (Hasta { -not (Caja $q.id) } 6) { return 'enviado' }
+  }
+  Log 'no se mando solo: lo pide a quien este en la compu'; Aviso 'enviar' 'Pícale a enviar en Claude' 'El pedido de la compra ya está escrito'
+  if (Hasta { -not (Caja $q.id) } 180) { return 'enviado' }
+  return 'no-envia'
+}
+# ---------- permisos: solo se avisa ----------
+$script:PerAt = [datetime]::MinValue
+function Permisos($q) {
+  if (HayBoton $PERMISO) {
+    if (-not $script:PerHay -or ((Get-Date) - $script:PerAt).TotalMinutes -ge 4) { $script:PerAt = Get-Date; Log 'Claude pide un permiso: aviso'; Aviso 'permiso' 'Claude pide un permiso' 'Léelo y, si está bien, pícale Permitir'; [void](Dile $q 'permiso') }
+    $script:PerHay = $true
+  } else { if ($script:PerHay) { Log 'permiso resuelto'; Remove-Item (Join-Path $Avisos 'permiso.json') -Force -ErrorAction SilentlyContinue }; $script:PerHay = $false }
+}
+function Haz($q) {
+  Pon $q 'abriendo'; $r = Abre $q; Log "compra $($q.id): $r"
+  Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
+  if ($r -eq 'enviado') { Pon $q 'enviado'; [void](Dile $q 'enviado') } else { Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
+}
+if (-not $SoloFunciones) {
+  $mx = New-Object Threading.Mutex($false, ('Local\Compra-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
+  Log 'arranca'; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}; $q = $null; $pideAt = [datetime]::MinValue; $script:PerHay = $false; $err = ''
+  if ($Cfg.prueba) {   # en la compu de Fer: icono para probar
+    try {
+      $es = [Environment]::GetFolderPath('Desktop'); $pv = Join-Path $Aqui 'probar-compra.vbs'; $lk = Join-Path $es 'Probar compra.lnk'
+      if (-not (Test-Path $lk)) { [IO.File]::WriteAllText($pv, 'CreateObject("Scripting.FileSystemObject").CreateTextFile("' + (Join-Path $Aqui 'probar-compra.txt') + '", True).Close', [Text.Encoding]::Default)
+        $l = (New-Object -ComObject WScript.Shell).CreateShortcut($lk); $l.TargetPath = 'wscript.exe'; $l.Arguments = '"' + $pv + '"'; $l.IconLocation = (Join-Path $Aqui 'icono.ico'); $l.Save() }
+    } catch { Log "icono: $($_.Exception.Message)" }
+  }
+  if (Test-Path $Est) {   # se apago a media compra
+    try { $q = [IO.File]::ReadAllText($Est, $Utf8) | ConvertFrom-Json } catch { $q = $null }
+    if ($q -and ((Get-Date) - [datetime]$q.t).TotalMinutes -gt 90) { $q = $null }
+    if ($q -and $q.st -eq 'abriendo') { try { Haz $q } catch { Log "ERROR: $($_.Exception.Message)" } } elseif ($q -and $q.st -eq 'mandando') { Pon $q 'enviado'; [void](Dile $q 'enviado') }
+  }
+  while ($true) {
+    try {
+      $pr = Join-Path $Aqui 'probar-compra.txt'
+      if (Test-Path $pr) { Remove-Item $pr -Force; $q = [pscustomobject]@{ id = 'C' + (Get-Date).ToString('yyMMddHHmmss'); digitos = '0000'; suc = 'prueba'; prueba = $true; st = ''; t = '' }; Haz $q }
+      if (Test-Path $Pedido) {
+        $j = $null; try { $j = [IO.File]::ReadAllText($Pedido, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $Pedido -Force
+        if ($j -and [string]$j.id -match '^C\d{8,16}$' -and [string]$j.digitos -match '^\d{4}(, \d{4}){0,19}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $q = [pscustomobject]@{ id = [string]$j.id; digitos = [string]$j.digitos; suc = [string]$j.suc; prueba = $false; st = ''; t = '' }; Haz $q } else { Log 'pedido raro: no se usa' }
+      }
+      if ($q -and $q.st -eq 'enviado') {
+        if (((Get-Date) - [datetime]$q.t).TotalMinutes -gt $(if ($q.prueba) { 5 } else { 90 })) { Pon $q 'fin' }
+        else { Permisos $q; if ((Get-Date) -ge $pideAt) { $pideAt = (Get-Date).AddMinutes(2); $r = Dile $q 'vigila'; if ($r.fin) { Log "compra $($q.id): terminada"; Pon $q 'fin' } } }
+        Start-Sleep -Seconds 4
+      }
+    } catch { $m = $_.Exception.Message; if ($m -ne $err) { $err = $m; Log "ERROR: $m (linea $($_.InvocationInfo.ScriptLineNumber))" }; Start-Sleep -Seconds 5 }
+    Start-Sleep -Milliseconds 800
+  }
+}

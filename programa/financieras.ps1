@@ -131,7 +131,7 @@ function Mira {
 }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Financieras-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
-  Log 'arranca'; $err = ''
+  Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}   # nunca le quita velocidad a los cuadros
   while ($true) {
     $ms = 2500
     try { $sw = [Diagnostics.Stopwatch]::StartNew(); Mira; Manda; if ($sw.ElapsedMilliseconds -gt 800) { $ms = [math]::Min(15000, $sw.ElapsedMilliseconds * 6) } }   # pagina pesada: se mira menos seguido

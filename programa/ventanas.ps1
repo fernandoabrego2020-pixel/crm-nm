@@ -35,6 +35,7 @@ function Pesos($n) { $n = [double]$n; if ($n -eq [math]::Floor($n)) { return '$'
 # ---------- ventas: cada una se guarda en disco para seguir donde iba si se apaga la compu ----------
 $script:Ventas = New-Object Collections.ArrayList
 function Guarda($v) {
+  if ($v.avA) { return }   # un aviso no es una venta
   $o = [ordered]@{}; foreach ($k in $v.Keys) { if ($k -notlike '_*') { $o[$k] = $v[$k] } }
   $f = Join-Path $DirV ($v.fol + '.json')
   [IO.File]::WriteAllText("$f.tmp", ($o | ConvertTo-Json -Depth 4), $Utf8)
@@ -286,6 +287,22 @@ function Termina($v) {   # ya esta el reporte: se abre solo, sin preguntar
   if ($v.archivo -and (Test-Path $v.archivo) -and -not $script:NoAbrir) { AbreGrande $v.archivo }
 }
 
+# avisos de otros modulos (compra.ps1): se ven con el mismo cuadro; si el otro modulo borra su archivo, el cuadro se quita solo
+$Trae = { param($h) Add-Type -Namespace NM -Name Tr -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int n);' -ErrorAction SilentlyContinue; if ([NM.Tr]::IsIconic($h)) { [void][NM.Tr]::ShowWindowAsync($h, 9) }; [void][NM.Tr]::SetForegroundWindow($h) }
+$DirA = Join-Path $Aqui 'avisos'; $script:AvAt = [datetime]::MinValue
+function BuscaAvisos {
+  if ((Get-Date) -lt $script:AvAt) { return }; $script:AvAt = (Get-Date).AddMilliseconds(900)
+  foreach ($v in @($script:Ventas)) { if ($v.avA -and $v.paso -eq 'aviso' -and -not (Test-Path $v.avA)) { $script:Ventas.Remove($v) } elseif ($v.avA -and $v.paso -eq 'fin') { if (Test-Path $v.avA) { Remove-Item $v.avA -Force }; $script:Ventas.Remove($v) } }
+  if (-not (Test-Path $DirA)) { return }
+  foreach ($f in (Get-ChildItem $DirA -Filter '*.json')) {
+    if (((Get-Date) - $f.LastWriteTime).TotalHours -gt 2) { Remove-Item $f.FullName -Force; continue }
+    if (@($script:Ventas | Where-Object { $_.avA -eq $f.FullName }).Count) { continue }
+    $j = LeeJson $f.FullName; if (-not $j -or -not $j.t) { continue }
+    $v = [ordered]@{ fol = '_aviso'; paso = 'aviso'; avT = [string]$j.t; avX = [string]$j.x; avA = $f.FullName; frente = [string]$j.frente; prueba = $true; paquete = 'si'; verde = 'no'; quien = 'aviso'; precio = 0.0; enganche = 0.0; creada = (Get-Date).ToString('s') }
+    [void]$script:Ventas.Add($v); Log "aviso: $($j.t)"
+  }
+}
+
 # ---------- de donde salen las ventas ----------
 $script:HuellaV = ''
 $Vistas = Join-Path $Aqui 'vistas.txt'
@@ -354,7 +371,7 @@ $Impresora = '<Canvas Width="120" Height="92" HorizontalAlignment="Center" Margi
 $Vistas_ = @{
   verde   = "<StackPanel $NS>$Impresora<TextBlock $Tit HorizontalAlignment=`"Center`">Pon 1 hoja <Run Foreground=`"#1F7F4C`" FontWeight=`"Bold`">VERDE</Run></TextBlock><Button x:Name=`"Si`" Content=`"Listo`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
   datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
-  aviso   = "<StackPanel $NS><TextBlock Text=`"El reporte sigue en camino`" $Tit HorizontalAlignment=`"Center`"/><TextBlock Text=`"Búscalo en el CRM, Tramitar reporte`" FontSize=`"15`" Foreground=`"#55626D`" HorizontalAlignment=`"Center`" Margin=`"0,8,0,0`"/><Button x:Name=`"Si`" Content=`"OK`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
+  aviso   = "<StackPanel $NS><TextBlock x:Name=`"AvT`" Text=`"El reporte sigue en camino`" $Tit HorizontalAlignment=`"Center`"/><TextBlock x:Name=`"AvX`" Text=`"Búscalo en el CRM, Tramitar reporte`" FontSize=`"15`" Foreground=`"#55626D`" HorizontalAlignment=`"Center`" Margin=`"0,8,0,0`"/><Button x:Name=`"Si`" Content=`"OK`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
   lista   = "<StackPanel $NS><StackPanel Orientation=`"Horizontal`" Margin=`"0,0,0,14`"><Button x:Name=`"Atras`" AutomationProperties.Name=`"Regresar`" Margin=`"-10,0,4,0`"/><TextBlock x:Name=`"Titulo`" $Tit VerticalAlignment=`"Center`"/></StackPanel><UniformGrid x:Name=`"Opciones`" Columns=`"2`" Margin=`"-5,-5,-5,0`"/><Grid x:Name=`"Solo`" Margin=`"-5,0`"/><Grid x:Name=`"Otro`" Visibility=`"Collapsed`" Margin=`"0,10,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"Auto`"/></Grid.ColumnDefinitions><TextBox x:Name=`"Texto`" MaxLength=`"30`"/><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Listo`" IsDefault=`"True`" IsEnabled=`"False`" Height=`"48`" Margin=`"10,0,0,0`"/></Grid></StackPanel>"
 }
 $script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue; $script:OcupadoAt = [datetime]::MinValue
@@ -381,7 +398,10 @@ function Pinta {
   $at = N 'Atras'; if ($at) { $at.Style = $script:W.FindResource('Atras'); $at.Visibility = $(if ($ver) { 'Visible' } else { 'Collapsed' }); $at.add_Click({ Regresa }) }
   $si = N 'Si'; if ($si) { $si.Style = $script:W.FindResource('Azul') }
   switch ($v.paso) {
-    'aviso' { $si.add_Click({ $v = $script:Activa; $v.reporte = 'no'; Pasa 'fin' }) }
+    'aviso' {
+      if ($v.avT) { (N 'AvT').Text = [string]$v.avT; (N 'AvX').Text = [string]$v.avX }
+      $si.add_Click({ $v = $script:Activa; $v.reporte = 'no'; $fr = [string]$v.frente; Pasa 'fin'; if ($fr) { $pf = Get-Process -Name $fr -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1; if ($pf) { Fondo $Trae $pf.MainWindowHandle { param($r, $e) } } } })
+    }
     'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Pasa 'datos'; if (-not $v.prueba) { PideCorte } }) }
     'datos' {
       foreach ($k in 'Precio', 'Enganche') {
@@ -492,7 +512,7 @@ function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
   try {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
-    BuscaVentas; Avisa; CorteVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
+    BuscaVentas; BuscaAvisos; Avisa; CorteVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
     Turno; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
