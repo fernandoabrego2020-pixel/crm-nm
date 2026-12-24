@@ -2269,7 +2269,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v508';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v509';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3745,6 +3745,20 @@ async function sgHist(){
 const hm=n=>n>=60?Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')+' min':n+' min';
 const USO={d:0,r:null,o:{}};
 const USOF=[[0,'Hoy'],[1,'Ayer'],[7,'7 días'],[30,'30 días']];
+/* v509 (Fer 24-dic: «que en un botón en mi crm yo me entere cuando usen cada uno de los sistemas»): uso del Programa Novamotos por sistema y agencia */
+const PUS=[['vta','Tramitar venta'],['fin','Financieras'],['pen','Pendientes'],['wat','Videos WhatsApp'],['com','Comprar']],PUO={d:0,o:{},r:null};
+async function pusoView(keep){
+  const m=document.getElementById('menu');
+  m.innerHTML='<div class="in uso" id="pusw"><div class="mh2" style="justify-content:flex-start"><button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div><div class="chips" style="margin-bottom:12px">'+USOF.slice(0,3).map(x=>'<button data-pusd="'+x[0]+'" aria-pressed="'+(PUO.d===x[0])+'">'+x[1]+'</button>').join('')+'</div><div id="pusr" class="note">Cargando…</div></div>';m.style.display='block';
+  if(!keep||!PUO.r){let r=null;try{r=await api('imp_lista')}catch(e){}PUO.r=r}
+  const r=PUO.r,box=document.getElementById('pusr');if(!box)return;if(!r||!r.ok||!r.pcs){box.textContent='No se pudo cargar.';return}
+  const dia=d=>new Date(Date.now()-d*864e5).toLocaleDateString('en-CA',{timeZone:'America/Mexico_City'}),t0=dia(0),t1=dia(1),t7=dia(6),inR=d=>PUO.d===0?d===t0:PUO.d===1?d===t1:d>=t7;
+  const hace=t=>{const k=Math.round((Date.now()-t)/6e4);return k<2?'ahora':k<60?'hace '+k+' min':k<1440?'hace '+Math.round(k/60)+' h':'hace '+Math.round(k/1440)+' d'};
+  const F=PUS.map(([k,n])=>{const A=IMPS.map(([s,nm])=>{const L=(r.pcs[s]||[]).filter(p=>p.uso);let c=0,u=0,ap=0;L.forEach(p=>{const d=p.uso.d||{};Object.keys(d).forEach(q=>{if(inR(q))c+=d[q][k]||0});u=Math.max(u,(p.uso.u||{})[k]||0);if(k==='fin'&&p.apa)ap=1});return{nm,c,u,ap,h:L.length}}).sort((a,b)=>b.c-a.c);return{k,n,A,c:A.reduce((q,a)=>q+a.c,0)}}),mx=Math.max(1,...F.map(f=>f.c));
+  box.outerHTML='<div id="pusr">'+F.map(f=>'<details class="usog'+(f.c?'':' z')+'"'+(PUO.o[f.k]?' open':'')+' data-puso="'+f.k+'"><summary><span>'+f.n+'</span><b>'+f.c+'</b><i style="width:'+Math.round(f.c/mx*100)+'%"></i></summary>'+f.A.map(a=>'<div class="usop'+(a.c?'':' z')+'"><span>'+esc(a.nm)+'<small>'+(a.ap?'apagado':a.u?hace(a.u):a.h?'sin uso':'sin datos')+'</small></span><b>'+(a.h?a.c:'–')+'</b></div>').join('')+'</details>').join('')+'</div>';
+}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-pusd]');if(b){PUO.d=+b.dataset.pusd;pusoView(1)}});
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.puso!==undefined)PUO.o[d.dataset.puso]=d.open},true);
 async function usoView(keep){
   const m=document.getElementById('menu');
   m.innerHTML='<div class="in uso"><div class="mh2"><b>Tiempo de uso</b><button id="mlo">Cerrar sesión</button></div><div class="chips" style="margin-bottom:12px">'+USOF.map(x=>'<button data-usod="'+x[0]+'" aria-pressed="'+(USO.d===x[0])+'">'+x[1]+'</button>').join('')+'</div><div id="usr" class="note">Cargando…</div><button class="usob" data-act="open">Qué botones tocan</button></div>';m.style.display='block';
@@ -6162,7 +6176,7 @@ function masView(){
     sec('Tr\u00e1mites',(gte?[N('Seguros','seg'),N('Comprar','tcomp'),N('Facturar','tfac')]:[]).concat(SICB?[L('SICAR aut\u00f3nomo','claude.html')]:[])),
     sec('Mi trabajo',(gte?[QJT]:[]).concat(ven?ANAT:[],ASIU,ven?[N('INE','ine10')]:[])),   // v488: orden de Fer
     [['Portales',[L('Maxikash','https:\x2F\x2Fmaxikash-app.com\x2FMaxiKash\x2F'),L('Galgo','https:\x2F\x2Fgalgo.com\x2Fmx\x2Fdealer\x2Flogin'),L('Atrato','https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister'),L('Azteca','https:\x2F\x2Fpos.bazcredito.mx\x2Fauthpos\x2Fsignin')]]],
-    mio?sec('Otros',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso')].concat(OCU?[N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis')]:[],[N('Juntar archivos','junt'),N('Impresoras','impr'),N('Trámites INE','trin')],OCU?[N('Comisiones','comis')]:[])):[]));   // v490: «Otros» solo en el perfil de Fer
+    mio?sec('Otros',[N('Leer chats','conv'),N('Forzar apagado Ana','onoff'),N('Gasto de Ana','make'),N('Tiempo de uso del CRM','uso'),N('Uso del programa','puso')].concat(OCU?[N('Revisar asistencia','asrep'),N('An\u00e1lisis','analisis')]:[],[N('Juntar archivos','junt'),N('Impresoras','impr'),N('Trámites INE','trin')],OCU?[N('Comisiones','comis')]:[])):[]));   // v490: «Otros» solo en el perfil de Fer
   else if(role==='tecnico')h=G(ASI.concat(ASIU,[QUIEN,N('Registrar una venta','venta'),N('Tramitar venta','tvent'),N('Tiempo de uso del CRM','uso'),N('Revisar asistencia','asrep'),N('Juntar archivos','junt')],ANAT,[N('Inv clientes','vip'),L('Panel de control',NLINK.panel())]));
   else if(role==='director')h=G(ASI.concat(ASIU,[N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Inv clientes','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Juntar archivos','junt'),N('Inv clientes','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
@@ -6535,6 +6549,7 @@ function navGo0(id){
   else if(id==='trin'){trinView();return}
   else if(id==='junt'){junView();return}
   else if(id==='uso'){usoView();return}
+  else if(id==='puso'){pusoView();return}
   else if(id==='asis'){asisView();return}
   else if(id==='analisis'){anView();return}
   else if(id==='venta'){ventaView();return}
