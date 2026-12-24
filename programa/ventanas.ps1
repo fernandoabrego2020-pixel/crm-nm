@@ -752,6 +752,22 @@ function CrmVive {
   if ([IO.File]::Exists($CrmF) -and [math]::Abs(($a - [IO.File]::GetLastWriteTime($CrmF)).TotalSeconds) -lt 40) { return }; [IO.File]::WriteAllText($CrmF, $a.ToString('s'))   # si hay dos programas en la misma compu, solo uno la abre
   $script:CrmL += $a; $script:CrmNo = $a; Start-Process $x -ArgumentList @("--app=$UrlCrm"); Log 'CRM: estaba cerrado, lo abri otra vez'
 }
+# videos y fotos del CRM a WhatsApp (Fer 24-dic: «sería bueno que se copie en el portapapeles y me permita enviarlo por wats»)
+# una pagina no puede copiar un video: el CRM lo baja como «wats-<grupo>-<1>de<n>-<moto>.mp4», aqui se guarda aparte, se copia como archivo y se pone WhatsApp al frente
+$WatD = Join-Path $Base 'wats'; $script:WatAt = [datetime]::MinValue; $script:WatDe = ''; $script:WatYa = ''
+function Bajadas { try { $k = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').'{374DE290-123F-4565-9164-39C4925E467B}'; if ($k) { $k = [Environment]::ExpandEnvironmentVariables($k); if ([IO.Directory]::Exists($k)) { return $k } } } catch {}; return (Join-Path $env:USERPROFILE 'Downloads') }
+function WatsVe {
+  if ((Get-Date) -lt $script:WatAt) { return }; $script:WatAt = (Get-Date).AddMilliseconds(900); if (-not $script:WatDe) { $script:WatDe = Bajadas }; if (-not [IO.Directory]::Exists($script:WatDe)) { return }
+  $L = @([IO.Directory]::GetFiles($script:WatDe, 'wats-*') | Where-Object { [IO.Path]::GetFileName($_) -match '^wats-([a-z0-9]+)-(\d+)de(\d+)-.+\.(mp4|mov|jpg|png|webm|3gp)$' -and ((Get-Date) - [IO.File]::GetLastWriteTime($_)).TotalMinutes -lt 10 }); if (-not $L.Count) { return }
+  foreach ($g in ($L | Group-Object { [regex]::Match([IO.Path]::GetFileName($_), '^wats-([a-z0-9]+)-').Groups[1].Value })) {
+    $n = [int][regex]::Match([IO.Path]::GetFileName($g.Group[0]), '^wats-[a-z0-9]+-\d+de(\d+)-').Groups[1].Value; if ($g.Count -lt $n -or $script:WatYa -eq $g.Name) { continue }
+    if ([IO.Directory]::Exists($WatD)) { Get-ChildItem $WatD -File | Where-Object { ((Get-Date) - $_.CreationTime).TotalHours -gt 12 } | Remove-Item -Force -ErrorAction SilentlyContinue } else { [void][IO.Directory]::CreateDirectory($WatD) }
+    $c = New-Object Collections.Specialized.StringCollection
+    foreach ($x in ($g.Group | Sort-Object)) { $y = Join-Path $WatD ([regex]::Replace([IO.Path]::GetFileName($x), '^wats-([a-z0-9]+)-(\d+)de\d+-(.+)(\.\w+)$', '$3-$1$2$4')); if ([IO.File]::Exists($y)) { [IO.File]::Delete($y) }; [IO.File]::Move($x, $y); [IO.File]::SetCreationTime($y, (Get-Date)); [void]$c.Add($y) }
+    $script:WatYa = $g.Name; for ($i = 0; $i -lt 6; $i++) { try { [Windows.Clipboard]::SetFileDropList($c); break } catch { Start-Sleep -Milliseconds 120 } }
+    Log "a WhatsApp: $($c.Count) copiado(s)"; $a = @(Get-StartApps | Where-Object { $_.Name -eq 'WhatsApp' })[0]; if ($a) { Start-Process "shell:AppsFolder\$($a.AppID)" } else { Start-Process 'https://web.whatsapp.com/' }
+  }
+}
 # burbuja azul con «?»: al cerrar Pendientes se hace chiquita; se pica para abrirlo y se puede arrastrar a otro lado
 $BurF = Join-Path $Aqui 'burbuja.txt'
 function Burbuja {
@@ -818,7 +834,7 @@ function Vuelta {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
     if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
-    Turno; BurbujaVe; AsisVe; ConsejoVe; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
+    Turno; BurbujaVe; AsisVe; ConsejoVe; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if (@($script:Ventas | Where-Object { $_.paso -notlike 'pend*' }).Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }
