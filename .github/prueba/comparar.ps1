@@ -16,3 +16,4 @@ $tt.add_Tick({ $tt.Stop()
   for ($k = 0; $k -lt $x.Length; $k += 4000) { Write-Host ("FOTO|$Nombre|" + $x.Substring($k, [math]::Min(4000, $x.Length - $k))) }
   Write-Host "$Nombre pantalla $($b.Width)x$($b.Height) cuadro $($q.Width)x$($q.Height)"; [Environment]::Exit(0) })
 $tt.Start(); [void]$app.Run()
+# 2

@@ -269,7 +269,7 @@ function BuscaVentas {
 $NS = 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
 function Xaml($t) { return [Windows.Markup.XamlReader]::Parse($t) }
 $Marco = @"
-<Window $NS Title="Novamotos" SizeToContent="WidthAndHeight" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Inter, Segoe UI" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+<Window $NS Title="Novamotos" SizeToContent="WidthAndHeight" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Inter, Segoe UI" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
  <Window.Resources>
   <Style x:Key="Azul" TargetType="Button"><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="MinHeight" Value="54"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Background="#1B9DDA" CornerRadius="12" Padding="22,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -280,7 +280,7 @@ $Marco = @"
   <Style x:Key="Atras" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="ToolTip" Value="Regresar"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="Transparent"><Path Data="M12,5 L5,12 L12,19" Stroke="#1F2A33" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
   <Style x:Key="Caja" TargetType="TextBox"><Setter Property="Height" Value="46"/><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#1F2A33"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="b" Background="#EFF3F4" BorderBrush="#E0E5E3" BorderThickness="1.5" CornerRadius="12" Padding="10,0"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/></Border>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="b" Background="#EFF3F4" BorderBrush="#E0E5E3" BorderThickness="1.5" CornerRadius="12" Padding="10,0"><ScrollViewer x:Name="PART_ContentHost" RenderOptions.ClearTypeHint="Enabled" VerticalAlignment="Center"/></Border>
     <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1B9DDA"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
  </Window.Resources>
  <Grid x:Name="Todo" Width="520">
@@ -307,7 +307,7 @@ $script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}
 function Ventana {
   $w = Xaml $Marco; $script:W = $w
   # en monitores normales (100%) va mas grande: mas puntos por letra, se ve mas nitido
-  $esc = [math]::Max(1, [math]::Min(1.25, [Windows.SystemParameters]::WorkArea.Height / 760)); $w.FindName('Todo').LayoutTransform = New-Object Windows.Media.ScaleTransform $esc, $esc
+  $esc = [math]::Max(1, [math]::Min(1.35, [Windows.SystemParameters]::WorkArea.Height / 720)); $w.FindName('Todo').LayoutTransform = New-Object Windows.Media.ScaleTransform $esc, $esc
   $ic = Join-Path $Aqui 'icono.png'
   if (Test-Path $ic) { $b = New-Object Windows.Media.Imaging.BitmapImage; $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.UriSource = New-Object Uri $ic; $b.DecodePixelWidth = 64; $b.EndInit(); $w.FindName('Icono').ImageSource = $b; $w.Icon = $b }
   $w.FindName('Cabeza').add_MouseLeftButtonDown({ try { $script:W.DragMove() } catch {} })

@@ -17,9 +17,9 @@ jobs:
             $t = [IO.File]::ReadAllText($f); if ($a) { $t = $t.Replace($a, $b) }; [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $true))
             powershell -NoProfile -Sta -ExecutionPolicy Bypass -File .github\prueba\comparar.ps1 $f $n $paso
           }
-          Una 'a-antes' 'origin/main' '' '' 'datos'
-          Una 'b-display' '' '' '' 'datos'
-          Una 'c-ideal' '' 'TextFormattingMode="Display"' 'TextFormattingMode="Ideal"' 'datos'
-          Una 'd-idealgris' '' 'TextFormattingMode="Display"' 'TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale"' 'datos'
-          Una 'e-quien' '' '' '' 'quien'
-          Una 'f-reporte' '' '' '' 'reporte'
+          Una 'a-antes' 'origin/main' 'WorkArea.Height / 720' '1024 / 720' 'datos'
+          Una 'b-datos' '' 'WorkArea.Height / 720' '1024 / 720' 'datos'
+          Una 'c-verde' '' 'WorkArea.Height / 720' '1024 / 720' 'verde'
+          Una 'd-quien' '' 'WorkArea.Height / 720' '1024 / 720' 'quien'
+          Una 'e-donde' '' 'WorkArea.Height / 720' '1024 / 720' 'donde'
+          Una 'f-reporte' '' 'WorkArea.Height / 720' '1024 / 720' 'reporte'
