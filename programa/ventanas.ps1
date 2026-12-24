@@ -360,7 +360,11 @@ function PendSaca($v, $k, $q) {   # ya se atendio: se quita de la lista sin espe
 function PendToca { $v = $script:Activa; $v.creada = (Get-Date).ToString('s'); return $v }
 function PendWa($tel) {
   $v = PendToca; if ($tel -notmatch '^\d{10}$') { return }; $k = $v.pk; $script:W.Topmost = $false   # que WhatsApp quede al frente
-  if ($Cfg.prueba) { Log 'pendientes: WhatsApp (ejemplo)' } else { Start-Process "https://wa.me/52$tel"; Log "pendientes: WhatsApp desde $k" }
+  if ($Cfg.prueba) { Log 'pendientes: WhatsApp (ejemplo)' } else {
+    $app = Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')   # Fer 24-dic: en la app todo cae en una sola ventana y no pide iniciar sesion a cada rato, como pasa con WhatsApp Web
+    try { if (-not $app) { throw 'sin app' }; Start-Process "whatsapp://send?phone=52$tel" } catch { $app = $false; Start-Process "https://wa.me/52$tel" }
+    Log "pendientes: WhatsApp desde $k ($(if ($app) { 'app' } else { 'navegador' }))"
+  }
   if ($k -ne 'qj') { PendManda $v $k $tel @{ op = 'pnd_wa'; tel = $tel } }   # la queja se quita hasta que piquen Queja resuelta
 }
 function PendManda($v, $k, $q, $req) {
@@ -526,7 +530,7 @@ function Pinta {
       if ($v.pk -eq 'qj') { foreach ($f in $hay) { [void](N 'Filas').Children.Add((Queja $f)) }; $fs = @() } else { $fs = $hay }
       $gris = (New-Object Windows.Media.BrushConverter).ConvertFromString('#55626D')
       foreach ($f in $fs) {
-        $tel = [string]$f[2]; $der = [string]$f[3]; $g = New-Object Windows.Controls.Grid; foreach ($an in 1, 0) { $c = New-Object Windows.Controls.ColumnDefinition; if (-not $an) { $c.Width = [Windows.GridLength]::Auto }; $g.ColumnDefinitions.Add($c) }
+        $tel = [string]$f[2]; $der = [string]$f[3]; if ($der -eq $Suc) { $der = '' }; $g = New-Object Windows.Controls.Grid; foreach ($an in 1, 0) { $c = New-Object Windows.Controls.ColumnDefinition; if (-not $an) { $c.Width = [Windows.GridLength]::Auto }; $g.ColumnDefinitions.Add($c) }
         $sp = New-Object Windows.Controls.StackPanel; $a1 = New-Object Windows.Controls.TextBlock; $a1.Text = [string]$f[0]; $a1.FontSize = 15; $a1.FontWeight = 'SemiBold'; $a1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($a1)
         if ($f[1]) { $a2 = New-Object Windows.Controls.TextBlock; $a2.Text = [string]$f[1]; $a2.FontSize = 13; $a2.Foreground = $gris; $a2.TextWrapping = 'Wrap'; $a2.MaxHeight = 36; $a2.TextTrimming = 'CharacterEllipsis'; $a2.Margin = New-Object Windows.Thickness 0, 2, 0, 0; [void]$sp.Children.Add($a2) }
         [void]$g.Children.Add($sp); $d = New-Object Windows.Controls.StackPanel; $d.VerticalAlignment = 'Center'; $d.Margin = New-Object Windows.Thickness 12, 0, 0, 0; [Windows.Controls.Grid]::SetColumn($d, 1); [void]$g.Children.Add($d)

@@ -15,6 +15,30 @@ $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'; if ($env:NM_PAGINA)
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Rol = 'vendedor'   # lo cambia armar.py: hay un archivo para gerentes y otro para vendedores
 $Ven = ($Rol -eq 'vendedor')
+# siempre corre la version mas nueva, aunque el archivo que tengan guardado sea viejo
+if (-not $env:NM_YA) {
+  $env:NM_YA = '1'; $nue = ''
+  try { $wn = New-Object Net.WebClient; $wn.Encoding = $Utf8; $nue = ($wn.DownloadString($Pag + 'programa/instalar-' + $(if ($Ven) { 'vendedores' } else { 'gerentes' }) + '.bat?t=' + (Get-Date).Ticks) -split ('#' + 'PS' + '#'))[1] } catch {}
+  if ($nue.Length -gt 5000 -and $nue -match 'Dejandolo prendido') { Invoke-Expression $nue; return }
+}
+$Inicio = ''; $Parado = $false
+trap {   # si algo falla a medias, se vuelve a prender lo que ya tenia la compu: no se queda sin imprimir
+  Write-Host ''; Write-Host "NO SE TERMINO: $($_.Exception.Message)" -ForegroundColor Red
+  if ($Parado -and $Inicio -and (Test-Path $Inicio)) { Start-Process wscript.exe -ArgumentList ('"' + $Inicio + '"'); Write-Host 'La compu sigue trabajando como antes. Mandale foto de esto a Fer.' -ForegroundColor Yellow }
+  exit 1
+}
+function Puede($f) { try { $z = [IO.File]::Open($f, 'Open', 'ReadWrite', 'ReadWrite'); $z.Close(); return $true } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; return -not ($e -is [UnauthorizedAccessException]) } }
+function Trabados($dir) { return @(Get-ChildItem -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and -not (Puede $_.FullName) }) }
+function Libera($dir) {   # archivos que quedaron de solo lectura o de otro usuario (24-dic, Santiago: Acceso denegado en agente.ps1)
+  foreach ($a in (Trabados $dir)) { try { $a.Attributes = 'Normal' } catch {} }
+  $m = Trabados $dir; if (-not $m.Count) { return }
+  Write-Host "Hay $($m.Count) archivos viejos bloqueados. Si Windows pregunta, pica SI." -ForegroundColor Yellow
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $c = "`$d = '$dir'; & takeown.exe /f `$d /r /d S 2>&1 | Out-Null; & takeown.exe /f `$d /r /d Y 2>&1 | Out-Null; & icacls.exe `$d /inheritance:e /grant '*${sid}:(OI)(CI)F' /C /Q | Out-Null; & icacls.exe (`$d + '\*') /reset /T /C /Q | Out-Null; & attrib.exe -R -H (`$d + '\*') /S /D; & icacls.exe `$d /setowner '*$sid' /T /C /Q | Out-Null"
+  try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($c))) } catch { Write-Host 'No se dio permiso.' -ForegroundColor Yellow }
+  $m = Trabados $dir; foreach ($a in $m) { try { Remove-Item -LiteralPath $a.FullName -Force } catch {} }
+  $m = Trabados $dir; if ($m.Count) { throw "Windows no deja cambiar $($m[0].Name). Abre otra vez este archivo y pica SI cuando pregunte." }
+}
 $Escritorio = [Environment]::GetFolderPath('Desktop'); $Arr = [Environment]::GetFolderPath('Startup')
 function Paso($t) { Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
 function Apaga($dir) {
@@ -72,6 +96,7 @@ if ($suc -eq 'prueba') {
   $cfg['rol'] = $Rol; if ($env:NM_URL) { $cfg['url'] = $env:NM_URL }
   if (-not $Ven) {
   QuitaV
+  $Parado = $true; Apaga $D; Libera $D
   Paso 'Programa para imprimir PDF'
   $exe = Join-Path $D 'SumatraPDF.exe'
   if (-not (Test-Path $exe)) {
@@ -79,12 +104,12 @@ if ($suc -eq 'prueba') {
     foreach ($x in @('https://www.sumatrapdfreader.org/dl/rel/3.6.1/SumatraPDF-3.6.1-64.zip', 'https://www.sumatrapdfreader.org/dl/rel/3.5.2/SumatraPDF-3.5.2-64.zip')) { try { Invoke-WebRequest -Uri $x -OutFile $zip -UseBasicParsing; break } catch { Write-Host "No se pudo bajar de $x" } }
     if (Test-Path $zip) { Expand-Archive -Path $zip -DestinationPath $tmp -Force; $e = Get-ChildItem $tmp -Filter *.exe -Recurse | Select-Object -First 1; if ($e) { Copy-Item $e.FullName $exe -Force }; Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue }
   }
-  if (-not (Test-Path $exe)) { Write-Host 'No se pudo instalar SumatraPDF. Avisale a Fer.' -ForegroundColor Red; return }
+  if (-not (Test-Path $exe)) { throw 'No se pudo instalar SumatraPDF. Avisale a Fer.' }
   try { $wc.DownloadFile($Pag + 'sicar-subir.ps1', (Join-Path $D 'sicar-subir.ps1')) } catch { Write-Host 'Sin parte de SICAR por ahora' }
   }
 }
 if ($env:NM_PAGINA) { $cfg['pagina'] = $env:NM_PAGINA }
-Apaga $D
+$Parado = $true; Apaga $D; Libera $D
 $h = [Security.Cryptography.SHA256]::Create()
 foreach ($a in $V.archivos.PSObject.Properties) {
   if ($Ven -and $a.Name -match '^compra\.ps1$|^extension/') { continue }
