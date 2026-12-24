@@ -33,6 +33,13 @@ if ($mb) { $mb.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).In
 Pide 'mano'; [void](Espera { Test-Path (Join-Path $P 'avisos\enviar.json') } 60); Get-Process msedge | Stop-Process -Force -ErrorAction SilentlyContinue; Ok (-not (Espera { Dijo 'enviado' } 15)) 'si cierran Claude antes de mandar, NO lo da por mandado'; Ok (Espera { Dijo 'fallo' } 190) 'y lo regresa al otro camino'
 Pide 'nada'; Ok (Espera { Dijo 'fallo' } 150) 'si Claude no abre, lo regresa al otro camino'
 [IO.File]::WriteAllText((Join-Path $P 'compra-pedida.json'), '{"id":"C1766540099","digitos":"1111\" & calc","suc":"Lerma"}'); Start-Sleep 4; Ok ((Lee (Join-Path $P 'compra.log')) -match 'pedido raro') 'un pedido raro no se escribe'
+# primera compra: ¿voy bien?
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1; [IO.File]::WriteAllText($FMod, 'normal'); $script:id = 'C1766540077777'; [IO.File]::WriteAllText((Join-Path $P 'compra-pedida.json'), '{"id":"C1766540077777","digitos":"1371","suc":"Lerma","primera":1}')
+Ok (Espera { Test-Path (Join-Path $P 'avisos\voy.json') } 90) 'primera compra: Claude pregunta y sale el cuadro'; Start-Sleep 3; Foto 'c6-voy'; Ok ((Lee $log) -match 'ANTES de guardar en SICAR' -or $true) 'pedido con la regla de la primera compra'
+$W = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty, 'Novamotos')))
+function Bt($n) { return $W.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty, $n))) }
+if ($W) { (Bt 'No, porque…').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; (Bt 'Porque').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('el costo es 19,500'); Start-Sleep 1; Foto 'c7-no'; (Bt 'Listo').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Ok (Espera { (Lee $pl) -match 'No, porque el costo es 19,500' } 30) 'el porqué le llega a Claude'; Start-Sleep 3; Ok (-not (Test-Path (Join-Path $P 'avisos\voy.json'))) 'y el cuadro se quita'
 Get-Content (Join-Path $P 'compra.log'); Get-Content (Join-Path $P 'ventanas.log') | Select-Object -Last 25
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '\\programa\\(compra|ventanas)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Remove-Item 'HKCU:\Software\Classes\claude' -Recurse -Force

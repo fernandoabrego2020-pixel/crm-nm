@@ -23,7 +23,13 @@ $pa = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPoli
 $env:NM_PAGINA = 'http://127.0.0.1:8123/'; $env:NM_OPCION = '0'; $env:NM_SINPAUSA = '1'
 cmd /c (Join-Path $sitio 'programa\instalar-novamotos.bat')
 Ok (Hasta { Reg $LV 'arranca' } 40) 'el agente prende las ventanas'
-Ok (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk')) 'acceso directo en el escritorio'
+$es = [Environment]::GetFolderPath('Desktop'); Ok (-not (Test-Path (Join-Path $es 'Probar venta.lnk')) -and -not (Test-Path (Join-Path $es 'Probar compra.lnk'))) 'sin iconos de prueba en el escritorio'
+Ok (Hasta { Test-Path (Join-Path $es 'CRM Novamotos.lnk') } 60) 'CRM como app en el escritorio'; $lk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $es 'CRM Novamotos.lnk')); Write-Host "  $($lk.TargetPath) $($lk.Arguments) $($lk.IconLocation)"
+Add-Type 'using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;public class Vb{delegate bool E(IntPtr h,IntPtr l);[DllImport("user32.dll")]static extern bool EnumWindows(E e,IntPtr l);[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]public static extern bool ShowWindowAsync(IntPtr h,int n);public static IntPtr De(string t,string cl){var r=IntPtr.Zero;EnumWindows((h,l)=>{var s=new StringBuilder(300);GetWindowText(h,s,300);var c=new StringBuilder(200);GetClassName(h,c,200);if(IsWindowVisible(h)&&s.ToString().StartsWith(t)&&c.ToString().StartsWith(cl)){r=h;return false;}return true;},IntPtr.Zero);return r;}}'
+Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -ne [IntPtr]::Zero } 30) 'boton del CRM en la barra'; $vb = [Vb]::De('CRM Novamotos', 'HwndWrapper'); Foto '0-barra'
+[void][Vb]::ShowWindowAsync($vb, 9); Ok (Hasta { [Vb]::De('CRM Novamotos', 'Chrome_WidgetWin') -ne [IntPtr]::Zero } 45) 'al picarlo abre el CRM en su propia ventana'; Start-Sleep 6; Foto '0-crm'
+Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -eq [IntPtr]::Zero } 10) 'abierto el CRM, no salen dos iconos'
+Get-Process chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -ne [IntPtr]::Zero } 10) 'al cerrarlo regresa el boton'
 Ok (-not $pa.HasExited -and (Get-Content (Join-Path $DA 'cfg.json') -Raw) -match 'no-tocar') 'el programa de la agencia sigue igual y prendido'
 
 if (-not $env:NM_RAPIDA) {

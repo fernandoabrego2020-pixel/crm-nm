@@ -1,6 +1,10 @@
 {
- "activas": ["lerma"],
- "instalar": ["lerma"],
+ "activas": [
+  "lerma"
+ ],
+ "instalar": [
+  "lerma"
+ ],
  "agencias_listas": true,
  "segundos": 30,
  "vendedores": {
@@ -75,5 +79,11 @@
    "Tienda",
    "Publicidad"
   ]
+ },
+ "asistente": {
+  "precio": "36400",
+  "enganche": "4000",
+  "cuando": "Entre una semana y un mes",
+  "uso": "Para generar ingresos"
  }
 }

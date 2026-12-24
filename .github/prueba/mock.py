@@ -8,6 +8,9 @@ class H(http.server.BaseHTTPRequestHandler):
         open(LOG,'a',encoding='utf-8').write(json.dumps(r,ensure_ascii=False)+'\n')
         if r['op']=='vta_on': o={'ok':True,'vta':1}
         if r['op']=='vta_quien': S['q']=time.time()
+        if r['op']=='vta_compra' and r.get('id')=='C1766540077777':
+            if r['st']=='resp': S['resp']=1
+            if r['st']=='vigila': o={'ok':True,'fin':0,'voy':'' if S.get('resp') else '1 MH 125, serie …1371\nCosto $20,900'}
         if r['op']=='vta_rep':
             S['n']+=1;D=b'PK'+b'0'*3000000;b=base64.b64encode(D).decode();T=2000000;n=-(-len(b)//T);i=int(r.get('i') or 0)
             o={'ok':True,'listo':0} if not S['q'] or S['n']<3 else {'ok':True,'listo':1,'nombre':'REPVENTAS LERMA SIMULADO.xlsx','n':n,'i':i,'b64':b[i*T:(i+1)*T]}
