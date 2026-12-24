@@ -41,7 +41,7 @@ $k = $env:NM_OPCION; while ($k -notmatch '^[0-79]$') { $k = Read-Host 'Escribe e
 # la prueba va en su propia carpeta: nunca toca el programa de una agencia
 $DP = Join-Path $env:LOCALAPPDATA 'NovamotosPrueba'; $DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $DV = Join-Path $env:LOCALAPPDATA 'NovamotosVendedor'; $IV = Join-Path $Arr 'Novamotos Vendedor.vbs'
 if ($Ven -and $k -match '^[1-7]$') { $g0 = $null; try { $g0 = Get-Content -Raw (Join-Path $DA 'cfg.json') -ErrorAction Stop | ConvertFrom-Json } catch {}; if ($g0.tok) { Write-Host 'Esta compu ya tiene el paquete de gerentes. No se cambio nada.' -ForegroundColor Yellow; return } }
-function QuitaV { Apaga $DV; Remove-Item $IV, $DV -Recurse -Force -ErrorAction SilentlyContinue }
+function QuitaV { if (Test-Path (Join-Path $DV 'anclado.txt')) { try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $DV 'programa\equipo.ps1') + '" -Admin -Quitar -Rol vendedor -Sid ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) } catch {}; Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos') -Recurse -Force -ErrorAction SilentlyContinue }; Apaga $DV; Remove-Item $IV, $DV -Recurse -Force -ErrorAction SilentlyContinue }
 if ($Ven -and $k -eq '9') { QuitaV }
 if ($k -eq '9' -or $k -eq '0' -or $Ven) {
   Apaga $DP
@@ -102,6 +102,16 @@ $vbs = 'CreateObject("WScript.Shell").Run "powershell -NoProfile -ExecutionPolic
 [IO.File]::WriteAllText($Inicio, $vbs, [Text.Encoding]::Default)
 $lv = Join-Path $Prog 'ventanas.log'
 if ($suc -eq 'prueba') { Remove-Item (Join-Path $Prog 'ventas'), $lv, (Join-Path $Prog 'probar.txt'), (Join-Path $Prog 'pend-visto.txt') -Recurse -Force -ErrorAction SilentlyContinue }
+if ($suc -ne 'prueba' -and (-not $env:NM_SINPAUSA -or $env:NM_EQUIPO)) {   # cuando se instala solo a distancia no se pregunta nada
+  Paso 'WhatsApp y accesos (tarda un par de minutos)'
+  $eq = Join-Path $Prog 'equipo.ps1'; try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $eq -Rol $Rol } catch {}
+  Paso 'Iconos en la barra de tareas'; Write-Host 'Si Windows pregunta, pica SI.' -ForegroundColor Yellow
+  try {
+    $yo = [Security.Principal.WindowsIdentity]::GetCurrent(); $pe = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $eq + '" -Admin -Rol ' + $Rol + ' -Sid ' + $yo.User.Value + ' -Usuario "' + $yo.Name + '"')
+    Get-Content (Join-Path $D 'equipo.log') -Encoding UTF8 | Select-Object -Last 8 | ForEach-Object { Write-Host "   $($_.Substring(20))" }
+    if (Test-Path (Join-Path $D 'anclado.txt')) { Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 4; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe } }
+  } catch { Write-Host 'No se dio permiso: faltan los iconos de la barra y el horario. Para ponerlos, abre otra vez este archivo.' -ForegroundColor Yellow }
+}
 Start-Process wscript.exe -ArgumentList ('"' + $Inicio + '"')
 if ($suc -ne 'prueba') { Paso "Listo (version $($V.version))"; Write-Host 'Ya puedes cerrar esta ventana.'; return }
 # prueba: se abre sola la primera venta y se comprueba que el cuadro si salio
