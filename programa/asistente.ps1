@@ -206,6 +206,10 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
   foreach ($c in $p.campos) { if ($c.pw) { return $false }; if (-not $c.si -or ($c.ro -and -not $c.lista)) { continue }; if ((Llano "$($c.n) $($c.id)") -match 'opcional|interior|\bint\b') { continue }; if (-not (([string]$c.v).Trim()) -or $c.v -match '^\s*(selecciona|elige|seleccione|--)') { return $false }; if ($c.k -eq 'curp' -and -not (Norma 'curp' $c.v)) { return $false } }
   return $true
 }
+function Cuida($f, $h) {   # si al escribir en una ventana de atras Windows la paso al frente, se regresa a donde estaban
+  if ($f -eq $h -or $f -eq [IntPtr]::Zero) { return }
+  for ($i = 0; $i -lt 4; $i++) { if ([NmA]::GetForegroundWindow() -eq $h) { $ok = [NmA]::Vuelve($f); [NmA]::Atras($h); Log "se paso al frente sola: regresada ($ok)"; return }; Start-Sleep -Milliseconds 40 }
+}
 function Vuelta {
   $f = [NmA]::GetForegroundWindow(); $fl = [long]$f; if ($script:Mias.ContainsKey($fl)) { $script:Tocada[$fl] = $true }
   if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 60) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
@@ -221,7 +225,7 @@ function Vuelta {
     $w = $script:S.V[$k]; $fr = ($h -eq $f); $p = $(if ($fr) { $pf } else { Mira $h }); if (-not $p) { continue }
     if ($fr) { Junta $p $w }
     $ps = $p.paso; $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; continue }   # pantalla nueva: primero se deja cargar
-    $n = 0; if ($ps.llena) { $n = [int](Llena $p $w $fr) }; if ($n) { continue }
+    $n = 0; if ($ps.llena) { $n = [int](Llena $p $w $fr) }; if ($n) { Cuida $f $h; continue }
     if ($k -eq $script:S.origen) { continue }   # donde esta la persona, ella le pica
     $toca = $ps.espera
     if ($ps.avanza -and -not $toca) {
@@ -229,7 +233,7 @@ function Vuelta {
       if (-not $falta -and (-not $fr -or [NmA]::Quieto() -gt 4) -and (-not $ps.llena -or (Lista $p))) {
         if ([int]$w.pico.n -lt 2 -and (-not $w.pico.t -or ((Get-Date) - $w.pico.t).TotalSeconds -gt 8)) {
           $b = $p.botones | Where-Object { $_.si -and (Llano $_.n) -match (Llano $ps.avanza) } | Select-Object -First 1
-          if ($b) { $w.pico.n = [int]$w.pico.n + 1; $w.pico.t = Get-Date; Log "$($p.fin): $($ps.id), sigo"; try { [void](Pica $b.e) } catch { Log "$($p.fin): $($_.Exception.Message)" } }
+          if ($b) { $w.pico.n = [int]$w.pico.n + 1; $w.pico.t = Get-Date; Log "$($p.fin): $($ps.id), sigo"; try { [void](Pica $b.e); Cuida $f $h } catch { Log "$($p.fin): $($_.Exception.Message)" } }
         } elseif ([int]$w.pico.n -ge 2 -and ((Get-Date) - $w.pico.t).TotalSeconds -gt 12) { $toca = 'revisar esta pantalla' }
       }
     }
