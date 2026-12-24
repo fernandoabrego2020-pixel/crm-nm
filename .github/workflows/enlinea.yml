@@ -1,0 +1,14 @@
+name: en-linea
+on: { push: { branches: [ventanas-prueba], paths: ['.github/workflows/enlinea.yml'] } }
+jobs:
+  ver:
+    runs-on: windows-latest
+    steps:
+      - shell: powershell
+        run: |
+          $u='https://fernandoabrego2020-pixel.github.io/crm-nm/programa/'
+          for($i=0;$i -lt 20;$i++){ $v=((New-Object Net.WebClient).DownloadString($u+'version.json?t='+(Get-Date).Ticks)|ConvertFrom-Json).version; if($v -eq '1.0.1'){break}; Start-Sleep 10 }
+          "EN LINEA $v"
+          (New-Object Net.WebClient).DownloadFile($u+'instalar-novamotos.bat?t=1',"$env:TEMP\i.bat")
+          $env:NM_OPCION='0'; cmd /c "$env:TEMP\i.bat"
+          Get-Content "$env:LOCALAPPDATA\NovamotosPrueba\registro.txt","$env:LOCALAPPDATA\NovamotosPrueba\programa\ventanas.log"
