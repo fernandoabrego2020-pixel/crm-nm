@@ -172,8 +172,8 @@ $UsF = Join-Path $D 'uso-enviado.txt'
 $script:AcAt = [datetime]::MinValue; $script:AmAt = (Get-Date).AddMinutes(4); $ActF = Join-Path $Prog 'actividad-on.txt'; $ActE = Join-Path $D 'act-enviado.txt'
 function ActSwitch($v) { if ($null -eq $v) { return }; if ([int]$v) { if (-not (Test-Path $ActF)) { [IO.File]::WriteAllText($ActF, (Get-Date).ToString('s')); Log 'actividad: a medir' } } elseif (Test-Path $ActF) { Remove-Item $ActF -Force; Log 'actividad: apagada' } }
 function ActManda {
-  $tk = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); if ($cfg.prueba -or -not $tk -or (Get-Date) -lt $script:AmAt) { return }; $script:AmAt = (Get-Date).AddMinutes(20)
-  $L = @(Get-ChildItem $Prog -Filter 'act-20*.json' -ErrorAction SilentlyContinue); if (-not $L.Count) { return }; $ya = @{}; if (Test-Path $ActE) { foreach ($x in [IO.File]::ReadAllLines($ActE)) { $q = $x -split '\|', 2; $ya[$q[0]] = $q[1] } }; $c = $false
+  $tk = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); if ($cfg.prueba -or -not $tk -or (Get-Date) -lt $script:AmAt) { return }; $script:AmAt = (Get-Date).AddMinutes(1)
+  $L = @(Get-ChildItem $Prog -Filter 'act-20*.json' -ErrorAction SilentlyContinue); if (-not $L.Count) { return }; $script:AmAt = (Get-Date).AddMinutes(20); $ya = @{}; if (Test-Path $ActE) { foreach ($x in [IO.File]::ReadAllLines($ActE)) { $q = $x -split '\|', 2; $ya[$q[0]] = $q[1] } }; $c = $false
   foreach ($f in ($L | Sort-Object Name)) {
     if ($f.LastWriteTime -lt (Get-Date).AddDays(-16)) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue; [void]$ya.Remove($f.Name); $c = $true; continue }; if ($f.LastWriteTime -lt (Get-Date).AddDays(-6)) { continue }
     $t = [IO.File]::ReadAllText($f.FullName, $Utf8); $h = Sha ($Utf8.GetBytes($t)); if ($ya[$f.Name] -eq $h) { continue }
