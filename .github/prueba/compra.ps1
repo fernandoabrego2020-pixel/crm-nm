@@ -30,6 +30,7 @@ Pide 'login'; Ok (Espera { Dijo 'sesion' } 60) 'sin sesion: avisa'; Foto 'c3-ses
 Pide 'mano'; Ok (Espera { Test-Path (Join-Path $P 'avisos\enviar.json') } 90) 'si no se puede mandar, pide que lo piquen'; Foto 'c4-mano'
 $mb = $null; foreach ($h in (Get-Process msedge | Where-Object { $_.MainWindowHandle -ne 0 })) { $mb = [Windows.Automation.AutomationElement]::FromHandle($h.MainWindowHandle).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty, 'manual'))); if ($mb) { break } }
 if ($mb) { $mb.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; Ok (Espera { Dijo 'enviado' } 30) 'cuando lo pican, sigue'; Start-Sleep 2; Ok (-not (Test-Path (Join-Path $P 'avisos\enviar.json'))) 'y se quita el aviso'
+Pide 'mano'; [void](Espera { Test-Path (Join-Path $P 'avisos\enviar.json') } 60); Get-Process msedge | Stop-Process -Force -ErrorAction SilentlyContinue; Ok (-not (Espera { Dijo 'enviado' } 15)) 'si cierran Claude antes de mandar, NO lo da por mandado'; Ok (Espera { Dijo 'fallo' } 190) 'y lo regresa al otro camino'
 Pide 'nada'; Ok (Espera { Dijo 'fallo' } 150) 'si Claude no abre, lo regresa al otro camino'
 [IO.File]::WriteAllText((Join-Path $P 'compra-pedida.json'), '{"id":"C1766540099","digitos":"1111\" & calc","suc":"Lerma"}'); Start-Sleep 4; Ok ((Lee (Join-Path $P 'compra.log')) -match 'pedido raro') 'un pedido raro no se escribe'
 Get-Content (Join-Path $P 'compra.log'); Get-Content (Join-Path $P 'ventanas.log') | Select-Object -Last 25
@@ -48,8 +49,8 @@ try {
   [IO.File]::WriteAllText((Join-Path $B 'cfg.json'), '{"suc":"lerma"}'); . (Join-Path $P 'compra.ps1') -SoloFunciones
   $q = [pscustomobject]@{ id = 'C1766540055555'; digitos = '1111'; suc = 'Lerma'; prueba = $true; st = ''; t = '' }
   if (HayClaude) {
-    Start-Process (Enlace $q); Start-Sleep 30; Foto 'c9-claude-real'
-    foreach ($h in (Ventanas)) { "  diag ventana $h"; foreach ($t in 'Document', 'Button', 'Edit', 'Hyperlink') { Todos $h ($CT::$t) | Select-Object -First 25 | ForEach-Object { $v = ''; try { $v = [string]$_.GetCachedPropertyValue($VP::ValueProperty) } catch {}; "  diag   $t [$($_.Cached.Name)] $v" } } }
+    $b0 = Get-Process claude -ErrorAction SilentlyContinue; Start-Process (Enlace $q); Start-Sleep 25; $x0 = Boton (@(Ventanas)[0]) '^get started$'; if ($x0) { try { $x0.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch {}; Start-Sleep 12 }; Foto 'c9-claude-real'
+    foreach ($h in (Ventanas)) { "  diag ventana $h"; foreach ($t in 'Document', 'Button', 'Edit', 'Hyperlink') { @(Todos $h ($CT::$t))[0..40] | ForEach-Object { $_ } | Where-Object { $_ } | ForEach-Object { $v = ''; try { $v = [string]$_.GetCachedPropertyValue($VP::ValueProperty) } catch {}; "  diag   $t [$($_.Cached.Name)] $v" } } }
     "  diag pide entrar: $(HayBoton $ENTRAR)"
   }
 } catch { "  diag $($_.Exception.Message)" }

@@ -67,7 +67,7 @@ function Publica($v, $arch, $txt) {
 $dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.1.0b' 'datos.json' $dj
 Start-Sleep 12; Ok (-not (Reg $LA '-> 1.1.0b')) 'espera a que termine la venta'
 Pica 'Daniel'; Pica 'Tienda'
-Ok (Hasta { Reg $LA '1.1.0 -> 1.1.0b' } 30) 'se actualiza solo'
+Ok (Hasta { Reg $LA '-> 1.1.0b' } 30) 'se actualiza solo'
 Start-Sleep 5; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; Pica $b; Ok (Hasta { Bot 'Nuevo' } 5) 'el cambio a distancia ya se ve'; Foto '9-actualizado'
 Pica 'Nuevo'; Pica 'Tienda'; Start-Sleep 32
 

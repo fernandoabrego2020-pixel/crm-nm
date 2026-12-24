@@ -43,7 +43,7 @@ function ValorDe($e) {
   return $v
 }
 function Caja($id) {   # el cuadro de escribir que ya trae ESTE pedido (el id no se repite)
-  foreach ($h in (Ventanas)) { foreach ($e in (Todos $h $CT::Edit)) { if ((ValorDe $e) -match [regex]::Escape($id)) { return @{ h = $h; e = $e } } } }
+  foreach ($h in (Ventanas)) { foreach ($e in (Todos $h $CT::Edit)) { $v = ValorDe $e; if ($v -match [regex]::Escape($id) -and $v -notmatch '^\s*(https?://|127\.|claude:)') { return @{ h = $h; e = $e } } } }
   return $null
 }
 function Direccion($h) { foreach ($e in (Todos $h $CT::Document)) { $u = ''; try { $u = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; if ($u -match '^https?://') { return $u } }; return '' }
@@ -52,7 +52,12 @@ $ENTRAR = '^(continue with (google|email)|continuar con (google|el correo.*|corr
 $PERMISO = '^(allow|always allow|allow (once|always)|allow (for|in|on) .{2,40}|permitir|permitir siempre|permitir (una vez|siempre)|permitir (en|para|por|durante) .{2,40}|approve|aprobar)( .{0,12})?$'
 function Boton($h, $re) { foreach ($e in (Todos $h $CT::Button)) { if ($e.Cached.IsEnabled -and ([string]$e.Cached.Name).Trim() -match $re) { return $e } }; return $null }
 function HayBoton($re) { foreach ($h in (Ventanas)) { if (Boton $h $re) { return $true } }; return $false }
-function Hasta([scriptblock]$c, $s) { $f = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $f) { $r = $null; try { $r = & $c } catch {}; if ($r) { return $r }; Start-Sleep -Milliseconds 700 }; return $null }
+function Hasta([scriptblock]$_cond, $_seg) { $_fin = (Get-Date).AddSeconds($_seg); while ((Get-Date) -lt $_fin) { $_res = $null; try { $_res = & $_cond } catch {}; if ($_res) { return $_res }; Start-Sleep -Milliseconds 700 }; return $null }   # nombres con _ para no tapar las variables de quien la llama
+function Mandado($id) {   # ya no esta en el cuadro de escribir Y se ve dentro de la conversacion
+  if (Caja $id) { return $false }
+  foreach ($h in (Ventanas)) { if ((Direccion $h) -match '/chat/') { return $true }; foreach ($e in (Todos $h $CT::Text)) { if ([string]$e.Cached.Name -match [regex]::Escape($id)) { return $true } } }
+  return $false
+}
 
 # ---------- avisos ----------
 function Aviso($k, $t, $x) {   # lo pinta ventanas.ps1, con el mismo estilo de los demas cuadros; al picar OK pone a Claude al frente
@@ -92,15 +97,17 @@ function Abre($q) {
   Pon $q 'mandando'
   $b = Hasta { Boton $c.h $ENVIAR } 6
   if ($b) { try { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Log "boton enviar: $($_.Exception.Message)" } }
-  if (Hasta { -not (Caja $q.id) } 6) { return 'enviado' }
+  if (Hasta { Mandado $q.id } 10) { return 'enviado' }
   # segundo camino: Enter, solo si Claude esta al frente y el cursor quedo dentro del pedido
   $k = Caja $q.id
   if ($k -and [NmC]::Frente($k.h)) {
     try { $k.e.SetFocus(); Start-Sleep -Milliseconds 300; if ((ValorDe ($AE::FocusedElement)) -match [regex]::Escape($q.id) -or $k.e.Current.HasKeyboardFocus) { [Windows.Forms.SendKeys]::SendWait('{ENTER}') } } catch { Log "enter: $($_.Exception.Message)" }
-    if (Hasta { -not (Caja $q.id) } 6) { return 'enviado' }
+    if (Hasta { Mandado $q.id } 10) { return 'enviado' }
   }
+  if (-not $k -and @(Ventanas).Count) { Log 'el pedido salio del cuadro pero no se ve la conversacion: lo doy por mandado'; return 'enviado' }   # mejor revisarlo que comprar dos veces
+  if (-not $k) { return 'no-envia' }   # cerraron Claude antes de mandarlo
   Log 'no se mando solo: lo pide a quien este en la compu'; Aviso 'enviar' 'Pícale a enviar en Claude' 'El pedido de la compra ya está escrito'
-  if (Hasta { -not (Caja $q.id) } 180) { return 'enviado' }
+  if (Hasta { Mandado $q.id } 180) { return 'enviado' }
   return 'no-envia'
 }
 # ---------- permisos: solo se avisa ----------
