@@ -10,12 +10,13 @@ exit /b
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'
+if ($env:NM_URL) { $U = $env:NM_URL }
 $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'; if ($env:NM_PAGINA) { $Pag = $env:NM_PAGINA }
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Escritorio = [Environment]::GetFolderPath('Desktop'); $Arr = [Environment]::GetFolderPath('Startup')
 function Paso($t) { Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
 function Apaga($dir) {
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ([regex]::Escape($dir) + '\\.*(agente|ventanas)\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ([regex]::Escape($dir) + '\\.*(agente|ventanas|financieras|compra)\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 1
 }
 function Api($o) {
@@ -43,7 +44,7 @@ if ($k -eq '9' -or $k -eq '0') {
   if ($v0 -and $v0.prueba) { Apaga $DA; Remove-Item (Join-Path $Arr 'Novamotos Imprimir.vbs'), $DA -Recurse -Force -ErrorAction SilentlyContinue }   # prueba 1.0.0, que iba en la otra carpeta
 }
 if ($k -eq '9') {
-  Remove-Item (Join-Path $Arr 'Novamotos Prueba.vbs'), (Join-Path $Escritorio 'Probar venta.lnk'), $DP -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item (Join-Path $Arr 'Novamotos Prueba.vbs'), (Join-Path $Escritorio 'Probar venta.lnk'), (Join-Path $Escritorio 'Probar compra.lnk'), $DP -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host 'Listo: ya no queda nada de la prueba.' -ForegroundColor Green; return
 }
 $D = $DA; $Inicio = Join-Path $Arr 'Novamotos Imprimir.vbs'

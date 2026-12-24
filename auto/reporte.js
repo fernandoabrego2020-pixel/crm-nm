@@ -15,7 +15,7 @@ const M = globalThis.TREPM;
 const EX = process.env.CRM_EX || "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec";
 const NOMBRES = { santiago: "Santiago", lerma: "Lerma", atlacomulco: "Atlacomulco", tenancingo: "Tenancingo", almoloya: "Almoloya", valle: "Valle de Bravo", aodes: "Aodes" };
 const SUCS = String(process.env.SICAR_SUCS || "santiago").split(",").map((s) => s.trim()).filter((s) => NOMBRES[s]);
-const PRUEBA = process.env.SICAR_PRUEBA === "true", FORZAR = process.env.FORZAR === "true";
+const PRUEBA = process.env.SICAR_PRUEBA === "true", SOLO = !!process.env.SOLO_SUC, FORZAR = process.env.FORZAR === "true" || SOLO;   // SOLO: la compu de una agencia acaba de contestar los cuadros de una venta
 const PARTE = 1500000;
 
 let OIDC = "", OIDC_T = 0;
@@ -109,7 +109,7 @@ async function unaSucursal(suc) {
   const txt = r.faltan.map((x) => `${x.folio} ${x.cat.toLowerCase()}: ${x.f.join(", ")}`).join(" · ");
   if (r.completo) {
     console.log(`${suc}: completo (${r.movs} movimientos, folios ${r.primerFolio}-${r.ultFolio}) → ${r.nombre}`);
-    if (!PRUEBA) { await subir(suc, r.nombre, r.u8); await api("trep_borrar", { suc: suc + "_inc" }); }
+    if (!PRUEBA) { await subir(suc, r.nombre, r.u8, { ult: r.ultFolio }); await api("trep_borrar", { suc: suc + "_inc" }); }
   } else {
     const nombre = r.nombre.replace(/\.xlsx$/i, " INCOMPLETO.xlsx");
     console.log(`${suc}: incompleto (${r.faltan.length} de ${r.movs} con algo vacío; folios ${r.primerFolio}-${r.ultFolio}) → ${nombre}\n  ${txt}`);

@@ -1307,13 +1307,30 @@ function asesorDe(base, cuenta) {
   const ops = base.opciones.asesores || [];
   return ops.find((a) => aplaste(a) === k) || ops.find((a) => { const q = aplaste(a); return q.length >= 3 && (q.startsWith(k) || k.startsWith(q)); }) || null;
 }
+/* v50 (Fer 23-dic): lo que contestó la agencia en los cuadros de su compu al facturar (pc: 1). Se liga por número de ticket o de factura, y manda sobre lo demás:
+ * vendedor y cómo llegó (tal cual lo eligieron), precio real (la diferencia con la factura es la nota de crédito) y la financiera con su ID. */
+const FIN_RE = { MAXIKASH: /maxi|max id/, GALGO: /galgo|galdo/, ATRATO: /atrato/ };
+function asigPc(base, o, r, x) {
+  const ig = (l, v) => (l || []).find((a) => aplaste(a) === aplaste(v)) || null;
+  if (x.asesor) r.asesor = ig(base.opciones.asesores, x.asesor) || asesorDe(base, x.asesor) || String(x.asesor).toUpperCase();
+  if (x.origen) { const n = norm(x.origen); r.origen = ig(base.opciones.origenes, x.origen) || (base.opciones.origenes || []).find((a) => (/face/.test(n) && /face/.test(norm(a))) || (/recomend|refer/.test(n) && /recomend|refer/.test(norm(a))) || (/camb/.test(n) && /camb/.test(norm(a))) || (/tienda|piso/.test(n) && /tienda|piso|visita/.test(norm(a)))) || String(x.origen).toUpperCase(); }
+  const dif = o.bruto - Number(x.precio || 0);
+  if (Number(x.precio) > 0 && !(o.ncSicar > 0.5) && dif > 0.5 && dif <= o.bruto * NC_VALE_MAX) { r.nc = Math.round(dif * 100) / 100; if (!o.ncFalta) o.ncFalta = { monto: r.nc, tipo: "precio", seguro: 1 }; else o.ncFalta.monto = r.nc; o.nc = r.nc; }
+  if (o.preguntas.includes("fin") && x.fin && x.finId) {
+    const re = FIN_RE[String(x.fin).toUpperCase()], op = re && (base.opciones.financieras || []).find((a) => re.test(norm(a)));
+    if (re) { r.fin = op || { MAXIKASH: "MAXI" }[String(x.fin).toUpperCase()] || String(x.fin).toUpperCase(); r.finId = String(x.finId); }
+  }
+}
 function aplicarAsig(base, movs, resp, asig) {
   if (!Array.isArray(asig) || !asig.length) return 0;
   const S = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); let n = 0;
+  const fx = (x) => { const m = /^([A-Z]+)0*(\d+)$/.exec(S(x)); return m ? m[1] + m[2] : ""; };
   for (const o of movs) {
     if (o.cat !== "MOTO" || !resp[o.id]) continue;
+    const pc = asig.find((x) => x.pc && ((x.fact && fx(x.fact) && fx(x.fact) === fx(o.fact)) || (Number(x.folio) > 0 && Number(x.folio) === Number(o.folio))));
+    if (pc) { asigPc(base, o, resp[o.id], pc); n++; continue; }
     const c = S(o.cod || resp[o.id].serie); if (c.length < 6) continue;
-    const a = asig.find((x) => { const z = S(x.serie); return z.length >= 6 && (z === c || z.endsWith(c) || c.endsWith(z)); }); if (!a) continue;
+    const a = asig.find((x) => { if (x.pc) return false; const z = S(x.serie); return z.length >= 6 && (z === c || z.endsWith(c) || c.endsWith(z)); }); if (!a) continue;
     const r = resp[o.id], v = asesorDe(base, a.asesor);
     if (v && !r.asesor) { r.asesor = v; n++; }
     if (/PUBLI/i.test(a.origen || "") && !r.origen) { const op = (base.opciones.origenes || []).find((x) => /publi|anuncio|face/i.test(x)); if (op) r.origen = op; }
@@ -1373,7 +1390,7 @@ async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios, previas
 }
 
 root.TREPM = { hoyMx, diaDe, nombreRep, diaMaestro, nombreMaestro, adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
-  respInicial, aplicarAsig, asesorDe, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, ncNuevas, finNetos };
+  respInicial, aplicarAsig, asigPc, asesorDe, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, ncNuevas, finNetos };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
