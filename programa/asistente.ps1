@@ -117,7 +117,7 @@ public static class NmA{
 $AE = [Windows.Automation.AutomationElement]; $CT = [Windows.Automation.ControlType]; $VP = [Windows.Automation.ValuePattern]; $SI = [Windows.Automation.SelectionItemPattern]; $TG = [Windows.Automation.TogglePattern]; $DE = [Windows.Automation.TreeScope]::Descendants
 function Con($t) { return (New-Object Windows.Automation.PropertyCondition ($AE::ControlTypeProperty, $t)) }
 $TODO = New-Object Windows.Automation.OrCondition ([Windows.Automation.Condition[]]@((Con $CT::Edit), (Con $CT::ComboBox), (Con $CT::Button), (Con $CT::RadioButton), (Con $CT::CheckBox), (Con $CT::Text), (Con $CT::Hyperlink), (Con $CT::ListItem)))
-$CR = New-Object Windows.Automation.CacheRequest; foreach ($p in $AE::NameProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::IsEnabledProperty, $AE::IsPasswordProperty, $AE::HasKeyboardFocusProperty, $AE::IsOffscreenProperty, $VP::ValueProperty, $VP::IsReadOnlyProperty, $SI::IsSelectedProperty) { $CR.Add($p) }
+$CR = New-Object Windows.Automation.CacheRequest; foreach ($prop in $AE::NameProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::IsEnabledProperty, $AE::IsPasswordProperty, $AE::HasKeyboardFocusProperty, $AE::IsOffscreenProperty, $VP::ValueProperty, $VP::IsReadOnlyProperty, $SI::IsSelectedProperty) { $CR.Add($prop) }
 function Que($url) { $h = ''; try { $h = ([Uri]$url).Host.ToLower() } catch { return '' }; foreach ($k in $SITIOS.Keys) { if ($h -match $SITIOS[$k]) { return $k } }; return '' }
 function Mira($h) {   # la pestana al frente de esa ventana; $null si no es de una financiera
   $d = $null; try { $d = $AE::FromHandle($h).FindFirst($DE, (Con $CT::Document)) } catch {}; if (-not $d) { return $null }
