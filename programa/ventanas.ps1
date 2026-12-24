@@ -717,7 +717,9 @@ function IconoCrm {   # el CRM como app en el escritorio: su propia ventana, sin
   $l.TargetPath = $x; $l.Arguments = $ar; $l.WorkingDirectory = Split-Path $x; $l.IconLocation = (Join-Path $Aqui 'crm.ico'); $l.Description = 'CRM Novamotos'; $l.Save(); Log 'CRM: icono en el escritorio'
 }
 # con el CRM abierto ya sale su propio icono en la barra: el nuestro se esconde y vuelve al cerrarlo
-function BarraVe { if (-not $script:BarraV) { return }; $hc = [NmB]::Busca('CRM Novamotos', $true); $ab = $hc -ne [IntPtr]::Zero; if ([NmB]::Icono($(if ($ab) { $hc } else { $script:BarraH }), (Join-Path $Aqui 'crm.ico')) -and $ab) { Log "CRM: icono nitido ($([NmB]::Lado))" }   # del tamano exacto de la barra: si Windows lo encoge, sale borroso
+$script:CrmH = [IntPtr]::Zero
+function BarraVe { $hc = [NmB]::Busca('CRM Novamotos', $true); if ($script:Ancla -and $hc -ne [IntPtr]::Zero -and $hc -ne $script:CrmH) { $script:CrmH = $hc; [NmB]::Id($hc, 'Novamotos.CRM', "explorer.exe `"$UrlCrm`"", (Join-Path $Aqui 'crm.ico'), 'CRM Novamotos'); Log 'CRM: junto a su icono de la barra' }
+  if (-not $script:BarraV) { if ($hc -ne [IntPtr]::Zero) { [void][NmB]::Icono($hc, (Join-Path $Aqui 'crm.ico')) }; return }; $ab = $hc -ne [IntPtr]::Zero; if ([NmB]::Icono($(if ($ab) { $hc } else { $script:BarraH }), (Join-Path $Aqui 'crm.ico')) -and $ab) { Log "CRM: icono nitido ($([NmB]::Lado))" }   # del tamano exacto de la barra: si Windows lo encoge, sale borroso
   if ($ab -eq $script:BarraV.IsVisible) { if ($ab) { $script:BarraV.Hide() } else { $script:BarraV.WindowState = 'Minimized'; $script:BarraV.Show() } } }
 function Barra {
   $b = New-Object Windows.Window; $b.Title = 'CRM Novamotos'; $b.WindowStyle = 'None'; $b.ResizeMode = 'CanMinimize'; $b.AllowsTransparency = $true; $b.Background = [Windows.Media.Brushes]::Transparent
@@ -765,7 +767,8 @@ if (-not $SoloFunciones) {
   try { Ventana } catch { Log "NO PUDO ABRIR LA VENTANA: $($_.Exception.Message)"; exit 4 }
   try { Calienta } catch { Log "calienta: $($_.Exception.Message)" }
   Retoma; Log 'listo para ventas'
-  try { Barra } catch { Log "barra: $($_.Exception.Message)" }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }
+  $script:Ancla = Test-Path (Join-Path $Base 'anclado.txt')   # ya hay un icono fijo del CRM en la barra: el nuestro sobra
+  if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }
   $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {} }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
   if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)

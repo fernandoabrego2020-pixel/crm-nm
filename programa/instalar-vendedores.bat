@@ -102,6 +102,16 @@ $vbs = 'CreateObject("WScript.Shell").Run "powershell -NoProfile -ExecutionPolic
 [IO.File]::WriteAllText($Inicio, $vbs, [Text.Encoding]::Default)
 $lv = Join-Path $Prog 'ventanas.log'
 if ($suc -eq 'prueba') { Remove-Item (Join-Path $Prog 'ventas'), $lv, (Join-Path $Prog 'probar.txt'), (Join-Path $Prog 'pend-visto.txt') -Recurse -Force -ErrorAction SilentlyContinue }
+if ($suc -ne 'prueba' -and (-not $env:NM_SINPAUSA -or $env:NM_EQUIPO)) {   # cuando se instala solo a distancia no se pregunta nada
+  Paso 'WhatsApp y accesos (tarda un par de minutos)'
+  $eq = Join-Path $Prog 'equipo.ps1'; try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $eq -Rol $Rol } catch {}
+  Paso 'Iconos en la barra de tareas'; Write-Host 'Si Windows pregunta, pica SI.' -ForegroundColor Yellow
+  try {
+    $yo = [Security.Principal.WindowsIdentity]::GetCurrent(); $pe = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $eq + '" -Admin -Rol ' + $Rol + ' -Sid ' + $yo.User.Value + ' -Usuario "' + $yo.Name + '"')
+    Get-Content (Join-Path $D 'equipo.log') -Encoding UTF8 | Select-Object -Last 8 | ForEach-Object { Write-Host "   $($_.Substring(20))" }
+    if (Test-Path (Join-Path $D 'anclado.txt')) { Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 4; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe } }
+  } catch { Write-Host 'No se dio permiso: faltan los iconos de la barra y el horario. Para ponerlos, abre otra vez este archivo.' -ForegroundColor Yellow }
+}
 Start-Process wscript.exe -ArgumentList ('"' + $Inicio + '"')
 if ($suc -ne 'prueba') { Paso "Listo (version $($V.version))"; Write-Host 'Ya puedes cerrar esta ventana.'; return }
 # prueba: se abre sola la primera venta y se comprueba que el cuadro si salio
