@@ -147,7 +147,7 @@ function CambiaAgente {   # el agente tambien se actualiza; si el nuevo no da se
 }
 
 Log "arranca (programa $($script:V.version)$(if ($cfg.prueba) { ', prueba' }))"
-$colaUlt = [datetime]::MinValue; $espera = 10
+$colaUlt = [datetime]::MinValue; $espera = 10; $YaH = Join-Path $Prog 'hojas-ya.txt'
 while ($true) {
   [IO.File]::WriteAllText((Join-Path $D 'vivo.txt'), "$($script:V.version)|" + (Get-Date).ToString('s'))
   $ya = Join-Path $D 'actualizar.txt'
@@ -158,7 +158,8 @@ while ($true) {
   if (-not $cfg.prueba -and $cfg.tok) {
     if (((Get-Date) - $script:sicAct).TotalHours -ge 3) { $script:sicAct = Get-Date; SicActualiza }
     if ($h -ge 10 -and $h -lt 20 -and ((Get-Date) - $script:sicUlt).TotalMinutes -ge 5) { SicCorre }
-    if ($h -ge 7 -and $h -lt 22 -and ((Get-Date) - $colaUlt).TotalSeconds -ge $espera) {
+    if ($h -ge 7 -and $h -lt 22 -and (((Get-Date) - $colaUlt).TotalSeconds -ge $espera -or (Test-Path $YaH))) {
+      if (Test-Path $YaH) { Remove-Item $YaH -Force -ErrorAction SilentlyContinue }   # acaban de confirmar una venta: las hojas ya estan listas en el CRM
       $colaUlt = Get-Date; $espera = 10
       try {
         $pc = @{ op = 'imp_cola' }; if ($script:Mods['compra'] -and $script:Mods['compra'].p -and -not $script:Mods['compra'].p.HasExited) { $pc.cmp = 1 }   # este programa ya sabe abrir Claude para las compras
@@ -176,5 +177,5 @@ while ($true) {
       } catch { Log ('error: ' + $_.Exception.Message) }
     }
   }
-  Start-Sleep -Seconds 3
+  for ($i = 0; $i -lt 6 -and -not (Test-Path $YaH); $i++) { Start-Sleep -Milliseconds 500 }
 }

@@ -35,8 +35,9 @@ Pica 'Listo'; Foto '2-datos'
 $b = 'S' + [char]237 + ', datos correctos'; Ok ([bool](Bot $b)) 'pasa directo a los datos'
 $c = Cajas; $c[1].SetFocus(); Start-Sleep -Milliseconds 400; [Windows.Forms.SendKeys]::SendWait('4500'); Start-Sleep -Milliseconds 500; Foto '3-editando'
 $t0 = Get-Date; Pica $b; Ok ([bool](Bot 'Daniel')) 'primero pregunta de quien es'; Foto '4-quien'
-Ok (-not (Reg $LV 'datos confirmados')) 'al picar Si todavia NO imprime'
-Pica 'Regresar'; Ok ([bool](Bot $b)) 'se puede regresar a corregir'; Foto '5-regreso'; Pica $b
+Ok (Hasta { Reg $LV 'datos confirmados, precio 32900, enganche 4500' } 3) 'al picar Si sale de inmediato'
+Pica 'Regresar'; Ok ([bool](Bot $b)) 'se puede regresar a corregir'; Foto '5-regreso'; Pica $b; Start-Sleep 2; Ok (([regex]::Matches([IO.File]::ReadAllText($LV), 'datos confirmados')).Count -eq 1) 'si no cambia nada, no sale otra vez'
+Pica 'Regresar'; $c = Cajas; $c[1].SetFocus(); Start-Sleep -Milliseconds 400; [Windows.Forms.SendKeys]::SendWait('5000'); Start-Sleep -Milliseconds 400; Pica $b; Ok (Hasta { Reg $LV 'datos confirmados, precio 32900, enganche 5000' } 3) 'si corrigen, se manda otra vez con el dato nuevo'
 Pica 'Otro'; Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('Luis Prueba'); Foto '6-otro'; Pica 'Listo'
 Ok ([bool](Bot 'Facebook')) 'la ultima pregunta es de donde llego'; Foto '7-donde'; Pica 'Facebook'
 Ok (-not (Vent)) 'al elegir de donde llego ya no hay mas cuadros'
@@ -44,9 +45,6 @@ Ok (Hasta { Reg $LV 'reporte en pantalla completa: si' } 20) 'el reporte se abre
 Add-Type 'using System;using System.Runtime.InteropServices;public class Fr{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);}'
 $pf = [uint32]0; [void][Fr]::GetWindowThreadProcessId([Fr]::GetForegroundWindow(), [ref]$pf); Ok ((Get-Process -Id $pf).ProcessName -match 'notepad') "el reporte queda al frente ($((Get-Process -Id $pf).ProcessName))"
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
-Ok (-not (Reg $LV 'datos confirmados')) 'antes de los 30 s sigue sin imprimir'
-Ok (Hasta { Reg $LV 'datos confirmados, precio 32900, enganche 4500' } 45) 'a los 30 s confirma con el enganche corregido'
-$s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 26 -and $s -le 36) ("tardo {0:N0} s en confirmar" -f $s)
 $x = Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'REPVENTAS PRUEBA*.xlsx' | Select-Object -First 1; Ok ([bool]$x) "reporte en Descargas: $($x.Name)"; if ($x) { Copy-Item $x.FullName $Sal }
 
 Write-Host '== 3 sin tocar nada'
@@ -54,7 +52,7 @@ Ok (-not (Vent)) 'sin venta no hay ningun cuadro'
 Start-Process wscript.exe -ArgumentList ('"' + (Join-Path $P 'probar.vbs') + '"'); Pica 'Listo'; $t0 = Get-Date
 $q = [char]191 + 'De qui' + [char]233 + 'n es la venta?'
 Ok (Hasta { Bot 'Daniel' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
-$rg = Bot 'Regresar'; Ok (-not $rg -or $rg.Current.IsOffscreen) 'ya impreso, no se puede regresar a los datos'; Foto '3b-sin-regresar'
+$rg = Bot 'Regresar'; Ok ([bool]$rg) 'se puede regresar aunque ya se haya mandado'; Foto '3b-sin-regresar'
 
 $tb = @([IO.File]::ReadAllLines($LV) | Where-Object { $_ -match 'se trabo' -and $_ -notmatch '(verde)' }); Get-Content $LV | ForEach-Object { Write-Host "   $_" }; $tb | ForEach-Object { Write-Host $_ }; Ok ($tb.Count -eq 0) "el cuadro nunca se traba ($($tb.Count))"
 Write-Host '== 4 no se actualiza a media venta; al terminar si'
