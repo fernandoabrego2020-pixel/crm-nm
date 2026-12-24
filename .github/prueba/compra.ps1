@@ -6,21 +6,21 @@ function Espera([scriptblock]$c, $s = 30) { $t = Get-Date; while (((Get-Date) - 
 function Foto($n) { Start-Sleep -Milliseconds 500; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save((Join-Path $Sal "$n.png")) }
 $B = Join-Path $env:RUNNER_TEMP 'compra'; $P = Join-Path $B 'programa'; New-Item -ItemType Directory -Force $P | Out-Null; Copy-Item (Join-Path $R 'programa\*') $P -Recurse -Force
 [IO.File]::WriteAllText((Join-Path $B 'cfg.json'), '{"suc":"lerma","tok":"tok-de-prueba","url":"http://127.0.0.1:8124/","claude_proc":"msedge"}')
-$M = Join-Path $env:RUNNER_TEMP 'modo.txt'; [IO.File]::WriteAllText($M, 'normal'); $pl = Join-Path $env:RUNNER_TEMP 'pedidos.txt'
-Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\claude-falso.py'), $M) -WindowStyle Hidden; Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\mock.py'), $pl) -WindowStyle Hidden
+$FMod = Join-Path $env:RUNNER_TEMP 'modo.txt'; [IO.File]::WriteAllText($FMod, 'normal'); $pl = Join-Path $env:RUNNER_TEMP 'pedidos.txt'
+Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\claude-falso.py'), $FMod) -WindowStyle Hidden; Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\mock.py'), $pl) -WindowStyle Hidden
 $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 $ab = Join-Path $env:RUNNER_TEMP 'abre.ps1'; [IO.File]::WriteAllText($ab, "param(`$u)`r`nStart-Process '$edge' -ArgumentList @('--no-first-run','--user-data-dir=$($env:RUNNER_TEMP)\perfil',('--app=http://127.0.0.1:8125/c?u=' + [Uri]::EscapeDataString(`$u)))")
 New-Item 'HKCU:\Software\Classes\claude\shell\open\command' -Force | Out-Null; Set-ItemProperty 'HKCU:\Software\Classes\claude' '(default)' 'URL:claude'; Set-ItemProperty 'HKCU:\Software\Classes\claude' 'URL Protocol' ''
 Set-ItemProperty 'HKCU:\Software\Classes\claude\shell\open\command' '(default)' "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ab`" `"%1`""
 $k = 0
-function Pide($modo) { Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1; [IO.File]::WriteAllText($M, $modo); $script:k++; $script:id = 'C17665400' + (10000 + $script:k); [IO.File]::WriteAllText((Join-Path $P 'compra-pedida.json'), "{`"id`":`"$($script:id)`",`"digitos`":`"1371, 5678`",`"suc`":`"Lerma`"}") }
+function Pide($modo) { Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1; [IO.File]::WriteAllText($FMod, $modo); $script:k++; $script:id = 'C17665400' + (10000 + $script:k); [IO.File]::WriteAllText((Join-Path $P 'compra-pedida.json'), "{`"id`":`"$($script:id)`",`"digitos`":`"1371, 5678`",`"suc`":`"Lerma`"}") }
 function Lee($f) { if (Test-Path $f) { return [IO.File]::ReadAllText($f) }; return '' }
 function Dijo($st) { return (Lee $pl) -match ('"id": "' + $script:id + '"') -and ((Get-Content $pl | Where-Object { $_ -match $script:id -and $_ -match ('"st": "' + $st + '"') }).Count -ge 1) }
 Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $P 'ventanas.ps1') + '"')) -WindowStyle Hidden
 Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $P 'compra.ps1') + '"')) -WindowStyle Hidden
 [void](Espera { (Lee (Join-Path $P 'ventanas.log')) -match 'listo para ventas' } 60)
 Write-Host '== Claude de mentira'
-$log = "$M.log"
+$log = "$FMod.log"
 foreach ($m in 'normal', 'es', 'lento', 'enter') { $t0 = Get-Date; Pide $m; Ok (Espera { Dijo 'enviado' } 90) ("modo ${m}: lo escribe y lo manda ({0:N0} s)" -f ((Get-Date) - $t0).TotalSeconds) }
 $e = Lee $log; Ok (([regex]::Matches($e, '/enviado')).Count -eq 4) "se manda UNA vez cada uno ($(([regex]::Matches($e, '/enviado')).Count))"; Ok ($e -match 'COMPRA C1766540010001 \| ultimos 4 digitos: 1371, 5678' -and $e -match 'picó «Comprar»') 'el texto llega completo y con acentos'
 Pide 'permiso'; Ok (Espera { Dijo 'permiso' } 90) 'si pide permiso, avisa al celular'; Start-Sleep 3; Foto 'c1-permiso'; Ok ((Lee $log) -notmatch 'permitido') 'NUNCA pica Permitir por su cuenta'
