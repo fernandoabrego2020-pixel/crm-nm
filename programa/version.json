@@ -1,5 +1,5 @@
 {
- "version": "1.6.5",
+ "version": "1.6.6",
  "autoprueba": "24dic-b",
  "modulos": [
   {
@@ -52,7 +52,7 @@
   "compra.ps1": "8701ee6c0301ea5d3764df882119d2575ed6ff1bdd0833414c14e31c8ff9cd8d",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
-  "datos.json": "4bc15e0c8afc14892e177fcd2de1c3d28d35b6fa8a1a769cfd49cd281bdaa605",
+  "datos.json": "fd88ba588de64a3877690103ddab16a80dc828d302d9f45478707fd70aeae5d8",
   "equipo.ps1": "4cbba22f96bd7256a3c61e98d14e7eb42a6b84e3c230823cdb0d13ffd3a7b138",
   "fin-atrato.ico": "3f7f43609695e13eb949e78c7e23cb8f75aad94e06da145ad3da0159e5577593",
   "fin-azteca.ico": "ba91e520dbc47d371d3e0e09adcf3846f5cb640ae555010b399d80e33eb153ad",
@@ -62,7 +62,7 @@
   "horario.ps1": "ff00a4df1d2683c7d0a6772d6d2ff77fdaef25c026ce8f0a406806799b167f1c",
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
-  "ventanas.ps1": "742397b5c62c8f970cc16d30a65862602e0e859f75b8ddc6ea0bd9fbd32d84af",
+  "ventanas.ps1": "32a70443643b52fdc5f91df07fd31952f384928af7d0ecbc1d31acb4268c11c2",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
   "extension/manifest.json": "d91ad32a94afd9e02ff0113780356e1e9ff8dee997427b2abec94608de77abb6",
