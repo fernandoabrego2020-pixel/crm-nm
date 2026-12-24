@@ -263,6 +263,8 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
   foreach ($c in $p.campos) { if ($c.pw) { return $false }; if (-not $c.si -or ($c.ro -and -not $c.lista)) { continue }; if ((Llano "$($c.n) $($c.id)") -match 'opcional|interior|\bint\b') { continue }; if (-not (([string]$c.v).Trim()) -or $c.v -match '^\s*(selecciona|elige|seleccione|--)') { return $false }; if ($c.k -eq 'curp' -and -not (Norma 'curp' $c.v)) { return $false } }
   return $true
 }
+# (Fer 24-dic: «que yo me entere cuando usen cada uno de los sistemas»): solo cual sistema y a que hora; nada del cliente. El agente lo manda al CRM
+function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
 function Vuelta {
   $f = [NmA]::GetForegroundWindow(); if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 45) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
   if (-not [NmA]::Es($f) -or (-not $script:S -and [NmA]::T($f) -notmatch $TITULO)) { return }   # las demas paginas ni se tocan (con una consulta en curso solo se ve la direccion: Galgo les pone titulos que no dicen Galgo)
@@ -273,7 +275,7 @@ function Vuelta {
   if (-not $mia) { foreach ($a in $script:Abri) { if ($a.fin -eq $p.fin -and -not $a.vista) { $a.vista = $true; Guarda-Abri } } }
   Junta $p $w
   $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { if ($w.lug -match '\|tablero$' -and [int]$w.pico.n) { $w.arranco = $true }; $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
-  $n = 0; if ($ps.llena) { $n = [int](Llena $p $w) }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
+  $n = 0; if ($ps.llena) { $n = [int](Llena $p $w); if ($n -and -not $mia -and -not $script:S.uso) { $script:S.uso = $true; Uso 'fin' } }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
   $toca = $ps.espera; if ($ps.id -eq 'tablero' -and $w.arranco) { $toca = 'ya empezo una con este cliente' }   # si regresan al tablero a ver otra cosa, no crea otro negocio
   if ($ps.avanza -and -not $toca) {
     $falta = $ps.pideAntes -and -not $script:S.D[$ps.pideAntes]

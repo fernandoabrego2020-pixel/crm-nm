@@ -293,8 +293,10 @@ function AbreGrande($f) {
   Fondo $Grande $f { param($r, $e) Log "reporte en pantalla completa: $r $e" }
 }
 
+# (Fer 24-dic: «que yo me entere cuando usen cada uno de los sistemas»): solo cual sistema y a que hora; nada del cliente. El agente lo manda al CRM
+function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
 function Termina($v) {   # ya esta el reporte: se abre solo, sin preguntar
-  $v.reporte = 'si'; $v.paso = 'fin'; Guarda $v; Log "venta $($v.fol): terminada"
+  $v.reporte = 'si'; $v.paso = 'fin'; Guarda $v; Log "venta $($v.fol): terminada"; if (-not $v.prueba) { Uso 'vta' }
   if ($v.archivo -and (Test-Path $v.archivo) -and -not $script:NoAbrir) { AbreGrande $v.archivo }
 }
 
@@ -357,7 +359,7 @@ function PendSaca($v, $k, $q) {   # ya se atendio: se quita de la lista sin espe
   $x = PendUno $v $k; if (-not $x -or -not $x['l']) { return }; $l = @($x['l'] | Where-Object { (PendLlave $k $_) -ne $q }); $m = @($x['l']).Count - $l.Count
   if ($m -gt 0) { $x['l'] = $l; $x['n'] = [math]::Max(0, [int]$x['n'] - $m) }
 }
-function PendToca { $v = $script:Activa; $v.creada = (Get-Date).ToString('s'); return $v }
+function PendToca { $v = $script:Activa; $v.creada = (Get-Date).ToString('s'); if (-not $v['uso']) { $v['uso'] = 1; Uso 'pen' }; return $v }   # una vez por cada que lo abren y pican algo
 function PendWa($tel) {
   $v = PendToca; if ($tel -notmatch '^\d{10}$') { return }; $k = $v.pk; $script:W.Topmost = $false   # que WhatsApp quede al frente
   if ($Cfg.prueba) { Log 'pendientes: WhatsApp (ejemplo)' } else {
@@ -765,7 +767,7 @@ function WatsVe {
     $c = New-Object Collections.Specialized.StringCollection
     foreach ($x in ($g.Group | Sort-Object)) { $y = Join-Path $WatD ([regex]::Replace([IO.Path]::GetFileName($x), '^wats-([a-z0-9]+)-(\d+)de\d+-(.+)(\.\w+)$', '$3-$1$2$4')); if ([IO.File]::Exists($y)) { [IO.File]::Delete($y) }; [IO.File]::Move($x, $y); [IO.File]::SetCreationTime($y, (Get-Date)); [void]$c.Add($y) }
     $script:WatYa = $g.Name; for ($i = 0; $i -lt 6; $i++) { try { [Windows.Clipboard]::SetFileDropList($c); break } catch { Start-Sleep -Milliseconds 120 } }
-    if ($script:Activa -and $script:Activa.paso -like 'pend*') { $script:W.Topmost = $false }; Log "a WhatsApp: $($c.Count) copiado(s)"; $a = @(Get-StartApps | Where-Object { $_.Name -eq 'WhatsApp' })[0]; if ($a) { Start-Process "shell:AppsFolder\$($a.AppID)" } else { Start-Process 'https://web.whatsapp.com/' }
+    if ($script:Activa -and $script:Activa.paso -like 'pend*') { $script:W.Topmost = $false }; Log "a WhatsApp: $($c.Count) copiado(s)"; Uso 'wat'; $a = @(Get-StartApps | Where-Object { $_.Name -eq 'WhatsApp' })[0]; if ($a) { Start-Process "shell:AppsFolder\$($a.AppID)" } else { Start-Process 'https://web.whatsapp.com/' }
   }
 }
 # burbuja azul con «?»: al cerrar Pendientes se hace chiquita; se pica para abrirlo y se puede arrastrar a otro lado
