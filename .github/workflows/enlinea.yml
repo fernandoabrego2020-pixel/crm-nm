@@ -1,24 +1,13 @@
-name: comparar
-on: { push: { branches: [ventanas-prueba], paths: ['.github/prueba/comparar.ps1'] } }
+name: en-linea
+on: { push: { branches: [ventanas-prueba], paths: ['.github/workflows/enlinea.yml'] } }
 jobs:
   ver:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
       - shell: powershell
         run: |
-          Add-Type 'using System;using System.Runtime.InteropServices;public class F{[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
-          [void][F]::SystemParametersInfo(0x4B,1,[IntPtr]::Zero,3); [void][F]::SystemParametersInfo(0x200B,0,[IntPtr]2,3)
-          Set-ItemProperty 'HKCU:\Control Panel\Desktop' FontSmoothing 2; Set-ItemProperty 'HKCU:\Control Panel\Desktop' FontSmoothingType 2
-          function Una($n, $rev, $a, $b, $paso) {
-            $d = Join-Path $env:RUNNER_TEMP $n; Copy-Item programa $d -Recurse; $f = Join-Path $d 'ventanas.ps1'
-            if ($rev) { cmd /c "git show ${rev}:programa/ventanas.ps1 > `"$f`"" }
-            $t = [IO.File]::ReadAllText($f); if ($a) { $t = $t.Replace($a, $b) }; [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $true))
-            powershell -NoProfile -Sta -ExecutionPolicy Bypass -File .github\prueba\comparar.ps1 $f $n $paso
-          }
-          Una 'b-datos' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'datos'
-          Una 'c-verde' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'verde'
-          Una 'd-quien' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'quien'
-          Una 'e-donde' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'donde'
-          Una 'f-reporte' '' '[Windows.SystemParameters]::WorkArea.Height / 720' '1.35' 'reporte'
+          $u='https://fernandoabrego2020-pixel.github.io/crm-nm/programa/'
+          for($i=0;$i -lt 40;$i++){ $j=(New-Object Net.WebClient).DownloadString($u+'version.json?t='+(Get-Date).Ticks)|ConvertFrom-Json; if($j.version -eq '1.0.2'){break}; Start-Sleep 8 }
+          "EN LINEA $($j.version)"
+          foreach($a in $j.archivos.PSObject.Properties){ $f="$env:TEMP\x"; (New-Object Net.WebClient).DownloadFile($u+$a.Name+'?t='+(Get-Date).Ticks,$f); if((Get-FileHash $f).Hash.ToLower() -ne $a.Value){"DISTINTO $($a.Name)"} }
+          "REVISADO"
