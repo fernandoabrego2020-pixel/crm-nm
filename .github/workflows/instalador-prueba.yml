@@ -1,0 +1,28 @@
+name: instalador
+on:
+  push:
+    branches: [ventanas-prueba]
+permissions: { contents: read }
+jobs:
+  prueba:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar en Windows real
+        shell: powershell
+        env: { NM_RAPIDA: "${{ contains(github.event.head_commit.message, '[rapida]') && '1' || '' }}" }
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\instalador.ps1
+          exit $LASTEXITCODE
+      - name: Fotos
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          function Saca($t, $n, $b) { $x = [Convert]::ToBase64String($b); for ($k = 0; $k -lt $x.Length; $k += 4000) { "$t|$n|" + $x.Substring($k, [math]::Min(4000, $x.Length - $k)) } }
+          "carpeta: " + (Get-ChildItem salida -Recurse | Measure-Object).Count
+          Get-ChildItem salida -Filter *.png | ForEach-Object {
+            $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+            Saca 'FOTO' $_.BaseName $m.ToArray() }
+          Get-ChildItem salida -Recurse -Filter *.xlsx | ForEach-Object { Saca 'XLSX' $_.BaseName ([IO.File]::ReadAllBytes($_.FullName)) }

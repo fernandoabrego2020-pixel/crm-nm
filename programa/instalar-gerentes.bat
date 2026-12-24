@@ -25,7 +25,7 @@ $Inicio = ''; $Parado = $false
 trap {   # si algo falla a medias, se vuelve a prender lo que ya tenia la compu: no se queda sin imprimir
   Write-Host ''; Write-Host "NO SE TERMINO: $($_.Exception.Message)" -ForegroundColor Red
   if ($Parado -and $Inicio -and (Test-Path $Inicio)) { Start-Process wscript.exe -ArgumentList ('"' + $Inicio + '"'); Write-Host 'La compu sigue trabajando como antes. Mandale foto de esto a Fer.' -ForegroundColor Yellow }
-  break
+  exit 1
 }
 function Puede($f) { try { $z = [IO.File]::Open($f, 'Open', 'ReadWrite', 'ReadWrite'); $z.Close(); return $true } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; return -not ($e -is [UnauthorizedAccessException]) } }
 function Trabados($dir) { return @(Get-ChildItem -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and -not (Puede $_.FullName) }) }
