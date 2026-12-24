@@ -133,6 +133,7 @@ function Log(`$t) { `$script:notas += `$t }
 function ImpHojas {${function:ImpHojas}}
 function ImprimePdf {${function:ImprimePdf}}
 function ImprimePrueba {${function:ImprimePrueba}}
+if (`$a.calienta) { [void](ImpHojas); return @{ ok = `$true; notas = @() } }
 `$ok = `$false; try { if (`$a.pdf) { `$ok = ImprimePdf `$a.pdf `$a.que } else { `$ok = ImprimePrueba `$a.que `$a.lineas } } catch { Log "`$(`$a.que): `$(`$_.Exception.Message)" }
 return @{ ok = [bool]`$ok; notas = `$script:notas }
 "@
@@ -299,7 +300,7 @@ $NS = 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x
 function Xaml($t) { return [Windows.Markup.XamlReader]::Parse($t) }
 $Letra = 'Segoe UI'; if (Test-Path (Join-Path $Aqui 'letra\inter-600.ttf')) { $Letra = (New-Object Uri ((Join-Path $Aqui 'letra') + '\')).AbsoluteUri + '#Inter, Segoe UI' }
 # sombra hecha con capas transparentes: el efecto de Windows obliga a redibujar todo en cada movimiento
-$Sombra = ''; foreach ($k in 0..17) { $z = 38 - $k * 2; $Sombra += "<Border Margin=`"$($z),$($z + 8),$($z),$($z - 8)`" CornerRadius=`"$(18 + $k * 2)`" Background=`"#$('{0:X2}' -f [int](1 + 6 * [math]::Pow(1 - $k / 18.0, 1.6)))0F1C26`" IsHitTestVisible=`"False`"/>" }
+$Sombra = ''; foreach ($k in 0..17) { $z = 38 - $k * 2; $Sombra += "<Border Margin=`"$($z),$($z + 8),$($z),$($z - 8)`" CornerRadius=`"$(18 + $k * 2)`" Background=`"#$('{0:X2}' -f [int](1 + 3 * [math]::Pow(1 - $k / 18.0, 1.6)))0F1C26`" IsHitTestVisible=`"False`"/>" }
 $Marco = @"
 <Window $NS Title="Novamotos" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="$Letra" Foreground="#17212B" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal">
  <Window.Resources>
@@ -411,7 +412,7 @@ function Reloj {
   (N 'Si').IsEnabled = $ok
 }
 function Pasa($p) {   # primero se ve el cambio y luego se guarda en disco
-  $v = $script:Activa; $v.paso = $p; Turno; [void]$script:Pend.Add($v)
+  $cr = [Diagnostics.Stopwatch]::StartNew(); $v = $script:Activa; $v.paso = $p; Turno; if ($cr.ElapsedMilliseconds -gt 200) { Log "cambio lento a ${p}: $($cr.ElapsedMilliseconds) ms" }; [void]$script:Pend.Add($v)
   [void]$script:W.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action]{ GuardaPend })
 }
 $script:Pend = New-Object Collections.ArrayList
@@ -444,14 +445,16 @@ function Calienta {   # la primera vez que se arma cada cuadro es lenta: se arma
   $script:Activa = $v; $todo = $script:W.FindName('Todo'); $t = New-Object Windows.Size 2000, 2000
   foreach ($p in 'verde', 'datos', 'quien', 'donde') { $v.paso = $p; Pinta; $todo.Measure($t); $todo.Arrange((New-Object Windows.Rect $t)); $todo.UpdateLayout() }
   $cu.Content = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue
+  Fondo $Imprime @{ calienta = $true; base = $Base } { param($r, $e) }   # busca la impresora desde ahorita: la primera vez es la lenta
   Fondo $Grande '' { param($r, $e) }   # deja listo lo que agranda Excel
 }
 function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
   try {
-    BuscaVentas; RevisaFondo
-    foreach ($v in @($script:Ventas)) { Trabaja $v }
-    Turno
+    $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
+    BuscaVentas; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
+    foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
+    Turno; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if ($script:Ventas.Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }

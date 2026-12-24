@@ -56,7 +56,7 @@ $q = [char]191 + 'De qui' + [char]233 + 'n es la venta?'
 Ok (Hasta { Bot 'Daniel' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
 $rg = Bot 'Regresar'; Ok (-not $rg -or $rg.Current.IsOffscreen) 'ya impreso, no se puede regresar a los datos'; Foto '3b-sin-regresar'
 
-$tb = @([IO.File]::ReadAllLines($LV) | Where-Object { $_ -match 'se trabo' }); $tb | ForEach-Object { Write-Host $_ }; Ok ($tb.Count -eq 0) "el cuadro nunca se traba ($($tb.Count))"
+$tb = @([IO.File]::ReadAllLines($LV) | Where-Object { $_ -match 'se trabo' }); Get-Content $LV | ForEach-Object { Write-Host "   $_" }; $tb | ForEach-Object { Write-Host $_ }; Ok ($tb.Count -eq 0) "el cuadro nunca se traba ($($tb.Count))"
 Write-Host '== 4 no se actualiza a media venta; al terminar si'
 $vf = Join-Path $sitio 'programa\version.json'
 function Publica($v, $arch, $txt) {
