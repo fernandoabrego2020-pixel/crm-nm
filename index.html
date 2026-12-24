@@ -2271,7 +2271,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v502';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v503';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -6111,17 +6111,10 @@ function cliUrl(k,s){let b='motos.html';try{b=new URL('motos.html',location.href
 /* v485: en las compus (Windows) el CRM abre al instante con lo último guardado; ver sw.js */
 try{if('serviceWorker' in navigator&&/Windows/.test(navigator.userAgent)&&/^https:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}))}catch(e){}
 function verYa(){try{if(Date.now()-(window.__vy||0)<15000)return;window.__vy=Date.now();fetch('version.txt?c='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/v(\d+)/);if(m&&+m[1]>+APPV.slice(1)&&!sessionStorage.getItem('crm-rlv'+m[1])&&CUR==='mas'){sessionStorage.setItem('crm-rlv'+m[1],'1');location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(()=>{})}catch(e){}}
-/* v502: ¿Ana General (722 457 6393) está recibiendo mensajes? Caída = su escenario apagado, o 5 h seguidas sin mensajes contando solo de 8 a 22 h.
-   Lo normal es que no pasen más de 4 h así. Las pruebas a mano en Make gastan 1 crédito y no cuentan. Se quita sola al entrar un mensaje. Si no se puede revisar, no dice nada. */
-const AGS=5857875,AGK='crm-agcaida';let AGQ=null;
-function agDesde(now,h){let t=now,n=h*12;for(let i=0;n>0&&i<600;i++){t-=3e5;const k=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Mexico_City',hour:'2-digit',hourCycle:'h23'}).format(new Date(t)));if(k>=8&&k<22)n--}return t}
-async function agRev(){
-  const now=Date.now(),mk=async(tool,input)=>{const r=await api('mk',{tool,input});if(!r||!r.ok)throw 0;return r.data||[]};
-  const L=(await mk('execs',{scenarioId:AGS,from:agDesde(now,5),to:null})).filter(x=>Number(x.centicredits)>=300).map(x=>Date.parse(x.timestamp));
-  if(!L.length)return 1;
-  if(now-Math.max.apply(null,L)<36e5)return 0;
-  const s=(await mk('scenarios_list',{})).find(x=>x.id===AGS);return s&&!s.isActive?1:0;
-}
+/* v502-v503: «Fuera de servicio» en INE cuando Ana General (722 457 6393) no recibe mensajes. Lo decide el servidor (agViva_): escenario apagado, o 5 h sin mensajes contando solo de 8 a 22 h.
+   Se quita sola cuando vuelve a entrar un mensaje. Si no se pudo revisar, no dice nada. */
+const AGK='crm-agcaida';let AGQ=null;
+async function agRev(){const r=await api('mk_ag');if(!r||!r.ok||(r.c!==0&&r.c!==1))throw 0;return r.c}
 function agPon(c){
   document.querySelectorAll('#menu .mxt[data-nv="ine10"] span').forEach(e=>{e.innerHTML='INE'+(c?'<small>Fuera de servicio</small>':'')});
   const a=document.getElementById('agan'),z=document.getElementById('agz');if(!a||!z)return;
