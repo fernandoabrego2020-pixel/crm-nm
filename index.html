@@ -1870,14 +1870,14 @@ const p2real=l=>{const n=String(l.name||'').trim();return n&&!/^[\d\s+()-]{6,}$/
 const p2Title=l=>{const i=String(l.idf||'').trim();if(i)return i;const n=p2real(l);if(n)return n;const m=String(l.moto||'').trim().replace(/^sin moto$/i,'');if(m)return m;return fmt(l.tel||'')||'Sin datos'};
 const NEWBASE=1794426417435,LABV=2;
 const p2SgT=a=>a<36e5?Math.max(1,Math.floor(a/6e4))+' min':Math.floor(a/36e5)+' h';
-/* Etiquetas Queja, Pendiente, Esperando respuesta e Insistir: las pone el servidor (etq_, lee la plática con IA cuando cambia); aqui solo se pintan */
+/* Etiquetas Queja, Va a visitar, Esperando respuesta e Insistir: las pone el servidor (etq_, lee la plática con IA cuando cambia); aqui solo se pintan */
 const ESP={d:{},t:0};
 /* v302: al tocar el boton de WhatsApp (l.wt) se quitan Esperando respuesta e Insistir; vuelven si el detector la marca de nuevo (caso mas nuevo que el toque) o, las de regla, al dia siguiente si el chat sigue igual */
 const p2Es=l=>{const t=String((l&&l.tel)||'').replace(/\D/g,'').slice(-10),w=(l&&l.wt)||0,td=!!w&&anDay(w)===anDay(Date.now()),e=ESP.d[t];
-  /* v491 (Fer 24-dic): el servidor lee cada plática y dice qué falta de verdad. Queja y Pendiente no se quitan al tocar WhatsApp; Esperando e Insistir sí (hoy; en el número de Fer, hasta que el cliente escriba otra vez) */
+  /* v491 (Fer 24-dic): el servidor lee cada plática y dice qué falta de verdad. Queja y Va a visitar no se quitan al tocar WhatsApp; Esperando e Insistir sí (hoy; en el número de Fer, hasta que el cliente escriba otra vez) */
   const ie=INS.e[t],vis=x=>!!x&&!td&&!(INS.s==='fer'&&w>(Date.parse(x.a)||0)),tg=(k,n,x)=>'<i class="p2es'+k+'" title="'+esc(x||'')+'">'+n+'</i>';
   const es=vis(ie)||(e&&!(w>(+e.t||0)*1000)&&!td),q=INS.q[t],pe=INS.p[t];
-  return (q?tg(' p2qj','Queja',q.x):'')+(pe?tg(' p2pe','Pendiente',pe.x):'')+(es?tg('','Esperando respuesta',(ie&&ie.x)||(e&&e.x)):vis(INS.d[t])?tg(' p2in','Insistir',INS.d[t].x):'')};
+  return (q?tg(' p2qj','Queja',q.x):'')+(pe?tg(' p2pe','Va a visitar',pe.x):'')+(es?tg('','Esperando respuesta',(ie&&ie.x)||(e&&e.x)):vis(INS.d[t])?tg(' p2in','Insistir',INS.d[t].x):'')};
 const p2Wait=l=>p2Es(l).indexOf('Esperando')>=0;
 const INS={d:{},e:{},c:{},q:{},p:{},t:0,s:''};
 function insLoad(){let s='lerma';try{s=S.ag==='Fer'?'fer':(ACC[S.ag]||'lerma')}catch(e){}if(INS.s===s&&Date.now()-INS.t<18e5)return;INS.s=s;INS.t=Date.now();api('ins_get',{suc:s}).then(r=>{if(INS.s!==s)return;if(r&&r.ok&&r.d){const ky=o=>JSON.stringify(Object.keys(o||{}).sort()),ch=ky(r.d)!==ky(INS.d)||ky(r.e)!==ky(INS.e)||JSON.stringify([r.q||{},r.p||{}])!==JSON.stringify([INS.q,INS.p]);INS.d=r.d;INS.e=r.e||{};INS.q=r.q||{};INS.p=r.p||{};if(ch&&CUR==='p2'){try{p2Render()}catch(e){}}}else INS.t=Date.now()-17e5},()=>{INS.t=Date.now()-17e5})}
@@ -2268,7 +2268,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v495';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v496';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
