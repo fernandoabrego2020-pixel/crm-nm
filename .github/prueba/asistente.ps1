@@ -20,7 +20,7 @@ function Botones($f){ return @(Get-Content $LG -Encoding UTF8 | Where-Object { $
 function Foto($n){ Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); New-Item -ItemType Directory -Force (Join-Path $R 'salida')|Out-Null; $i.Save((Join-Path $R "salida\$n.png")) }
 $exe=if($env:NAV -eq 'edge'){"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"}else{"$env:ProgramFiles\Google\Chrome\Application\chrome.exe"}
 $pn=[IO.Path]::GetFileNameWithoutExtension($exe); Get-Process $pn -EA SilentlyContinue|Stop-Process -Force
-function Ven { foreach($h in [NmA]::Todas()){ return $h } }
+function Ven { foreach($h in [NmA]::Todas()){ if([NmA]::T($h) -notmatch '^New tab'){ return $h } }; foreach($h in [NmA]::Todas()){ return $h } }
 function De($fin){ $x=Mira (Ven); if($x -and $x.fin -eq $fin){return $x}; return $null }
 function Dale($t){ $x=Mira (Ven); $b=$x.botones|Where-Object{$_.n -eq $t}|Select-Object -First 1; [void](Pica $b.e) }
 function Ir($re){ foreach($e in (Pestanas (Ven))){ if([string]$e.Current.Name -match $re){ $e.GetCurrentPattern($SI::Pattern).Select(); Start-Sleep -Milliseconds 500; return $true } }; Write-Host "  no hay pestana $re"; return $false }

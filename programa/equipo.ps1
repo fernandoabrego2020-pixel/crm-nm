@@ -42,6 +42,7 @@ public static class NmL{
   }
   if ($Accesos) { Hace 'quitar los botones de financieras' {   # Fer 24-dic: «si el crm siempre esta abierto esos botones no sirven, quitalos»
     $bx = Join-Path $Base 'barra.xml'; if (Test-Path $bx) { $t = [IO.File]::ReadAllText($bx, $Utf8); $t2 = $t; foreach ($f in $FIN) { $t2 = [regex]::Replace($t2, '<taskbar:DesktopApp DesktopApplicationLinkPath="[^"]*\\' + $f + '\.lnk"\s*/>', '') }; if ($t2 -ne $t) { [IO.File]::WriteAllText($bx, $t2, $Utf8) } }
+    $dir = Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos'
     $bd = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'; $V = @(foreach ($f in $FIN) { Get-Item (Join-Path $dir "$f.lnk") -ErrorAction SilentlyContinue; Get-ChildItem $bd -Filter "$f*.lnk" -ErrorAction SilentlyContinue }); if (-not $V.Count) { return }
     if (-not ('NmQ' -as [type])) { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmQ{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}}' }
     # la barra solo se entera al reiniciar el escritorio: se espera a que nadie este usando la compu ni tenga carpetas abiertas (parpadea 2 segundos)
