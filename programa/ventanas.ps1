@@ -592,10 +592,11 @@ if (-not $SoloFunciones) {
   try { Calienta } catch { Log "calienta: $($_.Exception.Message)" }
   Retoma; Log 'listo para ventas'
   try { Barra } catch { Log "barra: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }
-  $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(2); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {} }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
-  if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
+  $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {} }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
+  if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)
   $tm.add_Tick({ Vuelta }); $tm.Start()
-  $tl = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Normal); $tl.Interval = [TimeSpan]::FromMilliseconds(100); $tl.add_Tick({ try { Latido } catch { Log "latido: $($_.Exception.Message)" } }); $tl.Start()
+  $tl = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Normal); $tl.Interval = [TimeSpan]::FromMilliseconds(100); $tl.add_Tick({ try { Latido } catch { Log "latido: $($_.Exception.Message)" } }); $script:Tl = $tl   # solo late con un cuadro abierto
+  $script:W.add_IsVisibleChanged({ $script:Late = $null; if ($script:W.IsVisible) { $script:Tl.Start() } else { $script:Tl.Stop() } })
   [void]$app.Run()
 }
