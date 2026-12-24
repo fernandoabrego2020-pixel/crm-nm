@@ -36,7 +36,7 @@ public static class NmL{
 '@ }
     $dir = Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos'; New-Item -ItemType Directory -Force -Path $dir | Out-Null; $sh = New-Object -ComObject WScript.Shell
     $L = @(, @('CRM Novamotos', "--app=$UrlCrm", 'crm.ico', 'Novamotos.CRM')); foreach ($f in $FIN) { $L += , @($f[0], ('"' + $f[1] + '"'), ("fin-$($f[0].ToLower()).ico"), "Novamotos.$($f[0])") }
-    foreach ($x in $L) { $r = Join-Path $dir "$($x[0]).lnk"; $l = $sh.CreateShortcut($r); $l.TargetPath = $nav; $l.Arguments = $x[1]; $l.WorkingDirectory = Split-Path $nav; $l.IconLocation = (Join-Path $Aqui $x[2]); $l.Description = $x[0]; $l.Save(); $c = [NmL]::Id($r, $x[3]); if ($c) { Log "$($x[0]): sin identificador ($c)" } }
+    foreach ($x in $L) { $r = Join-Path $dir "$($x[0]).lnk"; $ac = $sh.CreateShortcut($r); $ac.TargetPath = $nav; $ac.Arguments = $x[1]; $ac.WorkingDirectory = Split-Path $nav; $ac.IconLocation = (Join-Path $Aqui $x[2]); $ac.Description = $x[0]; $ac.Save(); $c = [NmL]::Id($r, $x[3]); if ($c) { Log "$($x[0]): sin identificador ($c)" } }
     Log "accesos: $(@($L | ForEach-Object { $_[0] }) -join ', ')"
   }
   return
@@ -62,7 +62,7 @@ Hace 'anclar a la barra' {
 Hace 'ver el modelo' { $c = Get-CimInstance Win32_ComputerSystem; $b = Get-CimInstance Win32_BIOS; $w = @(foreach ($n in 'root\HP\InstrumentedBIOS', 'root\dcim\sysman\biosattributes') { try { if (Get-CimClass -Namespace $n -ErrorAction Stop | Select-Object -First 1) { $n } } catch {} }); try { if (Get-CimInstance -Namespace root\wmi -ClassName Lenovo_BiosSetting -ErrorAction Stop | Select-Object -First 1) { $w += 'Lenovo' } } catch {}; Log "compu: $($c.Manufacturer) $($c.Model), BIOS $($b.SMBIOSBIOSVersion), alarma de BIOS por programa: $(if ($w) { $w -join ', ' } else { 'no' })" }
 if ($Rol -ne 'vendedor') {
   Hace 'poner los horarios' {
-    $o = (powercfg /hibernate on 2>&1 | Out-String).Trim(); $hib = $LASTEXITCODE -eq 0; if (-not $hib) { Log "esta compu no puede hibernar: $o"; return }
+    $o = (cmd.exe /c 'powercfg /hibernate on 2>&1' | Out-String).Trim(); if ($LASTEXITCODE -and -not $env:NM_FINGE) { Log "esta compu no puede hibernar: $o"; return }
     foreach ($m in '/setacvalueindex', '/setdcvalueindex') { powercfg $m SCHEME_CURRENT SUB_SLEEP RTCWAKE 1 | Out-Null; powercfg $m SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 2 | Out-Null }; powercfg /setactive SCHEME_CURRENT | Out-Null
     if (Test-Path $ME) { Set-ItemProperty $ME -Name value -Value 1 -Type DWord }; if (-not (Test-Path $MX)) { New-Item $MX -Force | Out-Null }; Set-ItemProperty $MX -Name ShowHibernateOption -Value 1 -Type DWord
     $pr = New-ScheduledTaskPrincipal -UserId $Usuario -LogonType Interactive -RunLevel Limited
