@@ -18,3 +18,4 @@ $tt.add_Tick({ $tt.Stop()
 $tt.Start(); [void]$app.Run()
 # 2
 # 3
+# 4

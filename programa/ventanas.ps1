@@ -307,7 +307,7 @@ $script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}
 function Ventana {
   $w = Xaml $Marco; $script:W = $w
   # en monitores normales (100%) va mas grande: mas puntos por letra, se ve mas nitido
-  $esc = [math]::Max(1, [math]::Min(1.35, [Windows.SystemParameters]::WorkArea.Height / 720)); $w.FindName('Todo').LayoutTransform = New-Object Windows.Media.ScaleTransform $esc, $esc
+  $esc = [math]::Max(1.0, [math]::Min(1.35, [Windows.SystemParameters]::WorkArea.Height / 720)); $w.FindName('Todo').LayoutTransform = New-Object Windows.Media.ScaleTransform $esc, $esc
   $ic = Join-Path $Aqui 'icono.png'
   if (Test-Path $ic) { $b = New-Object Windows.Media.Imaging.BitmapImage; $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.UriSource = New-Object Uri $ic; $b.DecodePixelWidth = 64; $b.EndInit(); $w.FindName('Icono').ImageSource = $b; $w.Icon = $b }
   $w.FindName('Cabeza').add_MouseLeftButtonDown({ try { $script:W.DragMove() } catch {} })
@@ -360,7 +360,7 @@ function Pinta {
 function Reloj {
   $v = $script:Activa; if (-not $v -or $v.paso -ne 'datos') { return }
   $ok = ($v.precio -gt 0 -and $v.enganche -gt 0); $r = [double]$Seg
-  if ($v._limite -and -not $v._edita) { $r = [math]::Max(0, ($v._limite - (Get-Date)).TotalSeconds) }
+  if ($v._limite -and -not $v._edita) { $r = [math]::Max(0.0, ($v._limite - (Get-Date)).TotalSeconds) }
   (N 'Segundos').Text = [string][int][math]::Ceiling($r)
   $largo = [math]::PI * 51 / 7; $d = New-Object Windows.Media.DoubleCollection; $d.Add($largo * $r / $Seg); $d.Add(200); (N 'Aro').StrokeDashArray = $d
   (N 'Reloj').Opacity = $(if ($v._edita -or -not $ok) { 0.35 } else { 1 })
