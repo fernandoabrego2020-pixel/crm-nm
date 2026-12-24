@@ -109,7 +109,7 @@ $Br = Join-Path $env:RUNNER_TEMP 'real'; Copy-Item (Join-Path $R 'programa') (Jo
 $pl = Join-Path $env:RUNNER_TEMP 'pedidos.txt'; Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\mock.py'), $pl) -WindowStyle Hidden
 [IO.File]::WriteAllText((Join-Path $Br 'cfg.json'), '{"suc":"lerma","tok":"falso-de-prueba","url":"http://127.0.0.1:8124/"}')
 $dd = [IO.File]::ReadAllText((Join-Path $Br 'programa\datos.json')); [IO.File]::WriteAllText((Join-Path $Br 'programa\datos.json'), $dd)
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*(agente|ventanas|financieras)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*(agente|ventanas|financieras|compra)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 $vj = Join-Path $Br 'sicar-trabajo\ventas-locales.json'
 function Vta($fo, $min) { '{"es_moto":true,"ticket":999,"serie_vin":"LXXPRUEBA00000001","total":32900,"cliente":{"nombre":"CLIENTE DE PRUEBA"},"articulos":[{"descripcion":"MOTO 125"}],"sugerido":{"enganche":3000,"financiera":27000,"nota_credito_vales":2900},"factura":{"serie_folio":"' + $fo + '","fecha":"' + (Get-Date).AddMinutes(-$min).ToString('yyyy-MM-dd HH:mm:ss') + '","total":32900}}' }
 [IO.File]::WriteAllText($vj, '{"ventas":[' + (Vta 'LER-900' 5) + ']}')
@@ -135,7 +135,16 @@ $ss = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPoli
 Get-Content (Join-Path $DA 'sicar-subir.log'); $LVA = Join-Path $DA 'programa\ventanas.log'
 Ok (Hasta { Reg $LVA 'el CRM ya recibe los cuadros' } 120) 'se instalo solo y quedo conectado'; if (Test-Path (Join-Path $DA 'sicar-trabajo\instalar.log')) { Get-Content (Join-Path $DA 'sicar-trabajo\instalar.log') }
 Ok ($pa.HasExited) 'el programa viejo se apago (solo queda uno)'; $c9 = Get-Content (Join-Path $DA 'cfg.json') -Raw | ConvertFrom-Json; Ok ($c9.tok -match '^no-tocar' -and $c9.suc -eq 'lerma') 'conserva la llave de la agencia'
-Ok (Hasta { Reg (Join-Path $DA 'programa\financieras.log') 'arranca' } 120) 'el lector de financieras quedo prendido'
+function MisPs { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir' -and $_.CommandLine -match '(agente|ventanas|financieras|compra|asistente|compu)\.ps1' }) }
+Start-Sleep 25; $m0 = @{}; foreach ($q in (MisPs)) { $g = Get-Process -Id $q.ProcessId; $m0[$q.ProcessId] = $g.TotalProcessorTime.TotalMilliseconds }; Start-Sleep 40
+$tot = 0; foreach ($q in (MisPs)) { $g = Get-Process -Id $q.ProcessId; $n = [regex]::Match($q.CommandLine, '(\w+)\.ps1').Groups[1].Value; $mb = [math]::Round($g.PrivateMemorySize64 / 1MB); $tot += $mb; Write-Host ("  peso {0}: {1} MB (en memoria {2} MB), procesador {3:N1}%" -f $n, $mb, [math]::Round($g.WorkingSet64 / 1MB), (($g.TotalProcessorTime.TotalMilliseconds - $m0[$q.ProcessId]) / 400)) }; Write-Host "  peso total: $tot MB"
+$np = @(MisPs).Count; Ok ($np -eq 2) "sin nada que hacer solo quedan 2 procesos ($np)"
+function Web($u) { try { $r = [Net.WebRequest]::Create($u).GetResponse(); $x = (New-Object IO.StreamReader($r.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd(); $r.Close(); return $x } catch { return "ERR $($_.Exception.Message)" } }
+$w1 = Web 'http://127.0.0.1:47321/'; $cod = [regex]::Match($w1, 'CODIGO ([A-Z0-9]{6})').Groups[1].Value; Ok ($cod -and $w1 -match 'lerma') 'la placa contesta'; $dv = 'a3abadaa-e709-40df-93ec-53287ac77208'
+Ok ((Web "http://127.0.0.1:47321/soy/XXXXXX/$dv") -match 'ERR' -and (Web "http://127.0.0.1:47321/soy/$cod/$dv") -match 'Guardado') 'solo guarda con su codigo'; Ok (Hasta { Reg $pl '"op": "vta_pc"' } 30) 'y se lo dice al CRM'
+[IO.File]::WriteAllText((Join-Path $sitio 't.html'), '<title>Maxi Web</title><p>hola'); Start-Process 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' -ArgumentList @('--no-first-run', "--user-data-dir=$($env:RUNNER_TEMP)\ped", '--app=http://127.0.0.1:8123/t.html')
+Ok (Hasta { Reg (Join-Path $DA 'programa\financieras.log') 'arranca' } 40) 'el lector prende solo al abrir una financiera'; Get-Process msedge -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue
+[IO.File]::WriteAllText((Join-Path $DA 'programa\probar-compra.txt'), ''); $lc = Join-Path $DA 'programa\compra.log'; Ok (Hasta { Reg $lc 'arranca' } 30) 'compra prende solo cuando se ocupa'; Ok (Hasta { Reg $lc 'se apaga' } 120) 'y se apaga sola'
 Ok (Hasta { Reg $pl '"op": "imp_cola"' } 40) 'sigue preguntando por hojas para imprimir'
 Ok (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'x'))) 'sin nada nuevo en el escritorio'
 $vja = Join-Path $DA 'sicar-trabajo\ventas-locales.json'; [IO.File]::WriteAllText($vja, '{"ventas":[]}'); Start-Sleep 3

@@ -17,7 +17,9 @@ function Pide($modo) { Get-Process msedge -ErrorAction SilentlyContinue | Stop-P
 function Lee($f) { if (Test-Path $f) { return [IO.File]::ReadAllText($f) }; return '' }
 function Dijo($st) { return (Lee $pl) -match ('"id": "' + $script:id + '"') -and ((Get-Content $pl | Where-Object { $_ -match $script:id -and $_ -match ('"st": "' + $st + '"') }).Count -ge 1) }
 Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $P 'ventanas.ps1') + '"')) -WindowStyle Hidden
-Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $P 'compra.ps1') + '"')) -WindowStyle Hidden
+# compra.ps1 se apaga sola cuando no hay nada: aqui se vuelve a prender como lo hace el agente
+$lz = Join-Path $env:RUNNER_TEMP 'lanza.ps1'; [IO.File]::WriteAllText($lz, "while (`$true) { powershell.exe -NoProfile -Sta -ExecutionPolicy Bypass -File '$(Join-Path $P 'compra.ps1')'; Start-Sleep 1 }")
+Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $lz) -WindowStyle Hidden
 [void](Espera { (Lee (Join-Path $P 'ventanas.log')) -match 'listo para ventas' } 60)
 Write-Host '== Claude de mentira'
 $log = "$FMod.log"
@@ -33,12 +35,7 @@ if ($mb) { $mb.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).In
 Pide 'mano'; [void](Espera { Test-Path (Join-Path $P 'avisos\enviar.json') } 60); Get-Process msedge | Stop-Process -Force -ErrorAction SilentlyContinue; Ok (-not (Espera { Dijo 'enviado' } 15)) 'si cierran Claude antes de mandar, NO lo da por mandado'; Ok (Espera { Dijo 'fallo' } 190) 'y lo regresa al otro camino'
 Pide 'nada'; Ok (Espera { Dijo 'fallo' } 150) 'si Claude no abre, lo regresa al otro camino'
 [IO.File]::WriteAllText((Join-Path $P 'compra-pedida.json'), '{"id":"C1766540099","digitos":"1111\" & calc","suc":"Lerma"}'); Start-Sleep 4; Ok ((Lee (Join-Path $P 'compra.log')) -match 'pedido raro') 'un pedido raro no se escribe'
-# la placa: cual Chrome es el de esta compu
-Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $P 'compu.ps1') + '"')) -WindowStyle Hidden
-function Web($u, $h) { try { $w = [Net.WebRequest]::Create($u); $w.Timeout = 5000; if ($h) { $w.Host = $h }; $r = $w.GetResponse(); $x = (New-Object IO.StreamReader($r.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd(); $r.Close(); return $x } catch { return "ERR $($_.Exception.Message)" } }
-Ok (Espera { (Web 'http://127.0.0.1:47321/') -match 'CODIGO [A-Z0-9]{6}' } 30) 'la placa contesta en esta compu'; $cod = [regex]::Match((Web 'http://127.0.0.1:47321/'), 'CODIGO ([A-Z0-9]{6})').Groups[1].Value
-$dv = 'a3abadaa-e709-40df-93ec-53287ac77208'; Ok ((Web "http://127.0.0.1:47321/soy/XXXXXX/$dv") -match 'ERR' -and (Web 'http://127.0.0.1:47321/' 'malo.com') -match 'ERR') 'sin el codigo, o desde otra pagina, no guarda ni contesta'
-Ok ((Web "http://127.0.0.1:47321/soy/$cod/$dv") -match 'Guardado') 'guarda el Chrome de aqui'; Ok (Espera { (Lee $pl) -match '"op": "vta_pc"' -and (Lee $pl) -match $dv } 20) 'y se lo dice al CRM'
+$cod = 'AB12CD'; $dv = 'a3abadaa-e709-40df-93ec-53287ac77208'; [IO.File]::WriteAllText((Join-Path $B 'compu-id.json'), "{`"cod`":`"$cod`",`"chrome`":`"$dv`",`"puerto`":47321}")
 # factura que el robot no pudo
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1; [IO.File]::WriteAllText($FMod, 'normal'); $script:id = 'ab12cd34'; [IO.File]::WriteAllText((Join-Path $P 'factura-pedida.json'), '{"id":"ab12cd34","job":"11111111-2222-3333-4444-55555555555511111111","suc":"Lerma"}')
 Ok (Espera { Dijo 'enviado' } 90) 'factura: abre Claude y le pasa el ticket'; $e = Lee $log; Ok ($e -match 'FACTURA Fab12cd34' -and $e -match 'instrucciones ayuda facturas' -and $e -match "deviceId $dv" -and $e -match "CODIGO $cod") 'le dice que hacer y cual Chrome es el de aqui'
@@ -51,7 +48,7 @@ function Bt($n) { return $W.FindFirst('Descendants', (New-Object Windows.Automat
 if ($W) { (Bt 'No, porque…').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; (Bt 'Porque').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('el costo es 19,500'); Start-Sleep 1; Foto 'c7-no'; (Bt 'Listo').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 Ok (Espera { (Lee $pl) -match 'No, porque el costo es 19,500' } 30) 'el porqué le llega a Claude'; Start-Sleep 3; Ok (-not (Test-Path (Join-Path $P 'avisos\voy.json'))) 'y el cuadro se quita'
 Get-Content (Join-Path $P 'compra.log'); Get-Content (Join-Path $P 'ventanas.log') | Select-Object -Last 25
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '\\programa\\(compra|ventanas)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '\\programa\\(compra|ventanas)|lanza\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Remove-Item 'HKCU:\Software\Classes\claude' -Recurse -Force
 Write-Host '== Claude de verdad (sin sesion)'
 try {

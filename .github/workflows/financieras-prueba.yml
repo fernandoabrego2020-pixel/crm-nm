@@ -1,4 +1,4 @@
-name: asistente
+name: financieras
 on:
   push:
     branches: [ventanas-prueba]
@@ -6,15 +6,14 @@ permissions: { contents: read }
 jobs:
   prueba:
     runs-on: windows-latest
-    strategy: { fail-fast: false, matrix: { nav: [chrome, edge] } }
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Probar en Windows real
         shell: powershell
-        env: { NAV: "${{ matrix.nav }}", NM_RAPIDA: "${{ contains(github.event.head_commit.message, '[rapida]') && '1' || '' }}" }
+        env: { NM_RAPIDA: "${{ contains(github.event.head_commit.message, '[rapida]') && '1' || '' }}" }
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\asistente.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\financieras.ps1
           exit $LASTEXITCODE
       - name: Fotos
         if: always()

@@ -13,7 +13,11 @@ $SITIOS = [ordered]@{ MAXIKASH = '(^|\.)maxikash-app\.com$'; GALGO = '(^|\.)galg
 
 function Llano($s) { $x = ([string]$s).Normalize([Text.NormalizationForm]::FormD); return ([regex]::Replace($x, '\p{Mn}', '')).ToLower() }
 function Tel($v) { $s = [string]$v; if ($s -match '[A-Za-z@$.]') { return '' }; $n = $s -replace '\D', ''; if ($n.Length -eq 13 -and $n.StartsWith('521')) { $n = $n.Substring(3) } elseif ($n.Length -eq 12 -and $n.StartsWith('52')) { $n = $n.Substring(2) }; if ($n.Length -eq 10 -and $n[0] -ne '0' -and $n -notmatch '^(\d)\1+$') { return $n }; return '' }
-function Dinero($v) { $m = [regex]::Match([string]$v, '\d[\d,]*(\.\d+)?'); if ($m.Success) { return $m.Value -replace ',', '' }; return '' }
+function Dinero($v) {   # 36,000.00 o 36.000,00 (Edge a veces traduce la pagina y cambia los puntos por comas)
+  $m = [regex]::Match([string]$v, '\d[\d.,]*'); if (-not $m.Success) { return '' }; $n = $m.Value.TrimEnd('.', ',')
+  $d = [regex]::Match($n, '[.,](\d{1,2})$'); $e = $n; $c = ''; if ($d.Success) { $e = $n.Substring(0, $d.Index); $c = $d.Groups[1].Value.PadRight(2, '0') }
+  $e = $e -replace '[.,]', ''; if ($c) { return "$e.$c" }; return $e
+}
 
 # ---------- leer el texto de la pagina: renglon por renglon, una tarjeta por solicitud ----------
 $ETQ = 'Etapa|ID|Folio|Cliente|Nombre del cliente|Nombre completo|Nombre|Titular|Tel[eé]fono|Celular|Fecha(?: de [A-Za-zÁÉÍÓÚáéíóúñ]+)?|Precio(?: de (?:la )?moto)?|Enganche|Plazo|Sucursal|Moto|Modelo|Marca|Estatus|Estado|Pago(?: semanal)?|Monto(?: [a-z]+)?|Solicitud|N[uú]mero de [a-z]+|Cr[eé]dito|Orden|Pedido|Vendedor|Asesor|Correo'
@@ -36,7 +40,17 @@ function Tarjetas($fin, $texto, $url) {
     }
     return , $L
   }
-  # Galgo y Atrato: una solicitud abierta (nombre + numero en la pagina o en la direccion)
+  if ($fin -eq 'GALGO') {   # ficha abierta en el tablero: «Id: 68919697300 / Aprobado / Informacion del cliente / (Cliente) / NOMBRE / Telefono / +52...»
+    $m = [regex]::Match($t, '(?m)^\s*Id:\s*(\d{6,15})\s*$'); if (-not $m.Success) { $m = [regex]::Match($t, '\bId:\s*(\d{6,15})\b') }; if (-not $m.Success) { return , $L }
+    $r = $t.Substring($m.Index + $m.Length); $k = $r.IndexOf('Tus tareas'); if ($k -gt 0) { $r = $r.Substring(0, $k) }
+    $et = [string](($r -split "\n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 1)); if ($et -match 'nformaci' -or $et.Length -gt 30) { $et = '' }
+    $n = LimpiaNombre ([regex]::Match($r, 'nformaci[o\u00f3]n del cliente\s*\n(?:\s*Cliente\s*\n)?\s*([^\n]+)').Groups[1].Value); if (-not $n) { return , $L }
+    $mo = [regex]::Match($r, 'Moto (?:y oferta|seleccionada)\s*\n(?:\s*Moto seleccionada\s*\n)?\s*([^\n$]+)').Groups[1].Value -replace '\W*Precio.*$', '' -replace '\s*\u2022\s*', ' '
+    $pr = [regex]::Match($r, '(?:Precio\s*)?(\$\s*[\d.,]+)').Groups[1].Value
+    $L += @{ fin = $fin; id = $m.Groups[1].Value; nombre = $n; tel = (Tel ([regex]::Match($r, 'Tel[e\u00e9]fono\s*\n?\s*(\+?[\d ]{10,18})').Groups[1].Value)); precio = (Dinero $pr); enganche = (Dinero ([regex]::Match($r, 'Enganche:?\s*(\$?\s*[\d.,]+)').Groups[1].Value)); etapa = $et; moto = $mo.Trim() }
+    return , $L
+  }
+  # Atrato: una solicitud abierta (nombre + numero en la pagina o en la direccion)
   $id = ''; foreach ($p in 'ID', 'Folio', 'Solicitud', 'N[uú]mero de (?:solicitud|cr[eé]dito|orden|pedido|folio)', 'Cr[eé]dito', 'Orden', 'Pedido') { $m = [regex]::Match($t, "(?im)(?:^|\s)(?:$p)\s*(?:#|No\.?|:)+\s*#?\s*(?<v>[A-Z0-9][A-Z0-9\-]{3,35})\b"); if ($m.Success -and $m.Groups['v'].Value -match '\d.*\d.*\d') { $id = $m.Groups['v'].Value; break } }
   if (-not $id) { $m = [regex]::Matches([string]$url, '(?<=[/=])(\d{4,12}|[0-9a-f]{8}-[0-9a-f\-]{20,30}|[0-9a-f]{24})(?=$|[/?#&])'); if ($m.Count) { $id = $m[$m.Count - 1].Value } }
   $n = LimpiaNombre (Campo $t 'Nombre del cliente|Nombre completo|Cliente|Titular'); if (-not $n) { $n = LimpiaNombre (Campo $t 'Nombre') }
@@ -129,9 +143,11 @@ function Muestra($fin, $url, $t) {   # una por pagina y por dia, tapada: con est
   if ($Cfg.prueba -or -not $Cfg.tok) { [IO.File]::WriteAllText((Join-Path $Aqui 'muestra-prueba.json'), $j, $Utf8); return }
   try { [void](Crm @{ op = 'sic_subir'; tipo = 'archivo'; reemplazar = 1; nombre = ((Get-Date).ToString('yyyy-MM-dd') + " muestra $($fin.ToLower()) " + [math]::Abs($k.GetHashCode()) + '.json'); b64 = [Convert]::ToBase64String($Utf8.GetBytes($j)) }) } catch {}
 }
+$TITULO = 'galgo|maxi ?web|maxi ?kash|atrato'; $script:VistaAt = Get-Date
 $script:Tit = ''; $script:TitAt = [datetime]::MinValue; $script:Es = ''; $script:Hue = ''
 function Mira {
   $h = [NmF]::GetForegroundWindow(); if ([NmF]::C($h) -ne 'Chrome_WidgetWin_1') { return }   # Chrome y Edge
+  if ([NmF]::T($h) -notmatch $TITULO) { return }; $script:VistaAt = Get-Date   # por el titulo de la ventana: las demas paginas ni se tocan (leerlas hacia lento el navegador)
   $t = "$h|" + [NmF]::T($h); if ($t -eq $script:Tit -and -not $script:Es -and (Get-Date) -lt $script:TitAt) { return }   # misma pestana que no es financiera: se vuelve a ver cada 12 s (pudo cambiar de pagina)
   $d = Documento $h; if (-not $d -or -not $d.url) { return }
   $fin = Que $d.url; $script:Tit = $t; $script:TitAt = (Get-Date).AddSeconds(12); $script:Es = $fin; if (-not $fin) { return }
@@ -144,8 +160,8 @@ if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Financieras-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}   # nunca le quita velocidad a los cuadros
   while ($true) {
-    $ms = 2500
-    try { $sw = [Diagnostics.Stopwatch]::StartNew(); Mira; Manda; if ($sw.ElapsedMilliseconds -gt 800) { $ms = [math]::Min(15000, $sw.ElapsedMilliseconds * 6) } }   # pagina pesada: se mira menos seguido
+    $ms = 3000; if (((Get-Date) - $script:VistaAt).TotalMinutes -gt 3 -and -not $script:Cola.Count) { Log 'ya no hay financieras a la vista: se apaga'; exit 0 }
+    try { $sw = [Diagnostics.Stopwatch]::StartNew(); Mira; Manda; if ($sw.ElapsedMilliseconds -gt 800) { $ms = [math]::Min(20000, $sw.ElapsedMilliseconds * 8) } }   # pagina pesada: se mira menos seguido
     catch { $m = $_.Exception.Message; if ($m -ne $err) { $err = $m; Log "aviso: $m (linea $($_.InvocationInfo.ScriptLineNumber))" }; $ms = 5000 }
     Start-Sleep -Milliseconds $ms
   }

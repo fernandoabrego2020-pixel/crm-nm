@@ -136,7 +136,6 @@ function FinF($q, $x) { Log "factura $($q.fid): $x"; Pon $q 'fin'; Remove-Item (
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Compra-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   Log 'arranca'; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}; $q = $null; $pideAt = [datetime]::MinValue; $script:PerHay = $false; $err = ''
-  Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Tramitar compra.lnk') -Force -ErrorAction SilentlyContinue   # la compra se pide desde el CRM
   if (Test-Path $Est) {   # se apago a media compra
     try { $q = [IO.File]::ReadAllText($Est, $Utf8) | ConvertFrom-Json } catch { $q = $null }
     if ($q -and ((Get-Date) - [datetime]$q.t).TotalMinutes -gt 90) { $q = $null }
@@ -144,7 +143,10 @@ if (-not $SoloFunciones) {
   }
   $qf = $null; $pideF = [datetime]::MinValue; $pidio = ''
   if (Test-Path $EstF) { try { $qf = [IO.File]::ReadAllText($EstF, $Utf8) | ConvertFrom-Json } catch {}; if ($qf -and @('abriendo', 'mandando') -contains $qf.st) { [void](Dile $qf 'fallo' 'apagada'); Pon $qf 'fallo' } }
+  $ocio = Get-Date
   while ($true) {
+    if (($q -and $q.st -eq 'enviado') -or ($qf -and $qf.st -eq 'enviado') -or (Test-Path $Pedido) -or (Test-Path $PedF)) { $ocio = Get-Date }
+    elseif (((Get-Date) - $ocio).TotalSeconds -gt 45) { Remove-Item $Est, $EstF -Force -ErrorAction SilentlyContinue; Log 'ya no hay nada que hacer: se apaga'; exit 0 }
     try {
       $pr = Join-Path $Aqui 'probar-compra.txt'
       if (Test-Path $pr) { Remove-Item $pr -Force; $q = [pscustomobject]@{ id = 'C' + (Get-Date).ToString('yyMMddHHmmss'); digitos = '0000'; suc = 'prueba'; prueba = $true; primera = $true; st = ''; t = '' }; Haz $q }
