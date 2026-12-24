@@ -840,7 +840,8 @@ function ActVe { return [NmU]::Ve() }
 function ActQue($p, $t) {   # clave de 3 letras del programa; '' = nada que contar
   $p = ([string]$p).ToLower(); $t = [string]$t
   if ($p -match '^(chrome|msedge|brave|firefox|opera)$') {
-    foreach ($x in @('^CRM Novamotos', 'CRM'), @('^seller\b|galgo', 'GAL'), @('maxi ?(web|kash)', 'MAX'), @('atrato', 'ATR'), @('azteca|baz ?credito', 'AZT'), @('whatsapp', 'WAP'), @('claude', 'CLA'), @('gmail|outlook|correo|bandeja', 'COR'), @('facebook|messenger|meta business|marketplace', 'FAC'), @('repuve', 'REP'), @('\bSAT\b|cfdi|factura', 'FIS'), @('\.pdf\b', 'PDF'), @('google (drive|docs|sheets)|hojas de c|- google ', 'GOO')) { if ($t -match $x[0]) { return $x[1] } }; return 'WEB'
+    $t = $t -replace '\s+-\s+(Google Chrome|[^-]*Microsoft\W*Edge)( - .*)?$', ''
+    foreach ($x in @('^CRM Novamotos', 'CRM'), @('^seller\b|galgo', 'GAL'), @('maxi ?(web|kash)', 'MAX'), @('atrato', 'ATR'), @('azteca|baz ?credito', 'AZT'), @('whatsapp', 'WAP'), @('claude', 'CLA'), @('gmail|outlook|correo|bandeja', 'COR'), @('facebook|messenger|meta business|marketplace', 'FAC'), @('repuve', 'REP'), @('\bSAT\b|cfdi|factura', 'FIS'), @('\.pdf\b', 'PDF'), @('google (drive|docs|sheets)|hojas de c|- google', 'GOO')) { if ($t -match $x[0]) { return $x[1] } }; return 'WEB'
   }
   if ($p -match 'sicar|^javaw?$' -or $t -match '\bSICAR\b') { foreach ($x in @('compra', 'SCO'), @('factura|cfdi', 'SFA'), @('reporte|utilidad|corte', 'SRE'), @('inventario|art[ií]culo|traspaso', 'SIN'), @('venta', 'SVE')) { if ($t -match $x[0]) { return $x[1] } }; return 'SIC' }
   if ($p -eq 'excel') { if ($t -match 'rep\w* ?ve?n?ta|repventas|reporte') { return 'EXR' }; if ($t -match 'inventar|traspas|compra') { return 'EXI' }; return 'EXC' }
@@ -857,7 +858,7 @@ function ActGuarda($o) { $j = @{}; foreach ($k in 's', 'v', 'p', 't', 'c') { $m 
 function ActMide([datetime]$a) {
   if (-not [IO.File]::Exists($ActOn)) { if ($script:Ac) { if ($script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = $null }; return }
   $dia = $a.ToString('yyyy-MM-dd'); if (-not $script:Ac -or $script:Ac.dia -ne $dia) { if ($script:Ac -and $script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = ActNuevo $dia }
-  $o = $script:Ac; $dt = [math]::Min(5, [math]::Max(0, ($a - $o.ult).TotalSeconds)); $o.ult = $a; $x = ActVe; $k = ''; if ($x[2] -le 90) { $k = ActQue $x[0] $x[1] }   # 90 s sin mover nada: no cuenta
+  $o = $script:Ac; $dt = [math]::Min(5.0, [math]::Max(0.0, [double]($a - $o.ult).TotalSeconds)); $o.ult = $a; $x = ActVe; $k = ''; if ($x[2] -le 90) { $k = ActQue $x[0] $x[1] }   # 90 s sin mover nada: no cuenta
   if ($null -ne $o.seq -and $o.seq -ne $x[3]) { $o.cop = $(if ($o.mu) { $o.mu } else { $k }); $o.copAt = $a }; $o.seq = $x[3]; $o.mu = $k   # solo sabe QUE copiaron, no que cosa
   if ($k) {
     $o.s[$k] = $dt + [double]$o.s[$k]; $o.toco = $true
