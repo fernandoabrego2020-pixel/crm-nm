@@ -108,6 +108,9 @@ public static class NmA{
  struct F{public uint s;public IntPtr h;public uint f,n,t;}[DllImport("user32.dll")]static extern bool FlashWindowEx(ref F f);
  public static IntPtr[] Todas(){var r=new List<IntPtr>();EnumWindows((h,l)=>{if(IsWindowVisible(h)&&GetWindowTextLength(h)>0&&GetWindow(h,4)==IntPtr.Zero){var c=new StringBuilder(99);GetClassName(h,c,99);if(c.ToString()=="Chrome_WidgetWin_1")r.Add(h);}return true;},IntPtr.Zero);return r.ToArray();}
  public static int Pid(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);return (int)p;}
+ [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]static extern IntPtr GL(IntPtr h,int i);[DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]static extern IntPtr SL(IntPtr h,int i,IntPtr v);[DllImport("user32.dll")]static extern bool SetLayeredWindowAttributes(IntPtr h,uint c,byte a,uint f);
+ // Chrome duerme las ventanas tapadas por otra 100% opaca y ahi no se puede leer ni llenar. A 254 de 255 se ve igual y ya no cuenta como tapada.
+ public static void Clara(IntPtr h,bool si){long x=GL(h,-20).ToInt64();bool l=(x&0x80000)!=0;if(si){if(!l)SL(h,-20,new IntPtr(x|0x80000));SetLayeredWindowAttributes(h,0,254,2);}else if(l){SetLayeredWindowAttributes(h,0,255,2);SL(h,-20,new IntPtr(x&~0x80000L));}}
  public static void Atras(IntPtr h){SetWindowPos(h,new IntPtr(1),0,0,0,0,0x13);}
  public static bool Vuelve(IntPtr h){uint x;var f=GetForegroundWindow();if(f==h)return true;var a=GetWindowThreadProcessId(f,out x);var y=GetCurrentThreadId();AttachThreadInput(y,a,true);SetForegroundWindow(h);AttachThreadInput(y,a,false);return GetForegroundWindow()==h;}
  public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}
@@ -158,12 +161,14 @@ function Pon($p, $c, $v) {
 }
 
 # ---------- la consulta en curso ----------
-$script:S = $null; $script:Mias = @{}; $script:Tocada = @{}
+$script:S = $null; $script:Mias = @{}; $script:Tocada = @{}; $script:Claras = @{}
+function Aclara($h) { $k = [long]$h; if ($k -and -not $script:Claras[$k]) { $script:Claras[$k] = $true; [NmA]::Clara([IntPtr]$k, $true) } }
+function Termina { foreach ($k in @($script:Claras.Keys)) { if ([NmA]::IsWindow([IntPtr]$k)) { [NmA]::Clara([IntPtr]$k, $false) } }; $script:Claras = @{}; $script:S = $null }
 function Nuevo($h) { return @{ h = $h; puse = @{}; mal = @{}; pico = @{}; antes = @{}; aviso = ''; paso = '' } }
 function Empieza($p) {
   foreach ($h in @($script:Mias.Keys)) { if (-not [NmA]::IsWindow([IntPtr]$h)) { $script:Mias.Remove($h); $script:Tocada.Remove($h) } elseif (-not $script:Tocada[$h]) { [void][NmA]::PostMessage([IntPtr]$h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); $script:Mias.Remove($h) } }   # las que abrio este programa y nadie uso se cierran; las usadas se quedan
   $o = [long]$p.h; $script:S = @{ at = (Get-Date); origen = $o; fin = $p.fin; D = @{}; V = @{} }; $script:S.V[$o] = Nuevo $o; $script:S.V[$o].paso = $p.paso.id
-  Log "empieza una consulta en $($p.fin)"
+  Log "empieza una consulta en $($p.fin)"; Aclara $p.h
   $exe = ''; try { $exe = (Get-Process -Id ([NmA]::Pid($p.h))).Path } catch {}; if (-not $exe) { Log 'no se cual navegador es'; return }
   foreach ($k in $SITIOS.Keys) {
     if ($k -eq $p.fin) { continue }
@@ -171,7 +176,7 @@ function Empieza($p) {
     while (-not $n -and ((Get-Date) - $t).TotalSeconds -lt 12) { foreach ($h in [NmA]::Todas()) { if ($ya -notcontains [long]$h) { $n = [long]$h; break } }; if (-not $n) { Start-Sleep -Milliseconds 40 } }
     if (-not $n) { Log "${k}: no abrio"; continue }
     for ($i = 0; $i -lt 12; $i++) { [NmA]::Atras([IntPtr]$n); $f = [long][NmA]::GetForegroundWindow(); if ($f -eq $n -or $f -eq 0) { [void][NmA]::Vuelve($p.h) }; Start-Sleep -Milliseconds 60 }   # atras, y el teclado regresa a donde estaban
-    $script:Mias[$n] = $k; $script:S.V[$n] = Nuevo $n; Log ("${k}: abierta atras ({0:N1} s)" -f ((Get-Date) - $t).TotalSeconds)
+    Aclara $n; $script:Mias[$n] = $k; $script:S.V[$n] = Nuevo $n; Log ("${k}: abierta atras ({0:N1} s)" -f ((Get-Date) - $t).TotalSeconds)
   }
 }
 function Junta($p, $w) {   # aprende lo que alguien escribio en la ventana que se esta usando
@@ -203,13 +208,14 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
 }
 function Vuelta {
   $f = [NmA]::GetForegroundWindow(); $fl = [long]$f; if ($script:Mias.ContainsKey($fl)) { $script:Tocada[$fl] = $true }
-  if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 60) { Log 'se acabo el tiempo de la consulta: olvido los datos'; $script:S = $null }
+  if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 60) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
   $pf = $null; if (@([NmA]::Todas()) -contains $f) { $pf = Mira $f }
   if ($pf -and $pf.paso.inicio) {
     $w = $null; if ($script:S) { $w = $script:S.V[$fl] }
     if ((-not $w -and -not $script:Mias.ContainsKey($fl)) -or ($w -and $fl -eq $script:S.origen -and $w.paso -eq 'otra-vez')) { Empieza $pf }
   } elseif ($pf -and $script:S -and $fl -eq $script:S.origen) { $script:S.V[$fl].paso = 'otra-vez' }   # la usaron para otra cosa: si vuelve al inicio es otro cliente
   if (-not $script:S) { return }
+  if (@([NmA]::Todas()) -contains $f) { Aclara $f }
   foreach ($k in @($script:S.V.Keys)) {
     $h = [IntPtr]$k; if (-not [NmA]::IsWindow($h)) { $script:S.V.Remove($k); continue }
     $w = $script:S.V[$k]; $fr = ($h -eq $f); $p = $(if ($fr) { $pf } else { Mira $h }); if (-not $p) { continue }

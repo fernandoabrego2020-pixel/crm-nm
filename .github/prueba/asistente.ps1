@@ -23,13 +23,13 @@ $pn=[IO.Path]::GetFileNameWithoutExtension($exe); Get-Process $pn -EA SilentlyCo
 function De($fin){ foreach($h in [NmA]::Todas()){ $x=Mira $h; if($x -and $x.fin -eq $fin){return $x} }; return $null }
 function Dale($fin,$t){ $x=De $fin; [void][NmA]::Vuelve($x.h); Start-Sleep -Milliseconds 300; $b=$x.botones|Where-Object{$_.n -eq $t}|Select-Object -First 1; [void](Pica $b.e) }
 function Escribe($fin,$k,$v){ $x=De $fin; $c=$x.campos|Where-Object{$_.k -eq $k}|Select-Object -First 1; if($c.lista){[void](Pon $x $c $v)}else{$c.e.GetCurrentPattern($VP::Pattern).SetValue($v)} }
-Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--disable-popup-blocking','http://maxikash-app.com:8182/MaxiKash/'); [void](Espera { De 'MAXIKASH' } 40)
+Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--disable-popup-blocking','--start-maximized','http://maxikash-app.com:8182/MaxiKash/'); [void](Espera { De 'MAXIKASH' } 40)
 $mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
 Write-Host '== consulta'
 Ok ([NmA]::Todas().Count -eq 1) 'en el tablero no abre nada'
 $mx=(De 'MAXIKASH').h; [void][NmA]::Vuelve($mx); Dale 'MAXIKASH' 'Nueva solicitud'
 $fuera=0;$tot=0;$t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt 14){ $tot++; if([NmA]::GetForegroundWindow() -ne $mx){$fuera++}; Start-Sleep -Milliseconds 25 }
-Ok ([NmA]::Todas().Count -eq 3) "abre las otras dos ($([NmA]::Todas().Count) ventanas)"; Ok ([NmA]::GetForegroundWindow() -eq $mx) 'la que se usa sigue al frente'; Write-Host "  tiempo sin el teclado: $($fuera*25) ms aprox de $($tot*25)"; Foto 'a1-abre'; Get-Content (Join-Path $P 'asistente.log') -Encoding UTF8
+Ok ([NmA]::Todas().Count -eq 3) "abre las otras dos ($([NmA]::Todas().Count) ventanas)"; Ok ([NmA]::GetForegroundWindow() -eq $mx) 'la que se usa sigue al frente'; Write-Host "  tiempo sin el teclado: $($fuera*25) ms aprox de $($tot*25)"; Foto 'a1-abre'; Add-Type 'using System;using System.Runtime.InteropServices;public class Mz{[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);}'; [void][Mz]::ShowWindow($mx,3); Get-Content (Join-Path $P 'asistente.log') -Encoding UTF8
 Dale 'MAXIKASH' 'Omitir'; [void](Espera { @((De 'MAXIKASH').campos).Count -gt 5 })
 foreach($x in @('nombres','JUAN'),@('paterno','PEREZ'),@('materno','ROJAS'),@('curp',$CU),@('direccion','AV JUAREZ SUR 15'),@('cp','52760'),@('tel','722 123 4567'),@('correo','juan.perez@gmail.com')){ Escribe 'MAXIKASH' $x[0] $x[1] }
 Ok (Espera { (Ultimo 'ATRATO' 'tel') -eq '7221234567' -and (Ultimo 'ATRATO' 'correo') -eq 'juan.perez@gmail.com' }) 'Atrato: celular y correo solos'
