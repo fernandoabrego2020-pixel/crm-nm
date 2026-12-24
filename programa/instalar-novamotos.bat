@@ -13,6 +13,8 @@ $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_C
 if ($env:NM_URL) { $U = $env:NM_URL }
 $Pag = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'; if ($env:NM_PAGINA) { $Pag = $env:NM_PAGINA }
 $Utf8 = New-Object Text.UTF8Encoding $false
+$Rol = 'gerente'   # lo cambia armar.py: hay un archivo para gerentes y otro para vendedores
+$Ven = ($Rol -eq 'vendedor')
 $Escritorio = [Environment]::GetFolderPath('Desktop'); $Arr = [Environment]::GetFolderPath('Startup')
 function Paso($t) { Write-Host ''; Write-Host ">> $t" -ForegroundColor Cyan }
 function Apaga($dir) {
@@ -34,11 +36,14 @@ $Dat = $Utf8.GetString($wc.DownloadData($Pag + 'programa/datos.json?t=' + (Get-D
 
 $S = @('prueba', 'lerma', 'santiago', 'atlacomulco', 'tenancingo', 'valle', 'aodes', 'almoloya')
 $N = @('PRUEBA (compu sin SICAR)', 'Lerma', 'Santiago', 'Atlacomulco', 'Tenancingo', 'Valle de Bravo', 'Aodes', 'Almoloya')
-Write-Host ''; for ($i = 0; $i -lt $S.Count; $i++) { Write-Host "   $i) $($N[$i])" }; Write-Host '   9) Quitar la prueba de esta compu'; Write-Host ''
+Write-Host ''; Write-Host $(if ($Ven) { '   PAQUETE PARA VENDEDORES' } else { '   PAQUETE PARA GERENTES' }) -ForegroundColor Cyan; Write-Host ''; for ($i = 0; $i -lt $S.Count; $i++) { Write-Host "   $i) $($N[$i])" }; Write-Host $(if ($Ven) { '   9) Quitar el programa de esta compu' } else { '   9) Quitar la prueba de esta compu' }); Write-Host ''
 $k = $env:NM_OPCION; while ($k -notmatch '^[0-79]$') { $k = Read-Host 'Escribe el numero y pica Enter' }
 # la prueba va en su propia carpeta: nunca toca el programa de una agencia
-$DP = Join-Path $env:LOCALAPPDATA 'NovamotosPrueba'; $DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'
-if ($k -eq '9' -or $k -eq '0') {
+$DP = Join-Path $env:LOCALAPPDATA 'NovamotosPrueba'; $DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $DV = Join-Path $env:LOCALAPPDATA 'NovamotosVendedor'; $IV = Join-Path $Arr 'Novamotos Vendedor.vbs'
+if ($Ven -and $k -match '^[1-7]$') { $g0 = $null; try { $g0 = Get-Content -Raw (Join-Path $DA 'cfg.json') -ErrorAction Stop | ConvertFrom-Json } catch {}; if ($g0.tok) { Write-Host 'Esta compu ya tiene el paquete de gerentes. No se cambio nada.' -ForegroundColor Yellow; return } }
+function QuitaV { Apaga $DV; Remove-Item $IV, $DV -Recurse -Force -ErrorAction SilentlyContinue }
+if ($Ven -and $k -eq '9') { QuitaV }
+if ($k -eq '9' -or $k -eq '0' -or $Ven) {
   Apaga $DP
   $v0 = $null; try { $v0 = Get-Content -Raw (Join-Path $DA 'cfg.json') -ErrorAction Stop | ConvertFrom-Json } catch {}
   if ($v0 -and $v0.prueba) { Apaga $DA; Remove-Item (Join-Path $Arr 'Novamotos Imprimir.vbs'), $DA -Recurse -Force -ErrorAction SilentlyContinue }   # prueba 1.0.0, que iba en la otra carpeta
@@ -48,21 +53,25 @@ if ($k -eq '9') {
   Write-Host 'Listo: ya no queda nada de la prueba.' -ForegroundColor Green; return
 }
 $D = $DA; $Inicio = Join-Path $Arr 'Novamotos Imprimir.vbs'
+if ($Ven) { $D = $DV; $Inicio = $IV; Remove-Item (Join-Path $Arr 'Novamotos Prueba.vbs'), $DP -Recurse -Force -ErrorAction SilentlyContinue }   # no quedan dos programas en la misma compu
 if ($k -eq '0') { $D = $DP; $Inicio = Join-Path $Arr 'Novamotos Prueba.vbs' }
 $Prog = Join-Path $D 'programa'; $cfgF = Join-Path $D 'cfg.json'; New-Item -ItemType Directory -Force -Path $Prog | Out-Null
 $suc = $S[[int]$k]; $c0 = $null; if (Test-Path $cfgF) { try { $c0 = Get-Content -Raw $cfgF | ConvertFrom-Json } catch {} }
 if ($suc -eq 'prueba') {
-  $cfg = [ordered]@{ prueba = $true; suc = 'lerma' }
+  $cfg = [ordered]@{ prueba = $true; suc = 'lerma'; rol = $Rol }
 } else {
   if (-not $Dat.agencias_listas) { Write-Host 'Las agencias se abren cuando Fer termine la prueba. Por ahora elige 0.' -ForegroundColor Yellow; return }
-  $cfg = $null
-  if ($c0 -and $c0.tok -and $c0.suc -eq $suc) { try { $r0 = Api @{ op = 'imp_hecho'; impr = $c0.tok; j = 'x' }; if ($r0.ok) { $cfg = [ordered]@{}; $c0.PSObject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value }; Write-Host 'Esta compu ya estaba aprobada.' -ForegroundColor Green } } catch {} }
+  $cfg = $null; $campo = $(if ($Ven) { 'tokp' } else { 'tok' })
+  if ($c0 -and $c0.$campo -and $c0.suc -eq $suc) { try { $r0 = Api $(if ($Ven) { @{ op = 'pnd_ver'; impr = $c0.tokp } } else { @{ op = 'imp_hecho'; impr = $c0.tok; j = 'x' } }); if ($r0.ok) { $cfg = [ordered]@{}; $c0.PSObject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value }; Write-Host 'Esta compu ya estaba aprobada.' -ForegroundColor Green } } catch {} }
   if (-not $cfg) {
-    $p0 = Api @{ op = 'imp_pide'; suc = $suc; pc = $env:COMPUTERNAME }; if (-not $p0.ok) { Write-Host 'No se pudo conectar con el CRM. Vuelve a abrir este archivo.' -ForegroundColor Red; return }
+    $p0 = Api $(if ($Ven) { @{ op = 'pnd_pide'; suc = $suc; rol = 'v'; pc = $env:COMPUTERNAME } } else { @{ op = 'imp_pide'; suc = $suc; pc = $env:COMPUTERNAME } }); if (-not $p0.ok) { Write-Host 'No se pudo conectar con el CRM. Vuelve a abrir este archivo.' -ForegroundColor Red; return }
     Write-Host 'Avisale a Fer para que lo apruebe (CRM: Mas, Impresoras). No cierres esta ventana.' -ForegroundColor Yellow
-    for ($t = 0; $t -lt 720 -and -not $cfg; $t++) { Start-Sleep -Seconds 5; try { $a = Api @{ op = 'imp_aprobado'; suc = $suc; id = $p0.id }; if ($a.tok) { $cfg = [ordered]@{ tok = $a.tok; suc = $a.suc } } elseif ($a.err) { break } } catch {} }
+    for ($t = 0; $t -lt 720 -and -not $cfg; $t++) { Start-Sleep -Seconds 5; try { $a = Api @{ op = $(if ($Ven) { 'pnd_aprobado' } else { 'imp_aprobado' }); suc = $suc; id = $p0.id }; if ($a.tok) { $cfg = [ordered]@{ $campo = $a.tok; suc = $a.suc } } elseif ($a.err) { break } } catch {} }
     if (-not $cfg) { Write-Host 'No se aprobo. Vuelve a abrir este archivo.' -ForegroundColor Red; return }
   }
+  $cfg['rol'] = $Rol; if ($env:NM_URL) { $cfg['url'] = $env:NM_URL }
+  if (-not $Ven) {
+  QuitaV
   Paso 'Programa para imprimir PDF'
   $exe = Join-Path $D 'SumatraPDF.exe'
   if (-not (Test-Path $exe)) {
@@ -72,11 +81,13 @@ if ($suc -eq 'prueba') {
   }
   if (-not (Test-Path $exe)) { Write-Host 'No se pudo instalar SumatraPDF. Avisale a Fer.' -ForegroundColor Red; return }
   try { $wc.DownloadFile($Pag + 'sicar-subir.ps1', (Join-Path $D 'sicar-subir.ps1')) } catch { Write-Host 'Sin parte de SICAR por ahora' }
+  }
 }
 if ($env:NM_PAGINA) { $cfg['pagina'] = $env:NM_PAGINA }
 Apaga $D
 $h = [Security.Cryptography.SHA256]::Create()
 foreach ($a in $V.archivos.PSObject.Properties) {
+  if ($Ven -and $a.Name -match '^(compra|financieras|asistente)\.ps1$|^extension/') { continue }
   $x = $wc.DownloadData($Pag + 'programa/' + $a.Name + '?v=' + $V.version + '&t=' + (Get-Date).Ticks)
   if ((([BitConverter]::ToString($h.ComputeHash($x))) -replace '-', '').ToLower() -ne [string]$a.Value) { throw "No bajo completo $($a.Name). Vuelve a abrir este archivo." }
   $f = Join-Path $Prog ($a.Name -replace '/', '\'); New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllBytes($f, $x)
@@ -90,20 +101,20 @@ Paso 'Dejandolo prendido (y al encender la compu)'
 $vbs = 'CreateObject("WScript.Shell").Run "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + (Join-Path $D 'agente.ps1') + '""", 0, False'
 [IO.File]::WriteAllText($Inicio, $vbs, [Text.Encoding]::Default)
 $lv = Join-Path $Prog 'ventanas.log'
-if ($suc -eq 'prueba') { Remove-Item (Join-Path $Prog 'ventas'), $lv, (Join-Path $Prog 'probar.txt') -Recurse -Force -ErrorAction SilentlyContinue }
+if ($suc -eq 'prueba') { Remove-Item (Join-Path $Prog 'ventas'), $lv, (Join-Path $Prog 'probar.txt'), (Join-Path $Prog 'pend-visto.txt') -Recurse -Force -ErrorAction SilentlyContinue }
 Start-Process wscript.exe -ArgumentList ('"' + $Inicio + '"')
 if ($suc -ne 'prueba') { Paso "Listo (version $($V.version))"; Write-Host 'Ya puedes cerrar esta ventana.'; return }
 # prueba: se abre sola la primera venta y se comprueba que el cuadro si salio
-Paso 'Abriendo una venta de prueba'
+Paso $(if ($Ven) { 'Abriendo Pendientes con ejemplos' } else { 'Abriendo una venta de prueba' })
 function Dice($t) { if (-not (Test-Path $lv)) { return $false }; return ([IO.File]::ReadAllText($lv) -match $t) }
 for ($i = 0; $i -lt 45 -and -not (Dice 'listo para ventas'); $i++) {
   Start-Sleep -Seconds 1
   if ($i -eq 15) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $D 'agente.ps1') + '"')) -WindowStyle Hidden }   # por si esta compu no deja correr .vbs
 }
-if (Dice 'listo para ventas') { [IO.File]::WriteAllText((Join-Path $Prog 'probar.txt'), ''); for ($i = 0; $i -lt 10 -and -not (Dice 'cuadro abierto'); $i++) { Start-Sleep -Seconds 1 } }
+if (Dice 'listo para ventas') { [IO.File]::WriteAllText((Join-Path $Prog $(if ($Ven) { 'pend-abre.txt' } else { 'probar.txt' })), ''); for ($i = 0; $i -lt 10 -and -not (Dice 'cuadro abierto'); $i++) { Start-Sleep -Seconds 1 } }
 if (Dice 'cuadro abierto') {
   Write-Host "Listo (version $($V.version)). Ya salio el primer cuadro." -ForegroundColor Green
-  Write-Host 'Para repetir: doble clic a "Probar venta" en el escritorio. Ya puedes cerrar esta ventana.'
+  Write-Host 'Ya puedes cerrar esta ventana.'
 } else {
   Write-Host ''; Write-Host 'NO SALIO EL CUADRO. Mandale foto de esto a Claude:' -ForegroundColor Red
   Write-Host ("Windows " + [Environment]::OSVersion.Version + " / PowerShell " + $PSVersionTable.PSVersion + " / " + $ExecutionContext.SessionState.LanguageMode + " / version " + $V.version)
