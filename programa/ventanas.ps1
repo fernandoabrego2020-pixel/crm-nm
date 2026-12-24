@@ -864,7 +864,7 @@ function ActMide([datetime]$a) {
     $o.s[$k] = $dt + [double]$o.s[$k]; $o.toco = $true
     if ($k -ne $o.cur) { $o.cur = $k; $o.curAt = $a; $o.dado = $false }
     if (-not $o.dado -and ($a - $o.curAt).TotalSeconds -ge 3) {   # menos de 3 segundos es de paso
-      $o.dado = $true; $o.v[$k] = 1 + [double]$o.v[$k]; if (($a - $o.yaAt).TotalMinutes -gt 5) { $o.ya = ''; $o.ya2 = '' }
+      $o.dado = $true; if (($a - $o.yaAt).TotalMinutes -gt 5) { $o.ya = ''; $o.ya2 = '' }; if ($o.ya -ne $k) { $o.v[$k] = 1 + [double]$o.v[$k] }
       if ($o.ya -and $o.ya -ne $k) { $q = "$($o.ya)>$k"; $o.p[$q] = 1 + [double]$o.p[$q]; if ($o.ya2) { $q = "$($o.ya2)>$q"; $o.t[$q] = 1 + [double]$o.t[$q] } }
       if ($o.cop -and $o.cop -ne $k -and ($a - $o.copAt).TotalSeconds -le 90) { $q = "$($o.cop)>$k"; $o.c[$q] = 1 + [double]$o.c[$q]; $o.cop = '' }
       if ($o.ya -ne $k) { $o.ya2 = $o.ya; $o.ya = $k }
