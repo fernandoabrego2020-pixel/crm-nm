@@ -153,7 +153,7 @@ $script:AccV = ''
 function Accesos {   # los iconos de la barra tambien se corrigen a distancia (una vez por version)
   $n = [string]$script:V.version; if (-not $n -or $script:AccV -eq $n) { return }; $script:AccV = $n; $y = Join-Path $D 'accesos.txt'
   if ((Test-Path $y) -and ([IO.File]::ReadAllText($y)).Trim() -eq $n) { return }
-  if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos\Atrato.lnk')) -or -not (Test-Path (Join-Path $Prog 'equipo.ps1'))) { return }
+  $pn = Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos'; if (-not @('Maxikash', 'Galgo', 'Atrato', 'Azteca' | Where-Object { Test-Path (Join-Path $pn "$_.lnk") }).Count -or -not (Test-Path (Join-Path $Prog 'equipo.ps1'))) { return }
   Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Prog 'equipo.ps1') + '"'), '-Accesos') -WindowStyle Hidden; [IO.File]::WriteAllText($y, $n)
 }
 # (Fer 24-dic) cada compu, tambien las de vendedores, le confirma al CRM que version trae: cada vez que se actualiza; el dia de la instalacion, cada 5 min
