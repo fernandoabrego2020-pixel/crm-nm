@@ -1,5 +1,5 @@
 {
- "version": "1.5.0",
+ "version": "1.5.1",
  "modulos": [
   {
    "id": "ventanas",
@@ -37,13 +37,16 @@
   {
    "id": "asistente",
    "archivo": "asistente.ps1",
-   "tipo": "siempre",
-   "sucs": []
+   "tipo": "pedido",
+   "titulo": "galgo|maxi ?web|maxi ?kash|atrato",
+   "sucs": [
+    "prueba"
+   ]
   }
  ],
  "archivos": {
   "agente.ps1": "997916332d3b287dba7b2a168c47b58155de9ba5e3f4d3d0ebdfdcd13f46e47c",
-  "asistente.ps1": "9833a845029305b69aba4f5f02c6fc4f8f5aff0f7a045a9819f6fee858ed7065",
+  "asistente.ps1": "22ab6371df194ea06615f6759514dcfc672ba116dce906028b1738985bdf170b",
   "compra.ps1": "8701ee6c0301ea5d3764df882119d2575ed6ff1bdd0833414c14e31c8ff9cd8d",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
