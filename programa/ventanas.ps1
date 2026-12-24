@@ -344,7 +344,7 @@ function Turno {
   foreach ($v in @($script:Ventas)) { if ($v.paso -eq 'fin' -and $v.paquete -eq 'si' -and $v.verde -ne 'pedida') { $script:Ventas.Remove($v) } }
   if (-not $a) { $script:Activa = $null; $script:PasoV = ''; if ($script:W.IsVisible) { $script:W.Hide() }; return }
   if ($script:Activa -ne $a -or $script:PasoV -ne $a.paso) { $script:Activa = $a; Pinta }
-  if (-not $script:W.IsVisible) { $script:W.Show(); [void]$script:W.Activate() }
+  if (-not $script:W.IsVisible) { $script:W.Show(); [void]$script:W.Activate(); Log "cuadro abierto ($($a.paso))" }
 }
 function Vuelta {
   try {
@@ -358,11 +358,12 @@ function Vuelta {
 }
 
 if (-not $SoloFunciones) {
-  $mx = New-Object Threading.Mutex($false, 'Local\NovamotosVentanas')
+  $mx = New-Object Threading.Mutex($false, ('Local\Ventanas-' + (Split-Path -Leaf $Base)))
   try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   Log "arranca (sucursal $Suc$(if ($Cfg.prueba) { ', prueba' }))"
   $app = New-Object Windows.Application; $app.ShutdownMode = 'OnExplicitShutdown'
-  Ventana; Retoma
+  try { Ventana } catch { Log "NO PUDO ABRIR LA VENTANA: $($_.Exception.Message)"; exit 4 }
+  Retoma; Log 'listo para ventas'
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)
   $tm.add_Tick({ Vuelta }); $tm.Start()
   [void]$app.Run()

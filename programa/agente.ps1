@@ -8,7 +8,8 @@ $ErrorActionPreference = 'SilentlyContinue'
 $D = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Prog = Join-Path $D 'programa'
 $Utf8 = New-Object Text.UTF8Encoding $false
-$mx = New-Object Threading.Mutex($false, 'Local\NovamotosImprimir')
+# la prueba vive en otra carpeta y no estorba al programa de la agencia
+$mx = New-Object Threading.Mutex($false, ('Local\' + (Split-Path -Leaf $D)))
 $mio = $false; try { $mio = $mx.WaitOne($(if ($Relevo) { 20000 } else { 0 })) } catch [Threading.AbandonedMutexException] { $mio = $true }
 if (-not $mio) { exit }
 function Log($t) {
@@ -100,7 +101,7 @@ function Pon($de, $a) {   # copia sin tocar lo que es de esta compu (ventas en c
 function Actualiza {
   try {
     $wc = New-Object Net.WebClient; $b = $wc.DownloadData($Pag + 'programa/version.json?t=' + (Get-Date).Ticks)
-    $n = $Utf8.GetString($b) | ConvertFrom-Json
+    $n = $Utf8.GetString($b).TrimStart([char]0xFEFF) | ConvertFrom-Json
     if (-not $n.version -or -not $n.archivos) { return }
     if ($script:V -and [string]$n.version -eq [string]$script:V.version) { return }
     if ((Test-Path $MalaF) -and ([IO.File]::ReadAllText($MalaF)).Trim() -eq [string]$n.version) { return }
