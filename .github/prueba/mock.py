@@ -11,7 +11,7 @@ class H(http.server.BaseHTTPRequestHandler):
         V=str(r.get('impr','')).startswith('vend')
         if r['op']=='imp_pide': o={'ok':True,'id':'P2'}
         if r['op']=='imp_aprobado': o={'ok':True,'tok':'gte-'+'y'*44,'suc':r.get('suc','')}
-        if r['op']=='pnd_aqui': o={'ok':True}
+        if r['op']=='pnd_aqui': o={'ok':True,'act':1}
         if r['op']=='pnd_pide': o={'ok':True,'id':'P1'}
         if r['op']=='pnd_aprobado': S['ap']=S.get('ap',0)+1;o={'ok':True,'espera':1} if S['ap']<2 else {'ok':True,'tok':'vend-'+'x'*40,'suc':'lerma'}
         if r['op']=='pnd_ver' and not V: o={'ok':True,'suc':'lerma','rol':'g','k':{'nc':{'n':1,'l':[['Winmex Classic 190','Ticket 1204 · 22 dic','','$3,200']]},'qj':{'n':42,'l':[{'k':'U|%d|x'%i,'m':'Lerma · 23 dic · 9:0%d'%(i%10),'n':'Queja de prueba %d'%i,'ch':[['abierto','r'],['rojo',''],['garantia','']],'x':'Resumen','d':[['Qué hacer','Llamarle']],'tel':'72200000%02d'%i,'c':[]} for i in range(40)]},'pr':{'n':None,'l':[]}}}

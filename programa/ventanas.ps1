@@ -826,6 +826,52 @@ function ConsejoVe {
   $hoy = (Get-Date).ToString('yyyy-MM-dd'); $c = ConsejoToca $hoy; if (-not $c) { return }
   [IO.File]::AppendAllText($ConsF, "$hoy|$($c.id)`r`n", $Utf8); ConsejoCuadro $c.t; Log "consejo del dia: $($c.id)"
 }
+# ---------- que programas se usan (Fer 24-dic: «un programa que rastree que hacen en las compus para ver que mas podemos automatizar») ----------
+# Solo mide mientras Fer lo tenga prendido en su CRM (actividad-on.txt). Anota tiempo por programa, brincos entre programas y de donde a donde copian.
+# NUNCA guarda lo que se teclea, lo que se copia, titulos de ventanas, direcciones, fotos de pantalla ni nombres: el titulo solo se usa en el momento para saber que programa es.
+$ActOn = Join-Path $Aqui 'actividad-on.txt'; $script:Ac = $null
+if (-not ('NmU' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.Text;using System.IO;using System.Runtime.InteropServices;
+public static class NmU{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("user32.dll")]static extern uint GetClipboardSequenceNumber();[DllImport("kernel32.dll")]static extern IntPtr OpenProcess(uint a,bool i,uint p);[DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr h);[DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(IntPtr h,uint f,StringBuilder s,ref int n);
+ static uint up;static string un="";public static object[] Ve(){var l=new L{s=8};GetLastInputInfo(ref l);double q=unchecked((uint)Environment.TickCount-l.t)/1000.0;var h=GetForegroundWindow();var s=new StringBuilder(300);GetWindowText(h,s,300);uint p;GetWindowThreadProcessId(h,out p);if(p!=up){up=p;un="";var o=OpenProcess(0x1000,false,p);if(o!=IntPtr.Zero){var b=new StringBuilder(600);int n=600;if(QueryFullProcessImageName(o,0,b,ref n))un=Path.GetFileNameWithoutExtension(b.ToString());CloseHandle(o);}}return new object[]{un,s.ToString(),q,GetClipboardSequenceNumber()};}}
+'@ }
+function ActVe { return [NmU]::Ve() }
+function ActQue($p, $t) {   # clave de 3 letras del programa; '' = nada que contar
+  $p = ([string]$p).ToLower(); $t = [string]$t
+  if ($p -match '^(chrome|msedge|brave|firefox|opera)$') {
+    foreach ($x in @('^CRM Novamotos', 'CRM'), @('^seller\b|galgo', 'GAL'), @('maxi ?(web|kash)', 'MAX'), @('atrato', 'ATR'), @('azteca|baz ?credito', 'AZT'), @('whatsapp', 'WAP'), @('claude', 'CLA'), @('gmail|outlook|correo|bandeja', 'COR'), @('facebook|messenger|meta business|marketplace', 'FAC'), @('repuve', 'REP'), @('\bSAT\b|cfdi|factura', 'FIS'), @('\.pdf\b', 'PDF'), @('google (drive|docs|sheets)|hojas de c|- google ', 'GOO')) { if ($t -match $x[0]) { return $x[1] } }; return 'WEB'
+  }
+  if ($p -match 'sicar|^javaw?$' -or $t -match '\bSICAR\b') { foreach ($x in @('compra', 'SCO'), @('factura|cfdi', 'SFA'), @('reporte|utilidad|corte', 'SRE'), @('inventario|art[ií]culo|traspaso', 'SIN'), @('venta', 'SVE')) { if ($t -match $x[0]) { return $x[1] } }; return 'SIC' }
+  if ($p -eq 'excel') { if ($t -match 'rep\w* ?ve?n?ta|repventas|reporte') { return 'EXR' }; if ($t -match 'inventar|traspas|compra') { return 'EXI' }; return 'EXC' }
+  if ($p -eq 'explorer') { if (-not $t -or $t -eq 'Program Manager') { return '' }; return 'ARC' }
+  foreach ($x in @('whatsapp', 'WAP'), @('^claude', 'CLA'), @('winword', 'WOR'), @('acro|sumatra|foxit', 'PDF'), @('outlook|olk|hxoutlook', 'COR'), @('anydesk|teamviewer', 'REM'), @('calc', 'CAL'), @('photos|snip|mspaint|screensketch', 'FOT'), @('lockapp|logonui|screensaver', '-')) { if ($p -match $x[0]) { return $x[1].Trim('-') } }
+  if ($p -eq 'applicationframehost') { if ($t -match 'whatsapp') { return 'WAP' }; if ($t -match 'calculad') { return 'CAL' } }
+  if ($p -eq 'powershell') { return 'NOV' }; if (-not $p) { return '' }; return 'OTR'
+}
+function ActNuevo($dia) {
+  $o = @{ dia = $dia; f = (Join-Path $Aqui "act-$dia.json"); s = @{}; v = @{}; p = @{}; t = @{}; c = @{}; cur = ''; dado = $false; curAt = [datetime]::MinValue; ya = ''; ya2 = ''; yaAt = [datetime]::MinValue; seq = $null; cop = ''; copAt = [datetime]::MinValue; mu = ''; ult = [datetime]::MinValue; guarda = [datetime]::MinValue; toco = $false }
+  $j = LeeJson $o.f; if ($j) { foreach ($k in 's', 'v', 'p', 't', 'c') { if ($j.$k) { foreach ($x in $j.$k.PSObject.Properties) { $o[$k][$x.Name] = [double]$x.Value } } } }; return $o
+}
+function ActGuarda($o) { $j = @{}; foreach ($k in 's', 'v', 'p', 't', 'c') { $m = [ordered]@{}; foreach ($x in ($o[$k].GetEnumerator() | Sort-Object -Property @{ E = 'Value'; Descending = $true }, Name | Select-Object -First $(if ($k -eq 't') { 20 } else { 40 }))) { $m[$x.Name] = [math]::Round($x.Value) }; $j[$k] = $m }; [IO.File]::WriteAllText($o.f, ($j | ConvertTo-Json -Compress -Depth 4), $Utf8); $o.toco = $false }
+function ActMide([datetime]$a) {
+  if (-not [IO.File]::Exists($ActOn)) { if ($script:Ac) { if ($script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = $null }; return }
+  $dia = $a.ToString('yyyy-MM-dd'); if (-not $script:Ac -or $script:Ac.dia -ne $dia) { if ($script:Ac -and $script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = ActNuevo $dia }
+  $o = $script:Ac; $dt = [math]::Min(5, [math]::Max(0, ($a - $o.ult).TotalSeconds)); $o.ult = $a; $x = ActVe; $k = ''; if ($x[2] -le 90) { $k = ActQue $x[0] $x[1] }   # 90 s sin mover nada: no cuenta
+  if ($null -ne $o.seq -and $o.seq -ne $x[3]) { $o.cop = $(if ($o.mu) { $o.mu } else { $k }); $o.copAt = $a }; $o.seq = $x[3]; $o.mu = $k   # solo sabe QUE copiaron, no que cosa
+  if ($k) {
+    $o.s[$k] = $dt + [double]$o.s[$k]; $o.toco = $true
+    if ($k -ne $o.cur) { $o.cur = $k; $o.curAt = $a; $o.dado = $false }
+    if (-not $o.dado -and ($a - $o.curAt).TotalSeconds -ge 3) {   # menos de 3 segundos es de paso
+      $o.dado = $true; $o.v[$k] = 1 + [double]$o.v[$k]; if (($a - $o.yaAt).TotalMinutes -gt 5) { $o.ya = ''; $o.ya2 = '' }
+      if ($o.ya -and $o.ya -ne $k) { $q = "$($o.ya)>$k"; $o.p[$q] = 1 + [double]$o.p[$q]; if ($o.ya2) { $q = "$($o.ya2)>$q"; $o.t[$q] = 1 + [double]$o.t[$q] } }
+      if ($o.cop -and $o.cop -ne $k -and ($a - $o.copAt).TotalSeconds -le 90) { $q = "$($o.cop)>$k"; $o.c[$q] = 1 + [double]$o.c[$q]; $o.cop = '' }
+      if ($o.ya -ne $k) { $o.ya2 = $o.ya; $o.ya = $k }
+    }
+    if ($o.dado) { $o.yaAt = $a }
+  } else { $o.cur = '' }
+  if ($o.toco -and ($a - $o.guarda).TotalSeconds -ge 60) { $o.guarda = $a; ActGuarda $o }
+}
 function BurbujaVe {
   if (-not $script:Bur) { return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
@@ -854,6 +900,7 @@ if (-not $SoloFunciones) {
   $script:Ancla = Test-Path (Join-Path $Base 'anclado.txt')   # ya hay un icono fijo del CRM en la barra: el nuestro sobra
   if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }
   $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {}; try { CrmVive } catch { Log "CRM: $($_.Exception.Message)" } }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
+  $ta = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background); $ta.Interval = [TimeSpan]::FromSeconds(2); $ta.add_Tick({ try { ActMide (Get-Date) } catch { if (-not $script:ActE) { $script:ActE = 1; Log "actividad: $($_.Exception.Message)" } } }); $ta.Start()
   if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)
   $tm.add_Tick({ Vuelta }); $tm.Start()
