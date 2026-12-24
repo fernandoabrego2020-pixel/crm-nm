@@ -7,6 +7,7 @@ class H(http.server.BaseHTTPRequestHandler):
             S['fallas']-=1;s.send_response(500);s.end_headers();return
         open(LOG,'a',encoding='utf-8').write(json.dumps(r,ensure_ascii=False)+'\n')
         if r['op']=='vta_on': o={'ok':True,'vta':1}
+        if r['op']=='vta_pend': o={'ok':True,'nc':1,'qj':14,'pr':None,'es':-1,'in':6,'ci':5}
         if r['op']=='vta_quien': S['q']=time.time()
         if r['op']=='vta_compra' and r.get('id')=='C1766540077777':
             if r['st']=='resp': S['resp']=1

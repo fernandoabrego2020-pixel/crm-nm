@@ -21,6 +21,7 @@ New-Item -ItemType Directory -Force $DA | Out-Null; [IO.File]::WriteAllText((Joi
 [IO.File]::WriteAllText((Join-Path $DA 'agente.ps1'), '$m = New-Object Threading.Mutex($false, "Local\NovamotosImprimir"); [void]$m.WaitOne(0); Start-Sleep 3000')
 $pa = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $DA 'agente.ps1') + '"')) -WindowStyle Hidden -PassThru; Start-Sleep 2
 $env:NM_PAGINA = 'http://127.0.0.1:8123/'; $env:NM_OPCION = '0'; $env:NM_SINPAUSA = '1'
+New-Item -ItemType Directory -Force (Join-Path $D 'programa') | Out-Null; [IO.File]::WriteAllText((Join-Path $D 'programa\pend-visto.txt'), 'x')
 cmd /c (Join-Path $sitio 'programa\instalar-novamotos.bat')
 Ok (Hasta { Reg $LV 'arranca' } 40) 'el agente prende las ventanas'
 $es = [Environment]::GetFolderPath('Desktop'); Ok (-not (Test-Path (Join-Path $es 'Probar venta.lnk')) -and -not (Test-Path (Join-Path $es 'Probar compra.lnk'))) 'sin iconos de prueba en el escritorio'
@@ -32,6 +33,7 @@ Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -eq [IntPtr]::Zero } 10) 'a
 Get-Process chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -ne [IntPtr]::Zero } 10) 'al cerrarlo regresa el boton'
 Ok (-not $pa.HasExited -and (Get-Content (Join-Path $DA 'cfg.json') -Raw) -match 'no-tocar') 'el programa de la agencia sigue igual y prendido'
 
+[IO.File]::WriteAllText((Join-Path $D 'programa\probar-pendientes.txt'), ''); Ok (Hasta { Bot 'Citas' } 40) 'sale el cuadro Pendientes'; Foto '0-pendientes'
 if (-not $env:NM_RAPIDA) {
 # en lugar de Excel: el bloc de notas, abierto a proposito en chico
 New-Item 'HKCU:\Software\Classes\nmprueba\shell\open\command' -Force -Value 'cmd.exe /c start "x" /normal notepad.exe "%1"' | Out-Null; New-Item 'HKCU:\Software\Classes\.xlsx' -Force -Value 'nmprueba' | Out-Null
@@ -110,7 +112,7 @@ $pl = Join-Path $env:RUNNER_TEMP 'pedidos.txt'; Start-Process python -ArgumentLi
 [IO.File]::WriteAllText((Join-Path $Br 'cfg.json'), '{"suc":"lerma","tok":"falso-de-prueba","url":"http://127.0.0.1:8124/"}')
 $dd = [IO.File]::ReadAllText((Join-Path $Br 'programa\datos.json')); [IO.File]::WriteAllText((Join-Path $Br 'programa\datos.json'), $dd)
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*(agente|ventanas|financieras|compra)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-$vj = Join-Path $Br 'sicar-trabajo\ventas-locales.json'
+$vj = Join-Path $Br 'sicar-trabajo\ventas-locales.json'; [IO.File]::WriteAllText((Join-Path $Br 'programa\pend-visto.txt'), (Get-Date).ToString('yyyy-MM-dd') + $(if ((Get-Date).Hour -ge 16) { ' tarde' } else { ' manana' }))
 function Vta($fo, $min) { '{"es_moto":true,"ticket":999,"serie_vin":"LXXPRUEBA00000001","total":32900,"cliente":{"nombre":"CLIENTE DE PRUEBA"},"articulos":[{"descripcion":"MOTO 125"}],"sugerido":{"enganche":3000,"financiera":27000,"nota_credito_vales":2900},"factura":{"serie_folio":"' + $fo + '","fecha":"' + (Get-Date).AddMinutes(-$min).ToString('yyyy-MM-dd HH:mm:ss') + '","total":32900}}' }
 [IO.File]::WriteAllText($vj, '{"ventas":[' + (Vta 'LER-900' 5) + ']}')
 Start-Process powershell.exe -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Br 'programa\ventanas.ps1') + '"')) -WindowStyle Hidden
@@ -134,6 +136,8 @@ New-Item -ItemType Directory -Force (Join-Path $DA 'sicar-trabajo') | Out-Null
 $ss = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $DA 'sicar-subir.ps1') + '"')) -WindowStyle Hidden -PassThru; [void]$ss.WaitForExit(90000)
 Get-Content (Join-Path $DA 'sicar-subir.log'); $LVA = Join-Path $DA 'programa\ventanas.log'
 Ok (Hasta { Reg $LVA 'el CRM ya recibe los cuadros' } 120) 'se instalo solo y quedo conectado'; if (Test-Path (Join-Path $DA 'sicar-trabajo\instalar.log')) { Get-Content (Join-Path $DA 'sicar-trabajo\instalar.log') }
+Ok (Hasta { Bot 'Insistir' } 60) 'al empezar el dia sale Pendientes con lo que dice el CRM'; Foto '12-pendientes'; Pica 'Citas'; Ok (Hasta { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'pend=ci' }).Count } 20) 'al picar abre esa lista en el CRM'; Ok (-not (Vent)) 'y el cuadro se quita'
+Get-Process chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Ok ((Get-Content (Join-Path $DA 'programa\pend-visto.txt') -Raw) -match 'manana') 'no vuelve a salir hasta la tarde'
 Ok ($pa.HasExited) 'el programa viejo se apago (solo queda uno)'; $c9 = Get-Content (Join-Path $DA 'cfg.json') -Raw | ConvertFrom-Json; Ok ($c9.tok -match '^no-tocar' -and $c9.suc -eq 'lerma') 'conserva la llave de la agencia'
 function MisPs { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir' -and $_.CommandLine -match '(agente|ventanas|financieras|compra|asistente|compu)\.ps1' }) }
 Start-Sleep 25; $m0 = @{}; foreach ($q in (MisPs)) { $g = Get-Process -Id $q.ProcessId; $m0[$q.ProcessId] = $g.TotalProcessorTime.TotalMilliseconds }; Start-Sleep 40
