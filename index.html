@@ -2269,7 +2269,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v507';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v508';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4829,12 +4829,19 @@ function mxSelBar(){let b=document.getElementById('mxselb');if(!MXSEL.length){if
   b.innerHTML='<span>'+(pend.length?'Preparando video '+pc+'%':MXSEL.length+(MXSEL.length===1?' seleccionada':' seleccionadas'))+'</span><button type="button" data-mxsel="go"'+(pend.length?' disabled style="opacity:.45"':'')+'>Mandar</button><button type="button" class="x" data-mxsel="x" aria-label="Quitar selección">✕</button>';
   if(pend.length&&!mxSelBar.t)mxSelBar.t=setTimeout(()=>{mxSelBar.t=0;if(document.getElementById('mxselb'))mxSelBar()},700)}
 function mxSelClear(){MXSEL.length=0;mxSelBar();try{mxsBar()}catch(e){}}
+/* v508: en la compu una pagina no puede copiar un video; se baja con nombre wats-… y el Programa Novamotos lo pone en el portapapeles y abre WhatsApp */
+const mxPC=()=>/Windows/.test(navigator.userAgent);
+async function mxToWats(F){const g=Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36);
+  for(let i=0;i<F.length;i++){const f=F[i],nm=(pfSlug(f.name.replace(/\.\w+$/,''))||'moto'),ex=(/\.(mp4|mov|jpg|png|webm|3gp)$/i.exec(f.name)||[])[1]||(/quicktime/.test(f.type)?'mov':/^image/.test(f.type)?'jpg':'mp4');
+    const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download='wats-'+g+'-'+(i+1)+'de'+F.length+'-'+nm+'.'+ex.toLowerCase();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);if(i<F.length-1)await new Promise(r=>setTimeout(r,350))}
+  toast('Listo: en WhatsApp pica Ctrl + V. Si no pega, está en Descargas.',1);return 1}
 async function mxSelSend(){if(!MXSEL.length||mxSelSend.b)return;mxSelSend.b=1;
   try{const L=MXSEL.slice(),F=[],links=[];
     if(L.some(e=>!e.ok)){toast('Espera, se está preparando el video',1);return}
     const R=L.map(e=>e.r);
     for(let i=0;i<L.length;i++){if(R[i])F.push(R[i]);else if(L[i].l)links.push(L[i].n+': '+L[i].l)}
     const txt=links.join('\n');
+    if(F.length&&mxPC()&&!links.length){await mxToWats(F);mxSelClear();return}
     if(F.length){let ok=0;try{if(navigator.canShare&&navigator.canShare({files:F})){await navigator.share(txt?{files:F,text:txt}:{files:F});ok=1}}catch(e){if(e&&e.name==='AbortError')return;}
       if(ok){mxSelClear();return}toast('Este navegador no deja mandar los archivos',1);return}
     if(txt){window.open('https:\x2F\x2Fwa.me/?text='+encodeURIComponent(txt),'_blank','noopener');mxSelClear();return}
@@ -4842,12 +4849,14 @@ async function mxSelSend(){if(!MXSEL.length||mxSelSend.b)return;mxSelSend.b=1;
   }finally{mxSelSend.b=0}}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-mxsel]');if(!b)return;if(b.dataset.mxsel==='x')return mxSelClear();mxSelSend()});
 async function mxShare(it,mm){
-  const sh=async f=>{try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return 1}}catch(e){if(e&&e.name==='AbortError')return 1}return 0};
+  const sh=async f=>{if(mxPC())return mxToWats([f]);try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return 1}}catch(e){if(e&&e.name==='AbortError')return 1}return 0};
   const nm=pfSlug(mm.n)||'moto';
+  if(it.t==='p'&&mxPC())return mxCopyImg(it.p.d);
   if(it.t==='p'){try{let b=await (await fetch(it.p.d)).blob();if(b.type!=='image/jpeg'){const bm=await createImageBitmap(b),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0);b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92))}if(await sh(new File([b],nm+'.jpg',{type:'image/jpeg'})))return}catch(e){}return mxCopyImg(it.p.d)}
   const v=it.v;
   if(v.f){if(await sh(v.f))return;toast('Este navegador no deja compartir el archivo',1);return}
   if(v.l){const x=pfVid(v.l);if(x.k==='dr'){try{const u=await mxvGet(x.id);if(u){const b=await (await fetch(u)).blob();if(await sh(new File([b],nm+'.mp4',{type:b.type||'video/mp4'})))return}
+        else if(mxPC()){toast('Preparando el video…',1);mxvFetch(x.id).then(async u=>mxToWats([new File([await (await fetch(u)).blob()],nm+'.mp4',{type:'video/mp4'})])).catch(()=>toast('No se pudo bajar el video',1));return}
         else{toast('Preparando el video… pica Mandar otra vez cuando esté listo',1);mxvFetch(x.id).then(()=>toast('Video listo: pica Mandar',1),()=>toast('No se pudo bajar el video',1));return}}catch(e){}}
     window.open('https:\x2F\x2Fwa.me/?text='+encodeURIComponent(mm.n+': '+v.l),'_blank','noopener')}
 }
