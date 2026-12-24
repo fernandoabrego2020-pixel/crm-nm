@@ -118,12 +118,12 @@ function Muestra($fin, $url, $t) {   # una por pagina y por dia, tapada: con est
   if ($Cfg.prueba -or -not $Cfg.tok) { [IO.File]::WriteAllText((Join-Path $Aqui 'muestra-prueba.json'), $j, $Utf8); return }
   try { [void](Crm @{ op = 'sic_subir'; tipo = 'archivo'; reemplazar = 1; nombre = ((Get-Date).ToString('yyyy-MM-dd') + " muestra $($fin.ToLower()) " + [math]::Abs($k.GetHashCode()) + '.json'); b64 = [Convert]::ToBase64String($Utf8.GetBytes($j)) }) } catch {}
 }
-$script:Tit = ''; $script:Es = ''; $script:Hue = ''
+$script:Tit = ''; $script:TitAt = [datetime]::MinValue; $script:Es = ''; $script:Hue = ''
 function Mira {
   $h = [NmF]::GetForegroundWindow(); if ([NmF]::C($h) -ne 'Chrome_WidgetWin_1') { return }   # Chrome y Edge
-  $t = "$h|" + [NmF]::T($h); if ($t -eq $script:Tit -and -not $script:Es) { return }          # misma pestana que ya se sabe que no es financiera: ni se toca
+  $t = "$h|" + [NmF]::T($h); if ($t -eq $script:Tit -and -not $script:Es -and (Get-Date) -lt $script:TitAt) { return }   # misma pestana que no es financiera: se vuelve a ver cada 12 s (pudo cambiar de pagina)
   $d = Documento $h; if (-not $d -or -not $d.url) { return }
-  $fin = Que $d.url; $script:Tit = $t; $script:Es = $fin; if (-not $fin) { return }
+  $fin = Que $d.url; $script:Tit = $t; $script:TitAt = (Get-Date).AddSeconds(12); $script:Es = $fin; if (-not $fin) { return }
   $x = UneRenglones (Texto $d.d); $c = Campos $d.d; $hu = "$fin|$($d.url)|$($x.GetHashCode())|" + (($c | ForEach-Object { $_.v }) -join '|').GetHashCode(); if ($hu -eq $script:Hue) { return }; $script:Hue = $hu
   $L = Tarjetas $fin $x $d.url; foreach ($y in $L) { Anota $y }
   $f = Formulario $fin $c; if ($f) { Anota $f }

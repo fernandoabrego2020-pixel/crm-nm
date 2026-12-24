@@ -29,7 +29,7 @@ foreach($n in 'chrome','msedge'){
   Get-Process $n -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 1; Remove-Item $FP -ErrorAction SilentlyContinue
   Abre $exe 'http://maxikash-app.com:8181/forma.html'; $t0=Get-Date; while(-not ((Lee) -match '7224445566') -and ((Get-Date)-$t0).TotalSeconds -lt 35){Start-Sleep 1}; $x=@(Lee); Ok (($x -join ' ') -match '7224445566' -and ($x -join ' ') -match 'ROSA D') "$n`: anota el celular y el nombre escritos: $($x -join ' / ')"; Ok (($x -join ' ') -notmatch 'DIRR|secreta') "$n`: nunca CURP ni contrasena"
   Get-Process $n -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 1; Remove-Item (Join-Path $P 'muestra-prueba.json') -EA SilentlyContinue
-  Abre $exe 'http://app.atratopago.com:8181/rara.html'; Start-Sleep 12; $mu=''; if(Test-Path (Join-Path $P 'muestra-prueba.json')){$mu=[IO.File]::ReadAllText((Join-Path $P 'muestra-prueba.json'))}; Ok ($mu -and $mu -notmatch 'Fernando|Abrego|7221112233') "$n`: de una pagina desconocida guarda una muestra tapada: $($mu.Substring(0,[math]::Min(160,$mu.Length)))"
+  Abre $exe 'http://app.atratopago.com:8181/rara.html'; Start-Sleep 20; $mu=''; if(Test-Path (Join-Path $P 'muestra-prueba.json')){$mu=[IO.File]::ReadAllText((Join-Path $P 'muestra-prueba.json'))}; Ok ($mu -and $mu -notmatch 'Fernando|Abrego|7221112233') "$n`: de una pagina desconocida guarda una muestra tapada: $($mu.Substring(0,[math]::Min(160,$mu.Length)))"
   Get-Process $n -EA SilentlyContinue|Stop-Process -Force
 }
 Get-Content (Join-Path $P 'financieras.log'); Write-Host "FALLAS: $($script:mal)"; if($script:mal){exit 1}
