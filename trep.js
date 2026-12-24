@@ -2130,13 +2130,31 @@ function facturas(el, cfg) {
   const bajar = (nombre, u8, mime) => { const url = URL.createObjectURL(new Blob([u8], { type: mime || "application/octet-stream" })); const a = h("a", { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
   // v51: en iPhone una descarga que llega después de esperar se pierde sin avisar: el archivo se queda listo y se baja (o se comparte) con un toque
   const IOS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
-  const entregar = (nombre, u8, mime) => { S.salida = { nombre, u8, mime }; if (!IOS) bajar(nombre, u8, mime); };
+  // v53: el reembolso sale junto con sus facturas (mas = un archivo por factura)
+  const bajarTodo = async (o) => { const xs = [o].concat(o.mas || []); for (let i = 0; i < xs.length; i++) { if (i) await new Promise((r) => setTimeout(r, 500)); bajar(xs[i].nombre, xs[i].u8, xs[i].mime); } };
+  const entregar = (nombre, u8, mime, mas) => { S.salida = { nombre, u8, mime, mas: mas || [] }; if (!IOS) bajarTodo(S.salida); };
   async function tomar() {
     const o = S.salida; if (!o) return;
     if (IOS && navigator.canShare) {
-      try { const f = new File([o.u8], o.nombre, { type: o.mime }); if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      try { const fs = [o].concat(o.mas || []).map((x) => new File([x.u8], x.nombre, { type: x.mime })); if (navigator.canShare({ files: fs })) { await navigator.share({ files: fs }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     }
-    bajar(o.nombre, o.u8, o.mime);
+    bajarTodo(o);
+  }
+  // el archivo original de cada factura (PDF; si no hay, XML), tal cual llegó
+  async function facturasDe(con) {
+    const mas = [], faltan = [], usados = {};
+    for (let i = 0; i < con.length; i++) {
+      const x = con[i], quien = x.emisor || "sin nombre";
+      if (!x.pdf && !x.xml) { faltan.push(quien); continue; }
+      S.ocupado = `Bajando factura ${i + 1} de ${con.length}`; pintar();
+      const tipo = x.pdf ? "pdf" : "xml";
+      let r = null; for (let n = 0; n < 2 && !(r && r.ok && r.b); n++) r = await cfg.api("tfac_cfdi", { id: x.id, tipo }).catch(() => null);
+      if (!r || !r.ok || !r.b) { faltan.push(quien); continue; }
+      const base = ["Factura", String(x.fecha || "").slice(0, 10), x.emisor || String(r.nombre || "").replace(/^[^_]*__/, "").replace(/\.[^.]+$/, ""), x.monto == null ? "" : Number(x.monto).toFixed(2)].join(" ").replace(/[^\p{L}\p{N} ._-]/gu, " ").replace(/\s+/g, " ").trim();
+      usados[base] = (usados[base] || 0) + 1;
+      mas.push({ nombre: base + (usados[base] > 1 ? " " + usados[base] : "") + "." + tipo, u8: deB64(r.b), mime: r.mime || (tipo === "pdf" ? "application/pdf" : "text/xml") });
+    }
+    return { mas, faltan };
   }
   const abierto = (x) => x.estado === "pendiente" || x.estado === "reintentar" || x.estado === "procesando";
   async function conectar() {
@@ -2225,7 +2243,7 @@ function facturas(el, cfg) {
     let lista = S.t.filter((x) => !x.reporte && !abierto(x)), marca = true;
     if (!lista.length) { const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0)); lista = S.t.filter((x) => x.reporte && x.reporte === ult); marca = false; }
     if (!lista.length) return;
-    S.ocupado = "Armando reporte…"; pintar();
+    S.err = ""; S.ocupado = "Armando reporte…"; pintar();
     try {
       const X = await cargar("ExcelJS"), wb = new X.Workbook(), ws = wb.addWorksheet("Reembolso", { pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
       ws.columns = [{ width: 11 }, { width: 3 }, { width: 11 }, { width: 22 }, { width: 26 }, { width: 30 }, { width: 70 }];
@@ -2258,8 +2276,9 @@ function facturas(el, cfg) {
       ws.getCell(r, 5).value = "DISPONIBLE"; ws.getCell(r, 6).value = { formula: `F${r - 1}-C${r}`, result: -tot }; ws.getCell(r, 6).numFmt = pesos;
       [[r - 1, 5], [r - 1, 6], [r, 5], [r, 6]].forEach(([y, x]) => { const c = ws.getCell(y, x); c.border = borde; c.font = f9; c.alignment = { horizontal: "center" }; });
       [1, 2, 3].forEach((i) => { ws.getCell(r, i).font = f9; });
-      const hoy = new Date(), buf = await wb.xlsx.writeBuffer();
-      entregar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      const hoy = new Date(), buf = await wb.xlsx.writeBuffer(), fac = await facturasDe(con);
+      entregar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fac.mas);
+      if (fac.faltan.length) S.err = "Falta la factura de: " + fac.faltan.join(", ");
       if (marca) await cfg.api("tfac_reporte", { ids: lista.map((x) => x.id) }).catch(() => null);
       S.ocupado = false; await cargarLista();
     } catch (e) { S.ocupado = false; S.err = "No se pudo armar el reporte."; pintar(); }
@@ -2304,7 +2323,7 @@ function facturas(el, cfg) {
       filas.length && S.ver ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.cargando ? h("p", { class: "msg", style: "font-size:13px" }, "Cargando facturas…") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       S.salida && !S.ocupado ? h("div", { style: "display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:40px" },
-        h("p", { class: "msg", style: "font-size:13px;overflow-wrap:anywhere;text-align:center;margin:0" }, S.salida.nombre),
+        h("p", { class: "msg", style: "font-size:13px;overflow-wrap:anywhere;text-align:center;margin:0" }, S.salida.nombre + (S.salida.mas && S.salida.mas.length ? ` + ${S.salida.mas.length} factura${S.salida.mas.length > 1 ? "s" : ""}` : "")),
         h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;padding:0 28px", onclick: tomar }, "Descargar"),
         listos.length ? h("button", { class: "cb", type: "button", style: "min-height:40px", onclick: () => { S.salida = null; reporte(); } }, "Reporte") : null)
         : h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
