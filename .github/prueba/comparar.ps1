@@ -5,6 +5,8 @@ Add-Type -AssemblyName System.Windows.Forms
 . $Archivo -SoloFunciones
 $app = New-Object Windows.Application; $app.ShutdownMode = 'OnExplicitShutdown'
 Ventana
+# Fondo de foto
+$ff = New-Object Windows.Window; $ff.WindowStyle = 'None'; $ff.WindowState = 'Maximized'; $ff.Background = '#FFE9EEF1'; $ff.ShowInTaskbar = $false; $ff.Show()
 $v = NuevaVenta @{ fol = 'X1'; articulo = 'M'; cliente = 'C'; precio = 32900.0; enganche = 3000.0; prueba = $true }
 $v.paso = $Paso; Turno; $script:W.Topmost = $true
 $fin = (Get-Date).AddSeconds(3)
@@ -19,3 +21,4 @@ $tt.Start(); [void]$app.Run()
 # 2
 # 3
 # 4
+# 5
