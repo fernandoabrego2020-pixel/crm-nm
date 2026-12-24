@@ -117,7 +117,7 @@ public static class NmA{
 $AE = [Windows.Automation.AutomationElement]; $CT = [Windows.Automation.ControlType]; $VP = [Windows.Automation.ValuePattern]; $SI = [Windows.Automation.SelectionItemPattern]; $TG = [Windows.Automation.TogglePattern]; $DE = [Windows.Automation.TreeScope]::Descendants
 function Con($t) { return (New-Object Windows.Automation.PropertyCondition ($AE::ControlTypeProperty, $t)) }
 $TODO = New-Object Windows.Automation.OrCondition ([Windows.Automation.Condition[]]@((Con $CT::Edit), (Con $CT::ComboBox), (Con $CT::Button), (Con $CT::RadioButton), (Con $CT::CheckBox), (Con $CT::Text), (Con $CT::Hyperlink), (Con $CT::ListItem)))
-$CR = New-Object Windows.Automation.CacheRequest; foreach ($prop in $AE::NameProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::IsEnabledProperty, $AE::IsPasswordProperty, $AE::HasKeyboardFocusProperty, $AE::IsOffscreenProperty, $VP::ValueProperty, $VP::IsReadOnlyProperty, $SI::IsSelectedProperty) { $CR.Add($prop) }
+$CR = New-Object Windows.Automation.CacheRequest; foreach ($prop in $AE::NameProperty, $AE::HelpTextProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::IsEnabledProperty, $AE::IsPasswordProperty, $AE::HasKeyboardFocusProperty, $AE::IsOffscreenProperty, $VP::ValueProperty, $VP::IsReadOnlyProperty, $SI::IsSelectedProperty) { $CR.Add($prop) }
 function Que($url) { $h = ''; try { $h = ([Uri]$url).Host.ToLower() } catch { return '' }; foreach ($k in $SITIOS.Keys) { if ($h -match $SITIOS[$k]) { return $k } }; return '' }
 function Mira($h) {   # la pestana al frente de esa ventana; $null si no es de una financiera
   $d = $null; try { $d = $AE::FromHandle($h).FindFirst($DE, (Con $CT::Document)) } catch {}; if (-not $d) { return $null }
@@ -128,7 +128,7 @@ function Mira($h) {   # la pestana al frente de esa ventana; $null si no es de u
     $c = $e.Cached; $t = $c.ControlType; $n = ([string]$c.Name).Trim()
     if ($t -eq $CT::Text) { if ($n) { [void]$sb.AppendLine($n) } }
     elseif ($t -eq $CT::Edit -or $t -eq $CT::ComboBox) {
-      $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; $ro = $false; try { $ro = [bool]$e.GetCachedPropertyValue($VP::IsReadOnlyProperty) } catch {}
+      if (-not $n) { $n = ([string]$c.HelpText).Trim() }; $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; $ro = $false; try { $ro = [bool]$e.GetCachedPropertyValue($VP::IsReadOnlyProperty) } catch {}
       $p.campos += @{ e = $e; n = $n; id = [string]$c.AutomationId; v = $v; lista = ($t -eq $CT::ComboBox); ro = $ro; si = $c.IsEnabled; pw = $c.IsPassword; foco = $c.HasKeyboardFocus; k = '' }
     }
     elseif ($t -eq $CT::RadioButton) { $s = $false; try { $s = [bool]$e.GetCachedPropertyValue($SI::IsSelectedProperty) } catch {}; $p.radios += @{ e = $e; n = $n; s = $s } }
@@ -214,7 +214,7 @@ function Vuelta {
     $h = [IntPtr]$k; if (-not [NmA]::IsWindow($h)) { $script:S.V.Remove($k); continue }
     $w = $script:S.V[$k]; $fr = ($h -eq $f); $p = $(if ($fr) { $pf } else { Mira $h }); if (-not $p) { continue }
     if ($fr) { Junta $p $w }
-    $ps = $p.paso; $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)"; continue }   # pantalla nueva: primero se deja cargar
+    $ps = $p.paso; $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; continue }   # pantalla nueva: primero se deja cargar
     $n = 0; if ($ps.llena) { $n = [int](Llena $p $w $fr) }; if ($n) { continue }
     if ($k -eq $script:S.origen) { continue }   # donde esta la persona, ella le pica
     $toca = $ps.espera

@@ -8,9 +8,9 @@ function T({k,l,ph,id,tipo,ini}){const[v,s]=S(ini||'');V[k]=v;return e('label',n
 function Sel({k,l,ops}){const[v,s]=S('');V[k]=v;return e('label',null,l,e('select',{value:v,onChange:x=>{s(x.target.value);V[k]=x.target.value;di(k,x.target.value);pinta()}},e('option',{value:''},'Selecciona'),ops.map(o=>e('option',{key:o,value:o},o))))}
 function Lis({k,l,ops}){const[v,s]=S(''),[a,b]=S(false);V[k]=v;return e('div',null,e('div',{id:'l'+k},l),e('button',{role:'combobox','aria-expanded':a,'aria-labelledby':'l'+k,onClick:()=>b(!a)},v||'Selecciona'),a?e('div',{role:'listbox'},ops.map(o=>e('div',{role:'option',key:o,'aria-selected':o===v,onClick:()=>{s(o);V[k]=o;di(k,o);b(false);pinta()}},o))):null)}
 function Rad({k,l,ops}){const[v,s]=S('');V[k]=v;return e('fieldset',null,e('legend',null,l),ops.map(o=>e('label',{key:o},e('input',{type:'radio',name:k,checked:v===o,onChange:()=>{s(o);V[k]=o;di(k,o);pinta()}}),o)))}
-let V={},pinta=()=>{};
-const B=(t,f,q)=>e('button',{key:t,disabled:q?q.some(k=>!V[k]):false,onClick:()=>{di('boton',t+' @'+location.pathname);f()}},t);
-function Pag({t,h,b}){const[,s]=S(0);pinta=()=>setTimeout(()=>s(x=>x+1),0);return e('div',null,e('h2',null,t),h,b)}
+let V={};const pinta=()=>setTimeout(()=>dispatchEvent(new Event('pinta')),0);
+const B=(t,f,q)=>e(Bt,{key:t,t,f,q});function Bt({t,f,q}){const[,s]=S(0);React.useEffect(()=>{const g=()=>s(x=>x+1);addEventListener('pinta',g);return()=>removeEventListener('pinta',g)},[]);return e('button',{disabled:q?q.some(k=>!V[k]):false,onClick:()=>{di('boton',t+' @'+location.pathname);f()}},t)}
+function Pag({t,h,b}){return e('div',null,e('h2',null,t),h,b)}
 const root=ReactDOM.createRoot(document.getElementById('r'));let N=0;
 function ve(p,ruta){V={};if(ruta)history.pushState(null,'',ruta);const x=P[p]();setTimeout(()=>root.render(e(Pag,{key:++N,t:x[0],h:e('div',null,...x[1]),b:e('p',null,...x[2])})),400);di('pagina',p)}
 const P={
