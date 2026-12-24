@@ -1242,9 +1242,14 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
       const esa = (r) => claves.every((k) => { const a1 = g(ult.fila, k), b1 = val(r, cS[k]); return a1 === null || a1 === undefined || (b1 !== null && mismo(a1, b1)); });
       let desde = -1;
       for (let r = hS.molde; r > hS.hdr; r--) if (esa(r)) { desde = r + 1; break; }
-      if (desde < 0) { // sin coincidencia exacta: por fecha
-        const fU = aFecha(g(ult.fila, "fecha")); desde = hS.molde + 1;
-        for (let r = hS.hdr + 1; r <= hS.molde; r++) { const f = aFecha(val(r, cS.fecha)); if (f && fU && f > fU) { desde = r; break; } }
+      const fU = aFecha(g(ult.fila, "fecha"));
+      if (desde < 0) { // v51 (24-dic, Lerma): la agencia corrigió el monto o la fecha de ese renglón: se busca por su folio, de abajo hacia arriba y con fecha cercana
+        const kF2 = tipo === "ventas" ? "folio" : "opventa", fo = Number(g(ult.fila, kF2));
+        if (fo > 0) for (let r = hS.molde; r > hS.hdr; r--) { const f = aFecha(val(r, cS.fecha)); if (Number(val(r, cS[kF2])) === fo && (!f || !fU || Math.abs(f - fU) <= 45 * MS)) { desde = r + 1; break; } }
+      }
+      if (desde < 0) { // sin coincidencia: por fecha, de abajo hacia arriba (un renglón viejo con el año mal escrito no debe volver a meter meses de ventas)
+        desde = hS.molde + 1;
+        for (let r = hS.molde; r > hS.hdr; r--) { const f = aFecha(val(r, cS.fecha)); if (!f || !fU) continue; if (f > fU) desde = r; else break; }
       }
       if (desde > hS.molde) continue;
       // fórmulas del último renglón del maestro: esas columnas se quedan con su fórmula
