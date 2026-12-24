@@ -87,8 +87,8 @@ function Paso($fin, $ruta, $tx) {
     if ($ruta -match 'enter-(person-info|lead-info|product-preferences)|labor-info|confirm-address') { return @{ id = $matches[0]; llena = $true; avanza = '^(continuar|siguiente|confirmar)$' } }
     if ($ruta -match '/checkout-dealer/') { return @{ id = 'otra'; espera = 'revisar' } }
     if ($ruta -match '/dealer/(auth|login)') { return @{ id = 'sesion'; espera = 'iniciar sesion' } }
-    if ($tx -match 'Empezar solicitud') { return @{ id = 'empezar'; pideAntes = 'curp'; avanza = '^empezar solicitud$' } }
-    if ($tx -match 'Negocio est[aá]ndar') { return @{ id = 'tipo'; pideAntes = 'curp'; avanza = '^negocio est[aá]ndar' } }
+    if ($tx -match 'Empezar solicitud') { return @{ id = 'empezar'; inicio = $true; pideAntes = 'curp'; avanza = '^empezar solicitud$' } }
+    if ($tx -match 'Negocio est[aá]ndar') { return @{ id = 'tipo'; inicio = $true; pideAntes = 'curp'; avanza = '^negocio est[aá]ndar' } }
     if ($tx -match 'Crear negocio') { return @{ id = 'tablero'; pideAntes = 'curp'; avanza = '^crear negocio$' } }
     return @{ id = 'otra' }
   }
