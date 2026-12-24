@@ -183,14 +183,14 @@ function Empieza($p) {
   if (((Get-Date) - $script:AbreAt).TotalSeconds -lt 60) { Log 'acaba de abrir pestanas: no abre mas'; return }; $script:AbreAt = Get-Date   # candado: nunca se quedan abriendose solas
   $exe = ''; try { $exe = (Get-Process -Id ([NmA]::Pid($p.h))).Path } catch {}; if (-not $exe) { Log 'no se cual navegador es'; return }
   $mia = Actual $p.h; if (-not $mia) { Log 'no encontre las pestanas: no abre nada'; return }
-  Cierra $p.h; $t = Get-Date; $de = Nombre $mia
+  Cierra $p.h; $t = Get-Date; $casa = Nombre $mia
   foreach ($k in $SITIOS.Keys) {
     if ($k -eq $p.fin) { continue }; $an = @(Pestanas $p.h | ForEach-Object { Nombre $_ }); Start-Process $exe -ArgumentList @($ABRE[$k]); $nu = $null
     for ($i = 0; $i -lt 80 -and -not $nu; $i++) { Start-Sleep -Milliseconds 60; foreach ($e in (Pestanas $p.h)) { $q = Nombre $e; if ($q -and $an -notcontains $q) { $nu = $e } } }
     if ($nu) { $script:Abri += @{ fin = $k; id = (Nombre $nu); vista = $false } } else { Log "${k}: no vi su pestana" }
   }
-  for ($i = 0; $i -lt 5; $i++) { try { $mia.GetCurrentPattern($SI::Pattern).Select() } catch { try { [void](Pica $mia) } catch {} }; Start-Sleep -Milliseconds 80; if ((Nombre (Actual $p.h)) -eq $de) { break } }
-  Log ("abri {0} pestanas y regrese ({1:N1} s): {2}" -f $script:Abri.Count, ((Get-Date) - $t).TotalSeconds, ((Nombre (Actual $p.h)) -eq $de)); $script:S.at = Get-Date
+  for ($i = 0; $i -lt 5; $i++) { try { $mia.GetCurrentPattern($SI::Pattern).Select() } catch { try { [void](Pica $mia) } catch {} }; Start-Sleep -Milliseconds 80; if ((Nombre (Actual $p.h)) -eq $casa) { break } }
+  Log ("abri {0} pestanas y regrese ({1:N1} s): {2}" -f $script:Abri.Count, ((Get-Date) - $t).TotalSeconds, ((Nombre (Actual $p.h)) -eq $casa)); $script:S.at = Get-Date
 }
 function Junta($p, $w) {   # aprende lo que alguien escribio en la ventana que se esta usando
   $D = $script:S.D

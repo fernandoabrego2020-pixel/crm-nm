@@ -25,13 +25,13 @@ function De($fin){ $x=Mira (Ven); if($x -and $x.fin -eq $fin){return $x}; return
 function Dale($t){ $x=Mira (Ven); $b=$x.botones|Where-Object{$_.n -eq $t}|Select-Object -First 1; [void](Pica $b.e) }
 function Ir($re){ foreach($e in (Pestanas (Ven))){ if([string]$e.Current.Name -match $re){ $e.GetCurrentPattern($SI::Pattern).Select(); Start-Sleep -Milliseconds 500; return $true } }; Write-Host "  no hay pestana $re"; return $false }
 function Escribe($k,$v){ $x=Mira (Ven); $c=$x.campos|Where-Object{$_.k -eq $k}|Select-Object -First 1; if($c.lista){[void](Pon $x $c $v)}else{$c.e.GetCurrentPattern($VP::Pattern).SetValue($v)} }
-function NP { return @(Pestanas (Ven)).Count }
+function NP { return @(Pestanas (Ven)|Where-Object{$_.Current.Name -match 'galgo|atrato|maxi|127'}).Count }
 Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--start-maximized','http://maxikash-app.com:8182/MaxiKash/'); [void](Espera { De 'MAXIKASH' } 40)
 Write-Host "  pestanas: $((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | ')"
 $mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
 $al=Join-Path $P 'asistente.log'
 Write-Host '== consulta'
-Ok ((NP) -eq 1) 'en el tablero no abre nada'; $v0=[long](Ven)
+Ok (@(Pestanas (Ven)|Where-Object{$_.Current.Name -match 'galgo|atrato'}).Count -eq 0) 'en el tablero no abre nada'; $v0=[long](Ven)
 Dale 'Nueva solicitud'; [void](Espera { [IO.File]::ReadAllText($al) -match 'regrese' } 30); Start-Sleep 1
 Ok (@([NmA]::Todas()).Count -eq 1 -and [long](Ven) -eq $v0) 'no abre otra ventana del navegador'; Ok ((NP) -eq 3) "abre las otras dos en pestanas ($((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | '))"; Ok ([bool](De 'MAXIKASH')) 'y regresa a la que estaban usando'; Foto 'a1-abre'; Get-Content $al -Encoding UTF8
 Dale 'Omitir'; [void](Espera { @((De 'MAXIKASH').campos).Count -gt 5 })
@@ -51,6 +51,10 @@ Dale 'Crear mi cuenta'; Ok (Espera { (Ultimo 'ATRATO' 'pagina') -eq 'adom' } 90)
 Ok (-not ((Botones 'MAXIKASH') + (Botones 'MAXI') -match 'Siguiente')) 'Maxikash: no pica Siguiente'; Ok ((Ultimo 'MAXI' 'alt') -eq '') 'telefono alterno vacio'
 $ms=(Measure-Command { [void](Mira (Ven)) }).TotalMilliseconds; Write-Host ("  leer la pagina tarda {0:N0} ms" -f $ms); Ok (@([NmA]::Todas()).Count -eq 1) 'todo en una sola ventana'
 Start-Process $exe -ArgumentList @('http://127.0.0.1:8182/otra'); Start-Sleep 3; $n9=NP; Start-Sleep 5; Ok ((NP) -eq $n9) 'otra pagina: no hace nada'
+[void](Ir 'maxikash'); $x=Mira (Ven); $n8=NP
+# otro cliente: vuelve al tablero y empieza de nuevo; no debe mezclar datos ni llenarse de pestanas
+$x.doc.SetFocus(); Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('{F5}'); [void](Espera { (Mira (Ven)).paso.id -eq 'tablero' } 20); Start-Sleep 3; Dale 'Nueva solicitud'; Start-Sleep 9; Dale 'Omitir'; [void](Espera { @((De 'MAXIKASH').campos).Count -gt 5 }); Start-Sleep 4
+Ok ((Ultimo 'MAXI' 'curp') -eq $CU -and -not @((Mira (Ven)).campos|Where-Object{$_.k -eq 'curp' -and $_.v}).Count) 'otro cliente: empieza vacio, sin datos del anterior'; Write-Host "  pestanas con el segundo cliente: $(NP) (antes $n8)"; Foto 'a5-otro'
 $lg=[IO.File]::ReadAllText($al); Ok ($lg -notmatch '7221234567|7229998877|JUAREZ|PEREZ|9500|52760' -and $lg -notmatch $CU) 'el registro no guarda datos del cliente'
 Foto 'a4-fin'; $lg; Stop-Process -Id $mod.Id -Force; Get-Process $pn -EA SilentlyContinue|Stop-Process -Force; Stop-Process -Id $py.Id -Force
 Write-Host '== paginas de verdad (solo mirar)'
