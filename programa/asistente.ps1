@@ -87,9 +87,9 @@ function Paso($fin, $ruta, $tx) {
     if ($ruta -match 'enter-(person-info|lead-info|product-preferences)|labor-info|confirm-address') { return @{ id = $matches[0]; llena = $true; avanza = '^(continuar|siguiente|confirmar)$' } }
     if ($ruta -match '/checkout-dealer/') { return @{ id = 'otra'; espera = 'revisar' } }
     if ($ruta -match '/dealer/(auth|login)') { return @{ id = 'sesion'; espera = 'iniciar sesion' } }
-    if ($tx -match 'Empezar solicitud') { return @{ id = 'empezar'; inicio = $true; pideAntes = 'curp'; avanza = '^empezar solicitud$' } }
-    if ($tx -match 'Negocio est[aá]ndar') { return @{ id = 'tipo'; inicio = $true; pideAntes = 'curp'; avanza = '^negocio est[aá]ndar' } }
-    if ($tx -match 'Crear negocio') { return @{ id = 'tablero'; pideAntes = 'curp'; avanza = '^crear negocio$' } }
+    if ($tx -match 'Empezar solicitud') { return @{ id = 'empezar'; inicio = $true; avanza = 'empezar solicitud' } }
+    if ($tx -match 'Negocio est[aá]ndar') { return @{ id = 'tipo'; inicio = $true; avanza = 'negocio est[aá]ndar' } }
+    if ($tx -match 'Crear negocio') { return @{ id = 'tablero'; avanza = 'crear negocio\s*$' } }
     return @{ id = 'otra' }
   }
   if ($tx -match 'Autoriza para continuar') { return @{ id = 'nip'; espera = 'el codigo del cliente' } }
@@ -158,7 +158,7 @@ function Mira($h) {   # la pestana al frente de esa ventana; $null si no es de u
     }
     elseif ($t -eq $CT::RadioButton) { $s = $false; try { $s = [bool]$e.GetCachedPropertyValue($SI::IsSelectedProperty) } catch {}; $p.radios += @{ e = $e; n = $n; s = $s } }
     elseif ($t -eq $CT::ListItem) { }
-    else { if ($n) { [void]$sb.AppendLine($n) }; if ($t -ne $CT::CheckBox) { $p.botones += @{ e = $e; n = $n; si = $c.IsEnabled } } }
+    else { if ($n) { [void]$sb.AppendLine($n) }; if ($t -ne $CT::CheckBox) { $p.botones += @{ e = $e; n = $n; si = $c.IsEnabled; fuera = $c.IsOffscreen } } }
   }
   foreach ($c in $p.campos) { if (-not $c.pw) { $c.k = Clave $c; if ($fin -ne 'ATRATO' -and @('sucursal', 'comercio') -contains $c.k) { $c.k = '' } } }
   $p.textos = $sb.ToString(); $p.paso = Paso $fin $p.ruta $p.textos; return $p
@@ -186,8 +186,8 @@ function Pon($p, $c, $v) {
 }
 
 # ---------- la consulta en curso ----------
-$TITULO = 'galgo|maxi ?web|maxi ?kash|atrato'
-$TITS = @{ MAXIKASH = 'maxi ?(web|kash)'; GALGO = 'galgo'; ATRATO = 'atrato' }; $AbriF = Join-Path $Aqui 'asistente-abri.json'
+$TITULO = '^seller\b|galgo|maxi ?web|maxi ?kash|atrato'
+$TITS = @{ MAXIKASH = 'maxi ?(web|kash)'; GALGO = 'galgo|^seller\b'; ATRATO = 'atrato' }; $AbriF = Join-Path $Aqui 'asistente-abri.json'
 $script:S = $null; $script:Abri = @(); $script:Vistas = @(); $script:AbreT = @(); $script:LlegaId = ''; $script:VistaAt = Get-Date
 function Termina { $script:S = $null }
 function Nuevo { return @{ puse = @{}; mal = @{}; pico = @{}; antes = @{}; aviso = ''; paso = '' } }
@@ -265,21 +265,21 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
 }
 function Vuelta {
   $f = [NmA]::GetForegroundWindow(); if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 45) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
-  if (-not [NmA]::Es($f) -or [NmA]::T($f) -notmatch $TITULO) { return }   # las demas paginas ni se tocan
+  if (-not [NmA]::Es($f) -or (-not $script:S -and [NmA]::T($f) -notmatch $TITULO)) { return }   # las demas paginas ni se tocan (con una consulta en curso solo se ve la direccion: Galgo les pone titulos que no dicen Galgo)
   $script:VistaAt = Get-Date; $p = Mira $f; if (-not $p) { if (-not $script:S) { $k = Barra-Dice $f; if ($k) { if (-not $script:DijeBarra) { $script:DijeBarra = 1; Log 'la pagina no se deja leer; por la direccion si se cual es' }; Llega $f $k } }; return }; $ps = $p.paso
   if ($ps.inicio) { if (-not $script:S -or ($p.fin -eq $script:S.fin -and $script:S.V[$p.fin].paso -eq 'otra-vez')) { Empieza $p; return } }
   elseif ($script:S -and $p.fin -eq $script:S.fin -and $ps.id -eq 'tablero') { $script:S.V[$p.fin].paso = 'otra-vez' }   # regreso al tablero: lo que empiece despues es otro cliente
   if (-not $script:S) { Llega $f $p.fin; return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
   if (-not $mia) { foreach ($a in $script:Abri) { if ($a.fin -eq $p.fin -and -not $a.vista) { $a.vista = $true; Guarda-Abri } } }
   Junta $p $w
-  $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
+  $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { if ($w.lug -match '\|tablero$' -and [int]$w.pico.n) { $w.arranco = $true }; $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
   $n = 0; if ($ps.llena) { $n = [int](Llena $p $w) }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
-  $toca = $ps.espera
+  $toca = $ps.espera; if ($ps.id -eq 'tablero' -and $w.arranco) { $toca = 'ya empezo una con este cliente' }   # si regresan al tablero a ver otra cosa, no crea otro negocio
   if ($ps.avanza -and -not $toca) {
     $falta = $ps.pideAntes -and -not $script:S.D[$ps.pideAntes]
     if (-not $falta -and [NmA]::Quieto() -gt 1.5 -and (-not $ps.llena -or (Lista $p))) {
       if ([int]$w.pico.n -lt 2 -and (-not $w.pico.t -or ((Get-Date) - $w.pico.t).TotalSeconds -gt 8)) {
-        $b = $p.botones | Where-Object { $_.si -and (Llano $_.n) -match (Llano $ps.avanza) } | Select-Object -First 1
+        $b = $p.botones | Where-Object { $_.si -and (Llano $_.n) -match (Llano $ps.avanza) } | Sort-Object { [int]$_.fuera } | Select-Object -First 1
         if ($b) { $w.pico.n = [int]$w.pico.n + 1; $w.pico.t = Get-Date; Log "$($p.fin): $($ps.id), sigo"; try { [void](Pica $b.e) } catch { Log "$($p.fin): $($_.Exception.Message)" } }
       } elseif ([int]$w.pico.n -ge 2 -and ((Get-Date) - $w.pico.t).TotalSeconds -gt 12) { $toca = 'revisar esta pantalla' }
     }

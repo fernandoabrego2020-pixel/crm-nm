@@ -12,7 +12,7 @@ let V={};const pinta=()=>setTimeout(()=>dispatchEvent(new Event('pinta')),0);
 const B=(t,f,q)=>e(Bt,{key:t,t,f,q});function Bt({t,f,q}){const[,s]=S(0);React.useEffect(()=>{const g=()=>s(x=>x+1);addEventListener('pinta',g);return()=>removeEventListener('pinta',g)},[]);return e('button',{disabled:q?q.some(k=>!V[k]):false,onClick:()=>{di('boton',t+' @'+location.pathname);f()}},t)}
 function Pag({t,h,b}){return e('div',null,e('h2',null,t),h,b)}
 const root=ReactDOM.createRoot(document.getElementById('r'));let N=0;
-function ve(p,ruta){V={};if(ruta)history.pushState(null,'',ruta);const x=P[p]();setTimeout(()=>root.render(e(Pag,{key:++N,t:x[0],h:e('div',null,...x[1]),b:e('p',null,...x[2])})),400);di('pagina',p)}
+function ve(p,ruta){V={};if(F==='GALGO')document.title=p==='gtab'?'Solicitudes | Dealer | Galgo | Galgo':'Seller';if(ruta)history.pushState(null,'',ruta);const x=P[p]();setTimeout(()=>root.render(e(Pag,{key:++N,t:x[0],h:e('div',null,...x[1]),b:e('p',null,...x[2])})),400);di('pagina',p)}
 const P={
  mtab:()=>['Velocimetro',[],[B('Nueva solicitud',()=>ve('mine'))]],
  mine:()=>['Toma una foto de tu INE',[],[B('Omitir',()=>ve('mdat'))]],

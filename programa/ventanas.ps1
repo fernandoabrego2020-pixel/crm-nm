@@ -747,7 +747,7 @@ function CrmVive {
   if ([IO.File]::Exists($CrmX)) { $script:CrmNo = $null; return }
   $h = [NmB]::Busca('CRM Novamotos', $true); if ($h -eq [IntPtr]::Zero) { $h = [NmB]::Busca('fernandoabrego2020-pixel.github.io', $true) }; if ($h -ne [IntPtr]::Zero) { $script:CrmV = $h }   # mientras carga, el titulo es la direccion
   if ($script:CrmV -ne [IntPtr]::Zero -and [NmB]::Hay($script:CrmV)) { $script:CrmNo = $null; return }
-  $a = Get-Date; if (-not $script:CrmNo) { $script:CrmNo = $a; return }; if (($a - $script:CrmNo).TotalSeconds -lt 5 -or $script:Activa -or [NmB]::Apaga() -or [Environment]::HasShutdownStarted) { return }   # con un cuadro de venta abierto no estorba
+  $a = Get-Date; if (-not $script:CrmNo) { $script:CrmNo = $a; return }; if (($a - $script:CrmNo).TotalSeconds -lt 5 -or ($script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible) -or [NmB]::Apaga() -or [Environment]::HasShutdownStarted) { return }   # con un cuadro de venta abierto no estorba
   $x = ExeCrm; if (-not $x) { return }; $script:CrmL = @($script:CrmL | Where-Object { ($a - $_).TotalMinutes -lt 10 }); if ($script:CrmL.Count -ge 5) { return }   # si algo no la deja abrir, no se queda insistiendo
   if ([IO.File]::Exists($CrmF) -and [math]::Abs(($a - [IO.File]::GetLastWriteTime($CrmF)).TotalSeconds) -lt 40) { return }; [IO.File]::WriteAllText($CrmF, $a.ToString('s'))   # si hay dos programas en la misma compu, solo uno la abre
   $script:CrmL += $a; $script:CrmNo = $a; Start-Process $x -ArgumentList @("--app=$UrlCrm"); Log 'CRM: estaba cerrado, lo abri otra vez'

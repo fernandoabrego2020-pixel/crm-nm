@@ -25,7 +25,7 @@ function De($fin){ $x=Mira (Ven); if($x -and $x.fin -eq $fin){return $x}; return
 function Dale($t){ $x=Mira (Ven); $b=$x.botones|Where-Object{$_.n -eq $t}|Select-Object -First 1; [void](Pica $b.e) }
 function Ir($re){ foreach($e in (Pestanas (Ven))){ if([string]$e.Current.Name -match $re){ $e.GetCurrentPattern($SI::Pattern).Select(); Start-Sleep -Milliseconds 500; return $true } }; Write-Host "  no hay pestana $re"; return $false }
 function Escribe($k,$v){ $x=Mira (Ven); $c=$x.campos|Where-Object{$_.k -eq $k}|Select-Object -First 1; if($c.lista){[void](Pon $x $c $v)}else{$c.e.GetCurrentPattern($VP::Pattern).SetValue($v)} }
-function NP { return @(Pestanas (Ven)|Where-Object{$_.Current.Name -match 'galgo|atrato|maxi|127'}).Count }
+function NP { return @(Pestanas (Ven)|Where-Object{$_.Current.Name -match 'seller|galgo|atrato|maxi|127'}).Count }
 Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--start-maximized','http://maxikash-app.com:8182/MaxiKash/'); [void](Espera { De 'MAXIKASH' } 40)
 Write-Host "  pestanas: $((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | ')"
 Remove-Item (Join-Path $P 'asistente-abri.json') -Force -EA SilentlyContinue; $mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
@@ -40,7 +40,7 @@ foreach($x in @('nombres','JUAN'),@('paterno','PEREZ'),@('materno','ROJAS'),@('c
 Start-Sleep 5; Ok ((NP) -eq 3) 'no sigue abriendo pestanas'; Ok ([bool](De 'MAXIKASH')) 'ni cambia de pestana mientras escriben'
 $t=Get-Date; [void](Ir 'atrato'); Ok (Espera { (Ultimo 'ATRATO' 'tel') -eq '7221234567' -and (Ultimo 'ATRATO' 'correo') -eq 'juan.perez@gmail.com' } 20) ("Atrato: al entrar a su pestana se llena sola ({0:N1} s)" -f ((Get-Date)-$t).TotalSeconds); Foto 'a2-atrato'
 Start-Sleep 4; Ok ((Ultimo 'ATRATO' 'clave') -eq '' -and -not (Botones 'ATRATO').Count) 'Atrato: no toca la contrasena ni crea la cuenta'
-[void](Ir 'galgo'); Start-Sleep 3; Ok (-not (Botones 'GALGO').Count) 'Galgo: espera a que inicien sesion'; Dale 'Entrar'
+[void](Ir 'galgo|seller'); Start-Sleep 3; Ok (-not (Botones 'GALGO').Count) 'Galgo: espera a que inicien sesion'; Dale 'Entrar'
 $t=Get-Date; Ok (Espera { (Ultimo 'GALGO' 'pagina') -eq 'glab' } 90) ("Galgo: al entrar sigue solo hasta el trabajo ({0:N0} s)" -f ((Get-Date)-$t).TotalSeconds); Foto 'a3-galgo'
 Ok ((Ultimo 'GALGO' 'curp') -eq $CU -and (Ultimo 'GALGO' 'tel') -eq '7221234567' -and (Ultimo 'GALGO' 'cuando') -eq 'Entre una semana y un mes' -and (Ultimo 'GALGO' 'uso') -eq 'Para generar ingresos' -and (Ultimo 'GALGO' 'precio') -eq '36400' -and (Ultimo 'GALGO' 'enganche') -eq '4000') 'Galgo: datos copiados y los de siempre'
 Start-Sleep 6; Ok ((Ultimo 'GALGO' 'pagina') -eq 'glab' -and (Ultimo 'GALGO' 'ingreso') -eq '' -and (Ultimo 'GALGO' 'ocupacion') -eq '') 'Galgo: trabajo e ingreso NO los inventa, espera'
