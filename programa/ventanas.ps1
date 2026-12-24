@@ -373,7 +373,7 @@ function PendVuelta {
   if ($b) { if ($clic) { $b.creada = (Get-Date).ToString('s'); $script:W.Topmost = $true; [void]$script:W.Activate() }; if ($b.mal -and $PendTok -and (Get-Date) -gt $b.re) { $b.re = (Get-Date).AddSeconds(30); PendTrae $true '' }; return }
   $n = Get-Date; $ya = ''; if (Test-Path $PendF) { $ya = [IO.File]::ReadAllText($PendF).Trim() }
   if ($Cfg.prueba -or -not $PendTok) {   # en la compu de prueba no hay agencia: salen una vez, con ejemplos (primero el de gerentes, luego el de vendedores)
-    if ($ya -and -not $clic) { return }; $q = $(if ($Vend) { @('v') } elseif ($Cfg.rol) { @('g') } else { @('g', 'v') })
+    if ($ya -and -not $clic) { return }; $q = @('g', 'v'); if ($Vend) { $q = @('v') } elseif ($Cfg.rol) { $q = @('g') }
     if (-not $script:PendTurno) { $script:PendTurno = 0 }; $d = @{}; foreach ($k in $PendEj.Keys) { $d[$k] = @{ n = $PendEj[$k].n; l = @($PendEj[$k].l) } }
     [void](PendAbre $d $q[$script:PendTurno % $q.Count]); $script:PendTurno++; if ($script:PendTurno -ge $q.Count) { [IO.File]::WriteAllText($PendF, 'ejemplo') }; return
   }
