@@ -195,10 +195,10 @@ function Llena($p, $w, $frente) {   # da cuantos campos cambio
     $v = Dato $script:S.D $c.k; if (-not $v -or [int]$w.mal[$c.k] -ge 3) { continue }
     $hay = Norma $c.k $c.v; if (-not $hay -and $c.v -and $c.v -match '[1-9A-Za-z]' -and -not $c.lista) { continue }   # hay algo a medio escribir
     if ($hay) { if ((Igual $c.k $hay $v) -or -not $w.puse[$c.k] -or -not (Igual $c.k $hay $w.puse[$c.k])) { continue } }   # ya esta, o lo puso una persona
-    $ok = $false; try { $ok = Pon $p $c $v } catch { }; $w.mal[$c.k] = [int]$w.mal[$c.k] + 1
+    $ok = $false; if (-not $frente -and [NmA]::Quieto() -lt 1.5) { return ($n + 1) }; try { $ok = Pon $p $c $v } catch { }; if (-not $frente) { Cuida $script:Frente $p.h }; $w.mal[$c.k] = [int]$w.mal[$c.k] + 1
     if ($ok) { $w.puse[$c.k] = $v; $n++; Log "$($p.fin): puse $($c.k)" } elseif ([int]$w.mal[$c.k] -eq 3) { Log "$($p.fin): no pude poner $($c.k); lo pone una persona" }
   }
-  if ($p.radios.Count -and -not @($p.radios | Where-Object { $_.s -and (Es-Def $_.n) }).Count) { foreach ($k in 'cuando', 'uso') { if ($w.puse["r$k"]) { continue }; foreach ($r in $p.radios) { if (-not $r.s -and ((Llano $r.n) -replace '\W', '') -eq ((Llano $DEF[$k]) -replace '\W', '')) { if (Pica $r.e) { $w.puse["r$k"] = 1; $n++; Log "$($p.fin): elegi $k" } } } } }
+  if ($p.radios.Count -and -not @($p.radios | Where-Object { $_.s -and (Es-Def $_.n) }).Count) { foreach ($k in 'cuando', 'uso') { if ($w.puse["r$k"]) { continue }; foreach ($r in $p.radios) { if (-not $r.s -and ((Llano $r.n) -replace '\W', '') -eq ((Llano $DEF[$k]) -replace '\W', '')) { if (Pica $r.e) { if (-not $frente) { Cuida $script:Frente $p.h }; $w.puse["r$k"] = 1; $n++; Log "$($p.fin): elegi $k" } } } } }
   return $n
 }
 function Es-Def($n) { return @('cuando', 'uso' | ForEach-Object { (Llano $DEF[$_]) -replace '\W', '' }) -contains ((Llano $n) -replace '\W', '') }
@@ -208,10 +208,10 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
 }
 function Cuida($f, $h) {   # si al escribir en una ventana de atras Windows la paso al frente, se regresa a donde estaban
   if ($f -eq $h -or $f -eq [IntPtr]::Zero) { return }
-  for ($i = 0; $i -lt 4; $i++) { if ([NmA]::GetForegroundWindow() -eq $h) { $ok = [NmA]::Vuelve($f); [NmA]::Atras($h); Log "se paso al frente sola: regresada ($ok)"; return }; Start-Sleep -Milliseconds 40 }
+  for ($i = 0; $i -lt 4; $i++) { if ([NmA]::GetForegroundWindow() -eq $h) { $ok = [NmA]::Vuelve($f); [NmA]::Atras($h); if (-not $ok) { Log 'no se pudo regresar al frente' }; return }; Start-Sleep -Milliseconds 40 }
 }
 function Vuelta {
-  $f = [NmA]::GetForegroundWindow(); $fl = [long]$f; if ($script:Mias.ContainsKey($fl)) { $script:Tocada[$fl] = $true }
+  $f = [NmA]::GetForegroundWindow(); $script:Frente = $f; $fl = [long]$f; if ($script:Mias.ContainsKey($fl)) { $script:Tocada[$fl] = $true }
   if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 60) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
   $pf = $null; if (@([NmA]::Todas()) -contains $f) { $pf = Mira $f }
   if ($pf -and $pf.paso.inicio) {
@@ -225,6 +225,7 @@ function Vuelta {
     $w = $script:S.V[$k]; $fr = ($h -eq $f); $p = $(if ($fr) { $pf } else { Mira $h }); if (-not $p) { continue }
     if ($fr) { Junta $p $w }
     $ps = $p.paso; $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; continue }   # pantalla nueva: primero se deja cargar
+    if (-not $fr -and [NmA]::Quieto() -lt 1.5) { continue }   # estan tecleando: atras no se mueve nada para no comerse ni una letra
     $n = 0; if ($ps.llena) { $n = [int](Llena $p $w $fr) }; if ($n) { Cuida $f $h; continue }
     if ($k -eq $script:S.origen) { continue }   # donde esta la persona, ella le pica
     $toca = $ps.espera
