@@ -1,9 +1,21 @@
 {
  "activas": [
-  "lerma"
+  "lerma",
+  "santiago",
+  "atlacomulco",
+  "tenancingo",
+  "valle",
+  "aodes",
+  "almoloya"
  ],
  "instalar": [
-  "lerma"
+  "lerma",
+  "santiago",
+  "atlacomulco",
+  "tenancingo",
+  "valle",
+  "aodes",
+  "almoloya"
  ],
  "agencias_listas": true,
  "segundos": 30,

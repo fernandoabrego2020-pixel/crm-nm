@@ -1,6 +1,6 @@
 {
- "version": "1.6.6",
- "autoprueba": "24dic-b",
+ "version": "1.6.7",
+ "autoprueba": "24dic-c",
  "modulos": [
   {
    "id": "ventanas",
@@ -52,7 +52,7 @@
   "compra.ps1": "8701ee6c0301ea5d3764df882119d2575ed6ff1bdd0833414c14e31c8ff9cd8d",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
-  "datos.json": "fd88ba588de64a3877690103ddab16a80dc828d302d9f45478707fd70aeae5d8",
+  "datos.json": "b21bac4cd94df1418d6d5e43272d290c7d93fe61d2b1dc00ce634a7e16df92cb",
   "equipo.ps1": "4cbba22f96bd7256a3c61e98d14e7eb42a6b84e3c230823cdb0d13ffd3a7b138",
   "fin-atrato.ico": "3f7f43609695e13eb949e78c7e23cb8f75aad94e06da145ad3da0159e5577593",
   "fin-azteca.ico": "ba91e520dbc47d371d3e0e09adcf3846f5cb640ae555010b399d80e33eb153ad",
