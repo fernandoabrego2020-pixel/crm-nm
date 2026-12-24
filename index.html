@@ -1723,7 +1723,7 @@ body.vxon{overflow:hidden}
 try{document.documentElement.classList.toggle('fdv',localStorage.getItem('crm-ferdev')==='1')}catch(e){}
 const H=3600e3,D=24*H;
 const AG=['Fer','Lerma Zayuri','Lerma Mario','Lerma Leo','Santiago Katy','Santiago Maggy','Santiago Juan Carlos','Valle Andrea','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Valle Aodes Alberto','Atlacomulco','Atlacomulco David','Almoloya','Almoloya Armando','Tenancingo Alexis','Tenancingo Toño','Tenancingo Lola','Director Ortega','Vendedores Externos'];
-/* GONE: perfiles dados de baja. Ya no entran ni salen en listas; siguen en el selector de Fer mientras tengan leads */
+/* GONE: perfiles dados de baja. Ya no entran ni salen en ninguna lista, tampoco en el selector de Fer; sus leads se conservan en el servidor (Fer 24-dic: él verá luego qué hacer con los de Aodes Armando) */
 const GONE=['Valle Aodes Armando'],AGA=()=>AG.filter(a=>GONE.indexOf(a)<0);
 const GER=a=>/^Gerente /.test(String(a||''));
 /* v487 (Fer 24-dic): botones por perfil. Gerentes: GTES. Con todo (gerente y vendedor): AMBOS. Los demás son vendedores. Usar esGte(pfl())/esVen(pfl()) para cualquier botón o aviso nuevo: pfl() es el perfil que se está viendo (Fer viendo a Zayuri ve los botones de Zayuri) */
@@ -1854,8 +1854,8 @@ function portal(){
   return `<div class="pg2">${ORD.map(tile).join('')}</div>`;
 }
 
-const AGL=a=>a==='Fer'?'Lerma Fer':a==='Atlacomulco'?'Atlacomulco Abel':a==='Almoloya'?'Almoloya Jari':GONE.indexOf(a)>=0?a+' (baja)':a;
-const p2Sh=a=>{if(ATN[a])return ATNN(a);if(DISP[a])return DISP[a][0];const w=String(AGL(a)).replace(' (baja)','').split(' ');return w[w.length-1]};
+const AGL=a=>a==='Fer'?'Lerma Fer':a==='Atlacomulco'?'Atlacomulco Abel':a==='Almoloya'?'Almoloya Jari':a;
+const p2Sh=a=>{if(ATN[a])return ATNN(a);if(DISP[a])return DISP[a][0];const w=String(AGL(a)).split(' ');return w[w.length-1]};
 const DN=n=>n==='Fer'&&ROLE==='vendedor'?'Lerma Fer':n;
 const P2FAB='<button class="p2fab p2ag" data-p2="agenda" aria-label="Agenda"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></svg></button><button class="p2fab" data-p2="fab" aria-label="Agregar cliente"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Cliente</button>';
 const P2={stay:{},fm:0,q:'',sq:0,f:null,fp:0,cat:'neu',lim:50,act:{},at:{},ed:0,tp:null,eli:0,win:0,tmp:null,sending:0,open:null,tt:0};
@@ -1957,9 +1957,9 @@ function p2Act(){const k=(P2.cat==='imp'&&ADMIN)?'*':S.ag,n=Date.now();if((P2.at
 function p2View(){
   const sv=P2.sv;P2.sv=null;
   if(sv){P2.ed=0}else{P2.cat='neu';P2.lim=50;P2.ed=0;P2.eli=0;P2.stay={};P2.dflt=1}
-  if(ADMIN){const sv=lget('crm-p2ag');if(sv&&AG.includes(sv))S.ag=lown(sv)}
+  if(ADMIN){const sv=lget('crm-p2ag');if(sv&&AGA().includes(sv))S.ag=lown(sv)}
   const m=document.getElementById('menu');
-  m.innerHTML='<div class="in p2"><div class="p2h">'+(ADMIN?'<div class="p2sw"><span class="p2sv" id="p2sv">'+esc(p2Sh(S.ag))+'</span><i class="cv">\u25be</i><select id="p2ag" aria-label="Cuenta">'+AG.filter(a=>!LOWN[a]&&(GONE.indexOf(a)<0||a===S.ag||S.leads.some(l=>l.own===a))).map(a=>'<option value="'+esc(a)+'"'+(a===S.ag?' selected':'')+'>'+esc(ATN[a]?AGG(a)+' '+ATNN(a):AGL(a))+'</option>').join('')+(FERDEV()&&swOpts().length?'<option disabled>\u2500\u2500\u2500\u2500\u2500\u2500</option>'+swOpts().map(k=>'<option value="'+k+'">'+esc(SWL[k])+'</option>').join(''):'')+'</select></div>':'<b>Clientes</b>')+p2Btns()+'</div>'+(FERDEV()&&swCur()!=='@vendedor'&&SWL[swCur()]?'<div class="p2r">Est\u00e1s en vista '+esc(SWL[swCur()])+(RO?' (solo lectura). Para agregar o editar cambia a Lerma Fer.':'.')+'</div>':'')+'<div id="p2b"></div>'+P2FAB+'</div>';
+  m.innerHTML='<div class="in p2"><div class="p2h">'+(ADMIN?'<div class="p2sw"><span class="p2sv" id="p2sv">'+esc(p2Sh(S.ag))+'</span><i class="cv">\u25be</i><select id="p2ag" aria-label="Cuenta">'+AG.filter(a=>!LOWN[a]&&(GONE.indexOf(a)<0||a===S.ag)).map(a=>'<option value="'+esc(a)+'"'+(a===S.ag?' selected':'')+'>'+esc(ATN[a]?AGG(a)+' '+ATNN(a):AGL(a))+'</option>').join('')+(FERDEV()&&swOpts().length?'<option disabled>\u2500\u2500\u2500\u2500\u2500\u2500</option>'+swOpts().map(k=>'<option value="'+k+'">'+esc(SWL[k])+'</option>').join(''):'')+'</select></div>':'<b>Clientes</b>')+p2Btns()+'</div>'+(FERDEV()&&swCur()!=='@vendedor'&&SWL[swCur()]?'<div class="p2r">Est\u00e1s en vista '+esc(SWL[swCur()])+(RO?' (solo lectura). Para agregar o editar cambia a Lerma Fer.':'.')+'</div>':'')+'<div id="p2b"></div>'+P2FAB+'</div>';
   m.style.display='block';p2Render();p2Act();
   if(sv){m.scrollTop=sv.sc;requestAnimationFrame(()=>{m.scrollTop=sv.sc})}
   const sel=document.getElementById('p2ag');if(sel)sel.onchange=()=>{if(sel.value.charAt(0)==='@'){const v=sel.value;sel.value=S.ag;return swTo(v)}S.ag=sel.value;lset('crm-p2ag',S.ag);try{asDot()}catch(e){}try{qjBadge()}catch(e){}const sv=document.getElementById('p2sv');if(sv)sv.textContent=p2Sh(S.ag);P2.lim=50;P2.eli=0;if(!P2.q&&!P2.f){P2.cat='neu';P2.dflt=1;P2.auto=0}p2Render();p2Act()};
@@ -2268,7 +2268,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v494';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v495';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2832,7 +2832,7 @@ document.addEventListener('keydown',ev=>{const L=document.getElementById('login'
 /* Perfil fijo por aparato: cambiarlo pide confirmar y avisa 2 días al perfil que se dejó y al nuevo */
 function perfGuard(name,go){const l=lget('crm-lock');if(!l||!name||name===l){go();return}const a=pname(l)[0],n=pname(name)[0];askYN('Si cambias a '+n+', se les avisará a '+a+' y a '+n+'. ¿Continuar?','Continuar',go)}
 function perfSeen(){if(!ME||!TOK)return;const l=lget('crm-lock');if(!l){lset('crm-lock',ME);return}if(l===ME)return;api('perfil_cambio',{de:l}).then(r=>{if(r&&r.ok){lset('crm-lock',ME);if(Array.isArray(r.cambios)){CAMB=r.cambios;pcRender()}}}).catch(()=>{})}
-function finishBoot(){document.getElementById('login').style.display='none';ready=true;pcRender();try{perfSeen()}catch(e){}ROLE=roleOf(ME);LR=ROLE;lset('crm-role',LR);bkpSet();document.body.classList.toggle('ro',RO);if(AG.includes(ME))S.ag=lown(ME);if(ME==='Fer'&&ROLE==='vendedor'){const sv=lget('crm-p2ag');if(sv&&AG.includes(sv))S.ag=sv}if(ROLE==='director'&&S.ag==='Fer')S.ag='Lerma Zayuri';const rp=pdRestore();render();navInit();try{asisFlush()}catch(e){}try{asPing(1)}catch(e){}if(rp&&!RO){toast('Recuperé '+rp+(rp===1?' cambio':' cambios')+' que no se habían enviado; los mando ahora.',1);push()}}
+function finishBoot(){document.getElementById('login').style.display='none';ready=true;pcRender();try{perfSeen()}catch(e){}ROLE=roleOf(ME);LR=ROLE;lset('crm-role',LR);bkpSet();document.body.classList.toggle('ro',RO);if(AG.includes(ME))S.ag=lown(ME);if(ME==='Fer'&&ROLE==='vendedor'){const sv=lget('crm-p2ag');if(sv&&AGA().includes(sv))S.ag=sv}if(ROLE==='director'&&S.ag==='Fer')S.ag='Lerma Zayuri';const rp=pdRestore();render();navInit();try{asisFlush()}catch(e){}try{asPing(1)}catch(e){}if(rp&&!RO){toast('Recuperé '+rp+(rp===1?' cambio':' cambios')+' que no se habían enviado; los mando ahora.',1);push()}}
 async function doLogin(){
   const pin=document.getElementById('pin').value.trim(),e=document.getElementById('le');if(document.getElementById('dots')&&document.getElementById('dots').dataset.busy)return;
   if(!LU){return}
