@@ -69,6 +69,7 @@ function Lanza($m) {
   $f = Join-Path $Prog $m.archivo; if (-not (Test-Path $f)) { return $null }
   return (Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $f + '"')) -WindowStyle Hidden -PassThru)
 }
+function VentanasLista { $e = $script:Mods['ventanas']; return (-not $e -or -not $e.p -or $e.p.HasExited -or ((Get-Date) - $e.p.StartTime).TotalSeconds -gt 25) }
 function Modulos {
   if (-not $script:V) { return }
   foreach ($m in @($script:V.modulos)) {
@@ -86,6 +87,7 @@ function Modulos {
       Log ("modulo $($m.id): se cerro (codigo $($e.p.ExitCode))"); $e.p = $null
       if ($e.caidas.Count -ge 3) { $e.caidas = @(); if (Revierte "el modulo $($m.id) se cerro 3 veces") { return }; $e.ult = (Get-Date).AddMinutes(5) }
     }
+    if ($m.id -ne 'ventanas' -and -not (VentanasLista)) { continue }   # primero los cuadros de venta; lo demas prende despues, para no trabarlos
     if ((Get-Date) -ge $e.ult) { $e.p = Lanza $m; if ($e.p) { Log "modulo $($m.id): prendido" } }
   }
 }

@@ -168,6 +168,9 @@ function Trabaja($v) {
     else { MandaDatos $v }
     if ($script:Activa -eq $v) { Pinta }
   }
+  # si una respuesta se perdio en el camino, no se queda esperando para siempre
+  if ($v.quien -eq 'mandando' -and (Get-Date) -ge $v._rq.AddSeconds(50)) { $v.quien = 'fallo'; Log "venta $($v.fol): vendedor/origen sin respuesta, va otra vez" }
+  if ($v.paquete -eq 'mandando' -and -not $v.prueba -and (Get-Date) -ge $v._re.AddSeconds(60)) { $v.paquete = 'fallo'; Log "venta $($v.fol): datos sin respuesta, van otra vez" }
   if ($v.quien -eq 'fallo' -and (Get-Date) -ge $v._rq) { MandaQuien $v }
   # 3) reporte
   if ($v.paso -eq 'espera' -and (Get-Date) -ge $v._sig) {
