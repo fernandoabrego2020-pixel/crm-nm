@@ -1,6 +1,6 @@
 {
- "version": "1.6.4",
- "autoprueba": "24dic-a",
+ "version": "1.6.5",
+ "autoprueba": "24dic-b",
  "modulos": [
   {
    "id": "ventanas",
@@ -48,7 +48,7 @@
  "archivos": {
   "agente.ps1": "3b34e56e589a4817e539c1c54488483ed2a4f2de3bacb47064b8d40ace95609d",
   "asistente.ps1": "b5155fb37dc8165c28b03002254ea9cf4b997e79dfe84d6c9209851362ac84d0",
-  "autoprueba.ps1": "3c1e97caf83e3312ebb0fd29ecdca9a6516663431046ee42af5b675020077f78",
+  "autoprueba.ps1": "98c7ad48222be25e05d9add00378e22bc4c68fe6eec4d3c94e2f2b4c61c8dc6d",
   "compra.ps1": "8701ee6c0301ea5d3764df882119d2575ed6ff1bdd0833414c14e31c8ff9cd8d",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
