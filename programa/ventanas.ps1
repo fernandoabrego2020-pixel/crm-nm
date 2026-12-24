@@ -302,7 +302,7 @@ $Letra = 'Segoe UI'; if (Test-Path (Join-Path $Aqui 'letra\inter-600.ttf')) { $L
 # sombra hecha con capas transparentes: el efecto de Windows obliga a redibujar todo en cada movimiento
 $Sombra = ''; foreach ($k in 0..17) { $z = 38 - $k * 2; $Sombra += "<Border Margin=`"$($z),$($z + 8),$($z),$($z - 8)`" CornerRadius=`"$(18 + $k * 2)`" Background=`"#$('{0:X2}' -f [int](1 + 3 * [math]::Pow(1 - $k / 18.0, 1.6)))0F1C26`" IsHitTestVisible=`"False`"/>" }
 $Marco = @"
-<Window $NS Title="Novamotos" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="$Letra" Foreground="#17212B" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal">
+<Window $NS Title="Novamotos" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="Manual" FontFamily="$Letra" Foreground="#17212B" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal">
  <Window.Resources>
   <Style x:Key="Azul" TargetType="Button"><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Height" Value="46"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Background="#1590CC" CornerRadius="10" Padding="22,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -365,7 +365,7 @@ function Pinta {
         $t.add_GotKeyboardFocus({ param($s, $e) $v = $script:Activa; $v._edita = $true; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { $n.ToString('0.##', $Inv) } else { '' }); $s.SelectAll(); Reloj })
         $t.add_PreviewMouseLeftButtonDown({ param($s, $e) if (-not $s.IsKeyboardFocused) { $e.Handled = $true; [void]$s.Focus() } })
         $t.add_TextChanged({ param($s, $e) if ($s.IsKeyboardFocused) { $script:Activa[$s.Tag] = Num $s.Text; Reloj } })
-        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { Pesos $n } else { '' }); Guarda $v; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
+        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { Pesos $n } else { '' }); if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
       if (-not $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) { $v._limite = (Get-Date).AddSeconds($Seg) }
       $si.add_Click({ $v = $script:Activa
@@ -440,13 +440,24 @@ function Latido {
   $a = Get-Date
   if ($script:W.IsVisible) { if ($script:Late) { $ms = [int]($a - $script:Late).TotalMilliseconds; if ($ms -gt 350) { Log "se trabo $ms ms ($($script:PasoV))" } }; Reloj; $script:Late = $a } else { $script:Late = $null }
 }
-function Calienta {   # la primera vez que se arma cada cuadro es lenta: se arma al prender, sin mostrarlo
-  $cu = $script:W.FindName('Cuerpo'); $v = [ordered]@{ fol = 'X'; precio = 1.0; enganche = 1.0; prueba = $true; paquete = 'no'; paso = ''; _limite = $null; _edita = $false }
-  $script:Activa = $v; $todo = $script:W.FindName('Todo'); $t = New-Object Windows.Size 2000, 2000
-  foreach ($p in 'verde', 'datos', 'quien', 'donde') { $v.paso = $p; Pinta; $todo.Measure($t); $todo.Arrange((New-Object Windows.Rect $t)); $todo.UpdateLayout() }
-  $cu.Content = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue
-  Fondo $Imprime @{ calienta = $true; base = $Base } { param($r, $e) }   # busca la impresora desde ahorita: la primera vez es la lenta
-  Fondo $Grande '' { param($r, $e) }   # deja listo lo que agranda Excel
+function Respira($ms) {   # deja que Windows dibuje durante un momento
+  $f = New-Object Windows.Threading.DispatcherFrame; $q = New-Object Windows.Threading.DispatcherTimer; $q.Interval = [TimeSpan]::FromMilliseconds($ms)
+  $q.Tag = $f; $q.add_Tick({ param($s, $e) $s.Stop(); $s.Tag.Continue = $false }); $q.Start(); [Windows.Threading.Dispatcher]::PushFrame($f)
+}
+function Calienta {   # la primera vez todo es lento: al prender se recorre completo fuera de la pantalla
+  $w = $script:W; $w.Left = -20000; $w.Top = 0; $w.ShowActivated = $false; $w.ShowInTaskbar = $false
+  $v = [ordered]@{ fol = 'X'; precio = 1.0; enganche = 1.0; prueba = $true; paquete = 'no'; paso = 'verde'; _limite = $null; _edita = $false }
+  try {
+    Fondo $Imprime @{ calienta = $true; base = $Base } { param($r, $e) }   # busca la impresora desde ahorita
+    Fondo $Grande '' { param($r, $e) }   # deja listo lo que agranda Excel
+    $script:Activa = $v; Pinta; $w.Show(); Mueve 0; Respira 250
+    foreach ($p in 'datos', 'quien', 'donde') { $v.paso = $p; Pinta; if ($p -eq 'datos') { Reloj; $c = N 'Precio'; [void]$c.Focus(); [void](N 'Si').Focus() } elseif ($p -eq 'quien') { (N 'Otro').Visibility = 'Visible'; [void](N 'Texto').Focus() }; Respira 250 }
+    $fin = (Get-Date).AddSeconds(12); while ($script:Fondo.Count -and (Get-Date) -lt $fin) { Respira 150; RevisaFondo }
+  } finally {
+    $w.Hide(); $w.FindName('Cuerpo').Content = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue
+    $w.ShowActivated = $true; $w.ShowInTaskbar = $true
+    $a = [Windows.SystemParameters]::WorkArea; $w.Left = $a.Left + ($a.Width - $w.Width) / 2; $w.Top = $a.Top + ($a.Height - $w.Height) / 2
+  }
 }
 function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve

@@ -10,7 +10,8 @@ $ff = New-Object Windows.Window; $ff.WindowStyle = 'None'; $ff.WindowState = 'Ma
 $v = NuevaVenta @{ fol = 'X1'; articulo = 'M'; cliente = 'C'; precio = 32900.0; enganche = 3000.0; prueba = $true }
 $tira = $Paso -eq 'tira'; if ($tira) { $Paso = 'verde' }
 try { Calienta } catch { Write-Host "calienta: $($_.Exception.Message)" }
-$v.paso = $Paso; Turno; $script:W.Topmost = $true
+$v.paso = $Paso; Turno; # colocar
+ $script:W.Topmost = $true
 $fin = (Get-Date).AddSeconds(3)
 $tt = New-Object Windows.Threading.DispatcherTimer; $tt.Interval = [TimeSpan]::FromMilliseconds(2500)
 $tt.add_Tick({ $tt.Stop()
