@@ -162,7 +162,7 @@ $script:S = $null; $script:Mias = @{}; $script:Tocada = @{}
 function Nuevo($h) { return @{ h = $h; puse = @{}; mal = @{}; pico = @{}; antes = @{}; aviso = ''; paso = '' } }
 function Empieza($p) {
   foreach ($h in @($script:Mias.Keys)) { if (-not [NmA]::IsWindow([IntPtr]$h)) { $script:Mias.Remove($h); $script:Tocada.Remove($h) } elseif (-not $script:Tocada[$h]) { [void][NmA]::PostMessage([IntPtr]$h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); $script:Mias.Remove($h) } }   # las que abrio este programa y nadie uso se cierran; las usadas se quedan
-  $script:S = @{ at = Get-Date; origen = [long]$p.h; fin = $p.fin; D = @{}; V = @{ [long]$p.h = (Nuevo ([long]$p.h)) } }; $script:S.V[[long]$p.h].paso = $p.paso.id
+  $o = [long]$p.h; $script:S = @{ at = (Get-Date); origen = $o; fin = $p.fin; D = @{}; V = @{} }; $script:S.V[$o] = Nuevo $o; $script:S.V[$o].paso = $p.paso.id
   Log "empieza una consulta en $($p.fin)"
   $exe = ''; try { $exe = (Get-Process -Id ([NmA]::Pid($p.h))).Path } catch {}; if (-not $exe) { Log 'no se cual navegador es'; return }
   foreach ($k in $SITIOS.Keys) {
@@ -185,7 +185,7 @@ function Junta($p, $w) {   # aprende lo que alguien escribio en la ventana que s
 function Llena($p, $w, $frente) {   # da cuantos campos cambio
   $n = 0
   foreach ($c in $p.campos) {
-    if (-not $c.k -or -not $c.si -or $c.foco -and $frente) { continue }
+    if (-not $c.k -or -not $c.si -or ($c.foco -and $frente)) { continue }
     if ([long]$p.h -eq $script:S.origen -and -not $script:S.D[$c.k] -and $frente -and [NmA]::Quieto() -lt 3) { continue }   # donde estan escribiendo, sin estorbar
     $v = Dato $script:S.D $c.k; if (-not $v -or [int]$w.mal[$c.k] -ge 3) { continue }
     $hay = Norma $c.k $c.v; if (-not $hay -and $c.v -and $c.v -match '[1-9A-Za-z]' -and -not $c.lista) { continue }   # hay algo a medio escribir
@@ -198,7 +198,7 @@ function Llena($p, $w, $frente) {   # da cuantos campos cambio
 }
 function Es-Def($n) { return @('cuando', 'uso' | ForEach-Object { (Llano $DEF[$_]) -replace '\W', '' }) -contains ((Llano $n) -replace '\W', '') }
 function Lista($p) {   # ya no falta nada en esta pantalla?
-  foreach ($c in $p.campos) { if ($c.pw) { return $false }; if (-not $c.si -or $c.ro -and -not $c.lista) { continue }; if ((Llano "$($c.n) $($c.id)") -match 'opcional|interior|\bint\b') { continue }; if (-not (([string]$c.v).Trim()) -or $c.v -match '^\s*(selecciona|elige|seleccione|--)') { return $false }; if ($c.k -eq 'curp' -and -not (Norma 'curp' $c.v)) { return $false } }
+  foreach ($c in $p.campos) { if ($c.pw) { return $false }; if (-not $c.si -or ($c.ro -and -not $c.lista)) { continue }; if ((Llano "$($c.n) $($c.id)") -match 'opcional|interior|\bint\b') { continue }; if (-not (([string]$c.v).Trim()) -or $c.v -match '^\s*(selecciona|elige|seleccione|--)') { return $false }; if ($c.k -eq 'curp' -and -not (Norma 'curp' $c.v)) { return $false } }
   return $true
 }
 function Vuelta {
@@ -207,7 +207,7 @@ function Vuelta {
   $pf = $null; if (@([NmA]::Todas()) -contains $f) { $pf = Mira $f }
   if ($pf -and $pf.paso.inicio) {
     $w = $null; if ($script:S) { $w = $script:S.V[$fl] }
-    if (-not $w -and -not $script:Mias.ContainsKey($fl) -or ($w -and $fl -eq $script:S.origen -and $w.paso -eq 'otra-vez')) { Empieza $pf }
+    if ((-not $w -and -not $script:Mias.ContainsKey($fl)) -or ($w -and $fl -eq $script:S.origen -and $w.paso -eq 'otra-vez')) { Empieza $pf }
   } elseif ($pf -and $script:S -and $fl -eq $script:S.origen) { $script:S.V[$fl].paso = 'otra-vez' }   # la usaron para otra cosa: si vuelve al inicio es otro cliente
   if (-not $script:S) { return }
   foreach ($k in @($script:S.V.Keys)) {

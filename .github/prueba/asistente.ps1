@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference='Stop'; $script:mal=0
+﻿$ErrorActionPreference='Stop'; $script:mal=0; trap { Write-Host "TRONO: $($_.Exception.Message) linea $($_.InvocationInfo.ScriptLineNumber)"; if($P){ Get-Content (Join-Path $P 'asistente.log') -Encoding UTF8 -EA SilentlyContinue }; exit 1 }
 function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++} }
 function Espera([scriptblock]$_c,$_s=40){ $_t=Get-Date; while(((Get-Date)-$_t).TotalSeconds -lt $_s){ try{ if(& $_c){return $true} }catch{}; Start-Sleep -Milliseconds 400 }; return $false }
 $R=$env:GITHUB_WORKSPACE; $T=$env:RUNNER_TEMP; $B=Join-Path $T 'asis'; $P=Join-Path $B 'programa'; New-Item -ItemType Directory -Force $P|Out-Null; Copy-Item (Join-Path $R 'programa\*') $P -Recurse -Force
@@ -29,7 +29,7 @@ Write-Host '== consulta'
 Ok ([NmA]::Todas().Count -eq 1) 'en el tablero no abre nada'
 $mx=(De 'MAXIKASH').h; [void][NmA]::Vuelve($mx); Dale 'MAXIKASH' 'Nueva solicitud'
 $fuera=0;$tot=0;$t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt 14){ $tot++; if([NmA]::GetForegroundWindow() -ne $mx){$fuera++}; Start-Sleep -Milliseconds 25 }
-Ok ([NmA]::Todas().Count -eq 3) "abre las otras dos ($([NmA]::Todas().Count) ventanas)"; Ok ([NmA]::GetForegroundWindow() -eq $mx) 'la que se usa sigue al frente'; Write-Host "  tiempo sin el teclado: $($fuera*25) ms aprox de $($tot*25)"; Foto 'a1-abre'
+Ok ([NmA]::Todas().Count -eq 3) "abre las otras dos ($([NmA]::Todas().Count) ventanas)"; Ok ([NmA]::GetForegroundWindow() -eq $mx) 'la que se usa sigue al frente'; Write-Host "  tiempo sin el teclado: $($fuera*25) ms aprox de $($tot*25)"; Foto 'a1-abre'; Get-Content (Join-Path $P 'asistente.log') -Encoding UTF8
 Dale 'MAXIKASH' 'Omitir'; [void](Espera { @((De 'MAXIKASH').campos).Count -gt 5 })
 foreach($x in @('nombres','JUAN'),@('paterno','PEREZ'),@('materno','ROJAS'),@('curp',$CU),@('direccion','AV JUAREZ SUR 15'),@('cp','52760'),@('tel','722 123 4567'),@('correo','juan.perez@gmail.com')){ Escribe 'MAXIKASH' $x[0] $x[1] }
 Ok (Espera { (Ultimo 'ATRATO' 'tel') -eq '7221234567' -and (Ultimo 'ATRATO' 'correo') -eq 'juan.perez@gmail.com' }) 'Atrato: celular y correo solos'

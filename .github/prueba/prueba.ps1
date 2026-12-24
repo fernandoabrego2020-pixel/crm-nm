@@ -55,7 +55,7 @@ $x = Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'REPVENTAS P
 
 Write-Host '== 3 sin tocar nada'
 Ok (-not (Vent)) 'sin venta no hay ningun cuadro'
-Start-Process wscript.exe -ArgumentList ('"' + (Join-Path $P 'probar.vbs') + '"'); Pica 'Listo'; $t0 = Get-Date
+[IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; $t0 = Get-Date
 $q = [char]191 + 'De qui' + [char]233 + 'n es la venta?'
 Ok (Hasta { Bot 'Daniel' } 40) 'a los 30 s imprime solo y pasa a la pregunta'; $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 27 -and $s -le 34) ("fueron {0:N0} s" -f $s)
 $rg = Bot 'Regresar'; Ok ([bool]$rg) 'se puede regresar aunque ya se haya mandado'; Foto '3b-sin-regresar'
