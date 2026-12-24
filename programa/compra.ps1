@@ -15,7 +15,7 @@ function ElChrome {   # como sabe Claude cual de los Chrome conectados es el de 
   $j = $null; try { $j = [IO.File]::ReadAllText((Join-Path $Base 'compu-id.json'), $Utf8) | ConvertFrom-Json } catch {}; if ([string]$j.cod -notmatch '^[A-Z0-9]{6}$') { return '' }
   $u = "http://127.0.0.1:$([int]$j.puerto)/"
   $x = $(if ([string]$j.chrome -match '^[0-9a-f\-]{36}$') { "El Chrome de esta compu es el deviceId $($j.chrome): elígelo con select_browser y compruébalo abriendo $u, que debe decir CODIGO $($j.cod). Si no lo dice o no está conectado, búscalo así: " } else { 'Para usar el Chrome de ESTA compu (hay varios conectados): ' })
-  return "`n`nCUÁL CHROME. ${x}list_connected_browsers y, uno por uno, select_browser y abre $u; el que muestre CODIGO $($j.cod) es el de aquí (en los demás no carga o sale otro código). Guárdalo abriendo ahí ${u}soy/$($j.cod)/<su deviceId>. Si ninguno lo muestra, pide que abran Chrome con Claude in Chrome en esta compu."
+  return "`n`nCUÁL CHROME. ${x}list_connected_browsers y, uno por uno, select_browser y abre $u; el que muestre CODIGO $($j.cod) es el de aquí (en los demás no carga o sale otro código). Guárdalo abriendo ahí ${u}soy/$($j.cod)/DEVICEID (pon ahí el deviceId de ese Chrome). Si ninguno lo muestra, pide que abran Chrome con Claude in Chrome en esta compu."
 }
 function Texto($q) {
   if ($q.tipo -eq 'fac') { return "FACTURA F$($q.fid) | JOB=$($q.job)`n`nEl robot de facturas del CRM no pudo con este ticket y te lo pasa a ti, que estás en la compu de $($q.suc) con gente cerca. Hazlo con «instrucciones ayuda facturas v1.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para los tickets que manda este programa." + (ElChrome) }
