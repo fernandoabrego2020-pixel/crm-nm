@@ -734,10 +734,12 @@ body.p2lock #toast{z-index:90}
 .mxl{display:flex;flex-direction:column;gap:8px}
 .mxb{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;box-sizing:border-box;min-height:52px;padding:8px 16px;border-radius:12px;border:1.5px solid var(--ln);background:var(--card);color:var(--tx);font:inherit;font-size:15px;font-weight:600;text-align:left;text-decoration:none;cursor:pointer}
 .mxb svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--mu);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.mxg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.mxg{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;gap:10px;margin-top:14px}
 .mxt.mxwa{background:#1fa855;border-color:#1fa855;color:#fff}.mxt.mxwa span{color:#fff}
 .mxt{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;width:100%;height:96px;padding:10px 22px;border-radius:14px;border:1.5px solid var(--ln);background:var(--card);color:var(--tx);font:inherit;font-size:15px;font-weight:600;line-height:1.25;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mxt:active{background:var(--ln);transform:scale(.97)}
+.mxt small{display:block;margin-top:5px;font-size:12px;font-weight:400;line-height:1.4;color:var(--mu);opacity:.75}
+#menu .mxt.mxas{grid-column:1/-1;height:auto;padding:16px 20px}
 .mxt{box-shadow:0 2px 0 var(--ln),0 4px 10px rgba(24,32,43,.08);height:84px;font-weight:700}
 .i10{background:var(--card);border:1.5px solid var(--ln);border-radius:14px;padding:18px 16px}
 .pfva a.i10a{background:#18202b;color:#fff}
@@ -1655,6 +1657,7 @@ body.vxon{overflow:hidden}
 #tvw .zz details.tvhist>summary::-webkit-details-marker,#sgw .zz details.tvhist>summary::-webkit-details-marker{display:none}
 #tvw .zz .zin input,#sgw .zz .zin input{height:46px;border:1.5px solid var(--ln);border-radius:12px;padding:0 12px;font-size:16px;background:var(--sf2,#eff3f4)}
 .zz .zrow{display:flex;align-items:center;gap:10px}.zz .zrow .zp{color:var(--tx);font-weight:600;border-style:solid}.zz .zrow a{flex:none;width:78px;text-align:right;font-size:16px;font-weight:600;color:var(--za);text-decoration:none}
+.zz #agz{flex:none;width:78px;text-align:right;font-size:13px;line-height:1.25;color:var(--mu)}.zz [hidden]{display:none!important}
 .zz .zmsg{color:var(--mu);font-size:14px;text-align:center;margin:0 0 4px}
 .tvdlw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.tvdlw:empty{display:none}.tvdl{height:44px;border-radius:12px;border:1.5px solid #1d9bd8;background:#e8f5fc;color:#0f6d9c;font:600 14px/1 inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}.tvdl.off{border-color:#d5dbe0;background:#eef1f3;color:#8a949c;cursor:default}
 </style>
@@ -2268,7 +2271,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v501';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v502';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -6108,6 +6111,28 @@ function cliUrl(k,s){let b='motos.html';try{b=new URL('motos.html',location.href
 /* v485: en las compus (Windows) el CRM abre al instante con lo último guardado; ver sw.js */
 try{if('serviceWorker' in navigator&&/Windows/.test(navigator.userAgent)&&/^https:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}))}catch(e){}
 function verYa(){try{if(Date.now()-(window.__vy||0)<15000)return;window.__vy=Date.now();fetch('version.txt?c='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/v(\d+)/);if(m&&+m[1]>+APPV.slice(1)&&!sessionStorage.getItem('crm-rlv'+m[1])&&CUR==='mas'){sessionStorage.setItem('crm-rlv'+m[1],'1');location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(()=>{})}catch(e){}}
+/* v502: ¿Ana General (722 457 6393) está recibiendo mensajes? Caída = su escenario apagado, o 5 h seguidas sin mensajes contando solo de 8 a 22 h.
+   Lo normal es que no pasen más de 4 h así. Las pruebas a mano en Make gastan 1 crédito y no cuentan. Se quita sola al entrar un mensaje. Si no se puede revisar, no dice nada. */
+const AGS=5857875,AGK='crm-agcaida';let AGQ=null;
+function agDesde(now,h){let t=now,n=h*12;for(let i=0;n>0&&i<600;i++){t-=3e5;const k=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Mexico_City',hour:'2-digit',hourCycle:'h23'}).format(new Date(t)));if(k>=8&&k<22)n--}return t}
+async function agRev(){
+  const now=Date.now(),mk=async(tool,input)=>{const r=await api('mk',{tool,input});if(!r||!r.ok)throw 0;return r.data||[]};
+  const L=(await mk('execs',{scenarioId:AGS,from:agDesde(now,5),to:null})).filter(x=>Number(x.centicredits)>=300).map(x=>Date.parse(x.timestamp));
+  if(!L.length)return 1;
+  if(now-Math.max.apply(null,L)<36e5)return 0;
+  const s=(await mk('scenarios_list',{})).find(x=>x.id===AGS);return s&&!s.isActive?1:0;
+}
+function agPon(c){
+  document.querySelectorAll('#menu .mxt[data-nv="ine10"] span').forEach(e=>{e.innerHTML='INE'+(c?'<small>Fuera de servicio</small>':'')});
+  const a=document.getElementById('agan'),z=document.getElementById('agz');if(!a||!z)return;
+  a.hidden=!!c;z.hidden=!c;const g=document.getElementById('agm');if(g)g.hidden=!!c;
+}
+function agVer(){
+  let o=null;try{o=JSON.parse(lget(AGK)||'null')}catch(e){}
+  if(o&&Date.now()-o.t<36e5)agPon(o.c);
+  if(o&&Date.now()-o.t<(o.c?3e5:6e5))return;
+  if(!AGQ)AGQ=agRev().then(c=>{lset(AGK,JSON.stringify({t:Date.now(),c:c}));agPon(c)},()=>{}).then(()=>{AGQ=null});
+}
 function masView(){
   verYa();
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
@@ -6119,7 +6144,7 @@ function masView(){
   const G=a=>'<div class="mxg">'+a.concat(TAIL).join('')+'</div>';
   const ANAT=[N('Ana','ana')],QJT='<button class="mxt" data-nv="quejas"><span>Quejas</span><i class="qjb"'+(QJ.nw?'':' hidden')+'>'+(QJ.nw||'')+'</i></button>';
   try{pfTi()}catch(e){}
-  const QUIEN=N('Clientes que escribieron','quien'),ASI=asVer()?[N('Checar asistencia','asis')]:[],ASIU=['<button class="mxt" onclick="bgRuta()"><span>Asistencia</span></button>'];   /* v466: todo Novamotos puede activar su GPS */   // v385: en el perfil de Fer ya no sale «Checar asistencia»; su prueba por ubicación baja a Administración
+  const QUIEN=N('Clientes que escribieron','quien'),ASI=asVer()?[N('Checar asistencia','asis')]:[],ASIU=['<button class="mxt mxas" onclick="bgRuta()"><span>Asistencia<small>Este bot\u00f3n te ayuda a checar tu asistencia sin abrir la aplicaci\u00f3n de asistencia. Usa GPS para detectar cu\u00e1ndo llegaste a la agencia y cu\u00e1ndo saliste. Pide a Fer que te lo instale.</small></span></button>'];   /* v466: todo Novamotos puede activar su GPS */   // v385: en el perfil de Fer ya no sale «Checar asistencia»; su prueba por ubicación baja a Administración
   const H=t=>'<div class="mxh">'+t+'</div>',Gs=s=>s.map((x,i)=>H(x[0])+'<div class="mxg">'+(i===s.length-1?x[1].concat(TAIL):x[1]).join('')+'</div>').join('');
   let h='';
   /* v487: escondidos (con 1 vuelven a salir): Comisiones, Análisis y Revisar asistencia. Tramitar venta, Tramitar reporte y Reporte de cambaceo ya no tienen botón (las pantallas siguen ahí: navGo('tvent'), navGo('trep'), navGo('rdia')) */
@@ -6134,7 +6159,7 @@ function masView(){
   else if(role==='director')h=G(ASI.concat(ASIU,[N('An\u00e1lisis','analisis'),N('Juntar archivos','junt'),N('Inv clientes','vip'),QJT,N('Revisar asistencia','asrep'),L('Panel de control',NLINK.panel())]));
   else h=G([N('Trámites','tram'),N('Juntar archivos','junt'),N('Inv clientes','vip'),N('Revisar asistencia','asrep'),L('Inventario disponible',NLINK.inv())]);
   m.innerHTML='<div class="in p2">'+h+SAL+'<div style="text-align:center;color:#8a99a3;font-size:12px;margin:18px 0 6px">CRM '+APPV+'</div></div>';
-  m.style.display='block';try{asDot();asPing()}catch(e){}
+  m.style.display='block';try{asDot();asPing()}catch(e){}try{agVer()}catch(e){}
 }
 
 
@@ -6493,7 +6518,7 @@ function navGo0(id){
   else if(id==='tvent'){tvView();return}
   else if(id==='img')body=`<button class="mback" data-nv="moto" style="margin-bottom:12px;border:1px solid var(--ln);background:var(--card);border-radius:999px;padding:6px 12px;color:var(--tx)">← Motos</button>`+IMG.map(x=>`<a class="big" style="--k:var(--g${x[2]})" target="_blank" rel="noopener" href="https:\x2F\x2Fdrive.google.com/drive/folders/${x[1]}">${x[0]}<small>Ver y subir fotos</small></a>`).join('');
   else if(id==='flujo')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>'+FLOWH;
-  else if(id==='ine10')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p class="zmsg">Manda a Ana INE, correo y tel\u00e9fono.</p><div class="zrow"><span class="zp">Maxikash y Galgo</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/'+ANA+'">Mandar</a></div><div class="zrow"><span class="zp">Atrato</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister">Abrir</a></div></div>';
+  else if(id==='ine10')body='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p class="zmsg" id="agm">Manda a Ana INE, correo y tel\u00e9fono.</p><div class="zrow"><span class="zp">Maxikash y Galgo</span><a id="agan" target="_blank" rel="noopener" href="https:\x2F\x2Fwa.me/'+ANA+'">Mandar</a><span id="agz" hidden>Fuera de servicio</span></div><div class="zrow"><span class="zp">Atrato</span><a target="_blank" rel="noopener" href="https:\x2F\x2Fapp.atratopago.com\x2Fv3\x2Faccounts\x2Fregister">Abrir</a></div></div>';
   else if(id==='trep'){trepView();return}
   else if(id==='tfac'){tfacView();return}
   else if(id==='tcomp'){tcompView();return}
@@ -6508,7 +6533,7 @@ function navGo0(id){
   else if(id==='conv'||id==='quien'||id==='make'||id==='onoff'){torreView(id);return}
   else body=`<div class="soonp">Próximamente</div>`;
   const tt=id==='ine10'?'':id==='tvent'?'Tramitar venta':id==='seg'?'Tramitar seguro':id==='flujo'?'Flujo de venta':id==='img'?'Imágenes':id==='ana'?'Ana':id==='ine'?'Tramitar INEs':id==='moto'?'Motos':(NTIT[id]||'');
-  m.innerHTML=`<div class="in">${id==='ine10'||id==='trep'?'':`<div class="mh2"><b>${tt}${RO?'<small>Solo lectura</small>':''}</b><button id="mlo">Cerrar sesión</button></div>`}${body}</div>`;m.style.display='block';
+  m.innerHTML=`<div class="in">${id==='ine10'||id==='trep'?'':`<div class="mh2"><b>${tt}${RO?'<small>Solo lectura</small>':''}</b><button id="mlo">Cerrar sesión</button></div>`}${body}</div>`;m.style.display='block';if(id==='ine10')try{agVer()}catch(e){}
 }
 const MAPM=(function(){
   let tr=null,trCb=null,adopt=null;
