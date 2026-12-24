@@ -86,6 +86,7 @@ function Modulos {
     if ($Vend -and @('ventanas', 'financieras', 'asistente') -notcontains $m.id) { continue }
     $e = $script:Mods[$m.id]; if (-not $e) { $e = @{ p = $null; ult = [datetime]::MinValue; caidas = @() }; $script:Mods[$m.id] = $e }
     if (-not $aqui) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; $e.p = $null }; continue }
+    if ($m.id -eq 'asistente' -and (Test-Path (Join-Path $Prog 'asistente-apagado.txt'))) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force }; $e.p = $null; continue }   # lo apagaron en esta compu
     if ($m.tipo -eq 'pedido') {   # solo prende cuando se ocupa y se apaga solo: en compus de poca memoria no debe estar de mas
       if ($e.p -and $e.p.HasExited) { if ($e.p.ExitCode) { Log "modulo $($m.id): se cerro (codigo $($e.p.ExitCode))"; $e.ult = (Get-Date).AddMinutes(3) }; $e.p = $null }
       if ($e.p -or (Get-Date) -lt $e.ult) { continue }
@@ -147,6 +148,13 @@ function Aplica {
   $antes = [string]$script:V.version; Pon $Nue $Prog; Remove-Item $Nue -Recurse -Force; $script:V = Ver
   Log "actualizado: $antes -> $($script:V.version)"
   CambiaAgente
+}
+$script:AccV = ''
+function Accesos {   # los iconos de la barra tambien se corrigen a distancia (una vez por version)
+  $n = [string]$script:V.version; if (-not $n -or $script:AccV -eq $n) { return }; $script:AccV = $n; $y = Join-Path $D 'accesos.txt'
+  if ((Test-Path $y) -and ([IO.File]::ReadAllText($y)).Trim() -eq $n) { return }
+  if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos\Atrato.lnk')) -or -not (Test-Path (Join-Path $Prog 'equipo.ps1'))) { return }
+  Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Prog 'equipo.ps1') + '"'), '-Accesos') -WindowStyle Hidden; [IO.File]::WriteAllText($y, $n)
 }
 function Revierte($por) {
   if (-not (Test-Path (Join-Path $Ant 'version.json'))) { return $false }
@@ -228,6 +236,7 @@ while ($true) {
   $ya = Join-Path $D 'actualizar.txt'
   if ((Test-Path $ya) -or ((Get-Date) - $script:actUlt).TotalMinutes -ge 5) { if (Test-Path $ya) { Remove-Item $ya -Force }; $script:actUlt = Get-Date; Actualiza }
   Aplica
+  Accesos
   Modulos
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour

@@ -30,7 +30,7 @@ const P={
  gmapa:()=>['Confirma en el mapa',[],[B('Confirmar',()=>ve('gpin','/mx/checkout-dealer/abc/enter-pin'))]],
  gpin:()=>['Código',[],[]],
  areg:()=>['Crea tu cuenta',[e('p',{key:8},'Tu número de teléfono'),e('span',{key:9},'+52'),e(T,{key:1,k:'tel'}),e('p',{key:7},'Tu correo electrónico'),e(T,{key:2,k:'correo',ph:'juan@mail.com'}),e(T,{key:3,k:'clave',l:'Contraseña',tipo:'password'})],[B('Crear mi cuenta',()=>ve('acom','/v3/checkout/compra'))]],
- acom:()=>['Detalles de compra',[e(T,{key:1,k:'monto',l:'Monto de compra',ini:'0'}),e(T,{key:2,k:'enganche',l:'Enganche',ini:'0'})],[B('Continuar',()=>ve('afor','/v3/checkout/forma'))]],
+ acom:()=>['Detalles de compra',[e(Lis,{key:3,k:'comercio',l:'En el comercio',ops:['Novamotos']}),e(Lis,{key:4,k:'sucursal',l:'Con sucursal',ops:['Novamotos Lerma','Novamotos Atlacomulco','Novamotos Valle de Bravo']}),e(T,{key:1,k:'monto',l:'Monto de compra',ini:'0'}),e(T,{key:2,k:'enganche',l:'Enganche',ini:'0'})],[B('Continuar',()=>ve('afor','/v3/checkout/forma'),['comercio','sucursal'])]],
  afor:()=>['¿Cómo quieres llenar tu solicitud?',[],[B('Con mi INE',()=>{}),B('Manualmente',()=>ve('aper','/v3/checkout/perfil'))]],
  aper:()=>['Completa tu perfil',[e(T,{key:1,k:'curp',l:'CURP'})],[B('Continuar',()=>ve('adom','/v3/checkout/domicilio'),['curp'])]],
  adom:()=>['Ingresa tu domicilio',[e(T,{key:1,k:'calle',l:'Calle'}),e(T,{key:2,k:'numext',l:'Número'}),e(T,{key:3,k:'cp',l:'Código postal'})],[B('Continuar',()=>ve('anip'))]],

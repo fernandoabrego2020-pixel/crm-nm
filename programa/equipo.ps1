@@ -1,25 +1,26 @@
 ﻿# equipo.ps1 - Novamotos: deja lista la compu (lo corre el instalador una vez; pide «Si» de Windows para la parte de administrador)
-#  sin administrador: instala WhatsApp si falta y pone los accesos (CRM como app; Maxikash, Galgo y Atrato en pestanas del navegador, para que el asistente pueda ayudar)
+#  sin administrador: instala WhatsApp si falta y pone los accesos (CRM como app; Maxikash, Galgo, Atrato y Azteca en pestanas del navegador, para que el asistente pueda ayudar)
 #  -Admin: ancla a la barra CRM, WhatsApp, Claude y las financieras; en compus de gerente, horario: prende 10:00 y 18:30, se apaga 23:00.
 #  Horario: Windows solo puede despertar una compu HIBERNANDO. Por eso «Apagar» se cambia por «Hibernar» (se ve apagada, no gasta) y el boton fisico hace lo mismo. Desconectada de la luz no prende.
+#  -Accesos: solo corrige los iconos de una compu ya instalada (lo corre agente.ps1 al actualizarse; sin administrador)
 #  -Quitar (con -Admin): regresa todo como estaba.
-param([switch]$Admin, [switch]$Quitar, [string]$Rol = 'gerente', [string]$Sid = '', [string]$Usuario = '')
+param([switch]$Admin, [switch]$Accesos, [switch]$Quitar, [string]$Rol = 'gerente', [string]$Sid = '', [string]$Usuario = '')
 $ErrorActionPreference = 'Stop'
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui; $Utf8 = New-Object Text.UTF8Encoding $false
 $UrlCrm = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
-$FIN = @(@('Maxikash', 'https://maxikash-app.com/MaxiKash/'), @('Galgo', 'https://www.galgo.com/mx/dealer/deals'), @('Atrato', 'https://app.atratopago.com/v3/accounts/register?com=2023&suc=4246&advisorId=9697&origin=link'))
+$FIN = @(@('Maxikash', 'https://maxikash-app.com/MaxiKash/'), @('Galgo', 'https://www.galgo.com/mx/dealer/deals'), @('Atrato', 'https://app.atratopago.com/v3/accounts/register'), @('Azteca', 'https://pos.bazcredito.mx/authpos/signin'))
 function Log($t) { Write-Host "   $t"; try { foreach ($f in 'equipo.log', 'registro.txt') { [IO.File]::AppendAllText((Join-Path $Base $f), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + $(if ($f -eq 'registro.txt') { ' equipo:' }) + " $t`r`n", $Utf8) } } catch {} }   # registro.txt sube solo cada hora: asi se ve a distancia
 function Hace($que, [scriptblock]$b) { try { & $b } catch { Log "NO SE PUDO ${que}: $($_.Exception.Message)" } }
 
 if (-not $Admin) {
-  Hace 'instalar WhatsApp' {
+  if (-not $Accesos) { Hace 'instalar WhatsApp' {
     if (Get-AppxPackage -Name '*WhatsAppDesktop*') { Log 'WhatsApp: ya estaba' }
     else {
       $w = Get-Command winget.exe -ErrorAction SilentlyContinue
       if ($w) { $p = Start-Process $w.Source -ArgumentList 'install --id 9NKSQGP7F2NH --source msstore --accept-package-agreements --accept-source-agreements --silent --disable-interactivity' -WindowStyle Hidden -PassThru; if (-not $p.WaitForExit(300000)) { try { $p.Kill() } catch {} } }
       if (Get-AppxPackage -Name '*WhatsAppDesktop*') { Log 'WhatsApp: instalado' } else { Log 'WhatsApp: no se instalo solo; se abre la tienda para picar Obtener'; if (-not $env:NM_SINPAUSA) { Start-Process 'ms-windows-store://pdp/?ProductId=9NKSQGP7F2NH' } }
     }
-  }
+  } }
   Hace 'poner los accesos' {
     $nav = ''; $id = ''; try { $id = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice').ProgId } catch {}
     foreach ($n in $(if ($id -match 'Chrome') { 'chrome.exe', 'msedge.exe' } else { 'msedge.exe', 'chrome.exe' })) { foreach ($k in 'HKCU:', 'HKLM:') { if (-not $nav) { try { $x = [string](Get-ItemProperty "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$n").'(default)'; if ($x -and (Test-Path $x)) { $nav = $x } } catch {} } } }
@@ -39,6 +40,12 @@ public static class NmL{
     foreach ($x in $L) { $r = Join-Path $dir "$($x[0]).lnk"; $ac = $sh.CreateShortcut($r); $ac.TargetPath = $nav; $ac.Arguments = $x[1]; $ac.WorkingDirectory = Split-Path $nav; $ac.IconLocation = (Join-Path $Aqui $x[2]); $ac.Description = $x[0]; $ac.Save(); $c = [NmL]::Id($r, $x[3]); if ($c) { Log "$($x[0]): sin identificador ($c)" } }
     Log "accesos: $(@($L | ForEach-Object { $_[0] }) -join ', ')"
   }
+  if ($Accesos) { Hace 'corregir la barra' {
+    $bd = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'; $sh = New-Object -ComObject WScript.Shell; $n = 0   # Windows guarda ahi su propia copia de lo anclado
+    foreach ($x in @(Get-ChildItem $bd -Filter *.lnk -ErrorAction SilentlyContinue)) { $k = $sh.CreateShortcut($x.FullName); foreach ($f in $FIN) { $a = '"' + $f[1] + '"'; if ($x.BaseName -like "$($f[0])*" -and $k.Arguments -ne $a) { $k.Arguments = $a; $k.Save(); [void][NmL]::Id($x.FullName, "Novamotos.$($f[0])"); $n++ } } }
+    $bx = Join-Path $Base 'barra.xml'; if (Test-Path $bx) { $t = [IO.File]::ReadAllText($bx, $Utf8); foreach ($f in $FIN) { if ($t -notmatch "\\$($f[0])\.lnk") { $t = $t.Replace('</taskbar:TaskbarPinList>', "<taskbar:DesktopApp DesktopApplicationLinkPath=`"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Novamotos\$($f[0]).lnk`"/></taskbar:TaskbarPinList>"); [IO.File]::WriteAllText($bx, $t, $Utf8); Log "a la barra: $($f[0]) (sale al reiniciar)" } } }
+    Log "barra: $n iconos corregidos"
+  } }
   return
 }
 
