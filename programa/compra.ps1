@@ -87,7 +87,8 @@ function Abre($q) {
   $c = $null; $ses = $false; $ini = Get-Date
   for ($n = 1; $n -le 8 -and -not $c; $n++) {
     if ($n -gt 1 -and ((Get-Date) - $ini).TotalSeconds -gt 260) { break }
-    Start-Process (Enlace $q); $c = Hasta { Caja $q.id } $(if ($n -eq 1 -and -not $estaba) { 60 } else { 25 }); if ($c) { break }
+    Start-Process (Enlace $q); $des = Get-Date
+    $c = Hasta { $x = Caja $q.id; if ($x) { $x } elseif (-not $ses -and ((Get-Date) - $des).TotalSeconds -gt 12 -and (HayBoton $ENTRAR)) { 'entrar' } } $(if ($n -eq 1 -and -not $estaba) { 60 } else { 25 }); if ($c -eq 'entrar') { $c = $null }; if ($c) { break }
     $u = @(Ventanas | ForEach-Object { Direccion $_ }) -join ' '; Log "intento ${n}: el pedido todavia no aparece ($(($u -replace '\?.*', '') -replace '[0-9a-f\-]{20,}', '(chat)'))"
     if ($u -match '/login' -or (HayBoton $ENTRAR)) { if (-not $ses) { $ses = $true; Log 'Claude pide iniciar sesion'; Aviso 'sesion' 'Inicia sesión en Claude' 'La compra empieza sola cuando entres'; [void](Dile $q 'sesion') } }
     elseif ($n -ge 3) { break }
