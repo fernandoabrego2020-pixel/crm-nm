@@ -1,14 +1,25 @@
-name: en-linea
-on: { push: { branches: [ventanas-prueba], paths: ['.github/workflows/enlinea.yml'] } }
+name: comparar
+on: { push: { branches: [ventanas-prueba], paths: ['.github/prueba/comparar.ps1'] } }
 jobs:
   ver:
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - shell: powershell
         run: |
-          $u='https://fernandoabrego2020-pixel.github.io/crm-nm/programa/'
-          for($i=0;$i -lt 20;$i++){ $v=((New-Object Net.WebClient).DownloadString($u+'version.json?t='+(Get-Date).Ticks)|ConvertFrom-Json).version; if($v -eq '1.0.1'){break}; Start-Sleep 10 }
-          "EN LINEA $v"
-          (New-Object Net.WebClient).DownloadFile($u+'instalar-novamotos.bat?t=1',"$env:TEMP\i.bat")
-          $env:NM_OPCION='0'; cmd /c "$env:TEMP\i.bat"
-          Get-Content "$env:LOCALAPPDATA\NovamotosPrueba\registro.txt","$env:LOCALAPPDATA\NovamotosPrueba\programa\ventanas.log"
+          Add-Type 'using System;using System.Runtime.InteropServices;public class F{[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
+          [void][F]::SystemParametersInfo(0x4B,1,[IntPtr]::Zero,3); [void][F]::SystemParametersInfo(0x200B,0,[IntPtr]2,3)
+          Set-ItemProperty 'HKCU:\Control Panel\Desktop' FontSmoothing 2; Set-ItemProperty 'HKCU:\Control Panel\Desktop' FontSmoothingType 2
+          function Una($n, $rev, $a, $b, $paso) {
+            $d = Join-Path $env:RUNNER_TEMP $n; Copy-Item programa $d -Recurse; $f = Join-Path $d 'ventanas.ps1'
+            if ($rev) { cmd /c "git show ${rev}:programa/ventanas.ps1 > `"$f`"" }
+            $t = [IO.File]::ReadAllText($f); if ($a) { $t = $t.Replace($a, $b) }; [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $true))
+            powershell -NoProfile -Sta -ExecutionPolicy Bypass -File .github\prueba\comparar.ps1 $f $n $paso
+          }
+          Una 'a-antes' 'origin/main' '' '' 'datos'
+          Una 'b-display' '' '' '' 'datos'
+          Una 'c-ideal' '' 'TextFormattingMode="Display"' 'TextFormattingMode="Ideal"' 'datos'
+          Una 'd-idealgris' '' 'TextFormattingMode="Display"' 'TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale"' 'datos'
+          Una 'e-quien' '' '' '' 'quien'
+          Una 'f-reporte' '' '' '' 'reporte'

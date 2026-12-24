@@ -27,6 +27,8 @@ Ok (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta
 Ok (-not $pa.HasExited -and (Get-Content (Join-Path $DA 'cfg.json') -Raw) -match 'no-tocar') 'el programa de la agencia sigue igual y prendido'
 
 if (-not $env:NM_RAPIDA) {
+# en lugar de Excel: el bloc de notas, abierto a proposito en chico
+New-Item 'HKCU:\Software\Classes\nmprueba\shell\open\command' -Force -Value 'cmd.exe /c start "x" /normal notepad.exe "%1"' | Out-Null; New-Item 'HKCU:\Software\Classes\.xlsx' -Force -Value 'nmprueba' | Out-Null
 Write-Host '== 2 venta de prueba completa'
 Ok (Hasta { Bot 'Listo' } 10) 'sale «Pon 1 hoja VERDE»'; Foto '1-verde'
 Pica 'Listo'; Foto '2-datos'
@@ -43,6 +45,7 @@ Ok (Hasta { Reg $LV 'datos confirmados, precio 32900, enganche 4500' } 45) 'a lo
 $s = ((Get-Date) - $t0).TotalSeconds; Ok ($s -ge 26 -and $s -le 36) ("tardo {0:N0} s en confirmar" -f $s)
 Pica 'OK'; Ok (Hasta { -not (Vent) } 5) 'al picar OK se quita el cuadro'
 $x = Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'REPVENTAS PRUEBA*.xlsx' | Select-Object -First 1; Ok ([bool]$x) "reporte en Descargas: $($x.Name)"; if ($x) { Copy-Item $x.FullName $Sal }
+Ok (Hasta { Reg $LV 'reporte en pantalla completa: si' } 30) 'el reporte se abre en pantalla completa'; Foto '8b-abierto'; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 
 Write-Host '== 3 sin tocar nada'
 Ok (-not (Vent)) 'sin venta no hay ningun cuadro'
@@ -58,17 +61,17 @@ function Publica($v, $arch, $txt) {
   $j = Get-Content $vf -Raw | ConvertFrom-Json; $j.version = $v; $j.archivos.$arch = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText($vf, ($j | ConvertTo-Json -Depth 6))
   [IO.File]::WriteAllText((Join-Path $D 'actualizar.txt'), '')
 }
-$dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.0.1b' 'datos.json' $dj
-Start-Sleep 12; Ok (-not (Reg $LA '-> 1.0.1b')) 'espera a que termine la venta'
+$dj = [IO.File]::ReadAllText((Join-Path $sitio 'programa\datos.json')).Replace('"Daniel"', '"Daniel", "Nuevo"'); Publica '1.0.2b' 'datos.json' $dj
+Start-Sleep 12; Ok (-not (Reg $LA '-> 1.0.2b')) 'espera a que termine la venta'
 Pica 'Daniel'; Pica 'Tienda'; Pica 'OK'
-Ok (Hasta { Reg $LA '1.0.1 -> 1.0.1b' } 30) 'se actualiza solo'
+Ok (Hasta { Reg $LA '1.0.2 -> 1.0.2b' } 30) 'se actualiza solo'
 Start-Sleep 5; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Pica 'Listo'; Pica $b; Ok (Hasta { Bot 'Nuevo' } 5) 'el cambio a distancia ya se ve'; Foto '9-actualizado'
 Pica 'Nuevo'; Pica 'Tienda'; Pica 'OK'; Start-Sleep 32
 
 Write-Host '== 5 actualizacion descompuesta: regresa sola'
 $bueno = [IO.File]::ReadAllText((Join-Path $sitio 'programa\ventanas.ps1'))
-Publica '1.0.2' 'ventanas.ps1' 'exit 3'
-Ok (Hasta { Reg $LA 'REGRESO a 1.0.1b' } 60) 'regresa a la anterior'
+Publica '1.0.2c' 'ventanas.ps1' 'exit 3'
+Ok (Hasta { Reg $LA 'REGRESO a 1.0.2b' } 60) 'regresa a la anterior'
 Start-Sleep 6; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Ok (Hasta { Bot 'Listo' } 15) 'y sigue funcionando'
 Pica 'Listo'; Pica $b; Pica 'Fer'; Pica 'Tienda'; Pica 'OK'; Start-Sleep 32
 Publica '1.0.3' 'ventanas.ps1' ($bueno + "`r`nif (")
