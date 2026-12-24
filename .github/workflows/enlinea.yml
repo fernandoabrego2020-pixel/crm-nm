@@ -1,13 +1,10 @@
-name: en-linea
-on: { push: { branches: [ventanas-prueba], paths: ['.github/workflows/enlinea.yml'] } }
+name: financieras
+on: { push: { branches: [ventanas-prueba], paths: ['.github/prueba/financieras.ps1', 'programa/financieras.ps1'] } }
 jobs:
   ver:
     runs-on: windows-latest
+    timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
       - shell: powershell
-        run: |
-          $u='https://fernandoabrego2020-pixel.github.io/crm-nm/programa/'
-          for($i=0;$i -lt 40;$i++){ $j=(New-Object Net.WebClient).DownloadString($u+'version.json?t='+(Get-Date).Ticks)|ConvertFrom-Json; if($j.version -eq '1.0.4'){break}; Start-Sleep 8 }
-          "EN LINEA $($j.version)"
-          foreach($a in $j.archivos.PSObject.Properties){ $f="$env:TEMP\x"; (New-Object Net.WebClient).DownloadFile($u+$a.Name+'?t='+(Get-Date).Ticks,$f); if((Get-FileHash $f).Hash.ToLower() -ne $a.Value){"DISTINTO $($a.Name)"} }
-          "REVISADO"
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\financieras.ps1; exit $LASTEXITCODE
