@@ -39,7 +39,9 @@
    "archivo": "asistente.ps1",
    "tipo": "pedido",
    "titulo": "galgo|maxi ?web|maxi ?kash|atrato",
-   "sucs": []
+   "sucs": [
+    "prueba"
+   ]
   }
  ],
  "archivos": {
