@@ -1,4 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
+[IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'), 'x')
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $R = $env:GITHUB_WORKSPACE; $Sal = Join-Path $R 'salida'; New-Item -ItemType Directory -Force -Path $Sal | Out-Null
 $DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $D = Join-Path $env:LOCALAPPDATA 'NovamotosPrueba'; $P = Join-Path $D 'programa'; $script:mal = 0
@@ -34,6 +35,11 @@ Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -ne [IntPtr]::Zero } 30) 'b
 [void][Vb]::ShowWindowAsync($vb, 9); Ok (Hasta { [Vb]::De('CRM Novamotos', 'Chrome_WidgetWin') -ne [IntPtr]::Zero } 45) 'al picarlo abre el CRM en su propia ventana'; Start-Sleep 6; Foto '0-crm'
 Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -eq [IntPtr]::Zero } 10) 'abierto el CRM, no salen dos iconos'
 Get-Process chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Ok (Hasta { [Vb]::De('CRM Novamotos', 'HwndWrapper') -ne [IntPtr]::Zero } 10) 'al cerrarlo regresa el boton'
+function CrmN { return @([Vb]::De('CRM Novamotos', 'Chrome_WidgetWin') | Where-Object { $_ -ne [IntPtr]::Zero }).Count }
+function Naveg { return @($AE::RootElement.FindAll('Children', (New-Object $PC ($AE::ClassNameProperty, 'Chrome_WidgetWin_1'))) | Where-Object { $_.Current.Name -match 'CRM Novamotos|crm-nm' }).Count }
+Remove-Item (Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'), (Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt') -Force -ErrorAction SilentlyContinue; Ok (Hasta { (CrmN) -eq 1 } 60) 'CRM cerrado: el programa lo vuelve a abrir solo'; Start-Sleep 50; Ok ((Naveg) -eq 1) "y no abre dos ($(Naveg))"
+Remove-Item (Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt') -Force; Get-Process chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Ok (Hasta { (CrmN) -eq 1 } 60) 'si lo cierran otra vez, tambien'; Foto '0-crm2'
+[IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'), 'x'); Start-Sleep 4; Get-Process chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Ok (-not $pa.HasExited -and (Get-Content (Join-Path $DA 'cfg.json') -Raw) -match 'no-tocar') 'el programa de la agencia sigue igual y prendido'
 
 New-Item 'HKCU:\Software\Classes\nmprueba\shell\open\command' -Force -Value 'cmd.exe /c start "x" /normal notepad.exe "%1"' | Out-Null; New-Item 'HKCU:\Software\Classes\.xlsx' -Force -Value 'nmprueba' | Out-Null

@@ -1,4 +1,5 @@
 ﻿$ErrorActionPreference = 'Continue'; $script:mal = 0
+[IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'), 'x')
 function Ok($c, $t) { if ($c) { Write-Host "OK    $t" } else { Write-Host "FALLA $t"; $script:mal++ } }
 function Prende { for ($i = 0; $i -lt 20; $i++) { if (@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosImprimir\\agente' }).Count) { return $true }; Start-Sleep 1 }; return $false }
 $R = $env:GITHUB_WORKSPACE; $DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $sitio = Join-Path $env:RUNNER_TEMP 'sitio'; New-Item -ItemType Directory -Force $sitio, $DA | Out-Null

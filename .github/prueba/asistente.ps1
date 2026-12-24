@@ -28,11 +28,12 @@ function Escribe($k,$v){ $x=Mira (Ven); $c=$x.campos|Where-Object{$_.k -eq $k}|S
 function NP { return @(Pestanas (Ven)|Where-Object{$_.Current.Name -match 'galgo|atrato|maxi|127'}).Count }
 Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--start-maximized','http://maxikash-app.com:8182/MaxiKash/'); [void](Espera { De 'MAXIKASH' } 40)
 Write-Host "  pestanas: $((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | ')"
-$mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
+Remove-Item (Join-Path $P 'asistente-abri.json') -Force -EA SilentlyContinue; $mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
 $al=Join-Path $P 'asistente.log'
 Write-Host '== consulta'
-Ok (@(Pestanas (Ven)|Where-Object{$_.Current.Name -match 'galgo|atrato'}).Count -eq 0) 'en el tablero no abre nada'; $v0=[long](Ven)
-Dale 'Nueva solicitud'; [void](Espera { [IO.File]::ReadAllText($al) -match 'regrese' } 30); Start-Sleep 1
+$v0=[long](Ven); Ok (Espera { (NP) -eq 3 } 30) 'con solo entrar a Maxikash abre las otras dos'; Start-Sleep 2; Ok ([bool](De 'MAXIKASH')) 'y sigue viendo Maxikash'; Ok ([IO.File]::ReadAllText($al) -match 'tapado\): True') 'sin que se vea el brinco (tapado)'; Foto 'a0-llega'
+foreach($e in (Pestanas (Ven))){ if([string]$e.Current.Name -match 'atrato'){ $b=$e.FindFirst($DE,(Con $CT::Button)); if($b){[void](Pica $b)} } }; Start-Sleep 8; Ok ((NP) -eq 2) 'si cierran una, no la vuelve a abrir por gusto'
+Dale 'Nueva solicitud'; [void](Espera { [IO.File]::ReadAllText($al) -match '(?s)empieza una consulta.*regrese' } 30); Start-Sleep 1
 Ok (@([NmA]::Todas()).Count -eq 1 -and [long](Ven) -eq $v0) 'no abre otra ventana del navegador'; Ok ((NP) -eq 3) "abre las otras dos en pestanas ($((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | '))"; Ok ([bool](De 'MAXIKASH')) 'y regresa a la que estaban usando'; Foto 'a1-abre'; Get-Content $al -Encoding UTF8
 Dale 'Omitir'; [void](Espera { @((De 'MAXIKASH').campos).Count -gt 5 })
 foreach($x in @('nombres','JUAN'),@('paterno','PEREZ'),@('materno','ROJAS'),@('curp',$CU),@('direccion','AV JUAREZ SUR 15'),@('cp','52760'),@('tel','722 123 4567'),@('correo','juan.perez@gmail.com')){ Escribe $x[0] $x[1] }
@@ -59,8 +60,8 @@ $rg=[IO.File]::ReadAllText($al); Ok ($rg -notmatch '7221234567|7229998877|JUAREZ
 Foto 'a4-fin'; $rg; Ok (Test-Path (Join-Path $P 'asistente-activo.txt')) 'avisa que esta ayudando'; [IO.File]::WriteAllText((Join-Path $P 'asistente-apagado.txt'),'x'); Ok (Espera { $mod.HasExited } 8) 'al apagarlo se detiene'; if(-not $mod.HasExited){Stop-Process -Id $mod.Id -Force}; Get-Process $pn -EA SilentlyContinue|Stop-Process -Force
 Write-Host '== empiezan en Galgo'; Remove-Item (Join-Path $P 'asistente-apagado.txt') -Force; Start-Sleep 2; [IO.File]::WriteAllText($al,''); foreach($d9 in 'Microsoft\Edge','Google\Chrome'){ Remove-Item "$env:LOCALAPPDATA\$d9\User Data\Default\Sessions" -Recurse -Force -EA SilentlyContinue }
 Start-Process $exe -ArgumentList @('--no-first-run','--no-default-browser-check','--start-maximized','http://www.galgo.com:8182/mx/dealer/deals'); [void](Espera { @((De 'GALGO').botones|Where-Object{$_.n -eq 'Entrar'}).Count } 60); Dale 'Entrar'; [void](Espera { (Mira (Ven)).paso.id -eq 'tablero' } 20)
-$mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
-Ok ((NP) -eq 1) 'en el tablero de Galgo no abre nada'; Dale 'Crear negocio'; Ok (Espera { [IO.File]::ReadAllText($al) -match 'regrese' } 30) 'al picar Crear negocio abre las otras'; Start-Sleep 1
+Remove-Item (Join-Path $P 'asistente-abri.json') -Force -EA SilentlyContinue; $mod=Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-File',(Join-Path $P 'asistente.ps1')) -WindowStyle Hidden -PassThru; Start-Sleep 7
+Ok (Espera { (NP) -eq 3 } 30) 'con solo entrar a Galgo abre Maxikash y Atrato'; Start-Sleep 2; Ok ([bool](De 'GALGO')) 'y sigue viendo Galgo'; Dale 'Crear negocio'; Ok (Espera { [IO.File]::ReadAllText($al) -match 'ya estaban abiertas' } 30) 'al picar Crear negocio usa las que ya estan'; Start-Sleep 1
 Ok ((NP) -eq 3) "quedan las tres ($((Pestanas (Ven)|ForEach-Object{$_.Current.Name}) -join ' | '))"; Ok ([bool](De 'GALGO')) 'y regresa a Galgo'; Foto 'a6-galgo'
 $g0=(Botones 'GALGO').Count; Start-Sleep 5; Ok ((Botones 'GALGO').Count -eq $g0) 'en Galgo no pica nada por la persona'
 Dale 'Negocio estándar'; [void](Espera { (Mira (Ven)).paso.id -eq 'empezar' } 15); Dale 'Empezar solicitud'; [void](Espera { (Mira (Ven)).paso.id -eq 'curp' } 20); Start-Sleep 3; Escribe 'curp' $CU; Start-Sleep 3; Ok ((NP) -le 4) 'no abre mas pestanas'
