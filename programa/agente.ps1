@@ -165,6 +165,13 @@ function Aviso {
   $script:AqAt = (Get-Date).AddMinutes(5)   # si no lo recibio el CRM, se intenta otra vez
   try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
 }
+$script:ApAt = (Get-Date).AddMinutes(3)   # primero que terminen de prender los cuadros
+function AutoPrueba {   # revision silenciosa pedida a distancia (campo «autoprueba» de version.json): una vez por clave
+  $k = [string]$script:V.autoprueba; $f = Join-Path $D 'autoprueba.txt'; $s = Join-Path $Prog 'autoprueba.ps1'
+  if (-not $k -or $Vend -or $cfg.prueba -or (Get-Date) -lt $script:ApAt -or -not (Test-Path $s)) { return }; $script:ApAt = (Get-Date).AddMinutes(1)
+  if ((Test-Path $f) -and ([IO.File]::ReadAllText($f)).Trim() -eq $k) { return }; if (Test-Path (Join-Path $Prog 'ocupado.txt')) { return }   # nunca a media venta
+  [IO.File]::WriteAllText($f, $k); Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $s + '"')) -WindowStyle Hidden
+}
 function Revierte($por) {
   if (-not (Test-Path (Join-Path $Ant 'version.json'))) { return $false }
   $mala = [string]$script:V.version; [IO.File]::WriteAllText($MalaF, $mala); ParaModulos; Pon $Ant $Prog; Remove-Item $Ant -Recurse -Force; $script:V = Ver
@@ -248,6 +255,7 @@ while ($true) {
   Accesos
   Modulos
   Aviso
+  AutoPrueba
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
   if (-not $cfg.prueba -and $cfg.tok -and -not $Vend) {
