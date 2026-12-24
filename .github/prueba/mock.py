@@ -7,10 +7,11 @@ class H(http.server.BaseHTTPRequestHandler):
             S['fallas']-=1;s.send_response(500);s.end_headers();return
         open(LOG,'a',encoding='utf-8').write(json.dumps(r,ensure_ascii=False)+'\n')
         if r['op']=='vta_on': o={'ok':True,'vta':1}
+        if r['op']=='pnd_qcom': o={'ok':True,'c':[['Compu Lerma · 24/12 · 9:00','Comentario guardado']]}
         V=str(r.get('impr','')).startswith('vend')
         if r['op']=='pnd_pide': o={'ok':True,'id':'P1'}
         if r['op']=='pnd_aprobado': S['ap']=S.get('ap',0)+1;o={'ok':True,'espera':1} if S['ap']<2 else {'ok':True,'tok':'vend-'+'x'*40,'suc':'lerma'}
-        if r['op']=='pnd_ver' and not V: o={'ok':True,'suc':'lerma','rol':'g','k':{'nc':{'n':1,'l':[['Winmex Classic 190','Ticket 1204 · 22 dic','','$3,200']]},'qj':{'n':42,'l':[['Queja de prueba %d'%i,'23 dic','72200000%02d'%i,'r' if i%2==0 else ''] for i in range(40)]},'pr':{'n':None,'l':[]}}}
+        if r['op']=='pnd_ver' and not V: o={'ok':True,'suc':'lerma','rol':'g','k':{'nc':{'n':1,'l':[['Winmex Classic 190','Ticket 1204 · 22 dic','','$3,200']]},'qj':{'n':42,'l':[{'k':'U|%d|x'%i,'m':'Lerma · 23 dic · 9:0%d'%(i%10),'n':'Queja de prueba %d'%i,'ch':[['abierto','r'],['rojo',''],['garantia','']],'x':'Resumen','d':[['Qué hacer','Llamarle']],'tel':'72200000%02d'%i,'c':[]} for i in range(40)]},'pr':{'n':None,'l':[]}}}
         if r['op']=='pnd_ver' and V: o={'ok':True,'suc':'lerma','rol':'v','k':{'es':{'n':-1,'l':[]},'in':{'n':1,'l':[['Juan Falso','No contestó la cotización','7220000088','Zayuri']]},'ci':{'n':2,'l':[['María Falsa','Viene a ver la moto · Leo','7220000077','Hoy'],['Pedro Falso','Trae sus papeles','7220000078','Mañana']]}}}
         if r['op']=='vta_quien': S['q']=time.time()
         if r['op']=='vta_compra' and r.get('id')=='C1766540077777':
