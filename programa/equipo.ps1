@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui; $Utf8 = New-Object Text.UTF8Encoding $false
 $UrlCrm = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
 $FIN = @(@('Maxikash', 'https://maxikash-app.com/MaxiKash/'), @('Galgo', 'https://www.galgo.com/mx/dealer/deals'), @('Atrato', 'https://app.atratopago.com/v3/accounts/register?com=2023&suc=4246&advisorId=9697&origin=link'))
-function Log($t) { Write-Host "   $t"; try { [IO.File]::AppendAllText((Join-Path $Base 'equipo.log'), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + " $t`r`n", $Utf8) } catch {} }
+function Log($t) { Write-Host "   $t"; try { foreach ($f in 'equipo.log', 'registro.txt') { [IO.File]::AppendAllText((Join-Path $Base $f), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + $(if ($f -eq 'registro.txt') { ' equipo:' }) + " $t`r`n", $Utf8) } } catch {} }   # registro.txt sube solo cada hora: asi se ve a distancia
 function Hace($que, [scriptblock]$b) { try { & $b } catch { Log "NO SE PUDO ${que}: $($_.Exception.Message)" } }
 
 if (-not $Admin) {

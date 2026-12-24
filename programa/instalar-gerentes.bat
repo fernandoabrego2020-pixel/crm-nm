@@ -41,7 +41,7 @@ $k = $env:NM_OPCION; while ($k -notmatch '^[0-79]$') { $k = Read-Host 'Escribe e
 # la prueba va en su propia carpeta: nunca toca el programa de una agencia
 $DP = Join-Path $env:LOCALAPPDATA 'NovamotosPrueba'; $DA = Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; $DV = Join-Path $env:LOCALAPPDATA 'NovamotosVendedor'; $IV = Join-Path $Arr 'Novamotos Vendedor.vbs'
 if ($Ven -and $k -match '^[1-7]$') { $g0 = $null; try { $g0 = Get-Content -Raw (Join-Path $DA 'cfg.json') -ErrorAction Stop | ConvertFrom-Json } catch {}; if ($g0.tok) { Write-Host 'Esta compu ya tiene el paquete de gerentes. No se cambio nada.' -ForegroundColor Yellow; return } }
-function QuitaV { Apaga $DV; Remove-Item $IV, $DV -Recurse -Force -ErrorAction SilentlyContinue }
+function QuitaV { if (Test-Path (Join-Path $DV 'anclado.txt')) { try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $DV 'programa\equipo.ps1') + '" -Admin -Quitar -Rol vendedor -Sid ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) } catch {}; Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos') -Recurse -Force -ErrorAction SilentlyContinue }; Apaga $DV; Remove-Item $IV, $DV -Recurse -Force -ErrorAction SilentlyContinue }
 if ($Ven -and $k -eq '9') { QuitaV }
 if ($k -eq '9' -or $k -eq '0' -or $Ven) {
   Apaga $DP
