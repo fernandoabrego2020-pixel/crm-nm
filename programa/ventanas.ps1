@@ -765,7 +765,7 @@ function WatsVe {
     $c = New-Object Collections.Specialized.StringCollection
     foreach ($x in ($g.Group | Sort-Object)) { $y = Join-Path $WatD ([regex]::Replace([IO.Path]::GetFileName($x), '^wats-([a-z0-9]+)-(\d+)de\d+-(.+)(\.\w+)$', '$3-$1$2$4')); if ([IO.File]::Exists($y)) { [IO.File]::Delete($y) }; [IO.File]::Move($x, $y); [IO.File]::SetCreationTime($y, (Get-Date)); [void]$c.Add($y) }
     $script:WatYa = $g.Name; for ($i = 0; $i -lt 6; $i++) { try { [Windows.Clipboard]::SetFileDropList($c); break } catch { Start-Sleep -Milliseconds 120 } }
-    Log "a WhatsApp: $($c.Count) copiado(s)"; $a = @(Get-StartApps | Where-Object { $_.Name -eq 'WhatsApp' })[0]; if ($a) { Start-Process "shell:AppsFolder\$($a.AppID)" } else { Start-Process 'https://web.whatsapp.com/' }
+    if ($script:Activa -and $script:Activa.paso -like 'pend*') { $script:W.Topmost = $false }; Log "a WhatsApp: $($c.Count) copiado(s)"; $a = @(Get-StartApps | Where-Object { $_.Name -eq 'WhatsApp' })[0]; if ($a) { Start-Process "shell:AppsFolder\$($a.AppID)" } else { Start-Process 'https://web.whatsapp.com/' }
   }
 }
 # burbuja azul con «?»: al cerrar Pendientes se hace chiquita; se pica para abrirlo y se puede arrastrar a otro lado
