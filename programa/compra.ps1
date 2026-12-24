@@ -128,10 +128,12 @@ function Permisos($q) {
     $script:PerHay = $true
   } else { if ($script:PerHay) { Log 'permiso resuelto'; Remove-Item (Join-Path $Avisos 'permiso.json') -Force -ErrorAction SilentlyContinue }; $script:PerHay = $false }
 }
+# (Fer 24-dic: «que yo me entere cuando usen cada uno de los sistemas»): solo cual sistema y a que hora; nada del cliente. El agente lo manda al CRM
+function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
 function Haz($q) {
   Pon $q 'abriendo'; $r = Abre $q; Log "compra $($q.id): $r"
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
-  if ($r -eq 'enviado') { Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
+  if ($r -eq 'enviado') { if (-not $q.prueba) { Uso 'com' }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
 }
 function FinF($q, $x) { Log "factura $($q.fid): $x"; Pon $q 'fin'; Remove-Item (Join-Path $Avisos 'factura.json') -Force -ErrorAction SilentlyContinue }
 if (-not $SoloFunciones) {

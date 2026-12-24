@@ -158,12 +158,23 @@ function Accesos {   # los iconos de la barra tambien se corrigen a distancia (u
 }
 # (Fer 24-dic) cada compu, tambien las de vendedores, le confirma al CRM que version trae: cada vez que se actualiza; el dia de la instalacion, cada 5 min
 $script:AqAt = [datetime]::MinValue; $AqF = Join-Path $D 'version-avisada.txt'
+function UsoLee {   # lo que usaron en los ultimos 3 dias: «2026-12-24:fin=3@17:05,pen=1@16:20;...» (totales del dia: si llega dos veces no se cuenta doble)
+  $o = @(); for ($d = 2; $d -ge 0; $d--) {
+    $h = (Get-Date).AddDays(-$d).ToString('yyyy-MM-dd'); $f = Join-Path $Prog "uso-$h.txt"; if (-not (Test-Path $f)) { continue }; $c = @{}; $u = @{}
+    foreach ($x in [IO.File]::ReadAllLines($f)) { if ($x -match '^(\d\d:\d\d)\|([a-z]{3})$') { $c[$matches[2]] = 1 + [int]$c[$matches[2]]; $u[$matches[2]] = $matches[1] } }
+    if ($c.Count) { $o += $h + ':' + (@($c.Keys | Sort-Object | ForEach-Object { "$_=$($c[$_])@$($u[$_])" }) -join ',') }
+  }
+  Get-ChildItem $Prog -Filter 'uso-20*.txt' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-8) } | Remove-Item -Force -ErrorAction SilentlyContinue
+  return ($o -join ';')
+}
+$UsF = Join-Path $D 'uso-enviado.txt'
 function Aviso {
   $n = [string]$script:V.version; $tk = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); if ($cfg.prueba -or -not $n -or -not $tk -or (Get-Date) -lt $script:AqAt) { return }
   $hoy = (Get-Date).ToString('yyyy-MM-dd') -eq '2026-12-24'; $ya = ''; if (Test-Path $AqF) { $ya = ([IO.File]::ReadAllText($AqF)).Trim() }
-  if ($ya -eq $n -and -not $hoy) { $script:AqAt = (Get-Date).AddMinutes(5); return }
+  $apa = [int](Test-Path (Join-Path $Prog 'asistente-apagado.txt')); $us = ''; try { $us = UsoLee } catch { Log "uso: $($_.Exception.Message)" }; $sg = "$n|$apa|$us"; $sa = ''; if (Test-Path $UsF) { $sa = [IO.File]::ReadAllText($UsF) }
+  if ($ya -eq $n -and -not $hoy -and $sa -eq $sg) { $script:AqAt = (Get-Date).AddMinutes(5); return }
   $script:AqAt = (Get-Date).AddMinutes(5)   # si no lo recibio el CRM, se intenta otra vez
-  try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
+  try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; uso = $us; apa = $apa; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); [IO.File]::WriteAllText($UsF, $sg); if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
 }
 $script:ApAt = (Get-Date).AddMinutes(3)   # primero que terminen de prender los cuadros
 function AutoPrueba {   # revision silenciosa pedida a distancia (campo «autoprueba» de version.json): una vez por clave
