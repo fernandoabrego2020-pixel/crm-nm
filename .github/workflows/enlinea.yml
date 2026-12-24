@@ -1,10 +1,18 @@
-name: financieras
-on: { push: { branches: [ventanas-prueba], paths: ['.github/prueba/financieras.ps1', 'programa/financieras.ps1'] } }
+name: enlinea
+on: { push: { branches: [ventanas-prueba], paths: ['.github/workflows/enlinea.yml'] } }
 jobs:
   ver:
-    runs-on: windows-latest
-    timeout-minutes: 12
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\financieras.ps1; exit $LASTEXITCODE
+      - run: |
+          P=https://fernandoabrego2020-pixel.github.io/crm-nm
+          for i in $(seq 1 20); do curl -s "$P/programa/version.json?t=$(date +%s)" -o v.json; python3 -c "import json;v=json.load(open('v.json'));print('EN LINEA',v['version'])"; grep -q '"1.2.0"' v.json && break; sleep 15; done
+          python3 - <<'X'
+          import json,hashlib,urllib.request,time
+          v=json.load(open('v.json'));m=0
+          for a,h in v['archivos'].items():
+              b=urllib.request.urlopen('https://fernandoabrego2020-pixel.github.io/crm-nm/programa/'+urllib.request.quote(a)+'?t=%d'%time.time()).read()
+              if hashlib.sha256(b).hexdigest()!=h: m+=1;print('MAL',a)
+          print('ARCHIVOS',len(v['archivos']),'MAL',m,[(x['id'],x['sucs']) for x in v['modulos']])
+          X
+          curl -s "$P/trep.js?t=$(date +%s)" | sha256sum
