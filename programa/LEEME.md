@@ -10,3 +10,9 @@
 Para cambiar algo a distancia: editar, subir el número de `version`, recalcular las huellas y publicar.
 Módulo nuevo: agregar el `.ps1`, su huella en `archivos` y una entrada en `modulos` (`tipo`: `siempre` o `cada` con `minutos`; `sucs`: `["*"]` o las agencias).
 En la compu (`%LOCALAPPDATA%\NovamotosImprimir`): `registro.txt` y `programa\ventanas.log` son los registros; crear `actualizar.txt` actualiza ya; crear `programa\probar.txt` abre una venta de prueba.
+
+## Paquetes (24-dic)
+- `instalar-gerentes.bat`: todo (SICAR, impresora, cuadros de venta, compra, financieras) + Pendientes de gerentes + horario (prende 10:00 y 18:30, se apaga 23:00, hibernando).
+- `instalar-vendedores.bat`: CRM como app, Pendientes de vendedores y financieras. Llave propia (`pnd_pide`): no imprime ni toca SICAR.
+- Los dos instalan WhatsApp si falta y anclan a la barra CRM, WhatsApp, Claude, Maxikash, Galgo y Atrato (`equipo.ps1`, pide «Sí» de Windows).
+- El asistente de financieras se prende en `version.json` (`sucs`); hoy solo en la compu de prueba.
