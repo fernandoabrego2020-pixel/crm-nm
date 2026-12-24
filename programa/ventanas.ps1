@@ -773,6 +773,28 @@ function AsisVe {
   if ($ve) { if (-not $script:As) { AsisCuadro }; if (-not $script:As.IsVisible) { AsisTexto; $script:As.Left = -20000; $script:As.Show(); $a = [Windows.SystemParameters]::WorkArea; $script:As.Left = $a.Right - $script:As.ActualWidth - 20; $script:As.Top = $a.Bottom - 100 - $script:As.ActualHeight; Log 'asistente: cuadro para apagarlo' } }
   elseif ($script:As -and $script:As.IsVisible) { $script:As.Hide() }
 }
+# ---------- consejo del dia (Fer 24-dic: «solo por esta semana que salga una vez al dia un cuadro en la pc que se pueda cerrar») ----------
+# Uno distinto cada dia, de 10 a 19, nunca encima de una venta. La lista y hasta que dia salen vienen en datos.json
+$ConsF = Join-Path $Aqui 'consejos-vistos.txt'; $script:Co = $null; $script:CoPausa = $false; $script:CoAt = (Get-Date).AddMinutes(2); if ($Cfg.prueba) { $script:CoAt = Get-Date }
+function ConsejoToca($hoy) {   # da el que sigue, o nada si hoy ya salio uno, ya se acabaron o ya paso la semana
+  if (-not $Datos -or -not $Datos.consejos -or $hoy -gt [string]$Datos.consejos.hasta) { return $null }
+  $vi = @(); if ([IO.File]::Exists($ConsF)) { $vi = @([IO.File]::ReadAllLines($ConsF)) }; if (@($vi | Where-Object { $_.StartsWith($hoy) }).Count) { return $null }
+  $rl = $(if ($Vend) { 'v' } else { 'g' }); foreach ($c in @($Datos.consejos.lista)) { if (@('*', $rl) -contains [string]$c.para -and -not @($vi | Where-Object { $_.EndsWith("|$($c.id)") }).Count) { return $c } }; return $null
+}
+function ConsejoCuadro($t) {
+  $b = Xaml "<Window $NS Title=`"Principales funciones`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border Width=`"400`" Background=`"#FFFFFF`" CornerRadius=`"14`" BorderBrush=`"#CBD5DC`" BorderThickness=`"1`" RenderOptions.ClearTypeHint=`"Enabled`"><StackPanel><Border Background=`"#1590CC`" CornerRadius=`"13,13,0,0`" Padding=`"22,12,10,12`"><Grid><TextBlock Text=`"Principales funciones`" FontSize=`"18`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`" VerticalAlignment=`"Center`"/><Button x:Name=`"X`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`"/></Grid></Border><TextBlock x:Name=`"T`" FontSize=`"16`" LineHeight=`"24`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" Margin=`"22,18,22,22`"/></StackPanel></Border></Window>"
+  $x = $b.FindName('X'); $x.Style = $script:W.FindResource('Cierra'); [void]$x.ApplyTemplate(); $pa = $x.Template.FindName('b', $x); if ($pa) { $pa.Child.Stroke = Pincel '#FFFFFF' }
+  $x.add_Click({ $script:Co.Hide(); Log 'consejo: cerrado' }); $b.add_MouseLeftButtonDown({ try { $script:Co.DragMove() } catch {} }); $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } })
+  $esc = [math]::Max(1.0, [math]::Min(1.35, [Windows.SystemParameters]::WorkArea.Height / 720)); $b.Content.LayoutTransform = New-Object Windows.Media.ScaleTransform $esc, $esc
+  $b.FindName('T').Text = [string]$t; $script:Co = $b; $b.Left = -20000; $b.Show(); $a = [Windows.SystemParameters]::WorkArea; $b.Left = $a.Right - $b.ActualWidth - 20; $b.Top = $a.Bottom - 100 - $b.ActualHeight
+}
+function ConsejoVe {
+  if ($script:Co -and $script:Co.IsVisible) { if ($script:Activa) { $script:Co.Hide(); $script:CoPausa = $true }; return }; if ($script:CoPausa -and -not $script:Activa) { $script:CoPausa = $false; $script:Co.Show(); return }   # si abren otro cuadro se quita y luego regresa
+  if ((Get-Date) -lt $script:CoAt) { return }; $script:CoAt = (Get-Date).AddSeconds(30); $h = (Get-Date).Hour
+  if ($script:Activa -or ($script:As -and $script:As.IsVisible) -or (-not $Cfg.prueba -and ($h -lt 10 -or $h -ge 19))) { return }
+  $hoy = (Get-Date).ToString('yyyy-MM-dd'); $c = ConsejoToca $hoy; if (-not $c) { return }
+  [IO.File]::AppendAllText($ConsF, "$hoy|$($c.id)`r`n", $Utf8); ConsejoCuadro $c.t; Log "consejo del dia: $($c.id)"
+}
 function BurbujaVe {
   if (-not $script:Bur) { return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
@@ -783,7 +805,7 @@ function Vuelta {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
     if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
-    Turno; BurbujaVe; AsisVe; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
+    Turno; BurbujaVe; AsisVe; ConsejoVe; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if (@($script:Ventas | Where-Object { $_.paso -notlike 'pend*' }).Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }

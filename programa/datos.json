@@ -85,5 +85,35 @@
   "enganche": "4000",
   "cuando": "Entre una semana y un mes",
   "uso": "Para generar ingresos"
+ },
+ "consejos": {
+  "hasta": "2026-12-31",
+  "lista": [
+   {
+    "id": "imagenes",
+    "para": "*",
+    "t": "Puedes mandar las imágenes que ves en el CRM a la app de WhatsApp con el primer botón de la izquierda. Si vas a mandar varias, selecciona primero la palomita."
+   },
+   {
+    "id": "creditos",
+    "para": "*",
+    "t": "Puedes ver todos tus créditos aprobados en la pestaña Prospectos. Se llena sola cuando detecta un crédito nuevo en tus usuarios de las financieras o una venta de contado."
+   },
+   {
+    "id": "facturar",
+    "para": "g",
+    "t": "Ana ya puede facturar por ti: desde tu celular abre el botón Facturar y tómale foto a los tickets. También te llena tu formato de reembolso de gastos."
+   },
+   {
+    "id": "ranking",
+    "para": "*",
+    "t": "¿Quieres saber si subiste en el ranking? Velo en el CRM, en el botón Ranking."
+   },
+   {
+    "id": "ana",
+    "para": "v",
+    "t": "Cuando estés muy ocupado y no tengas tiempo de contestar los leads, puedes prender a Ana en horario de agencia con el botón Ana. No olvides apagarla."
+   }
+  ]
  }
 }
