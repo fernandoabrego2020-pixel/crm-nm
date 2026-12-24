@@ -94,8 +94,9 @@ function ImprimePrueba($titulo, $lineas) {
 
 # ---------- servidor del CRM (en segundo plano, para que los cuadros nunca se traben) ----------
 $script:Fondo = New-Object Collections.ArrayList
+$script:Carriles = [RunspaceFactory]::CreateRunspacePool(1, 4); $script:Carriles.Open()   # abiertos desde el arranque
 function Fondo([scriptblock]$que, $arg, [scriptblock]$al) {
-  $ps = [PowerShell]::Create(); [void]$ps.AddScript($que).AddArgument($arg)
+  $ps = [PowerShell]::Create(); $ps.RunspacePool = $script:Carriles; [void]$ps.AddScript($que).AddArgument($arg)
   [void]$script:Fondo.Add(@{ ps = $ps; h = $ps.BeginInvoke(); al = $al })
 }
 function RevisaFondo {
@@ -123,12 +124,31 @@ $Url = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2
 if ($Cfg.url) { $Url = [string]$Cfg.url }
 function Crm($req, [scriptblock]$al) { $req.impr = [string]$Cfg.tok; Fondo $Pide @{ url = $Url; req = $req } $al }
 
+# buscar la impresora y mandar la hoja tarda segundos: va en segundo plano para que el cuadro nunca se congele
+$Imprime = @"
+param(`$a)
+`$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Drawing
+`$Base = `$a.base; `$script:notas = @()
+function Log(`$t) { `$script:notas += `$t }
+function ImpHojas {${function:ImpHojas}}
+function ImprimePdf {${function:ImprimePdf}}
+function ImprimePrueba {${function:ImprimePrueba}}
+if (`$a.calienta) { [void](ImpHojas); return @{ ok = `$true; notas = @() } }
+`$ok = `$false; try { if (`$a.pdf) { `$ok = ImprimePdf `$a.pdf `$a.que } else { `$ok = ImprimePrueba `$a.que `$a.lineas } } catch { Log "`$(`$a.que): `$(`$_.Exception.Message)" }
+return @{ ok = [bool]`$ok; notas = `$script:notas }
+"@
+$Imprime = [scriptblock]::Create($Imprime)
+function MandaImprimir($d, $v) {
+  $d.base = $Base; $vv = $v
+  Fondo $Imprime $d { param($r, $e) foreach ($n in @($r.notas)) { if ($n) { Log $n } }; if ($e) { Log "imprimir: $e" }; if ($d.pdf -and -not $r.ok) { $vv.verde = 'fallo'; Guarda $vv } }.GetNewClosure()
+}
+
 # ---------- trabajo de cada venta (no bloquea ni pone pantallas de espera) ----------
 function Trabaja($v) {
   # 1) factura en hoja verde: en cuanto pican Listo y ya existe el PDF
   if ($v.verde -eq 'pedida') {
-    if ($v.prueba) { $v.verde = 'si'; Guarda $v; [void](ImprimePrueba 'Factura en hoja verde' @("Folio $($v.fol)", $v.articulo)) }
-    elseif ($v.pdf -and (Test-Path $v.pdf)) { $v.verde = 'si'; Guarda $v; if (-not (ImprimePdf $v.pdf "factura verde $($v.fol)")) { $v.verde = 'fallo'; Guarda $v } }
+    if ($v.prueba) { $v.verde = 'si'; Guarda $v; MandaImprimir @{ que = 'Factura en hoja verde'; lineas = @("Folio $($v.fol)", $v.articulo) } $v }
+    elseif ($v.pdf -and (Test-Path $v.pdf)) { $v.verde = 'si'; Guarda $v; MandaImprimir @{ que = "factura verde $($v.fol)"; pdf = $v.pdf } $v }
   }
   if ($v.verde -eq 'pedida' -and ((Get-Date) - [datetime]$v.creada).TotalHours -gt 2) { $v.verde = 'fallo'; Guarda $v; Log "venta $($v.fol): nunca llego el PDF de la factura" }
   # si se apago la compu a media espera, los 30 s vuelven a contar
@@ -139,7 +159,7 @@ function Trabaja($v) {
     $v.paquete = 'si'; $v._limite = $null
     if ($v.paso -eq 'datos') { $v.paso = 'quien' }
     Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)"
-    if ($v.prueba) { [void](ImprimePrueba 'Paquete de venta' @("Precio de venta real: $(Pesos $v.precio)", "Enganche real: $(Pesos $v.enganche)")) }
+    if ($v.prueba) { MandaImprimir @{ que = 'Paquete de venta'; lineas = @("Precio de venta real: $(Pesos $v.precio)", "Enganche real: $(Pesos $v.enganche)") } $v }
     else { MandaDatos $v }
     if ($script:Activa -eq $v) { Pinta }
   }
@@ -206,7 +226,7 @@ function ReportePrueba($v) {
 # ---------- abrir el reporte en pantalla completa ----------
 $Grande = {
   param($a)
-  Add-Type -TypeDefinition @'
+  if (-not ('NmV' -as [type])) { Add-Type -TypeDefinition @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class NmV {
   delegate bool P(IntPtr h, IntPtr l);
@@ -221,8 +241,9 @@ public static class NmV {
   public static IntPtr Busca(string t) { IntPtr r = IntPtr.Zero; EnumWindows((h, l) => { if (!IsWindowVisible(h)) return true; var s = new StringBuilder(400); GetWindowText(h, s, 400); if (s.ToString().IndexOf(t, StringComparison.OrdinalIgnoreCase) < 0) return true; r = h; return false; }, IntPtr.Zero); return r; }
   public static void Crece(IntPtr h) { ShowWindowAsync(h, 3); if (GetForegroundWindow() != h && !SetForegroundWindow(h)) SwitchToThisWindow(h, true); }
 }
-'@
-  $frente = $false; $t = [IO.Path]::GetFileNameWithoutExtension($a); $fin = (Get-Date).AddSeconds(60); $bien = 0
+'@ }
+  $frente = $false; if (-not $a) { return 'listo' }
+  $t = [IO.Path]::GetFileNameWithoutExtension($a); $fin = (Get-Date).AddSeconds(60); $bien = 0
   while ((Get-Date) -lt $fin) {
     Start-Sleep -Milliseconds 300
     $h = [NmV]::Busca($t); if ($h -eq [IntPtr]::Zero) { continue }
@@ -278,8 +299,10 @@ function BuscaVentas {
 $NS = 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
 function Xaml($t) { return [Windows.Markup.XamlReader]::Parse($t) }
 $Letra = 'Segoe UI'; if (Test-Path (Join-Path $Aqui 'letra\inter-600.ttf')) { $Letra = (New-Object Uri ((Join-Path $Aqui 'letra') + '\')).AbsoluteUri + '#Inter, Segoe UI' }
+# sombra hecha con capas transparentes: el efecto de Windows obliga a redibujar todo en cada movimiento
+$Sombra = ''; foreach ($k in 0..17) { $z = 38 - $k * 2; $Sombra += "<Border Margin=`"$($z),$($z + 8),$($z),$($z - 8)`" CornerRadius=`"$(18 + $k * 2)`" Background=`"#$('{0:X2}' -f [int](1 + 3 * [math]::Pow(1 - $k / 18.0, 1.6)))0F1C26`" IsHitTestVisible=`"False`"/>" }
 $Marco = @"
-<Window $NS Title="Novamotos" SizeToContent="WidthAndHeight" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="$Letra" Foreground="#17212B" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal">
+<Window $NS Title="Novamotos" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="Manual" FontFamily="$Letra" Foreground="#17212B" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal">
  <Window.Resources>
   <Style x:Key="Azul" TargetType="Button"><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Height" Value="46"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Background="#1590CC" CornerRadius="10" Padding="22,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -295,10 +318,12 @@ $Marco = @"
     <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#93A3AE"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1590CC"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
  </Window.Resources>
  <Grid x:Name="Todo" Width="500">
- <Border Margin="41" Background="#FFFFFF" CornerRadius="16"><Border.Effect><DropShadowEffect BlurRadius="36" ShadowDepth="8" Direction="270" Opacity="0.28" Color="#0F1C26"/></Border.Effect></Border>
- <Border x:Name="Tarjeta" Margin="40" Background="#FFFFFF" CornerRadius="16" BorderBrush="#D9E0E5" BorderThickness="1" RenderOptions.ClearTypeHint="Enabled" Padding="27">
-  <ContentControl x:Name="Cuerpo" Focusable="False"/>
- </Border>
+  <Grid x:Name="Placa" VerticalAlignment="Center">
+   $Sombra
+   <Border x:Name="Tarjeta" Margin="40" Background="#FFFFFF" CornerRadius="16" BorderBrush="#D9E0E5" BorderThickness="1" RenderOptions.ClearTypeHint="Enabled" Padding="27" ClipToBounds="True">
+    <ContentControl x:Name="Cuerpo" Focusable="False" VerticalAlignment="Top"><ContentControl.RenderTransform><TranslateTransform x:Name="Mueve"/></ContentControl.RenderTransform></ContentControl>
+   </Border>
+  </Grid>
  </Grid>
 </Window>
 "@
@@ -309,11 +334,13 @@ $Vistas_ = @{
   datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
   lista   = "<StackPanel $NS><StackPanel Orientation=`"Horizontal`" Margin=`"0,0,0,14`"><Button x:Name=`"Atras`" AutomationProperties.Name=`"Regresar`" Margin=`"-10,0,4,0`"/><TextBlock x:Name=`"Titulo`" $Tit VerticalAlignment=`"Center`"/></StackPanel><UniformGrid x:Name=`"Opciones`" Columns=`"2`" Margin=`"-5,-5,-5,0`"/><Grid x:Name=`"Solo`" Margin=`"-5,0`"/><Grid x:Name=`"Otro`" Visibility=`"Collapsed`" Margin=`"0,10,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"Auto`"/></Grid.ColumnDefinitions><TextBox x:Name=`"Texto`" MaxLength=`"30`"/><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Listo`" IsDefault=`"True`" IsEnabled=`"False`" Height=`"48`" Margin=`"10,0,0,0`"/></Grid></StackPanel>"
 }
-$script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}
+$script:W = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue; $script:OcupadoAt = [datetime]::MinValue
 function Ventana {
   $w = Xaml $Marco; $script:W = $w
   # en monitores normales (100%) va mas grande: mas puntos por letra, se ve mas nitido
   $esc = [math]::Max(1.0, [math]::Min(1.35, [Windows.SystemParameters]::WorkArea.Height / 720)); $w.FindName('Todo').LayoutTransform = New-Object Windows.Media.ScaleTransform $esc, $esc
+  $filas = [math]::Ceiling(([math]::Max(@(ListaDe 'vendedores').Count, @(ListaDe 'origenes').Count) + 1) / 2.0)
+  $w.Width = 500 * $esc; $w.Height = [math]::Min([Windows.SystemParameters]::WorkArea.Height, [math]::Max(400, 250 + 56 * $filas) * $esc)   # lo que sobra es transparente y deja pasar los clics
   $ic = Join-Path $Aqui 'icono.png'
   if (Test-Path $ic) { $b = New-Object Windows.Media.Imaging.BitmapImage; $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.UriSource = New-Object Uri $ic; $b.EndInit(); $w.Icon = $b }   # solo se ve en la barra de tareas
   $w.FindName('Tarjeta').add_MouseLeftButtonDown({ try { $script:W.DragMove() } catch {} })   # se mueve jalando de cualquier parte vacia
@@ -324,6 +351,7 @@ function Pinta {
   $v = $script:Activa; $script:PasoV = $v.paso
   $nom = $(if ($v.paso -eq 'quien' -or $v.paso -eq 'donde') { 'lista' } else { $v.paso })
   $x = Xaml $Vistas_[$nom]; $script:C = @{ raiz = $x }
+  $pl = $script:W.FindName('Placa'); $antes = $(if ($script:W.IsVisible) { $pl.ActualHeight } else { 0 })
   $script:W.FindName('Cuerpo').Content = $x
   # se puede regresar a corregir los datos solo mientras no se haya impreso
   $ver = ($v.paso -eq 'donde') -or ($v.paso -eq 'quien' -and $v.paquete -eq 'no')
@@ -337,7 +365,7 @@ function Pinta {
         $t.add_GotKeyboardFocus({ param($s, $e) $v = $script:Activa; $v._edita = $true; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { $n.ToString('0.##', $Inv) } else { '' }); $s.SelectAll(); Reloj })
         $t.add_PreviewMouseLeftButtonDown({ param($s, $e) if (-not $s.IsKeyboardFocused) { $e.Handled = $true; [void]$s.Focus() } })
         $t.add_TextChanged({ param($s, $e) if ($s.IsKeyboardFocused) { $script:Activa[$s.Tag] = Num $s.Text; Reloj } })
-        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { Pesos $n } else { '' }); Guarda $v; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
+        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { Pesos $n } else { '' }); if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
       if (-not $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) { $v._limite = (Get-Date).AddSeconds($Seg) }
       $si.add_Click({ $v = $script:Activa
@@ -359,17 +387,36 @@ function Pinta {
       $si.add_Click({ Elige ((N 'Texto').Text.Trim()) })
     }
   }
+  $script:PintaAt = Get-Date; if ($antes) { Mueve $antes }
+}
+function Curva($de, $a, $ms) { $n = New-Object Windows.Media.Animation.DoubleAnimation $de, $a, (New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))); $n.FillBehavior = 'Stop'; $n.EasingFunction = $script:Suave; return $n }
+$script:Suave = New-Object Windows.Media.Animation.CubicEase; $script:Suave.EasingMode = 'EaseOut'
+function Mueve($antes) {   # la tarjeta cambia de alto y lo nuevo entra suave, sin brincos
+  $pl = $script:W.FindName('Placa'); $cu = $script:W.FindName('Cuerpo'); $op = [Windows.UIElement]::OpacityProperty
+  if (-not $antes) { $pl.BeginAnimation($op, (Curva 0 1 160)); return }
+  $al = [Windows.FrameworkElement]::HeightProperty; $pl.BeginAnimation($al, $null); $pl.UpdateLayout(); $n = $pl.ActualHeight
+  if ([math]::Abs($n - $antes) -gt 1) { $pl.BeginAnimation($al, (Curva $antes $n 200)) }
+  $cu.BeginAnimation($op, (Curva 0 1 180)); $script:W.FindName('Mueve').BeginAnimation([Windows.Media.TranslateTransform]::XProperty, (Curva 18 0 200))
 }
 function Reloj {
   $v = $script:Activa; if (-not $v -or $v.paso -ne 'datos') { return }
-  $ok = ($v.precio -gt 0 -and $v.enganche -gt 0); $r = [double]$Seg
-  if ($v._limite -and -not $v._edita) { $r = [math]::Max(0.0, ($v._limite - (Get-Date)).TotalSeconds) }
-  (N 'Segundos').Text = [string][int][math]::Ceiling($r)
-  $largo = [math]::PI * 42 / 4; $d = New-Object Windows.Media.DoubleCollection; $d.Add($largo * $r / $Seg); $d.Add(200); (N 'Aro').StrokeDashArray = $d
+  $ok = ($v.precio -gt 0 -and $v.enganche -gt 0); $r = [double]$Seg; $anda = [bool]($v._limite -and -not $v._edita)
+  if ($anda) { $r = [math]::Max(0.0, ($v._limite - (Get-Date)).TotalSeconds) }
+  $t = [string][int][math]::Ceiling($r); $x = N 'Segundos'; if ($x.Text -ne $t) { $x.Text = $t }
+  $h = "$anda|$ok|$(if ($anda) { $v._limite.Ticks })"; if ($script:C.reloj -eq $h) { return }; $script:C.reloj = $h
+  # el aro lo mueve Windows solo, cuadro por cuadro; aqui nada mas se le dice cuando empieza y cuando termina
+  $largo = [math]::PI * 42 / 4; $aro = N 'Aro'; $pr = [Windows.Shapes.Shape]::StrokeDashOffsetProperty
+  $aro.StrokeDashArray = New-Object Windows.Media.DoubleCollection (, [double[]]@($largo, 200)); $aro.BeginAnimation($pr, $null); $aro.StrokeDashOffset = 0
+  if ($anda -and $r -gt 0) { $a = New-Object Windows.Media.Animation.DoubleAnimation ($largo * (1 - $r / $Seg)), $largo, (New-Object Windows.Duration ([TimeSpan]::FromSeconds($r))); [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($a, 30); $aro.BeginAnimation($pr, $a) }
   (N 'Reloj').Opacity = $(if ($v._edita -or -not $ok) { 0.35 } else { 1 })
   (N 'Si').IsEnabled = $ok
 }
-function Pasa($p) { $v = $script:Activa; $v.paso = $p; Guarda $v; Turno }
+function Pasa($p) {   # primero se ve el cambio y luego se guarda en disco
+  $cr = [Diagnostics.Stopwatch]::StartNew(); $v = $script:Activa; $v.paso = $p; Turno; if ($cr.ElapsedMilliseconds -gt 200) { Log "cambio lento a ${p}: $($cr.ElapsedMilliseconds) ms" }; [void]$script:Pend.Add($v)
+  [void]$script:W.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action]{ GuardaPend })
+}
+$script:Pend = New-Object Collections.ArrayList
+function GuardaPend { foreach ($v in @($script:Pend)) { $script:Pend.Remove($v); try { Guarda $v } catch { Log "no se guardo $($v.fol): $($_.Exception.Message)" } } }
 function Elige($t) {
   if (-not $t) { return }
   $v = $script:Activa
@@ -385,16 +432,43 @@ function Turno {
   foreach ($v in @($script:Ventas)) { if ($v.paso -eq 'fin' -and $v.paquete -eq 'si' -and $v.verde -ne 'pedida') { $script:Ventas.Remove($v) } }
   if (-not $a) { $script:Activa = $null; $script:PasoV = ''; if ($script:W.IsVisible) { $script:W.Hide() }; return }
   if ($script:Activa -ne $a -or $script:PasoV -ne $a.paso) { $script:Activa = $a; Pinta }
-  if (-not $script:W.IsVisible) { $script:W.Show(); [void]$script:W.Activate(); Log "cuadro abierto ($($a.paso))" }
+  if (-not $script:W.IsVisible) { $script:W.FindName('Placa').Opacity = 1; $script:W.Show(); Mueve 0; [void]$script:W.Activate(); Log "cuadro abierto ($($a.paso))" }
+}
+# late 10 veces por segundo: mueve los segundos y anota si el cuadro se llego a trabar
+$script:Late = $null
+function Latido {
+  $a = Get-Date
+  if ($script:W.IsVisible) { if ($script:Late) { $ms = [int]($a - $script:Late).TotalMilliseconds; if ($ms -gt 350) { Log "se trabo $ms ms ($($script:PasoV))" } }; Reloj; $script:Late = $a } else { $script:Late = $null }
+}
+function Respira($ms) {   # deja que Windows dibuje durante un momento
+  $f = New-Object Windows.Threading.DispatcherFrame; $q = New-Object Windows.Threading.DispatcherTimer; $q.Interval = [TimeSpan]::FromMilliseconds($ms)
+  $q.Tag = $f; $q.add_Tick({ param($s, $e) $s.Stop(); $s.Tag.Continue = $false }); $q.Start(); [Windows.Threading.Dispatcher]::PushFrame($f)
+}
+function Calienta {   # la primera vez todo es lento: al prender se recorre completo fuera de la pantalla
+  $w = $script:W; $w.Left = -20000; $w.Top = 0; $w.ShowActivated = $false; $w.ShowInTaskbar = $false
+  $v = [ordered]@{ fol = 'X'; precio = 1.0; enganche = 1.0; prueba = $true; paquete = 'no'; paso = 'verde'; _limite = $null; _edita = $false }
+  try {
+    Fondo $Imprime @{ calienta = $true; base = $Base } { param($r, $e) }   # busca la impresora desde ahorita
+    Fondo $Grande '' { param($r, $e) }   # deja listo lo que agranda Excel
+    $script:Activa = $v; Pinta; $w.Show(); Mueve 0; Respira 250
+    foreach ($p in 'datos', 'quien', 'donde') { $v.paso = $p; Pinta; if ($p -eq 'datos') { Reloj; $c = N 'Precio'; [void]$c.Focus(); [void](N 'Si').Focus() } elseif ($p -eq 'quien') { (N 'Otro').Visibility = 'Visible'; [void](N 'Texto').Focus() }; Respira 250 }
+    $fin = (Get-Date).AddSeconds(12); while ($script:Fondo.Count -and (Get-Date) -lt $fin) { Respira 150; RevisaFondo }
+  } finally {
+    $w.Hide(); $w.FindName('Cuerpo').Content = $null; $script:Activa = $null; $script:PasoV = ''; $script:C = @{}; $script:PintaAt = [datetime]::MinValue
+    $w.ShowActivated = $true; $w.ShowInTaskbar = $true
+    $a = [Windows.SystemParameters]::WorkArea; $w.Left = $a.Left + ($a.Width - $w.Width) / 2; $w.Top = $a.Top + ($a.Height - $w.Height) / 2
+  }
 }
 function Vuelta {
+  if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
   try {
-    BuscaVentas; RevisaFondo
-    foreach ($v in @($script:Ventas)) { Trabaja $v }
-    Turno; Reloj
+    $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
+    BuscaVentas; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
+    foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
+    Turno; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
-    if ($script:Ventas.Count) { [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } elseif (Test-Path $oc) { Remove-Item $oc -Force }
+    if ($script:Ventas.Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }
   } catch { Log ("ERROR: $($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))") }
 }
 
@@ -404,8 +478,10 @@ if (-not $SoloFunciones) {
   Log "arranca (sucursal $Suc$(if ($Cfg.prueba) { ', prueba' }))"
   $app = New-Object Windows.Application; $app.ShutdownMode = 'OnExplicitShutdown'
   try { Ventana } catch { Log "NO PUDO ABRIR LA VENTANA: $($_.Exception.Message)"; exit 4 }
+  try { Calienta } catch { Log "calienta: $($_.Exception.Message)" }
   Retoma; Log 'listo para ventas'
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)
   $tm.add_Tick({ Vuelta }); $tm.Start()
+  $tl = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Normal); $tl.Interval = [TimeSpan]::FromMilliseconds(100); $tl.add_Tick({ try { Latido } catch { Log "latido: $($_.Exception.Message)" } }); $tl.Start()
   [void]$app.Run()
 }
