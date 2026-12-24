@@ -1,5 +1,5 @@
 {
- "version": "1.4.0",
+ "version": "1.4.1",
  "modulos": [
   {
    "id": "ventanas",
@@ -31,9 +31,7 @@
    "id": "asistente",
    "archivo": "asistente.ps1",
    "tipo": "siempre",
-   "sucs": [
-    "prueba"
-   ]
+   "sucs": []
   },
   {
    "id": "compu",
