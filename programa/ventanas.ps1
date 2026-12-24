@@ -707,6 +707,7 @@ public static class NmB{
  public static IntPtr Busca(string t,bool app){IntPtr r=IntPtr.Zero;EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;var c=new StringBuilder(99);GetClassName(h,c,99);if(c.ToString()!="Chrome_WidgetWin_1")return true;var s=new StringBuilder(300);GetWindowText(h,s,300);var x=s.ToString();if(!x.StartsWith(t)||(app&&(x.EndsWith("Google Chrome")||x.EndsWith("Edge"))))return true;r=h;return false;},IntPtr.Zero);return r;}
  [DllImport("user32.dll")]static extern uint GetDpiForSystem();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr LoadImage(IntPtr i,string n,uint t,int x,int y,uint f);[DllImport("user32.dll")]static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint ms,out IntPtr r);
  static IntPtr I0,I1;public static int Lado;public static bool Icono(IntPtr h,string ico){if(I1==IntPtr.Zero){int d=96;try{d=(int)GetDpiForSystem();}catch{}Lado=24*d/96;I1=LoadImage(IntPtr.Zero,ico,1,Lado,Lado,16);I0=LoadImage(IntPtr.Zero,ico,1,16*d/96,16*d/96,16);}if(h==IntPtr.Zero||I1==IntPtr.Zero)return false;IntPtr r;SendMessageTimeout(h,0x7F,(IntPtr)1,IntPtr.Zero,2,300,out r);if(r==I1)return false;SendMessageTimeout(h,0x80,(IntPtr)1,I1,2,300,out r);SendMessageTimeout(h,0x80,IntPtr.Zero,I0,2,300,out r);return true;}
+ [DllImport("user32.dll")]static extern bool IsWindow(IntPtr h);[DllImport("user32.dll")]static extern int GetSystemMetrics(int n);public static bool Hay(IntPtr h){return IsWindow(h)&&IsWindowVisible(h);}public static bool Apaga(){return GetSystemMetrics(0x2000)!=0;}
  public static bool Frente(string t){var r=Busca(t,true);if(r==IntPtr.Zero)r=Busca(t,false);if(r==IntPtr.Zero)return false;if(IsIconic(r))ShowWindowAsync(r,9);SetForegroundWindow(r);return true;}
 }
 '@ }
@@ -718,6 +719,7 @@ function ExeCrm {   # el navegador de siempre: ahi ya esta la sesion del CRM
 }
 function AbreCrm {
   if ([NmB]::Frente('CRM Novamotos')) { Log 'CRM: al frente'; return }   # ya estaba abierto
+  try { [IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt'), (Get-Date).ToString('s')) } catch {}
   $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$UrlCrm") } else { Start-Process $UrlCrm }; Log 'CRM: abierto'
 }
 function IconoCrm {   # el CRM como app en el escritorio: su propia ventana, sin barra de direcciones; es la misma pagina y la misma sesion
@@ -738,6 +740,17 @@ function Barra {
   $b.add_StateChanged({ param($s, $e) if ($s.WindowState -ne 'Minimized') { $s.WindowState = 'Minimized'; $script:BarraAt = (Get-Date).AddSeconds(4); try { AbreCrm } catch { Log "CRM: $($_.Exception.Message)" } } })
   $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true; $s.WindowState = 'Minimized' } })
   $b.Show(); $script:BarraV = $b; Log 'boton del CRM en la barra'
+}
+# si cierran la app del CRM se vuelve a abrir sola (Fer 24-dic: «si detecta que se cerró la app del crm la reabra por default»)
+$CrmF = Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt'; $script:CrmV = [IntPtr]::Zero; $script:CrmNo = $null; $script:CrmL = @(); $CrmX = Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'   # con este archivo no la abre
+function CrmVive {
+  if ([IO.File]::Exists($CrmX)) { $script:CrmNo = $null; return }
+  $h = [NmB]::Busca('CRM Novamotos', $true); if ($h -eq [IntPtr]::Zero) { $h = [NmB]::Busca('fernandoabrego2020-pixel.github.io', $true) }; if ($h -ne [IntPtr]::Zero) { $script:CrmV = $h }   # mientras carga, el titulo es la direccion
+  if ($script:CrmV -ne [IntPtr]::Zero -and [NmB]::Hay($script:CrmV)) { $script:CrmNo = $null; return }
+  $a = Get-Date; if (-not $script:CrmNo) { $script:CrmNo = $a; return }; if (($a - $script:CrmNo).TotalSeconds -lt 5 -or ($script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible) -or [NmB]::Apaga() -or [Environment]::HasShutdownStarted) { return }   # con un cuadro de venta abierto no estorba
+  $x = ExeCrm; if (-not $x) { return }; $script:CrmL = @($script:CrmL | Where-Object { ($a - $_).TotalMinutes -lt 10 }); if ($script:CrmL.Count -ge 5) { return }   # si algo no la deja abrir, no se queda insistiendo
+  if ([IO.File]::Exists($CrmF) -and [math]::Abs(($a - [IO.File]::GetLastWriteTime($CrmF)).TotalSeconds) -lt 40) { return }; [IO.File]::WriteAllText($CrmF, $a.ToString('s'))   # si hay dos programas en la misma compu, solo uno la abre
+  $script:CrmL += $a; $script:CrmNo = $a; Start-Process $x -ArgumentList @("--app=$UrlCrm"); Log 'CRM: estaba cerrado, lo abri otra vez'
 }
 # burbuja azul con «?»: al cerrar Pendientes se hace chiquita; se pica para abrirlo y se puede arrastrar a otro lado
 $BurF = Join-Path $Aqui 'burbuja.txt'
@@ -822,7 +835,7 @@ if (-not $SoloFunciones) {
   Retoma; Log 'listo para ventas'
   $script:Ancla = Test-Path (Join-Path $Base 'anclado.txt')   # ya hay un icono fijo del CRM en la barra: el nuestro sobra
   if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }
-  $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {} }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
+  $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {}; try { CrmVive } catch { Log "CRM: $($_.Exception.Message)" } }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
   if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)
   $tm.add_Tick({ Vuelta }); $tm.Start()

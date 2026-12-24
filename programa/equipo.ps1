@@ -1,6 +1,6 @@
 ﻿# equipo.ps1 - Novamotos: deja lista la compu (lo corre el instalador una vez; pide «Si» de Windows para la parte de administrador)
-#  sin administrador: instala WhatsApp si falta y pone los accesos (CRM como app; Maxikash, Galgo, Atrato y Azteca en pestanas del navegador, para que el asistente pueda ayudar)
-#  -Admin: ancla a la barra CRM, WhatsApp, Claude y las financieras; en compus de gerente, horario: prende 10:00 y 18:30, se apaga 23:00.
+#  sin administrador: instala WhatsApp si falta y pone el acceso del CRM como app
+#  -Admin: ancla a la barra CRM, WhatsApp y Claude; en compus de gerente, horario: prende 10:00 y 18:30, se apaga 23:00.
 #  Horario: Windows solo puede despertar una compu HIBERNANDO. Por eso «Apagar» se cambia por «Hibernar» (se ve apagada, no gasta) y el boton fisico hace lo mismo. Desconectada de la luz no prende.
 #  -Accesos: solo corrige los iconos de una compu ya instalada (lo corre agente.ps1 al actualizarse; sin administrador)
 #  -Quitar (con -Admin): regresa todo como estaba.
@@ -8,7 +8,7 @@ param([switch]$Admin, [switch]$Accesos, [switch]$Quitar, [string]$Rol = 'gerente
 $ErrorActionPreference = 'Stop'
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui; $Utf8 = New-Object Text.UTF8Encoding $false
 $UrlCrm = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
-$FIN = @(@('Maxikash', 'https://maxikash-app.com/MaxiKash/'), @('Galgo', 'https://www.galgo.com/mx/dealer/deals'), @('Atrato', 'https://app.atratopago.com/v3/accounts/register'), @('Azteca', 'https://pos.bazcredito.mx/authpos/signin'))
+$FIN = 'Maxikash', 'Galgo', 'Atrato', 'Azteca'   # ya no llevan boton en la barra: se quitan
 function Log($t) { Write-Host "   $t"; try { foreach ($f in 'equipo.log', 'registro.txt') { [IO.File]::AppendAllText((Join-Path $Base $f), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + $(if ($f -eq 'registro.txt') { ' equipo:' }) + " $t`r`n", $Utf8) } } catch {} }   # registro.txt sube solo cada hora: asi se ve a distancia
 function Hace($que, [scriptblock]$b) { try { & $b } catch { Log "NO SE PUDO ${que}: $($_.Exception.Message)" } }
 
@@ -36,15 +36,21 @@ public static class NmL{
 }
 '@ }
     $dir = Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos'; New-Item -ItemType Directory -Force -Path $dir | Out-Null; $sh = New-Object -ComObject WScript.Shell
-    $L = @(, @('CRM Novamotos', "--app=$UrlCrm", 'crm.ico', 'Novamotos.CRM')); foreach ($f in $FIN) { $L += , @($f[0], ('"' + $f[1] + '"'), ("fin-$($f[0].ToLower()).ico"), "Novamotos.$($f[0])") }
+    $L = @(, @('CRM Novamotos', "--app=$UrlCrm", 'crm.ico', 'Novamotos.CRM'))
     foreach ($x in $L) { $r = Join-Path $dir "$($x[0]).lnk"; $ac = $sh.CreateShortcut($r); $ac.TargetPath = $nav; $ac.Arguments = $x[1]; $ac.WorkingDirectory = Split-Path $nav; $ac.IconLocation = (Join-Path $Aqui $x[2]); $ac.Description = $x[0]; $ac.Save(); $c = [NmL]::Id($r, $x[3]); if ($c) { Log "$($x[0]): sin identificador ($c)" } }
     Log "accesos: $(@($L | ForEach-Object { $_[0] }) -join ', ')"
   }
-  if ($Accesos) { Hace 'corregir la barra' {
-    $bd = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'; $sh = New-Object -ComObject WScript.Shell; $n = 0   # Windows guarda ahi su propia copia de lo anclado
-    foreach ($x in @(Get-ChildItem $bd -Filter *.lnk -ErrorAction SilentlyContinue)) { $k = $sh.CreateShortcut($x.FullName); foreach ($f in $FIN) { $a = '"' + $f[1] + '"'; if ($x.BaseName -like "$($f[0])*" -and $k.Arguments -ne $a) { $k.Arguments = $a; $k.Save(); [void][NmL]::Id($x.FullName, "Novamotos.$($f[0])"); $n++ } } }
-    $bx = Join-Path $Base 'barra.xml'; if (Test-Path $bx) { $t = [IO.File]::ReadAllText($bx, $Utf8); foreach ($f in $FIN) { if ($t -notmatch "\\$($f[0])\.lnk") { $t = $t.Replace('</taskbar:TaskbarPinList>', "<taskbar:DesktopApp DesktopApplicationLinkPath=`"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Novamotos\$($f[0]).lnk`"/></taskbar:TaskbarPinList>"); [IO.File]::WriteAllText($bx, $t, $Utf8); Log "a la barra: $($f[0]) (sale al reiniciar)" } } }
-    Log "barra: $n iconos corregidos"
+  if ($Accesos) { Hace 'quitar los botones de financieras' {   # Fer 24-dic: «si el crm siempre esta abierto esos botones no sirven, quitalos»
+    $bx = Join-Path $Base 'barra.xml'; if (Test-Path $bx) { $t = [IO.File]::ReadAllText($bx, $Utf8); $t2 = $t; foreach ($f in $FIN) { $t2 = [regex]::Replace($t2, '<taskbar:DesktopApp DesktopApplicationLinkPath="[^"]*\\' + $f + '\.lnk"\s*/>', '') }; if ($t2 -ne $t) { [IO.File]::WriteAllText($bx, $t2, $Utf8) } }
+    $dir = Join-Path ([Environment]::GetFolderPath('Programs')) 'Novamotos'
+    $bd = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'; $V = @(foreach ($f in $FIN) { Get-Item (Join-Path $dir "$f.lnk") -ErrorAction SilentlyContinue; Get-ChildItem $bd -Filter "$f*.lnk" -ErrorAction SilentlyContinue }); if (-not $V.Count) { return }
+    if (-not ('NmQ' -as [type])) { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmQ{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}}' }
+    # la barra solo se entera al reiniciar el escritorio: se espera a que nadie este usando la compu ni tenga carpetas abiertas (parpadea 2 segundos)
+    $t0 = Get-Date; $ya = [bool]$env:NM_FINGE; while (-not $ya -and ((Get-Date) - $t0).TotalHours -lt 8) { Start-Sleep -Seconds 10; $oc = Join-Path $Aqui 'ocupado.txt'; if ([NmQ]::Quieto() -gt 90 -and -not ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2)) { $n = 0; try { $n = @((New-Object -ComObject Shell.Application).Windows()).Count } catch {}; $ya = $n -eq 0 } }
+    foreach ($x in $V) { Remove-Item $x.FullName -Force -ErrorAction SilentlyContinue }
+    if (-not $ya) { Log 'botones de financieras: se quitan al reiniciar'; return }
+    $yo = (Get-Process -Id $PID).SessionId; Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $yo } | Stop-Process -Force; Start-Sleep 8
+    if (-not (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $yo })) { Start-Process explorer.exe }; Log 'botones de financieras: quitados'
   } }
   return
 }
@@ -60,7 +66,7 @@ Hace 'anclar a la barra' {
   $wa = ''; $cl = ''; foreach ($a in @(Get-StartApps)) { if ($a.Name -eq 'WhatsApp') { $wa = $a.AppID }; if ($a.Name -eq 'Claude') { $cl = $a.AppID } }
   function Pin($id) { if ($id -match '!') { return "<taskbar:UWA AppUserModelID=`"$id`"/>" }; return "<taskbar:DesktopApp DesktopApplicationID=`"$([Security.SecurityElement]::Escape($id))`"/>" }
   $lk = { param($n) "<taskbar:DesktopApp DesktopApplicationLinkPath=`"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Novamotos\$n.lnk`"/>" }
-  $P = @((& $lk 'CRM Novamotos')); if ($wa) { $P += Pin $wa } else { Log 'WhatsApp: no se ancla, no esta instalado' }; if ($cl) { $P += Pin $cl } else { Log 'Claude: no se ancla, no esta instalado' }; foreach ($f in $FIN) { $P += (& $lk $f[0]) }
+  $P = @((& $lk 'CRM Novamotos')); if ($wa) { $P += Pin $wa } else { Log 'WhatsApp: no se ancla, no esta instalado' }; if ($cl) { $P += Pin $cl } else { Log 'Claude: no se ancla, no esta instalado' }
   $t = '<?xml version="1.0" encoding="utf-8"?><LayoutModificationTemplate xmlns="http://schemas.microsoft.com/Start/2014/LayoutModification" xmlns:defaultlayout="http://schemas.microsoft.com/Start/2014/FullDefaultLayout" xmlns:start="http://schemas.microsoft.com/Start/2014/StartLayout" xmlns:taskbar="http://schemas.microsoft.com/Start/2014/TaskbarLayout" Version="1"><CustomTaskbarLayoutCollection><defaultlayout:TaskbarLayout><taskbar:TaskbarPinList>' + ($P -join '') + '</taskbar:TaskbarPinList></defaultlayout:TaskbarLayout></CustomTaskbarLayoutCollection></LayoutModificationTemplate>'
   [IO.File]::WriteAllText($Xml, $t, $Utf8); if (-not (Test-Path $Pol)) { New-Item $Pol -Force | Out-Null }
   Set-ItemProperty $Pol -Name StartLayoutFile -Value $Xml -Type ExpandString; Set-ItemProperty $Pol -Name LockedStartLayout -Value 1 -Type DWord

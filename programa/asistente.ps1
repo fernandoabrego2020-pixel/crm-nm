@@ -87,9 +87,9 @@ function Paso($fin, $ruta, $tx) {
     if ($ruta -match 'enter-(person-info|lead-info|product-preferences)|labor-info|confirm-address') { return @{ id = $matches[0]; llena = $true; avanza = '^(continuar|siguiente|confirmar)$' } }
     if ($ruta -match '/checkout-dealer/') { return @{ id = 'otra'; espera = 'revisar' } }
     if ($ruta -match '/dealer/(auth|login)') { return @{ id = 'sesion'; espera = 'iniciar sesion' } }
-    if ($tx -match 'Empezar solicitud') { return @{ id = 'empezar'; inicio = $true; pideAntes = 'curp'; avanza = '^empezar solicitud$' } }
-    if ($tx -match 'Negocio est[aá]ndar') { return @{ id = 'tipo'; inicio = $true; pideAntes = 'curp'; avanza = '^negocio est[aá]ndar' } }
-    if ($tx -match 'Crear negocio') { return @{ id = 'tablero'; pideAntes = 'curp'; avanza = '^crear negocio$' } }
+    if ($tx -match 'Empezar solicitud') { return @{ id = 'empezar'; inicio = $true; avanza = 'empezar solicitud' } }
+    if ($tx -match 'Negocio est[aá]ndar') { return @{ id = 'tipo'; inicio = $true; avanza = 'negocio est[aá]ndar' } }
+    if ($tx -match 'Crear negocio') { return @{ id = 'tablero'; avanza = 'crear negocio\s*$' } }
     return @{ id = 'otra' }
   }
   if ($tx -match 'Autoriza para continuar') { return @{ id = 'nip'; espera = 'el codigo del cliente' } }
@@ -121,6 +121,24 @@ public static class NmA{
  public static void Parpadea(IntPtr h){var f=new F{s=(uint)Marshal.SizeOf(typeof(F)),h=h,f=2,n=2,t=0};FlashWindowEx(ref f);}
 }
 '@ }
+if (-not ('NmF' -as [type])) { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System;using System.Drawing;using System.Windows.Forms;using System.Runtime.InteropServices;
+public class NmF:Form{
+ struct R{public int l,t,r,b;}[DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr h,int a,out R r,int n);
+ [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int t,uint f);[DllImport("user32.dll")]static extern bool SetProcessDPIAware();[DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+ public static void Dpi(){try{if(SetProcessDpiAwarenessContext((IntPtr)(-4)))return;}catch{}try{SetProcessDPIAware();}catch{}}
+ Bitmap B;protected override bool ShowWithoutActivation{get{return true;}}
+ protected override CreateParams CreateParams{get{var c=base.CreateParams;c.ExStyle|=0x08000000|0x80|0x8;return c;}}
+ protected override void OnPaintBackground(PaintEventArgs e){}
+ protected override void OnPaint(PaintEventArgs e){e.Graphics.DrawImageUnscaled(B,0,0);}
+ protected override void WndProc(ref Message m){if(m.Msg==0x21){m.Result=(IntPtr)4;return;}base.WndProc(ref m);}
+ protected override void Dispose(bool d){base.Dispose(d);if(B!=null){B.Dispose();B=null;}}
+ public static NmF Pon(IntPtr h){R r;if(DwmGetWindowAttribute(h,9,out r,16)!=0)GetWindowRect(h,out r);var v=SystemInformation.VirtualScreen;int x=Math.Max(r.l,v.Left),y=Math.Max(r.t,v.Top),w=Math.Min(r.r,v.Right)-x,t=Math.Min(r.b,v.Bottom)-y;if(w<200||t<200)return null;
+  var b=new Bitmap(w,t,System.Drawing.Imaging.PixelFormat.Format32bppRgb);b.SetResolution(96,96);using(var g=Graphics.FromImage(b))g.CopyFromScreen(x,y,0,0,new Size(w,t));
+  var f=new NmF{FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,AutoScaleMode=AutoScaleMode.None,Text="",B=b};f.Opacity=0.998;
+  SetWindowPos(f.Handle,(IntPtr)(-1),x,y,w,t,0x10);f.Show();SetWindowPos(f.Handle,(IntPtr)(-1),x,y,w,t,0x10|0x40);f.Refresh();Application.DoEvents();return f;}
+}
+'@ }
 $AE = [Windows.Automation.AutomationElement]; $CT = [Windows.Automation.ControlType]; $VP = [Windows.Automation.ValuePattern]; $SI = [Windows.Automation.SelectionItemPattern]; $TG = [Windows.Automation.TogglePattern]; $DE = [Windows.Automation.TreeScope]::Descendants
 function Con($t) { return (New-Object Windows.Automation.PropertyCondition ($AE::ControlTypeProperty, $t)) }
 $TODO = New-Object Windows.Automation.OrCondition ([Windows.Automation.Condition[]]@((Con $CT::Edit), (Con $CT::ComboBox), (Con $CT::Button), (Con $CT::RadioButton), (Con $CT::CheckBox), (Con $CT::Text), (Con $CT::Hyperlink), (Con $CT::ListItem)))
@@ -140,10 +158,13 @@ function Mira($h) {   # la pestana al frente de esa ventana; $null si no es de u
     }
     elseif ($t -eq $CT::RadioButton) { $s = $false; try { $s = [bool]$e.GetCachedPropertyValue($SI::IsSelectedProperty) } catch {}; $p.radios += @{ e = $e; n = $n; s = $s } }
     elseif ($t -eq $CT::ListItem) { }
-    else { if ($n) { [void]$sb.AppendLine($n) }; if ($t -ne $CT::CheckBox) { $p.botones += @{ e = $e; n = $n; si = $c.IsEnabled } } }
+    else { if ($n) { [void]$sb.AppendLine($n) }; if ($t -ne $CT::CheckBox) { $p.botones += @{ e = $e; n = $n; si = $c.IsEnabled; fuera = $c.IsOffscreen } } }
   }
   foreach ($c in $p.campos) { if (-not $c.pw) { $c.k = Clave $c; if ($fin -ne 'ATRATO' -and @('sucursal', 'comercio') -contains $c.k) { $c.k = '' } } }
   $p.textos = $sb.ToString(); $p.paso = Paso $fin $p.ruta $p.textos; return $p
+}
+function Barra-Dice($h) {   # cual financiera es segun la barra de direcciones, si la pagina no se pudo leer
+  try { foreach ($e in $AE::FromHandle($h).FindAll($DE, (Con $CT::Edit))) { $v = ''; try { $v = [string]$e.GetCurrentPattern($VP::Pattern).Current.Value } catch {}; if ($v -match '^(https?://)?[\w.-]+\.\w{2,}(:\d+)?(/|$)') { return (Que $(if ($v -match '^https?://') { $v } else { "https://$v" })) } } } catch {}; return ''
 }
 function Pica($e) {
   foreach ($pt in [Windows.Automation.InvokePattern]::Pattern, $SI::Pattern) { $o = $null; if ($e.TryGetCurrentPattern($pt, [ref]$o)) { if ($pt -eq $SI::Pattern) { $o.Select() } else { $o.Invoke() }; return $true } }
@@ -165,8 +186,9 @@ function Pon($p, $c, $v) {
 }
 
 # ---------- la consulta en curso ----------
-$TITULO = 'galgo|maxi ?web|maxi ?kash|atrato'
-$script:S = $null; $script:Abri = @(); $script:VistaAt = Get-Date; $script:AbreAt = [datetime]::MinValue
+$TITULO = '^seller\b|galgo|maxi ?web|maxi ?kash|atrato'
+$TITS = @{ MAXIKASH = 'maxi ?(web|kash)'; GALGO = 'galgo|^seller\b'; ATRATO = 'atrato' }; $AbriF = Join-Path $Aqui 'asistente-abri.json'
+$script:S = $null; $script:Abri = @(); $script:Vistas = @(); $script:AbreT = @(); $script:LlegaId = ''; $script:VistaAt = Get-Date
 function Termina { $script:S = $null }
 function Nuevo { return @{ puse = @{}; mal = @{}; pico = @{}; antes = @{}; aviso = ''; paso = '' } }
 function Pestanas($h) { try { return @($AE::FromHandle($h).FindAll($DE, (Con $CT::TabItem))) } catch { return @() } }
@@ -176,27 +198,42 @@ function Actual($h) {   # la pestana que se esta viendo
   return $o
 }
 function Nombre($e) { try { return ($e.GetRuntimeId() -join '.') } catch { return '' } }
-function Cierra($h) {   # las de la consulta anterior que abrio este programa y nadie llego a ver
-  if (-not $script:Abri.Count) { return }; $L = @(Pestanas $h)
-  foreach ($a in $script:Abri) {
-    if ($a.vista) { continue }
-    foreach ($e in $L) { if ((Nombre $e) -ne $a.id) { continue }; try { $b = $e.FindFirst($DE, (Con $CT::Button)); if ($b) { [void](Pica $b); Log "$($a.fin): cerre la de la consulta anterior" } } catch {} }
-  }
-  $script:Abri = @()
+# tapa: mientras se abren las pestanas se deja encima una foto de la misma ventana, para que no se vea el brinco (Fer 24-dic: «que solo abra discretamente»)
+function Tapa($h) { try { return [NmF]::Pon($h) } catch { Log "tapa: $($_.Exception.Message)"; return $null } }
+function Destapa($t) { if ($t) { try { $t.Close(); $t.Dispose() } catch {} } }
+function Guarda-Abri { try { [IO.File]::WriteAllText($AbriF, (@{ abri = @($script:Abri); vistas = @($script:Vistas | Select-Object -Last 40) } | ConvertTo-Json -Depth 4 -Compress), $Utf8) } catch {} }
+function Lee-Abri { try { if ([IO.File]::Exists($AbriF)) { $j = [IO.File]::ReadAllText($AbriF, $Utf8) | ConvertFrom-Json; $script:Abri = @($j.abri | Where-Object { $_ } | ForEach-Object { @{ fin = [string]$_.fin; id = [string]$_.id; vista = [bool]$_.vista } }); $script:Vistas = @($j.vistas | ForEach-Object { [string]$_ }) } } catch {} }
+function Abre($h, $fins) {   # abre esas financieras juntas, atras, y deja al frente la que se estaba usando
+  $fins = @($fins); if (-not $fins.Count -or (Apagado)) { return $true }; $ya = @($script:AbreT | Where-Object { ((Get-Date) - $_).TotalSeconds -lt 60 })
+  if ($ya.Count -ge 3) { Log 'ya abrio varias en este minuto: no abre mas'; return $false }; $script:AbreT = $ya + (Get-Date)   # candado: nunca se quedan abriendose solas
+  $exe = ''; try { $exe = (Get-Process -Id ([NmA]::Pid($h))).Path } catch {}; if (-not $exe) { Log 'no se cual navegador es'; return $false }
+  $mia = Actual $h; if (-not $mia) { Log 'no encontre las pestanas: no abre nada'; return $false }
+  $casa = Nombre $mia; $an = @(Pestanas $h | ForEach-Object { Nombre $_ }); $t = Get-Date; $tapa = Tapa $h; $tp = [bool]$tapa; $nu = @(); $bien = $false
+  try {
+    Start-Process $exe -ArgumentList @($fins | ForEach-Object { $ABRE[$_] })
+    while (((Get-Date) - $t).TotalSeconds -lt 9) {
+      if ($tapa -and ((Get-Date) - $t).TotalSeconds -gt 4) { Destapa $tapa; $tapa = $null }   # nunca se queda congelada
+      Start-Sleep -Milliseconds 40; $nu = @(Pestanas $h | Where-Object { $q = Nombre $_; $q -and $an -notcontains $q })
+      if ($nu.Count) { if ((Nombre (Actual $h)) -ne $casa) { Regresa $mia } elseif ($nu.Count -ge $fins.Count) { $bien = $true; break } }
+    }
+    if ($bien) { Start-Sleep -Milliseconds 150; if ((Nombre (Actual $h)) -ne $casa) { Regresa $mia; Start-Sleep -Milliseconds 120 } } else { Regresa $mia }
+  } finally { Destapa $tapa }
+  for ($i = 0; $i -lt [math]::Min($nu.Count, $fins.Count); $i++) { $script:Abri += @{ fin = $fins[$i]; id = (Nombre $nu[$i]); vista = $false }; $script:Vistas += (Nombre $nu[$i]) }
+  Guarda-Abri; Log ("abri {0} atras y regrese ({1:N1} s{2}): {3}" -f $nu.Count, ((Get-Date) - $t).TotalSeconds, $(if ($tp) { ', tapado' }), ((Nombre (Actual $h)) -eq $casa)); return $true
+}
+function Regresa($e) { try { $e.GetCurrentPattern($SI::Pattern).Select() } catch { try { [void](Pica $e) } catch {} } }
+function Llega($h, $fin) {   # apenas entran a una financiera quedan listas las que falten, una sola vez por pestana: si cierran una, no vuelve
+  $e = Actual $h; $id = Nombre $e; if (-not $id -or $script:Vistas -contains $id) { return }
+  if ($script:LlegaId -ne $id) { $script:LlegaId = $id; $script:LlegaAt = Get-Date }; if ([NmA]::Quieto() -lt 0.7 -and ((Get-Date) - $script:LlegaAt).TotalSeconds -lt 8) { return }   # no a media tecleada
+  $L = @(Pestanas $h); $fal = @(); foreach ($k in $SITIOS.Keys) { if ($k -ne $fin -and -not @($L | Where-Object { try { [string]$_.Current.Name -match $TITS[$k] } catch { $false } }).Count) { $fal += $k } }
+  if (Abre $h $fal) { $script:Vistas += $id; if (-not @($script:Abri | Where-Object { $_.id -eq $id }).Count) { $script:Abri += @{ fin = $fin; id = $id; vista = $false } }; Guarda-Abri }
 }
 function Empieza($p) {
   $script:S = @{ id = (Get-Date).ToString('s'); at = (Get-Date); fin = $p.fin; D = @{}; V = @{} }; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"; Vivo
-  if (((Get-Date) - $script:AbreAt).TotalSeconds -lt 60) { Log 'acaba de abrir pestanas: no abre mas'; return }; $script:AbreAt = Get-Date   # candado: nunca se quedan abriendose solas
-  $exe = ''; try { $exe = (Get-Process -Id ([NmA]::Pid($p.h))).Path } catch {}; if (-not $exe) { Log 'no se cual navegador es'; return }
-  $mia = Actual $p.h; if (-not $mia) { Log 'no encontre las pestanas: no abre nada'; return }
-  Cierra $p.h; $t = Get-Date; $casa = Nombre $mia
-  foreach ($k in $SITIOS.Keys) {
-    if ($k -eq $p.fin) { continue }; if (Apagado) { return }; $an = @(Pestanas $p.h | ForEach-Object { Nombre $_ }); Start-Process $exe -ArgumentList @($ABRE[$k]); $nu = $null
-    for ($i = 0; $i -lt 80 -and -not $nu; $i++) { Start-Sleep -Milliseconds 60; foreach ($e in (Pestanas $p.h)) { $q = Nombre $e; if ($q -and $an -notcontains $q) { $nu = $e } } }
-    if ($nu) { $script:Abri += @{ fin = $k; id = (Nombre $nu); vista = $false } } else { Log "${k}: no vi su pestana" }
-  }
-  for ($i = 0; $i -lt 5; $i++) { try { $mia.GetCurrentPattern($SI::Pattern).Select() } catch { try { [void](Pica $mia) } catch {} }; Start-Sleep -Milliseconds 80; if ((Nombre (Actual $p.h)) -eq $casa) { break } }
-  Log ("abri {0} pestanas y regrese ({1:N1} s): {2}" -f $script:Abri.Count, ((Get-Date) - $t).TotalSeconds, ((Nombre (Actual $p.h)) -eq $casa)); $script:S.at = Get-Date
+  $mi = Nombre (Actual $p.h); $hay = @(Pestanas $p.h | ForEach-Object { Nombre $_ }); $script:Vistas += $mi
+  $script:Abri = @($script:Abri | Where-Object { -not $_.vista -and $_.id -ne $mi -and $_.fin -ne $p.fin -and $hay -contains $_.id })   # las que nadie ha usado con otro cliente se aprovechan
+  $fal = @($SITIOS.Keys | Where-Object { $k = $_; $k -ne $p.fin -and -not @($script:Abri | Where-Object { $_.fin -eq $k }).Count })
+  if ($fal.Count) { [void](Abre $p.h $fal) } else { Log 'ya estaban abiertas las otras dos' }; Guarda-Abri; $script:S.at = Get-Date
 }
 function Junta($p, $w) {   # aprende lo que alguien escribio en la ventana que se esta usando
   $D = $script:S.D
@@ -228,21 +265,21 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
 }
 function Vuelta {
   $f = [NmA]::GetForegroundWindow(); if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 45) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
-  if (-not [NmA]::Es($f) -or [NmA]::T($f) -notmatch $TITULO) { return }   # las demas paginas ni se tocan
-  $script:VistaAt = Get-Date; $p = Mira $f; if (-not $p) { return }; $ps = $p.paso
+  if (-not [NmA]::Es($f) -or (-not $script:S -and [NmA]::T($f) -notmatch $TITULO)) { return }   # las demas paginas ni se tocan (con una consulta en curso solo se ve la direccion: Galgo les pone titulos que no dicen Galgo)
+  $script:VistaAt = Get-Date; $p = Mira $f; if (-not $p) { if (-not $script:S) { $k = Barra-Dice $f; if ($k) { if (-not $script:DijeBarra) { $script:DijeBarra = 1; Log 'la pagina no se deja leer; por la direccion si se cual es' }; Llega $f $k } }; return }; $ps = $p.paso
   if ($ps.inicio) { if (-not $script:S -or ($p.fin -eq $script:S.fin -and $script:S.V[$p.fin].paso -eq 'otra-vez')) { Empieza $p; return } }
   elseif ($script:S -and $p.fin -eq $script:S.fin -and $ps.id -eq 'tablero') { $script:S.V[$p.fin].paso = 'otra-vez' }   # regreso al tablero: lo que empiece despues es otro cliente
-  if (-not $script:S) { return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
-  if (-not $mia) { foreach ($a in $script:Abri) { if ($a.fin -eq $p.fin) { $a.vista = $true } } }
+  if (-not $script:S) { Llega $f $p.fin; return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
+  if (-not $mia) { foreach ($a in $script:Abri) { if ($a.fin -eq $p.fin -and -not $a.vista) { $a.vista = $true; Guarda-Abri } } }
   Junta $p $w
-  $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
+  $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { if ($w.lug -match '\|tablero$' -and [int]$w.pico.n) { $w.arranco = $true }; $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
   $n = 0; if ($ps.llena) { $n = [int](Llena $p $w) }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
-  $toca = $ps.espera
+  $toca = $ps.espera; if ($ps.id -eq 'tablero' -and $w.arranco) { $toca = 'ya empezo una con este cliente' }   # si regresan al tablero a ver otra cosa, no crea otro negocio
   if ($ps.avanza -and -not $toca) {
     $falta = $ps.pideAntes -and -not $script:S.D[$ps.pideAntes]
     if (-not $falta -and [NmA]::Quieto() -gt 1.5 -and (-not $ps.llena -or (Lista $p))) {
       if ([int]$w.pico.n -lt 2 -and (-not $w.pico.t -or ((Get-Date) - $w.pico.t).TotalSeconds -gt 8)) {
-        $b = $p.botones | Where-Object { $_.si -and (Llano $_.n) -match (Llano $ps.avanza) } | Select-Object -First 1
+        $b = $p.botones | Where-Object { $_.si -and (Llano $_.n) -match (Llano $ps.avanza) } | Sort-Object { [int]$_.fuera } | Select-Object -First 1
         if ($b) { $w.pico.n = [int]$w.pico.n + 1; $w.pico.t = Get-Date; Log "$($p.fin): $($ps.id), sigo"; try { [void](Pica $b.e) } catch { Log "$($p.fin): $($_.Exception.Message)" } }
       } elseif ([int]$w.pico.n -ge 2 -and ((Get-Date) - $w.pico.t).TotalSeconds -gt 12) { $toca = 'revisar esta pantalla' }
     }
@@ -251,7 +288,7 @@ function Vuelta {
 }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Asistente-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
-  if (Apagado) { exit 0 }; Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+  if (Apagado) { exit 0 }; [NmF]::Dpi(); Lee-Abri; Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
   while ($true) {
     if (Apagado) { Log 'lo apagaron desde el cuadro'; exit 0 }
     if (-not $script:S -and ((Get-Date) - $script:VistaAt).TotalMinutes -gt 3) { Log 'ya no hay financieras a la vista: se apaga'; exit 0 }
