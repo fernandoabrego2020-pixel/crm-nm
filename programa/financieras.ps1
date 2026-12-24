@@ -81,13 +81,13 @@ function Junta($doc, $tipo, $conValor) {   # todos los textos o campos de una ve
 }
 function Texto($doc) { $sb = New-Object Text.StringBuilder; foreach ($e in (Junta $doc $CT::Text $false)) { $n = $e.Cached.Name; if ($n) { [void]$sb.AppendLine($n.Trim()) }; if ($sb.Length -gt 120000) { break } }; return $sb.ToString() }
 $MixTx = New-Object Windows.Automation.OrCondition ([Windows.Automation.Condition[]]@((Con $CT::Text), (Con $CT::Edit), (Con $CT::ComboBox)))
-function Campos($doc) {   # si el cuadro no trae nombre se usa el id de la pagina o el letrero de arriba
+function Campos($doc, $fin) {   # si el cuadro no trae nombre se usa el id de la pagina o el letrero de arriba
   $cr = New-Object Windows.Automation.CacheRequest; foreach ($k in $AE::NameProperty, $AE::HelpTextProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::IsPasswordProperty, $VP::ValueProperty) { $cr.Add($k) }
   $a = $cr.Activate(); try { $r = $doc.FindAll([Windows.Automation.TreeScope]::Descendants, $MixTx) } finally { $a.Dispose() }; $o = @(); $ult = ''
   foreach ($e in $r) {
     $n = ([string]$e.Cached.Name).Trim(); if ($e.Cached.ControlType -eq $CT::Text) { if ($n.Length -gt 2 -and $n -match '[A-Za-z]{2}') { $ult = $n }; continue }
     $l = $ult; $ult = ''; if ($e.Cached.IsPassword) { continue }; $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; if (-not $v) { continue }
-    $id = [string]$e.Cached.AutomationId; if ($id -match 'Alterno') { continue }; if ($id -eq 'formularioSolicitudTelefonoCelular') { $n = 'Celular' } elseif (-not $n) { $n = ([string]$e.Cached.HelpText).Trim(); if (-not $n -and $l.Length -lt 60) { $n = $l } }
+    $id = [string]$e.Cached.AutomationId; if ($id -match 'Alterno') { continue }; if ($id -eq 'formularioSolicitudTelefonoCelular') { $n = 'Celular' } elseif (-not $n) { $n = ([string]$e.Cached.HelpText).Trim(); if (-not $n -and $fin -ne 'MAXIKASH' -and $l.Length -lt 60) { $n = $l } }
     if ($n) { $o += @{ n = $n; v = $v } }
   }
   return , $o
@@ -135,7 +135,7 @@ function Mira {
   $t = "$h|" + [NmF]::T($h); if ($t -eq $script:Tit -and -not $script:Es -and (Get-Date) -lt $script:TitAt) { return }   # misma pestana que no es financiera: se vuelve a ver cada 12 s (pudo cambiar de pagina)
   $d = Documento $h; if (-not $d -or -not $d.url) { return }
   $fin = Que $d.url; $script:Tit = $t; $script:TitAt = (Get-Date).AddSeconds(12); $script:Es = $fin; if (-not $fin) { return }
-  $x = UneRenglones (Texto $d.d); $c = Campos $d.d; $hu = "$fin|$($d.url)|$($x.GetHashCode())|" + (($c | ForEach-Object { $_.v }) -join '|').GetHashCode(); if ($hu -eq $script:Hue) { return }; $script:Hue = $hu
+  $x = UneRenglones (Texto $d.d); $c = Campos $d.d $fin; $hu = "$fin|$($d.url)|$($x.GetHashCode())|" + (($c | ForEach-Object { $_.v }) -join '|').GetHashCode(); if ($hu -eq $script:Hue) { return }; $script:Hue = $hu
   $L = Tarjetas $fin $x $d.url; foreach ($y in $L) { Anota $y }
   $f = Formulario $fin $c; if ($f) { Anota $f }
   if (-not $L.Count -and -not $f) { Muestra $fin $d.url $x }

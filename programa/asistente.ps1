@@ -126,12 +126,12 @@ function Mira($h) {   # la pestana al frente de esa ventana; $null si no es de u
   $d = $null; try { $d = $AE::FromHandle($h).FindFirst($DE, (Con $CT::Document)) } catch {}; if (-not $d) { return $null }
   $u = ''; try { $u = [string]$d.GetCurrentPattern($VP::Pattern).Current.Value } catch {}; $fin = Que $u; if (-not $fin) { return $null }
   $a = $CR.Activate(); try { $L = $d.FindAll($DE, $TODO) } finally { $a.Dispose() }
-  $p = @{ h = $h; url = $u; fin = $fin; ruta = ([Uri]$u).AbsolutePath; doc = $d; campos = @(); botones = @(); radios = @(); textos = '' }; $sb = New-Object Text.StringBuilder; $ult = ''   # muchas paginas ponen la etiqueta arriba, sin ligarla al cuadro
+  $p = @{ h = $h; url = $u; fin = $fin; ruta = ([Uri]$u).AbsolutePath; doc = $d; campos = @(); botones = @(); radios = @(); textos = '' }; $sb = New-Object Text.StringBuilder; $ult = ''   # muchas paginas ponen la etiqueta arriba, sin ligarla al cuadro (Maxikash la pone abajo: ahi solo cuentan los id)
   foreach ($e in $L) {
     $c = $e.Cached; $t = $c.ControlType; $n = ([string]$c.Name).Trim()
     if ($t -eq $CT::Text) { if ($n) { [void]$sb.AppendLine($n); if ($n.Length -gt 2 -and $n -match '[A-Za-z]{2}') { $ult = $n } } }
     elseif ($t -eq $CT::Edit -or $t -eq $CT::ComboBox) {
-      if (-not $n) { $n = ([string]$c.HelpText).Trim() }; if (-not $n -and $ult.Length -lt 60) { $n = $ult }; $ult = ''; $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; $ro = $false; try { $ro = [bool]$e.GetCachedPropertyValue($VP::IsReadOnlyProperty) } catch {}
+      if (-not $n) { $n = ([string]$c.HelpText).Trim() }; if (-not $n -and $fin -ne 'MAXIKASH' -and $ult.Length -lt 60) { $n = $ult }; $ult = ''; $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; $ro = $false; try { $ro = [bool]$e.GetCachedPropertyValue($VP::IsReadOnlyProperty) } catch {}
       $p.campos += @{ e = $e; n = $n; id = [string]$c.AutomationId; v = $v; lista = ($t -eq $CT::ComboBox); ro = $ro; si = $c.IsEnabled; pw = $c.IsPassword; foco = $c.HasKeyboardFocus; k = '' }
     }
     elseif ($t -eq $CT::RadioButton) { $s = $false; try { $s = [bool]$e.GetCachedPropertyValue($SI::IsSelectedProperty) } catch {}; $p.radios += @{ e = $e; n = $n; s = $s } }
