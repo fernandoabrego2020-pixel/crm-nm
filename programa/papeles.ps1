@@ -75,7 +75,7 @@ function Clave($p, $e) { $a = [math]::Round([double]$p * 100); $b = [math]::Roun
 function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy) {   # arranca y regresa el proceso; las hojas quedan en <papeles>\<factura>\<clave>
   $dir = Join-Path $Tra $fo; New-Item -ItemType Directory -Force $dir | Out-Null; $k = (Clave $pre $eng) -replace '\|', '-'; $out = Join-Path $dir $k; $ped = Join-Path $dir "$k.json"
   foreach ($x in $out, "$out.ok") { if (Test-Path $x) { Remove-Item $x -Recurse -Force } }
-  $o = [ordered]@{ v = $v; suc = $Suc; precio = $pre; enganche = $eng; financiera = [string]$fin; folio = [string]$rf; factura = (Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf") }
+  $o = [ordered]@{ v = $v; suc = $Suc; precio = $pre; enganche = $eng; financiera = [string]$fin; folio = [string]$rf; factura = (Join-Path $D "sicar-trabajo\pdf\$($v.factura.serie_folio) factura.pdf") }
   [IO.File]::WriteAllText($ped, ($o | ConvertTo-Json -Depth 10), $Utf8)
   $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'py\python.exe'; $i.Arguments = '"{0}" "{1}" "{2}"' -f (Join-Path $Gen 'local.py'), $ped, $out; $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = $Gen
   $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8
