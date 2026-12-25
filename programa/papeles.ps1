@@ -79,7 +79,7 @@ function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy) {   # arranca y regresa el p
   [IO.File]::WriteAllText($ped, ($o | ConvertTo-Json -Depth 10), $Utf8)
   $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'py\python.exe'; $i.Arguments = '"{0}" "{1}" "{2}"' -f (Join-Path $Gen 'local.py'), $ped, $out; $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = $Gen
   $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8
-  $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = 'file:///' + ((Join-Path $D 'motor-perfil') -replace '\\', '/' -replace ' ', '%20')
+  $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri
   if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = (Get-Date).ToString('yyyy-MM-dd') }
   $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); t = Get-Date; prim = $null; fin = $null; ok = $false }
 }
@@ -89,7 +89,7 @@ function ArmaVe($a, $fo) {   # como va
   if (-not $a.p.HasExited) { if (((Get-Date) - $a.t).TotalSeconds -lt 180) { return }; Mata $a.p; $a.fin = Get-Date; Log "${fo}: no acabo en 3 min"; return }
   $a.fin = Get-Date; $a.todo = Hoja $a '1_IMPRIMIR_TODO_hoja_blanca.pdf'; if (-not $a.prim) { $a.prim = Hoja $a '0_PRIMERO.pdf' }; $a.ok = ($a.p.ExitCode -eq 0 -and $a.todo -and $a.prim); Remove-Item $a.ped -Force -ErrorAction SilentlyContinue
   if ($a.ok) { Log ('{0}: armada en {1:N1} s (las 2 primeras en {2:N1})' -f $fo, ($a.fin - $a.t).TotalSeconds, $a.tp) }
-  else { $er = ((([string]$a.se.Result) -split "`n") | Where-Object { $_ -match '^\w*(Error|Exception)|Error:' } | Select-Object -Last 1); Log "${fo}: no se pudo armar aqui (codigo $($a.p.ExitCode)) $((([string]$er) -replace "'[^']*'", '…' -replace '\d{5,}', '#').Trim()); la hace el servidor" }
+  else { $er = $null; foreach ($z in (([string]$a.so.Result) -split "`n")) { if ($z -match '^soffice ') { Log "${fo}: $($z.Trim())" } }; $er = ((([string]$a.se.Result) -split "`n") | Where-Object { $_ -match '^\w*(Error|Exception)|Error:' } | Select-Object -Last 1); Log "${fo}: no se pudo armar aqui (codigo $($a.p.ExitCode)) $((([string]$er) -replace "'[^']*'", '…' -replace '\d{5,}', '#').Trim()); la hace el servidor" }
 }
 
 # ---------- que nunca salga doble: aqui y en agente.ps1 se apunta en la misma lista que factura y con que datos ----------
