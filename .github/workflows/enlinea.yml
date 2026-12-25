@@ -6,7 +6,7 @@ jobs:
     steps:
       - run: |
           P=https://fernandoabrego2020-pixel.github.io/crm-nm
-          for i in $(seq 1 20); do curl -s "$P/programa/version.json?t=$(date +%s)" -o v.json; python3 -c "import json;v=json.load(open('v.json'));print('EN LINEA',v['version'])"; grep -q '"1.10.0"' v.json && break; sleep 15; done
+          for i in $(seq 1 20); do curl -s "$P/programa/version.json?t=$(date +%s)" -o v.json; python3 -c "import json;v=json.load(open('v.json'));print('EN LINEA',v['version'])"; grep -q '"1.10.1"' v.json && break; sleep 15; done
           python3 - <<'X'
           import json,hashlib,urllib.request,time
           v=json.load(open('v.json'));m=0
