@@ -181,7 +181,7 @@ function Cierra($fo, $q) { $s = $script:J[$fo]; if ($s.a) { Mata $s.a.p }; [IO.F
 $script:Cal = $null; $script:CalV = $null; $CalF = Join-Path $D 'sicar-trabajo\cobro-moto.txt'
 function Calienta {
   if (-not (Test-Path $CalF)) { return }; $t = [IO.File]::ReadAllText($CalF); if ($t -eq $script:CalV) { return }; $script:CalV = $t
-  if (((Get-Date) - (Get-Item $CalF).LastWriteTime).TotalMinutes -gt 10 -or $script:J.Count -or $script:Pr) { return }
+  if (((Get-Date) - (Get-Item $CalF).LastWriteTime).TotalMinutes -gt 10 -or $script:Pr) { return }
   $x = Join-Path $Gen 'plantillas\02_contrato_compraventa.docx'; if (-not (Test-Path $x)) { return }
   $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'lo\program\soffice.exe'; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
   $i.Arguments = '-env:UserInstallation={0} --headless --norestore --convert-to pdf --outdir "{1}" "{2}"' -f ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri, (Join-Path $Tra 'calienta'), $x
@@ -215,7 +215,7 @@ Log "modo $Modo"
 while ($true) {
   try {
     if (-not $script:J.Count) { MotorPon; GenPon }
-    if ((MotorListo) -and (GenListo)) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if (-not $script:J.Count) { Calienta; PruebaSola } }
+    if ((MotorListo) -and (GenListo)) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if (-not $script:J.Count) { PruebaSola } }
   } catch { Log "error: $($_.Exception.Message)"; Start-Sleep 20 }
   Start-Sleep -Milliseconds $(if ($script:J.Count) { 400 } else { 2000 })
 }
