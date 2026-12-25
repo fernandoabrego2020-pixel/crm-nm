@@ -233,7 +233,7 @@ function ImpHojas {
   }
 
   # ---- 1b) prender el vigia si no esta prendido (por ahora solo las sucursales de la lista) ----
-  if ((@('santiago', 'lerma') -contains [string]$cfg.suc) -and -not $cfg.prueba -and $cfg.vigia -ne $false -and (Get-Date).Hour -ge 10 -and (Get-Date).Hour -lt 20) {
+  if ((@('santiago', 'lerma', 'tenancingo') -contains [string]$cfg.suc) -and -not $cfg.prueba -and $cfg.vigia -ne $false -and (Get-Date).Hour -ge 10 -and (Get-Date).Hour -lt 20) {
     try {
       $mv = New-Object Threading.Mutex($false, 'Global\NovamotosSicarVigia'); $sinVigia = $false
       try { $sinVigia = $mv.WaitOne(0) } catch [Threading.AbandonedMutexException] { $sinVigia = $true }
@@ -252,7 +252,8 @@ function ImpHojas {
   $firmaTodo = ($firmas.Values -join ';') + ";$Dias;" + (Get-Date).ToString('yyyy-MM-dd')
   $UltSubida = Join-Path $Trabajo 'ultima-subida.txt'
   $PdfReintentar = Join-Path $Trabajo 'pdf-reintentar.txt'
-  if (-not $Corte -and -not $cfg.prueba -and -not (Reciente $PdfReintentar 3) -and (Test-Path $UltSubida) -and ((Get-Content -Raw $UltSubida).Trim() -eq $firmaTodo)) { exit 0 }
+  $faltaMotos = (@('santiago', 'tenancingo') -contains [string]$cfg.suc) -and -not (Test-Path (Join-Path $Trabajo 'motos-locales.json'))
+  if (-not $Corte -and -not $cfg.prueba -and -not $faltaMotos -and -not (Reciente $PdfReintentar 3) -and (Test-Path $UltSubida) -and ((Get-Content -Raw $UltSubida).Trim() -eq $firmaTodo)) { exit 0 }
 
   # ---- 3) el MySQL 5.6 que trae el propio SICAR (no se baja nada) ----
   $SicarDir = Split-Path (Split-Path $Src -Parent) -Parent
@@ -456,6 +457,17 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
       $fL = Join-Path $Trabajo 'ventas-locales.json'; $jL = ([ordered]@{ ventas = (A $loc) } | ConvertTo-Json -Depth 8 -Compress)
       if (-not (Test-Path $fL) -or [IO.File]::ReadAllText($fL) -ne $jL) { [IO.File]::WriteAllText("$fL.tmp", $jL, $Utf8); Move-Item "$fL.tmp" $fL -Force }
     } catch { L ('ventas-locales: ' + $_.Exception.Message) }
+    # ---- 6a-2) (Fer 25-dic) las motos facturadas en los ultimos 7 dias, completas: con esto papeles.ps1 arma los papeles aqui mismo. Solo queda en esta compu ----
+    if (@('santiago', 'tenancingo') -contains [string]$cfg.suc) {
+      try {
+        $des = (Get-Date).AddDays(-7).ToString('yyyy-MM-dd'); $lm = New-Object Collections.Generic.List[object]
+        foreach ($x in $lista) { if ($x.es_moto -and $x.factura -and [string]::CompareOrdinal([string]$x.factura.fecha, $des) -ge 0) {
+            $lm.Add([ordered]@{ ticket = $x.ticket; es_moto = $true; serie_vin = $x.serie_vin; total = $x.total; cliente = $x.cliente; cobros = $x.cobros; sugerido = $x.sugerido
+              factura = [ordered]@{ serie_folio = $x.factura.serie_folio; uuid = $x.factura.uuid; fecha = $x.factura.fecha; total = $x.factura.total } }) } }
+        $fM = Join-Path $Trabajo 'motos-locales.json'; $jM = ([ordered]@{ ventas = (A $lm) } | ConvertTo-Json -Depth 8 -Compress)
+        if (-not (Test-Path $fM) -or [IO.File]::ReadAllText($fM) -ne $jM) { [IO.File]::WriteAllText("$fM.tmp", $jM, $Utf8); Move-Item "$fM.tmp" $fM -Force }
+      } catch { L ('motos-locales: ' + $_.Exception.Message) }
+    }
   }
   # ---- 6b) inventario: articulos activos con existencia (motos = una por unidad, con datos de Caracteristicas) ----
   function Campo([string]$txt, [string]$pat) { $m = [regex]::Match($txt, "(?im)^\s*(?:$pat)\s*:\s*(.+?)\s*$"); if ($m.Success) { $m.Groups[1].Value.Trim() } else { $null } }
