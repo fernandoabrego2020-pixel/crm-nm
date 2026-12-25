@@ -149,7 +149,7 @@ function Paso($fo) {
   $pdf = Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf"; if (-not (Test-Path $pdf) -or ((Get-Date) - (Get-Item $pdf).LastWriteTime).TotalSeconds -lt 1) { return }
   $k = Clave $p[0] $p[1]
   if ($s.a -and $s.a.k -ne $k -and ($con -or $s.a.fin) -and $s.est -ne 'cola') { Mata $s.a.p; $s.a = $null; $s.est = 'arma'; if ($s.kI) { Lista { Apunta $fo $s.kI 'ok' } } }   # corrigieron precio o enganche
-  if (-not $s.a) { if ($s.mal -eq $k) { return }; foreach ($z in $script:J.Values) { if ($z.a -and -not $z.a.p.HasExited) { return } }   # una a la vez
+  if (-not $s.a) { if ($s.mal -eq $k) { return }; if ($script:Cal -and -not $script:Cal.HasExited) { if (((Get-Date) - $script:Cal.StartTime).TotalSeconds -lt 40) { return }; Mata $script:Cal } foreach ($z in $script:J.Values) { if ($z.a -and -not $z.a.p.HasExited) { return } }   # una a la vez
     $s.a = Arma $fo $s.v $p[0] $p[1] $s.ap[0] $s.ap[1] ''; return }
   ArmaVe $s.a $fo; if ($s.a.fin -and -not $s.a.ok) { $s.mal = $k; if ($con) { Cierra $fo 'queda en el servidor' }; return }
   if (-not $con) { return }
@@ -177,12 +177,23 @@ function Paso($fo) {
 }
 function Cierra($fo, $q) { $s = $script:J[$fo]; if ($s.a) { Mata $s.a.p }; [IO.File]::AppendAllText($HecF, "$fo`r`n", $Utf8); $script:J.Remove($fo); if ($q) { Log "${fo}: $q" }; Remove-Item (Join-Path $Tra $fo) -Recurse -Force -ErrorAction SilentlyContinue }
 
+# ---------- moto cobrada y todavia sin factura: se despiertan los programas para que al facturar ya esten en memoria ----------
+$script:Cal = $null; $script:CalV = $null; $CalF = Join-Path $D 'sicar-trabajo\cobro-moto.txt'
+function Calienta {
+  if (-not (Test-Path $CalF)) { return }; $t = [IO.File]::ReadAllText($CalF); if ($t -eq $script:CalV) { return }; $script:CalV = $t
+  if (((Get-Date) - (Get-Item $CalF).LastWriteTime).TotalMinutes -gt 10 -or $script:Pr) { return }
+  $x = Join-Path $Gen 'plantillas\02_contrato_compraventa.docx'; if (-not (Test-Path $x)) { return }
+  $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'lo\program\soffice.exe'; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
+  $i.Arguments = '-env:UserInstallation={0} --headless --norestore --convert-to pdf --outdir "{1}" "{2}"' -f ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri, (Join-Path $Tra 'calienta'), $x
+  $script:Cal = [Diagnostics.Process]::Start($i); [void](Corre (Join-Path $Mot 'py\python.exe') '-c "import docx,pptx,pikepdf,reportlab,openpyxl,lxml"' 60); Log 'cobraron una moto: programas listos para cuando facturen'
+}
+
 # ---------- prueba sola, una vez por version del motor: arma otra vez la ultima moto ya facturada, sin imprimir, y deja tiempos y la huella de cada hoja ----------
 $PruF = Join-Path $Tra 'prueba.txt'; $script:Pr = $null
 function PruebaSola {
   $m = "$($MOTOR.sha)|$([IO.File]::ReadAllText((Join-Path $Gen 'hojas-ok.txt')).GetHashCode())"
   if (-not $script:Pr) {
-    if (((Test-Path $PruF) -and [IO.File]::ReadAllText($PruF) -eq $m) -or (HayVenta) -or $script:J.Count) { return }
+    if (((Test-Path $PruF) -and [IO.File]::ReadAllText($PruF) -eq $m) -or (HayVenta) -or $script:J.Count -or ($script:Cal -and -not $script:Cal.HasExited)) { return }
     $x = $script:LocL | Where-Object { $_.factura -and (Test-Path (Join-Path $D "sicar-trabajo\pdf\$($_.factura.serie_folio) factura.pdf")) } | Sort-Object { Fecha $_.factura.fecha } | Select-Object -Last 1
     if (-not $x) { return }; [IO.File]::WriteAllText($PruF, $m); $p = Propuesta $x; $script:Pr = @{ n = 1; x = $x; p = $p }; Log "prueba con $($x.factura.serie_folio), sin imprimir"
     $script:Pr.a = Arma "prueba $($x.factura.serie_folio)" $x $p[0] $p[1] '000000' '' ((Fecha $x.factura.fecha).ToString('yyyy-MM-dd')); return
@@ -204,7 +215,7 @@ Log "modo $Modo"
 while ($true) {
   try {
     if (-not $script:J.Count) { MotorPon; GenPon }
-    if ((MotorListo) -and (GenListo)) { LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if (-not $script:J.Count) { PruebaSola } }
+    if ((MotorListo) -and (GenListo)) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if (-not $script:J.Count) { PruebaSola } }
   } catch { Log "error: $($_.Exception.Message)"; Start-Sleep 20 }
   Start-Sleep -Milliseconds $(if ($script:J.Count) { 400 } else { 2000 })
 }
