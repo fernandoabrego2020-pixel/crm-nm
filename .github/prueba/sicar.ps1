@@ -1,0 +1,15 @@
+﻿# Revisa sicar-subir.ps1 sin SICAR: que Windows lo entienda completo y que la parte nueva deje bien los archivos
+$ErrorActionPreference='Stop'; $F=0; function Ok($c,$t){ if($c){Write-Host "BIEN  $t"}else{Write-Host "FALLA $t"; $script:F++} }
+$er=$null; $ast=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'sicar-subir.ps1'),[ref]$null,[ref]$er); Ok (-not $er.Count) "Windows lo entiende ($($er.Count) errores) $($er|Select-Object -First 2)"
+$s=[IO.File]::ReadAllText((Resolve-Path 'sicar-subir.ps1')); $a=$s.IndexOf("    if (@('santiago', 'tenancingo') -contains [string]`$cfg.suc) {"); $b=$s.IndexOf("  # ---- 6b) inventario"); Ok ($a -gt 0 -and $b -gt $a) 'encuentra la parte nueva'; $blo=$s.Substring($a,$b-$a); $blo=$blo.Substring(0,$blo.LastIndexOf('}'))
+$fa=$ast.Find({param($z) $z -is [Management.Automation.Language.FunctionDefinitionAst] -and $z.Name -eq 'A'},$true).Extent.Text; . ([scriptblock]::Create($fa)); function L($t){ Write-Host "   $t"; $script:Lo+=$t }
+$Utf8=New-Object Text.UTF8Encoding $false; $Trabajo=Join-Path $env:RUNNER_TEMP 'sicar-trabajo'; New-Item -ItemType Directory -Force "$Trabajo\pdf"|Out-Null; $cfg=[pscustomobject]@{suc='tenancingo'}; $hoy=(Get-Date).ToString('yyyy-MM-dd')
+function V($tk,$fo,$fe,$moto){ $f=$null; if($fo){$f=[ordered]@{serie_folio=$fo;uuid='u';fecha="$fe 12:00:00";total=42000.0;xml='<x/>'}}; return [ordered]@{ticket=$tk;fecha="$fe 11:59:00";total=42000.0;es_moto=$moto;cliente=[ordered]@{nombre='Ñandú';celular='7221234567';telefono=$null;rfc='X'};articulos=(A @([ordered]@{descripcion='M';importe=42000}));serie_vin='ABC';cobros=(A @([ordered]@{forma='Efectivo';abr='EF';monto=42000.0}));sugerido=[ordered]@{enganche=42000;financiera=0;nota_credito_vales=0;otros_cobros=(A $null)};factura=$f} }
+$lista=New-Object Collections.Generic.List[object]; $script:Lo=@(); $script:Adelanta=$false; $script:Fresca=$false
+$lista.Add((V 1 'TEN-1' $hoy $true)); $lista.Add((V 2 $null $hoy $true)); $lista.Add((V 3 'TEN-3' (Get-Date).AddDays(-20).ToString('yyyy-MM-dd') $true)); $lista.Add((V 4 $null $hoy $false))
+. ([scriptblock]::Create($blo)); Ok ($script:Lo.Count -eq 0) 'corre sin errores'; $j=[IO.File]::ReadAllText("$Trabajo\motos-locales.json",$Utf8)|ConvertFrom-Json
+Ok (@($j.ventas).Count -eq 1 -and $j.ventas[0].factura.serie_folio -eq 'TEN-1' -and -not $j.ventas[0].factura.xml) 'solo la moto facturada de la semana, sin XML'; Ok ($j.ventas[0].cliente.nombre -eq 'Ñandú' -and @($j.ventas[0].cobros).Count -eq 1) 'cliente y cobros completos'
+Ok ([IO.File]::ReadAllText("$Trabajo\cobro-moto.txt") -eq "$hoy 2" -and $script:Adelanta) 've la moto cobrada sin factura'; Ok ($script:Fresca) 've que falta el PDF de la factura'
+$script:Adelanta=$false; [IO.File]::WriteAllText("$Trabajo\pdf\TEN-1 factura.pdf",'x'); . ([scriptblock]::Create($blo)); Ok (-not $script:Adelanta -and -not $script:Fresca) 'la segunda vez no repite'
+$cfg.suc='lerma'; Remove-Item "$Trabajo\motos-locales.json"; . ([scriptblock]::Create($blo)); Ok (-not (Test-Path "$Trabajo\motos-locales.json")) 'en las demas agencias no hace nada'
+Write-Host "FALLAS $F"; exit $F
