@@ -2269,7 +2269,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v509';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v510';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3756,7 +3756,14 @@ async function pusoView(keep){
   const hace=t=>{const k=Math.round((Date.now()-t)/6e4);return k<2?'ahora':k<60?'hace '+k+' min':k<1440?'hace '+Math.round(k/60)+' h':'hace '+Math.round(k/1440)+' d'};
   const F=PUS.map(([k,n])=>{const A=IMPS.map(([s,nm])=>{const L=(r.pcs[s]||[]).filter(p=>p.uso);let c=0,u=0,ap=0;L.forEach(p=>{const d=p.uso.d||{};Object.keys(d).forEach(q=>{if(inR(q))c+=d[q][k]||0});u=Math.max(u,(p.uso.u||{})[k]||0);if(k==='fin'&&p.apa)ap=1});return{nm,c,u,ap,h:L.length}}).sort((a,b)=>b.c-a.c);return{k,n,A,c:A.reduce((q,a)=>q+a.c,0)}}),mx=Math.max(1,...F.map(f=>f.c));
   box.outerHTML='<div id="pusr">'+F.map(f=>'<details class="usog'+(f.c?'':' z')+'"'+(PUO.o[f.k]?' open':'')+' data-puso="'+f.k+'"><summary><span>'+f.n+'</span><b>'+f.c+'</b><i style="width:'+Math.round(f.c/mx*100)+'%"></i></summary>'+f.A.map(a=>'<div class="usop'+(a.c?'':' z')+'"><span>'+esc(a.nm)+'<small>'+(a.ap?'apagado':a.u?hace(a.u):a.h?'sin uso':'sin datos')+'</small></span><b>'+(a.h?a.c:'–')+'</b></div>').join('')+'</details>').join('')+'</div>';
+  if(!keep)vigLlave();
 }
+async function vigLlave(){   // v510: Fer pega una vez la llave para que Claude se despierte cuando algo falle; ya conectada no se ve
+  let r=null;try{r=await api('imp_vig_get')}catch(e){}
+  const b=document.getElementById('pusw');if(!r||!r.ok||r.llave||!b||document.getElementById('vgT'))return;
+  const d=document.createElement('div');d.innerHTML='<p class="zmsg" style="margin-top:22px">Avisos al instante</p><div class="sgg zin"><label style="grid-column:1\x2F-1"><input id="vgT" type="text" placeholder="Pega la llave" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div><button type="button" class="sgbtn sec" id="vgG">Conectar</button>';b.appendChild(d);
+  document.getElementById('vgG').onclick=async()=>{const i=document.getElementById('vgT'),t=i.value.trim(),g=document.getElementById('vgG');if(!t)return;g.disabled=true;g.textContent='Probando…';let q=null;try{q=await api('imp_vig_tok',{tok:t})}catch(e){}
+    if(q&&q.ok){d.remove();toast('Conectado ✓ ahorita te llega un aviso de prueba',1)}else{g.disabled=false;g.textContent='Conectar';toast(q&&q.err==='datos'?'Esa no es la llave':'No conectó, inténtalo otra vez',1)}}}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-pusd]');if(b){PUO.d=+b.dataset.pusd;pusoView(1)}});
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.puso!==undefined)PUO.o[d.dataset.puso]=d.open},true);
 async function usoView(keep){
