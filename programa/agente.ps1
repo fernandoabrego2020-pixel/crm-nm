@@ -12,7 +12,11 @@ $Utf8 = New-Object Text.UTF8Encoding $false
 # la prueba vive en otra carpeta y no estorba al programa de la agencia
 $mx = New-Object Threading.Mutex($false, ('Local\' + (Split-Path -Leaf $D)))
 $mio = $false; try { $mio = $mx.WaitOne($(if ($Relevo) { 20000 } else { 0 })) } catch [Threading.AbandonedMutexException] { $mio = $true }
-if (-not $mio) { exit }
+if (-not $mio) {
+  $vv = Join-Path $D 'vivo.txt'; if ($Relevo -or -not (Test-Path $vv) -or ((Get-Date) - (Get-Item $vv).LastWriteTime).TotalMinutes -lt 12) { exit }   # ya hay uno trabajando
+  foreach ($x in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and ([string]$_.CommandLine).Contains((Join-Path $D 'agente.ps1')) })) { Stop-Process -Id $x.ProcessId -Force }   # se trabo: entra este en su lugar
+  try { $mio = $mx.WaitOne(15000) } catch [Threading.AbandonedMutexException] { $mio = $true }; if (-not $mio) { exit }; $Trabado = $true
+}
 function Log($t) {
   $f = Join-Path $D 'registro.txt'; if ((Test-Path $f) -and (Get-Item $f).Length -gt 2MB) { Move-Item $f "$f.1" -Force }
   Add-Content -Path $f -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t)
@@ -270,9 +274,12 @@ function FacturasADescargas {
 }
 $script:SueltaAt = (Get-Date).AddMinutes(1)
 function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.json', 'factura-pedida.json') { $x = Join-Path $Prog $f; if (-not (Test-Path $x)) { continue }; if ($f -eq 'factura-pedida.json') { return $true }; try { $j = [IO.File]::ReadAllText($x) | ConvertFrom-Json; if (@('abriendo', 'mandando', 'enviado') -contains $j.st -and ((Get-Date) - [datetime]$j.t).TotalMinutes -lt 95) { return $true } } catch {} }; return $false }   # un Claude a la vez usando esta compu
+if ($Trabado) { Log 'el programa estaba trabado: se volvio a prender solo' }
+$GuF = Join-Path $Prog 'guardia.ps1'; $script:Gu = $false; if (-not $Vend -and -not $cfg.prueba -and $cfg.tok -and (Test-Path $GuF)) { try { . $GuF; $script:Gu = $true } catch { Log "guardia: $($_.Exception.Message)" } }   # antes de escribir vivo.txt: ahi esta la ultima vez que estuvo prendida
 $colaUlt = [datetime]::MinValue; $espera = 10; $YaH = Join-Path $Prog 'hojas-ya.txt'
 while ($true) {
   [IO.File]::WriteAllText((Join-Path $D 'vivo.txt'), "$($script:V.version)|" + (Get-Date).ToString('s'))
+  if ($script:Gu) { Guardia; ImpVe }
   $ya = Join-Path $D 'actualizar.txt'
   if ((Test-Path $ya) -or ((Get-Date) - $script:actUlt).TotalMinutes -ge 5) { if (Test-Path $ya) { Remove-Item $ya -Force }; $script:actUlt = Get-Date; Actualiza }
   Aplica
@@ -291,19 +298,19 @@ while ($true) {
       $colaUlt = Get-Date; $espera = 10
       try {
         $pc = @{ op = 'imp_cola' }; if (Aqui 'compra') { $pc.cmp = 1; if (-not (CompraOcupada)) { $pc.fac = 1 } }   # este programa ya sabe abrir Claude para las compras
-        $r = Api $pc
+        $r = Api $pc; if ($script:Gu) { NetBien }
         if ($r.cmp) { Log "compra $($r.cmp.id): pedida desde el CRM"; [IO.File]::WriteAllText((Join-Path $Prog 'compra-pedida.json'), ($r.cmp | ConvertTo-Json -Compress)) }
         if ($r.fac) { Log "factura $($r.fac.id): el robot no pudo, la ve Claude aqui"; [IO.File]::WriteAllText((Join-Path $Prog 'factura-pedida.json'), ($r.fac | ConvertTo-Json -Compress)) }
         if ($r.sic -and ($r.corte -or ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45)) { Log 'sicar: pedido desde el CRM'; if ($r.corte) { SicCorre -Corte } else { SicCorre } }
         if ($r.err -eq 'auth') { Log 'la llave ya no sirve: vuelve a correr el instalador'; $espera = 600 }
         if ($r.j) {
           $f = Join-Path $D ('trabajo_' + $r.j + '.pdf'); [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String($r.b64))
-          $p = Start-Process -FilePath (Join-Path $D 'SumatraPDF.exe') -ArgumentList @('-print-to', ('"' + (ImpHojas) + '"'), '-silent', ('"' + $f + '"')) -Wait -PassThru -WindowStyle Hidden
+          $im = ImpHojas; $p = Start-Process -FilePath (Join-Path $D 'SumatraPDF.exe') -ArgumentList @('-print-to', ('"' + $im + '"'), '-silent', ('"' + $f + '"')) -Wait -PassThru -WindowStyle Hidden
           $ok = ($p.ExitCode -eq 0); Log ('trabajo ' + $r.j + ' hoja ' + $r.n + ' -> ' + $p.ExitCode)
-          Api @{ op = 'imp_hecho'; j = $r.j; ok = $ok; msg = $(if ($ok) { '' } else { 'la impresora no lo acepto (codigo ' + $p.ExitCode + ')' }) } | Out-Null
+          if ($ok -and $script:Gu) { ImpSigue $r.j $im } else { Api @{ op = 'imp_hecho'; j = $r.j; ok = $ok; msg = $(if ($ok) { '' } else { 'la impresora no lo acepto (codigo ' + $p.ExitCode + ')' }) } | Out-Null }
           Remove-Item $f -Force; $espera = 0
         }
-      } catch { Log ('error: ' + $_.Exception.Message) }
+      } catch { Log ('error: ' + $_.Exception.Message); if ($script:Gu -and $_.Exception.GetBaseException() -is [Net.WebException]) { NetMal } }
     }
   }
   if ($script:Avisa -and -not $cfg.prueba -and $cfg.tok -and (Get-Date) -ge $script:AvAt) { $script:AvAt = (Get-Date).AddMinutes(30); try { $j = Placa; $r = Api @{ op = 'vta_pc'; chrome = $j.chrome; pc = $env:COMPUTERNAME; cod = $j.cod }; if ($r.ok) { $script:Avisa = $false; Log 'el CRM ya sabe cual navegador es el de aqui' } } catch {} }

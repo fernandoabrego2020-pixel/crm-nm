@@ -688,6 +688,20 @@ function Calienta {   # la primera vez todo es lento: al prender se recorre comp
     $a = [Windows.SystemParameters]::WorkArea; $w.Left = $a.Left + ($a.Width - $w.Width) / 2; $w.Top = $a.Top + ($a.Height - $w.Height) / 2
   }
 }
+$script:AgM = 0
+function AgenteVive {   # el agente cuida a los cuadros y los cuadros cuidan al agente: si lleva 12 min sin dar senales (tres vueltas seguidas), se vuelve a prender
+  $v = Join-Path $Base 'vivo.txt'; $a = Join-Path $Base 'agente.ps1'; if (-not (Test-Path $v) -or -not (Test-Path $a)) { return }
+  if (((Get-Date) - (Get-Item $v).LastWriteTime).TotalMinutes -lt 12) { $script:AgM = 0; return }
+  if (++$script:AgM -lt 3) { return }; $script:AgM = 0; Log 'el agente no da senales: se vuelve a prender'
+  Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $a + '"')) -WindowStyle Hidden
+}
+function Adios($x) {   # Windows avisa un instante antes de apagarse o dormirse: se lo dice al CRM para distinguirlo de una falla de internet
+  Log "la compu se va: $x"
+  try {
+    $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = @{ op = 'pnd_luz'; impr = [string]$Cfg.tok; pc = $env:COMPUTERNAME; ev = @(@{ k = 'adios'; q = $x; a = (Get-Date).ToString('yyyy-MM-dd HH:mm'); b = '' }) } } | ConvertTo-Json -Compress -Depth 5))
+    $q = [Net.WebRequest]::Create([string]$Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 2500; $q.ContentLength = $b.Length; $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close(); $q.GetResponse().Close()
+  } catch {}
+}
 $script:AvisaAt = [datetime]::MinValue; $script:CrmListo = $false   # sin el CRM listo no se abre ningun cuadro real
 function Avisa {   # cada 10 min; si esta compu se apaga, el CRM deja de esperar y arma las ventas solo, como antes
   if ($Cfg.prueba -or -not $Cfg.tok -or (Get-Date) -lt $script:AvisaAt -or -not ($Datos -and (@($Datos.activas) -contains $Suc))) { return }
@@ -903,6 +917,8 @@ if (-not $SoloFunciones) {
   $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {}; try { CrmVive } catch { Log "CRM: $($_.Exception.Message)" } }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
   $ta = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background); $ta.Interval = [TimeSpan]::FromSeconds(2); $ta.add_Tick({ try { ActMide (Get-Date) } catch { if (-not $script:ActE) { $script:ActE = 1; Log "actividad: $($_.Exception.Message)" } } }); $ta.Start()
   if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
+  if (-not $Cfg.prueba -and -not $Vend -and $Cfg.tok) { try { [Microsoft.Win32.SystemEvents]::add_PowerModeChanged({ param($s, $e) if ([string]$e.Mode -eq 'Suspend') { Adios 'dormir' } }); [Microsoft.Win32.SystemEvents]::add_SessionEnding({ param($s, $e) Adios $(if ([string]$e.Reason -eq 'SystemShutdown') { 'apagar' } else { 'salir' }) }) } catch { Log "adios: $($_.Exception.Message)" } }
+  $tg = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background); $tg.Interval = [TimeSpan]::FromMinutes(1); $tg.add_Tick({ try { AgenteVive } catch {} }); $tg.Start()
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(500)
   $tm.add_Tick({ Vuelta }); $tm.Start()
   $tl = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Normal); $tl.Interval = [TimeSpan]::FromMilliseconds(100); $tl.add_Tick({ try { Latido } catch { Log "latido: $($_.Exception.Message)" } }); $script:Tl = $tl   # solo late con un cuadro abierto
