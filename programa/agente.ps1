@@ -53,6 +53,30 @@ function Api($o) {
   }
 }
 
+# ---------- papeles armados en esta compu (papeles.ps1): que nunca salgan dos juegos ----------
+$PapF = Join-Path $D 'papeles\impresos.txt'; $script:PapE = @(); $script:PapM = New-Object Threading.Mutex($false, 'Local\NovamotosPapeles')
+function PapModo { if ($script:PapV -ne $script:V.version) { $script:PapV = $script:V.version; $script:PapQ = ''; try { $script:PapQ = [string](([IO.File]::ReadAllText((Join-Path $Prog 'datos.json'), $Utf8) | ConvertFrom-Json).papeles.([string]$cfg.suc)) } catch {} }; return $script:PapQ }
+function PapEstado($fo, $k) { $r = ''; if (Test-Path $PapF) { foreach ($l in [IO.File]::ReadAllLines($PapF)) { $x = $l.Split("`t"); if ($x.Count -ge 3 -and $x[0] -eq $fo -and $x[1] -eq $k) { $r = $x[2] } } }; return $r }
+function PapMira($r, $f) {   # '' = imprimir normal
+  $m = PapModo; if (-not $m) { return '' }; $fo = [string]$r.fol; $k = ([string]$r.dk -split '\|')[0..1] -join '|'
+  if ($m -ne 'si') { $d1 = Join-Path $D "papeles\$fo"; if (Test-Path $d1) { Copy-Item $f (Join-Path $d1 'servidor.parte') -Force; Move-Item (Join-Path $d1 'servidor.parte') (Join-Path $d1 'servidor.pdf') -Force }; return '' }
+  $t = $false; try { try { $t = $script:PapM.WaitOne(10000) } catch [Threading.AbandonedMutexException] { $t = $true }
+    $e = PapEstado $fo $k; if (-not $e -or $e -eq 'mal' -or $e -eq 'srv') { New-Item -ItemType Directory -Force (Split-Path $PapF) | Out-Null; [IO.File]::AppendAllText($PapF, "$fo`t$k`tsrv`t$((Get-Date).ToString('s'))`r`n", $Utf8); return '' }
+  } finally { if ($t) { $script:PapM.ReleaseMutex() } }
+  $script:PapE = @($script:PapE | Where-Object { $_.j -ne [string]$r.j }) + @{ j = [string]$r.j; fo = $fo; k = $k; f = $f; t = Get-Date }; return 'espera'
+}
+function PapVe {
+  $sig = @(); foreach ($z in $script:PapE) {
+    $e = PapEstado $z.fo $z.k; $s = ((Get-Date) - $z.t).TotalSeconds
+    if ($e -eq 'va' -and $s -lt 270) { $sig += $z; continue }
+    if ($e -eq 'mal' -or $e -eq 'srv' -or -not $e) {
+      $im = ImpHojas; $p = Start-Process -FilePath (Join-Path $D 'SumatraPDF.exe') -ArgumentList @('-print-to', ('"' + $im + '"'), '-silent', ('"' + $z.f + '"')) -Wait -PassThru -WindowStyle Hidden; Log "trabajo $($z.j): lo de aqui no salio, va lo del servidor -> $($p.ExitCode)"
+      if ($p.ExitCode -eq 0 -and $script:Gu) { ImpSigue $z.j $im } else { try { [void](Api @{ op = 'imp_hecho'; j = $z.j; ok = ($p.ExitCode -eq 0); msg = '' }) } catch {} }; Remove-Item $z.f -Force; continue
+    }
+    try { $r = Api @{ op = 'imp_hecho'; j = $z.j; ok = $true; at = $(if ($e -eq 'ok') { 0 } else { 1 }); msg = $(if ($e -eq 'ok') { 'salio armada en la compu' } else { 'se quedo a medias en la compu' }) }; if (-not $r.ok) { throw 'x' }; Remove-Item $z.f -Force; Log "trabajo $($z.j): $($z.fo) ya salio de aqui, no se repite" } catch { $sig += $z }
+  }; $script:PapE = $sig
+}
+
 # ---------- SICAR (igual que antes) ----------
 $script:sicUlt = [datetime]::MinValue; $script:sicAct = [datetime]::MinValue
 function SicCorre([switch]$Corte) {
@@ -304,7 +328,8 @@ while ($true) {
         if ($r.sic -and ($r.corte -or ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45)) { Log 'sicar: pedido desde el CRM'; if ($r.corte) { SicCorre -Corte } else { SicCorre } }
         if ($r.err -eq 'auth') { Log 'la llave ya no sirve: vuelve a correr el instalador'; $espera = 600 }
         if ($r.j) {
-          $f = Join-Path $D ('trabajo_' + $r.j + '.pdf'); [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String($r.b64))
+          $f = Join-Path $D ('trabajo_' + $r.j + '.pdf'); [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String($r.b64)); $pk = $(if ($r.fol) { PapMira $r $f } else { '' })
+          if ($pk) { $espera = 0; continue }   # esas hojas ya salieron (o estan saliendo) armadas aqui
           $im = ImpHojas; $p = Start-Process -FilePath (Join-Path $D 'SumatraPDF.exe') -ArgumentList @('-print-to', ('"' + $im + '"'), '-silent', ('"' + $f + '"')) -Wait -PassThru -WindowStyle Hidden
           $ok = ($p.ExitCode -eq 0); Log ('trabajo ' + $r.j + ' hoja ' + $r.n + ' -> ' + $p.ExitCode)
           if ($ok -and $script:Gu) { ImpSigue $r.j $im } else { Api @{ op = 'imp_hecho'; j = $r.j; ok = $ok; msg = $(if ($ok) { '' } else { 'la impresora no lo acepto (codigo ' + $p.ExitCode + ')' }) } | Out-Null }
@@ -314,6 +339,7 @@ while ($true) {
     }
   }
   if ($script:Avisa -and -not $cfg.prueba -and $cfg.tok -and (Get-Date) -ge $script:AvAt) { $script:AvAt = (Get-Date).AddMinutes(30); try { $j = Placa; $r = Api @{ op = 'vta_pc'; chrome = $j.chrome; pc = $env:COMPUTERNAME; cod = $j.cod }; if ($r.ok) { $script:Avisa = $false; Log 'el CRM ya sabe cual navegador es el de aqui' } } catch {} }
+  if ($script:PapE.Count) { PapVe }
   if ((Get-Date) -ge $script:SueltaAt) { $script:SueltaAt = (Get-Date).AddMinutes(10); try { [NmT]::Suelta() } catch {} }   # regresa a Windows la memoria que ya no usa
   for ($i = 0; $i -lt 6 -and -not (Test-Path $YaH); $i++) { Start-Sleep -Milliseconds 500; Contesta }
 }

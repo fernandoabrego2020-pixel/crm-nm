@@ -127,5 +127,14 @@
     "t": "Cuando estés muy ocupado y no tengas tiempo de contestar los leads, puedes prender a Ana en horario de agencia con el botón Ana. No olvides apagarla."
    }
   ]
+ },
+ "papeles": {
+  "tenancingo": "sombra",
+  "santiago": "sombra"
+ },
+ "motor": {
+  "v": "1",
+  "url": "https://github.com/fernandoabrego2020-pixel/crm-nm/releases/download/motor-1/motor-1.zip",
+  "sha": "897620420329db54c4f5509216a0fb5b2c4f5ba2a69fe4e362a6e6ab1b57ef68"
  }
 }
