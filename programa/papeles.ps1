@@ -43,6 +43,7 @@ function MotorListo { $f = Join-Path $Mot 'motor-ok.txt'; return ((Test-Path $f)
 $script:MotAt = [datetime]::MinValue; $script:MotFalla = 0
 function MotorPon {
   if ((MotorListo) -or (Get-Date) -lt $script:MotAt -or (HayVenta)) { return }; $script:MotAt = (Get-Date).AddMinutes(3)
+  if (-not [Environment]::Is64BitOperatingSystem) { $script:MotAt = (Get-Date).AddDays(1); Log 'motor: esta compu es de 32 bits, los papeles los sigue haciendo el servidor'; return }
   try {
     $z = Join-Path $D 'motor.zip.parte'; if ((New-Object IO.DriveInfo ($D.Substring(0, 1))).AvailableFreeSpace -lt 3GB) { $script:MotAt = (Get-Date).AddHours(6); Log 'motor: no hay 3 GB libres en el disco'; return }
     if (-not (Test-Path $z)) { Log 'motor: empieza a bajar' }; Baja $MOTOR.url $z $(if ($Cfg.prueba) { 0 } else { 2500000 })
