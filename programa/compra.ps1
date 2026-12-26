@@ -19,7 +19,7 @@ function ElChrome {   # como sabe Claude cual de los Chrome conectados es el de 
   return "`n`nCUÁL CHROME. ${x}list_connected_browsers y, uno por uno, select_browser y abre $u; el que muestre CODIGO $($j.cod) es el de aquí (en los demás no carga o sale otro código). Guárdalo abriendo ahí ${u}soy/$($j.cod)/DEVICEID (pon ahí el deviceId de ese Chrome). Si ninguno lo muestra, pide que abran Chrome con Claude in Chrome en esta compu."
 }
 function Texto($q) {
-  if ($q.tipo -eq 'fac') { return "FACTURA F$($q.fid) | JOB=$($q.job)`n`nEl robot de facturas del CRM no pudo con este ticket y te lo pasa a ti, que estás en la compu de $($q.suc) con gente cerca. Hazlo con «instrucciones ayuda facturas v1.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para los tickets que manda este programa." + (ElChrome) }
+  if ($q.tipo -eq 'fac') { return "FACTURA F$($q.fid) | JOB=$($q.job)`n`nEl robot de facturas del CRM no pudo con este ticket y te lo pasa a ti, que estás en la compu de $($q.suc) con gente cerca. Hazlo con «instrucciones ayuda facturas v2.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para los tickets que manda este programa." + (ElChrome) }
   if ($q.prueba) { return "PRUEBA $($q.id): Fer está probando que el programa de la compu abre Claude y le escribe. Contesta solo «Listo, sí llegué» y no hagas nada más." }
   return "COMPRA $($q.id) | ultimos 4 digitos: $($q.digitos)`n`nFer picó «Comprar» en el CRM. Haz esta compra con «instrucciones tramitar compra v5.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para las compras de ese botón. Dos cambios: el pedido te llega aquí directo, no por el Buzón, y esta compu es la de $($q.suc). Fer lee el chat de Tramitar compra del CRM: avísale por ahí." + (ElChrome) + $(if ($q.primera) { "`n`nEs la primera compra de esta agencia, así que revísala con una persona: cuando ya esté todo capturado y ANTES de guardar en SICAR, detente y manda por el chat del CRM un solo mensaje corto con estado 'confirma' (motos, serie, costo y total). Lee torre/tcomp|Fer cada 20 s. Si contestan «Sí», guarda y sigue. Si contestan «No, porque…», corrige eso y vuelve a preguntar igual. Al seguir, regresa el estado a 'trabajando'." })
 }
@@ -68,8 +68,8 @@ function Mandado($id) {   # ya no esta en el cuadro de escribir Y se ve dentro d
 }
 
 # ---------- avisos ----------
-function Aviso($k, $t, $x) {   # lo pinta ventanas.ps1, con el mismo estilo de los demas cuadros; al picar OK pone a Claude al frente
-  try { New-Item -ItemType Directory -Force $Avisos | Out-Null; [IO.File]::WriteAllText((Join-Path $Avisos "$k.json"), (@{ t = $t; x = $x; frente = $Proc } | ConvertTo-Json -Compress), $Utf8) } catch { Log "aviso: $($_.Exception.Message)" }
+function Aviso($k, $t, $x, $resp) {   # lo pinta ventanas.ps1, con el mismo estilo de los demas cuadros; al picar OK pone a Claude al frente
+  try { New-Item -ItemType Directory -Force $Avisos | Out-Null; [IO.File]::WriteAllText((Join-Path $Avisos "$k.json"), (@{ t = $t; x = $x; frente = $Proc; resp = [string]$resp } | ConvertTo-Json -Compress), $Utf8) } catch { Log "aviso: $($_.Exception.Message)" }
 }
 function Voy($x) { $f = Join-Path $Avisos 'voy.json'; if (Test-Path $f) { return }; New-Item -ItemType Directory -Force $Avisos | Out-Null; [IO.File]::WriteAllText($f, (@{ t = '¿Voy bien?'; x = [string]$x; voy = 1; frente = '' } | ConvertTo-Json -Compress), $Utf8); Log 'Claude pregunta si va bien' }
 $Url = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'; if ($Cfg.url) { $Url = [string]$Cfg.url }
@@ -135,7 +135,7 @@ function Haz($q) {
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   if ($r -eq 'enviado') { if (-not $q.prueba) { Uso 'com' }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
 }
-function FinF($q, $x) { Log "factura $($q.fid): $x"; Pon $q 'fin'; Remove-Item (Join-Path $Avisos 'factura.json') -Force -ErrorAction SilentlyContinue }
+function FinF($q, $x) { Log "factura $($q.fid): $x"; Pon $q 'fin'; Remove-Item (Join-Path $Avisos 'factura.json'), (Join-Path $Avisos 'permiso.json'), (Join-Path $Aqui 'factura-resp.json') -Force -ErrorAction SilentlyContinue }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Compra-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   Log 'arranca'; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}; $q = $null; $pideAt = [datetime]::MinValue; $script:PerHay = $false; $err = ''
@@ -164,11 +164,15 @@ if (-not $SoloFunciones) {
         if ($j -and [string]$j.id -match '^[0-9a-f]{8}$' -and [string]$j.job -match '^[0-9a-f\-]{30,60}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $qf = [pscustomobject]@{ tipo = 'fac'; id = 'F' + [string]$j.id; fid = [string]$j.id; job = [string]$j.job; suc = [string]$j.suc; prueba = $false; primera = $false; st = ''; t = '' }; Log "factura $($qf.fid)"; Haz $qf; $pideF = [datetime]::MinValue } else { Log 'factura rara: no se usa' }
       }
       if ($qf -and $qf.st -eq 'enviado') {
-        if (((Get-Date) - [datetime]$qf.t).TotalMinutes -gt 60) { [void](Dile $qf 'tiempo'); FinF $qf 'se acabo el tiempo' }
+        $fr = Join-Path $Aqui 'factura-resp.json'; $rx = ''   # lo que picaron en el cuadro
+        if (Test-Path $fr) { try { $rx = [string]([IO.File]::ReadAllText($fr, $Utf8) | ConvertFrom-Json).x } catch {}; Remove-Item $fr -Force -ErrorAction SilentlyContinue }
+        if ($rx -eq 'nopuedo') { [void](Dile $qf 'nopuedo'); FinF $qf 'aqui no pueden: pasa a otra agencia' }
+        elseif (((Get-Date) - [datetime]$qf.t).TotalMinutes -gt 60) { [void](Dile $qf 'tiempo'); FinF $qf 'se acabo el tiempo' }
         else {
+          if ($rx -eq 'listo') { [void](Dile $qf 'listo'); Log 'ya lo hicieron: Claude lo comprueba' }
           Permisos $qf
           if ((Get-Date) -ge $pideF) { $pideF = (Get-Date).AddSeconds(30); $r = Dile $qf 'vigila'; $fa = Join-Path $Avisos 'factura.json'
-            if ($r.fin) { FinF $qf 'terminada' } elseif ($r.pide -and $r.pide -ne $pidio) { $pidio = [string]$r.pide; Aviso 'factura' 'Una factura necesita tu ayuda' $pidio; Log 'pide ayuda a quien esta en la compu' } elseif ($r -and -not $r.pide) { $pidio = ''; Remove-Item $fa -Force -ErrorAction SilentlyContinue } }
+            if ($r.paso) { FinF $qf 'nadie contesto: pasa a otra agencia' } elseif ($r.fin) { FinF $qf 'terminada' } elseif ($r.pide -and $r.pide -ne $pidio) { $pidio = [string]$r.pide; Aviso 'factura' 'Una factura necesita tu ayuda' $pidio 'factura-resp.json'; Log 'pide ayuda a quien esta en la compu' } elseif ($r -and -not $r.pide) { $pidio = ''; Remove-Item $fa -Force -ErrorAction SilentlyContinue } }
         }
         if (-not ($q -and $q.st -eq 'enviado')) { Start-Sleep -Seconds 4 }
       }
