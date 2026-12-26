@@ -130,7 +130,12 @@
  },
  "papeles": {
   "tenancingo": "sombra",
-  "santiago": "sombra"
+  "santiago": "sombra",
+  "lerma": "sombra",
+  "atlacomulco": "sombra",
+  "valle": "sombra",
+  "aodes": "sombra",
+  "almoloya": "sombra"
  },
  "motor": {
   "v": "1",

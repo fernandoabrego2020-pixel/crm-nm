@@ -43,6 +43,7 @@ function MotorListo { $f = Join-Path $Mot 'motor-ok.txt'; return ((Test-Path $f)
 $script:MotAt = [datetime]::MinValue; $script:MotFalla = 0
 function MotorPon {
   if ((MotorListo) -or (Get-Date) -lt $script:MotAt -or (HayVenta)) { return }; $script:MotAt = (Get-Date).AddMinutes(3)
+  if (-not [Environment]::Is64BitOperatingSystem) { $script:MotAt = (Get-Date).AddDays(1); Log 'motor: esta compu es de 32 bits, los papeles los sigue haciendo el servidor'; return }
   try {
     $z = Join-Path $D 'motor.zip.parte'; if ((New-Object IO.DriveInfo ($D.Substring(0, 1))).AvailableFreeSpace -lt 3GB) { $script:MotAt = (Get-Date).AddHours(6); Log 'motor: no hay 3 GB libres en el disco'; return }
     if (-not (Test-Path $z)) { Log 'motor: empieza a bajar' }; Baja $MOTOR.url $z $(if ($Cfg.prueba) { 0 } else { 2500000 })
@@ -80,7 +81,7 @@ function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy) {   # arranca y regresa el p
   $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'py\python.exe'; $i.Arguments = '"{0}" "{1}" "{2}"' -f (Join-Path $Gen 'local.py'), $ped, $out; $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = $Gen
   $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8
   $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri
-  if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = (Get-Date).ToString('yyyy-MM-dd') }
+  if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = [DateTime]::UtcNow.AddHours(-6).ToString('yyyy-MM-dd') }
   $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); t = Get-Date; prim = $null; fin = $null; ok = $false }
 }
 function Hoja($a, $n) { if (-not (Test-Path $a.out)) { return $null }; $f = Get-ChildItem $a.out -Recurse -Filter $n -File -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { return $f.FullName }; return $null }

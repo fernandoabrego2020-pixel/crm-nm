@@ -297,8 +297,6 @@ function FacturasADescargas {
   }
 }
 $script:SueltaAt = (Get-Date).AddMinutes(1)
-Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmF{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}}'
-function HayAlguien { return ([NmF]::Quieto() -lt 300) -and ((Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') -or [bool](Get-Process claude -ErrorAction SilentlyContinue)) }   # movieron el raton o el teclado en los ultimos 5 min, y la app de Claude esta instalada
 function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.json', 'factura-pedida.json') { $x = Join-Path $Prog $f; if (-not (Test-Path $x)) { continue }; if ($f -eq 'factura-pedida.json') { return $true }; try { $j = [IO.File]::ReadAllText($x) | ConvertFrom-Json; if (@('abriendo', 'mandando', 'enviado') -contains $j.st -and ((Get-Date) - [datetime]$j.t).TotalMinutes -lt 95) { return $true } } catch {} }; return $false }   # un Claude a la vez usando esta compu
 if ($Trabado) { Log 'el programa estaba trabado: se volvio a prender solo' }
 $GuF = Join-Path $Prog 'guardia.ps1'; $script:Gu = $false; if (-not $Vend -and -not $cfg.prueba -and $cfg.tok -and (Test-Path $GuF)) { try { . $GuF; $script:Gu = $true } catch { Log "guardia: $($_.Exception.Message)" } }   # antes de escribir vivo.txt: ahi esta la ultima vez que estuvo prendida
@@ -323,7 +321,7 @@ while ($true) {
       if (Test-Path $YaH) { Remove-Item $YaH -Force -ErrorAction SilentlyContinue }   # acaban de confirmar una venta: las hojas ya estan listas en el CRM
       $colaUlt = Get-Date; $espera = 10
       try {
-        $pc = @{ op = 'imp_cola' }; if (Aqui 'compra') { $pc.cmp = 1 }; if (((Aqui 'compra') -or (Aqui 'facturas')) -and (HayAlguien) -and -not (CompraOcupada)) { $pc.fac = 1 }   # este programa ya sabe abrir Claude para las compras; un ticket solo se pide si hay a quien preguntarle
+        $pc = @{ op = 'imp_cola' }; if (Aqui 'compra') { $pc.cmp = 1; if (-not (CompraOcupada)) { $pc.fac = 1 } }   # este programa ya sabe abrir Claude para las compras
         $r = Api $pc; if ($script:Gu) { NetBien }
         if ($r.cmp) { Log "compra $($r.cmp.id): pedida desde el CRM"; [IO.File]::WriteAllText((Join-Path $Prog 'compra-pedida.json'), ($r.cmp | ConvertTo-Json -Compress)) }
         if ($r.fac) { Log "factura $($r.fac.id): el robot no pudo, la ve Claude aqui"; [IO.File]::WriteAllText((Join-Path $Prog 'factura-pedida.json'), ($r.fac | ConvertTo-Json -Compress)) }
