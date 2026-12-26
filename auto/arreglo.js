@@ -233,7 +233,9 @@ else (async () => {
   const REGLAS = {
     lerma: [[V, 985, /^2523pathcross300/, "fact", ["ler-465", "ler-"], "LER-466"], [V, 986, /^4171mh125/, "fact", "ler-466", "LER-465"]],
     valle: [[V, 458, /^0585mh250/, "fact", "", "VALL-285"], [V, 459, /^1827kb300/, "fact", "", "VALL-286"], [P, 458, /^0585mh250/, "fact", "", "VALL-285", 3],
-      [P, 456, /^1827kb300/, "fact", "", "VALL-286"], [P, 456, /^1827kb300/, "operacion de venta", 456, 459]],
+      [P, 456, /^1827kb300/, "fact", "", "VALL-286"], [P, 456, /^1827kb300/, "operacion de venta", 456, 459],
+      // folio 465: casco cobrado en efectivo en SICAR ($1,448) y en el Excel de la agencia del 24-dic; en el reporte lo capturaron como regalo
+      [V, 465, /^7502317473476/, "tipo", "regalo", "ACCESORIO"], [P, 465, /^7502317473476/, "cobrado", 0, 1448], [P, 465, /^7502317473476/, "tipo pago", "regalo", "EFECTIVO"], [P, 465, /^7502317473476/, "operacion", "regalo", "CONTADO"], [P, 465, /^7502317473476/, "valor de venta", 0, 1448]],
     santiago: [[V, 895, /^3879raven300/, "fact", "san-525", "SAN-527"], [V, 920, /^2395zs250r/, "fact", "san-940", "SAN-540"]],
     tenancingo: [[V, 1225, /^6365jin150/, "tipo", "pendiente", "MOTOS"], [V, null, /^/, "folio", "", 1220, 1, (v, de, et) => /^maestro/.test(et) && Number(v[de("fecha")]) === 46361 && /^moto/.test(norm(v[de("tipo")])) && cerca(v[de("con iva")], 32000) && /^kb ?250 blanco/.test(norm(v[de("articulo")]))]],   // el maestro traía TEN-717 sin folio: el Ejecutivo la dejaba fuera
   };
