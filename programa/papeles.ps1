@@ -101,10 +101,14 @@ function Apunta($fo, $k, $e) { [IO.File]::AppendAllText($ImpF, "$fo`t$k`t$e`t$((
 function Imprime($fo, $k, $ruta, $n) {   # $true si Windows la acepto
   $imp = ImpHojas; $sum = Join-Path $D 'SumatraPDF.exe'; if (-not $imp -or -not (Test-Path $sum)) { return $null }
   $j = 'L' + [Guid]::NewGuid().ToString('N').Substring(0, 8); $f = Join-Path $D "trabajo_$j.pdf"; Copy-Item $ruta $f -Force
-  $p = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $f + '"')) -PassThru -WindowStyle Hidden; if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch {}; return $null }
-  Remove-Item $f -Force -ErrorAction SilentlyContinue; if ($p.ExitCode -ne 0) { return $null }; Log "${fo}: $n a la impresora"; return @{ j = $j; imp = $imp; t = Get-Date; pg = 0; res = $null }
+  $p = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $f + '"')) -PassThru -WindowStyle Hidden; if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch {}; $script:ImpN = ''; return $null }
+  Remove-Item $f -Force -ErrorAction SilentlyContinue; if ($p.ExitCode -ne 0) { $script:ImpN = ''; return $null }; Log "${fo}: $n a la impresora"; return @{ j = $j; imp = $imp; t = Get-Date; pg = 0; res = $null }
 }
-function ImpHojas {
+$script:ImpN = ''; $script:ImpT = [datetime]::MinValue
+function ImpHojas {   # se busca al llegar la venta y se recuerda 5 min: preguntarle a Windows tarda y eso era espera ya confirmada la venta
+  if ($script:ImpN -and ((Get-Date) - $script:ImpT).TotalMinutes -lt 5) { return $script:ImpN }; $script:ImpN = ImpBusca; $script:ImpT = Get-Date; return $script:ImpN
+}
+function ImpBusca {
   $malas = 'PDF|XPS|OneNote|Fax|SICAR|tick|POS|TM-|GTP'; $n = @(Get-CimInstance Win32_Printer -ErrorAction SilentlyContinue); $fi = Join-Path $D 'impresora.txt'
   if (Test-Path $fi) { $x = ([IO.File]::ReadAllText($fi)).Trim(); if ($x -and (@($n | ForEach-Object { $_.Name }) -contains $x)) { return $x } }
   return [string](($n | Where-Object { $_.Name -match 'Brother|LaserJet|EPSON L|EcoTank|DCP-|MFC-' -and $_.Name -notmatch $malas } | Select-Object -First 1).Name)
@@ -120,6 +124,12 @@ function Compara($fo, $a, $srv) {
 }
 
 # ---------- ventas ----------
+function PdfListo($f) {   # completo y ya cerrado; antes se esperaba 1 s mas
+  if (-not [IO.File]::Exists($f)) { return $false }
+  try { $s = [IO.File]::Open($f, 'Open', 'Read', 'None') } catch { return $false }
+  try { $n = [int][math]::Min(2048, $s.Length); if ($n -gt 100) { $b = New-Object byte[] $n; [void]$s.Seek(-$n, 'End'); [void]$s.Read($b, 0, $n); if ([Text.Encoding]::ASCII.GetString($b).Contains("%%EOF")) { return $true } } } finally { $s.Close() }
+  return ((Get-Date) - (Get-Item $f).LastWriteTime).TotalSeconds -ge 1
+}
 $script:J = @{}; $LocF = Join-Path $D 'sicar-trabajo\motos-locales.json'; $script:LocH = ''; $script:LocL = @(); $HecF = Join-Path $Tra 'hechas.txt'; $UltF = Join-Path $Tra 'folio.txt'
 function LeeVentas { if (-not (Test-Path $LocF)) { return }; $i = Get-Item $LocF; $h = "$($i.LastWriteTimeUtc.Ticks)|$($i.Length)"; if ($h -eq $script:LocH) { return }; $j = LeeJson $LocF; if ($j) { $script:LocH = $h; $script:LocL = @($j.ventas) } }
 function Fecha($s) { $t = [datetime]::MinValue; [void][datetime]::TryParse(([string]$s).Replace('T', ' '), $Inv, [Globalization.DateTimeStyles]::None, [ref]$t); return $t }
@@ -143,9 +153,10 @@ function Aparta($fo, $x) {   # folio y financiera
 function Nuevas {
   $hec = @{}; if (Test-Path $HecF) { foreach ($l in [IO.File]::ReadAllLines($HecF)) { $hec[$l.Trim()] = 1 } }
   foreach ($x in $script:LocL) {
-    $fo = [string]$x.factura.serie_folio; if (-not $fo -or $hec[$fo] -or $script:J.ContainsKey($fo)) { continue }
+    $fo = [string]$x.factura.serie_folio; if (-not $fo -or $hec[$fo]) { continue }
+    if ($script:J.ContainsKey($fo)) { $s = $script:J[$fo]; if ($s.lh -ne $script:LocH -and $s.est -eq 'arma' -and -not $s.kI) { $s.lh = $script:LocH; $h = $x | ConvertTo-Json -Depth 8 -Compress; if ($h -ne $s.h) { $s.h = $h; $s.v = $x; if ($s.a) { Mata $s.a.p; $s.a = $null; Log "${fo}: SICAR completo los datos, se arma con eso" } } }; continue }
     $t = Fecha $x.factura.fecha; if (((Get-Date) - $t).TotalMinutes -gt 30) { continue }
-    $script:J[$fo] = @{ v = $x; tf = $t; ve = Get-Date; ap = $null; apAt = [datetime]::MinValue; a = $null; imp = @(); est = 'arma'; conf = $null; kI = '' }; Log "${fo}: vista $([int]((Get-Date) - $t).TotalSeconds) s despues de facturar"
+    $script:J[$fo] = @{ v = $x; lh = $script:LocH; h = ($x | ConvertTo-Json -Depth 8 -Compress); pdf = $null; tf = $t; ve = Get-Date; ap = $null; apAt = [datetime]::MinValue; a = $null; imp = @(); est = 'arma'; conf = $null; kI = '' }; Log "${fo}: vista $([int]((Get-Date) - $t).TotalSeconds) s despues de facturar"; if ($Modo -eq 'si') { [void](ImpHojas) }
   }
 }
 function Paso($fo) {
@@ -154,7 +165,7 @@ function Paso($fo) {
   if ($w) { if ([double]$w.precio -gt 0 -and ([double]$w.enganche -gt 0 -or $w.cero) -and [double]$w.enganche -le [double]$w.precio) { $p = @([double]$w.precio, [double]$w.enganche) }; $con = ([string]$w.paquete -ne 'no') }
   if ($con -and -not $s.conf) { $s.conf = Get-Date }
   if (-not $s.ap) { if ((Get-Date) -ge $s.apAt) { $s.apAt = (Get-Date).AddSeconds(20); $q = Aparta $fo $s.v; if ($q[0]) { $s.ap = $q } }; if (-not $s.ap) { return } }
-  $pdf = Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf"; if (-not (Test-Path $pdf) -or ((Get-Date) - (Get-Item $pdf).LastWriteTime).TotalSeconds -lt 1) { return }
+  $pdf = Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf"; if (-not (PdfListo $pdf)) { return }; if (-not $s.pdf) { $s.pdf = Get-Date; Log ("${fo}: factura de SICAR lista $([int]($s.pdf - $s.tf).TotalSeconds) s despues de facturar") }
   $k = Clave $p[0] $p[1]
   if ($s.a -and ($s.a.k -ne $k -or $s.a.tel -ne $tel) -and ($con -or $s.a.fin) -and $s.est -ne 'cola') { $s.re = [bool]($s.kI -eq $k); Mata $s.a.p; $s.a = $null; $s.mal = $null; $s.est = 'arma'; if ($s.kI) { Lista { Apunta $fo $s.kI 'ok' } } }   # corrigieron precio, enganche o telefono
   if (-not $s.a) { if ($s.mal -eq $k) { return }; if ($script:Cal -and -not $script:Cal.HasExited) { if (((Get-Date) - $script:Cal.StartTime).TotalSeconds -lt 40) { return }; Mata $script:Cal } foreach ($z in $script:J.Values) { if ($z.a -and -not $z.a.p.HasExited) { return } }   # una a la vez
@@ -171,8 +182,9 @@ function Paso($fo) {
     $ya = Lista { $e = Estado $fo $k; if (-not $e -or $e -eq 'mal' -or $s.re) { Apunta $fo $k 'va'; return '' }; return $e }
     if ($ya) { Cierra $fo "ya estaba: $ya"; return }
     if ($s.kI -and ($s.kI -ne $k -or $s.re)) { $s.re = $false; try { $da = Join-Path $Aqui 'avisos'; New-Item -ItemType Directory -Force $da | Out-Null; [IO.File]::WriteAllText((Join-Path $da 'corregida.json'), '{"t":"Salen hojas corregidas","x":"Tira las hojas blancas anteriores"}', $Utf8) } catch {} }
-    $r = Imprime $fo $k $s.a.prim 'factura y guia'; if (-not $r) { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'la impresora no la acepto; queda en el servidor'; return }
+    $tm = Get-Date; $r = Imprime $fo $k $s.a.prim 'factura y guia'; if (-not $r) { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'la impresora no la acepto; queda en el servidor'; return }
     $s.imp = @($r); $s.kI = $k; $s.est = 'resto'; Log ('{0}: imprimiendo {1:N0} s despues de confirmar y {2:N0} s despues de facturar' -f $fo, ((Get-Date) - $s.conf).TotalSeconds, ((Get-Date) - $s.tf).TotalSeconds)
+    Log ('{0}: tiempos desde facturar: vista {1:N0}, factura {2:N0}, hojas {3:N0}, confirmo {4:N0}, a la impresora {5:N0}, aceptada {6:N0}' -f $fo, ($s.ve - $s.tf).TotalSeconds, ($s.pdf - $s.tf).TotalSeconds, (($s.a.t - $s.tf).TotalSeconds + $s.a.tp), ($s.conf - $s.tf).TotalSeconds, ($tm - $s.tf).TotalSeconds, ((Get-Date) - $s.tf).TotalSeconds)
   }
   if ($s.est -eq 'resto' -and $s.a.fin) {
     if ($s.a.ok -and -not $w.vend -and ((Get-Date) - $s.conf).TotalSeconds -lt 15) { return }   # un momento mas por si ya van a picar de quien es la venta: su nombre va en el checklist
@@ -222,10 +234,12 @@ if (-not $Cfg.tok -or ($Modo -ne 'si' -and $Modo -ne 'sombra')) { while ($true) 
 try { $GuF = Join-Path $Aqui 'guardia.ps1'; $er = $null; $ast = [Management.Automation.Language.Parser]::ParseFile($GuF, [ref]$null, [ref]$er); foreach ($n in 'ImpCola', 'ImpPor', 'ImpDecide', 'ImpQuita') { . ([scriptblock]::Create($ast.Find({ param($z) $z -is [Management.Automation.Language.FunctionDefinitionAst] -and $z.Name -eq $n }.GetNewClosure(), $true).Extent.Text)) } } catch { Log "sin revision de impresora: $($_.Exception.Message)"; $Modo = 'sombra' }
 Get-ChildItem $Tra -Directory -ErrorAction SilentlyContinue | Where-Object { ((Get-Date) - $_.LastWriteTime).TotalHours -gt 12 } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 Log "modo $Modo"
+$script:PesAt = [datetime]::MinValue
 while ($true) {
   try {
-    if (-not $script:J.Count) { MotorPon; GenPon }
-    if ((MotorListo) -and (GenListo)) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if (-not $script:J.Count) { PruebaSola } }
+    $pes = (Get-Date) -ge $script:PesAt; if ($pes) { $script:PesAt = (Get-Date).AddSeconds(2) }   # la venta nueva se ve en medio segundo; lo pesado, cada 2 s como siempre
+    if ($pes -and -not $script:J.Count) { MotorPon; GenPon }
+    if ($pes) { $script:Listo = (MotorListo) -and (GenListo) }; if ($script:Listo) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if ($pes -and -not $script:J.Count) { PruebaSola } }
   } catch { Log "error: $($_.Exception.Message)"; Start-Sleep 20 }
-  Start-Sleep -Milliseconds $(if ($script:J.Count) { 400 } else { 2000 })
+  Start-Sleep -Milliseconds $(if ($script:J.Count) { 250 } else { 500 })
 }

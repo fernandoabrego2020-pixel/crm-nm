@@ -133,7 +133,7 @@ function Modulos {
       Log ("modulo $($m.id): se cerro (codigo $($e.p.ExitCode))"); $e.p = $null
       if ($e.caidas.Count -ge 3) { $e.caidas = @(); if (Revierte "el modulo $($m.id) se cerro 3 veces") { return }; $e.ult = (Get-Date).AddMinutes(5) }
     }
-    if ($m.id -ne 'ventanas' -and -not (VentanasLista)) { continue }   # primero los cuadros de venta; lo demas prende despues, para no trabarlos
+    if ($m.id -ne 'ventanas' -and -not ($m.id -eq 'papeles' -and ((Get-Date) - $script:LanzaAt).TotalSeconds -ge 4 -and $script:Mods['ventanas'].p -and ((Get-Date) - $script:Mods['ventanas'].p.StartTime).TotalSeconds -gt 6) -and -not (VentanasLista)) { continue }   # (Fer 26-dic, VALL-301) los papeles si prenden a media venta: esperar los 2 min los dejo sin armar aqui y salieron a los 135 s. Lo demas:   # primero los cuadros de venta; lo demas prende despues, para no trabarlos
     if ((Get-Date) -ge $e.ult) { $e.p = Lanza $m; if ($m.id -ne 'ventanas') { $script:LanzaAt = Get-Date }; if ($e.p) { Log "modulo $($m.id): prendido" } }
   }
 }
@@ -169,6 +169,7 @@ function Actualiza {
 }
 function Aplica {
   if (-not (Test-Path (Join-Path $Nue 'version.json'))) { return }
+  if (-not $cfg.prueba) { foreach ($q in 'sicar-trabajo\cobro-moto.txt', 'sicar-trabajo\motos-locales.json') { $qf = Join-Path $D $q; if ((Test-Path $qf) -and ((Get-Date) - (Get-Item $qf).LastWriteTime).TotalMinutes -lt 10) { return } } }   # (Fer 26-dic, VALL-301) acaban de cobrar o facturar una moto: primero la venta, luego la version nueva
   $oc = Join-Path $Prog 'ocupado.txt'
   if ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2) { return }   # hay una venta en curso: se espera
   ParaModulos
