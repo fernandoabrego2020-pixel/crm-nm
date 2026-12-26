@@ -1,0 +1,16 @@
+name: energia
+on:
+  push:
+    branches: [ventanas-prueba]
+permissions: { contents: read }
+jobs:
+  prueba:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar en Windows real
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\energia.ps1
+          exit $LASTEXITCODE
