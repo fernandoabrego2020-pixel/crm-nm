@@ -31,6 +31,15 @@ function L($t) {
 }
 function Reciente($f, $horas) { (Test-Path $f) -and ((Get-Date) - (Get-Item $f).LastWriteTime).TotalHours -lt $horas }
 function Marca($f, $t) { New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, $t, $Utf8) }
+# (Fer 26-dic, ATL-NC-21) el corte sale solo, sin depender de que nadie lo pida ni de la app de Claude: 1) si cambiaron las notas de credito desde el ultimo corte; 2) una vez al dia, 6:35 pm (si la compu estaba apagada, al prenderla).
+# corte-hecho.txt = "fecha y hora del ultimo corte bueno|firma de las notas de credito". Regresa el motivo, o '' si no toca.
+function TocaCorte($hecho, $firmaNc, $ahora) {
+  $p = ([string]$hecho).Trim() -split '\|', 2; $ult = [datetime]::MinValue
+  if ($p.Count -lt 2 -or -not [datetime]::TryParseExact($p[0], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$ult)) { return 'primera vez' }
+  if ($p[1] -ne $firmaNc) { return 'cambiaron las notas de credito' }
+  $u = $ahora.Date.AddHours(18).AddMinutes(35); if ($ahora -lt $u) { $u = $u.AddDays(-1) }
+  if ($ult -lt $u) { return 'el del dia' }; return ''
+}
 
 # ---- 00) vigia (Fer 21-dic): un solo proceso que cada 5 s mira la fecha de los archivos de SICAR (no los abre, no usa internet).
 #       Cuando cambian y ya se quedaron quietos, corre este mismo script normal. Si se cierra, la corrida de cada 5 min lo vuelve a prender.
@@ -254,7 +263,12 @@ function ImpHojas {
   $UltSubida = Join-Path $Trabajo 'ultima-subida.txt'
   $PdfReintentar = Join-Path $Trabajo 'pdf-reintentar.txt'
   $faltaMotos = (@('lerma', 'santiago', 'atlacomulco', 'tenancingo', 'valle', 'aodes', 'almoloya') -contains [string]$cfg.suc) -and -not (Test-Path (Join-Path $Trabajo 'motos-locales.json'))
-  if (-not $Corte -and -not $cfg.prueba -and -not $faltaMotos -and -not (Reciente $PdfReintentar 3) -and (Test-Path $UltSubida) -and ((Get-Content -Raw $UltSubida).Trim() -eq $firmaTodo)) { exit 0 }
+  $CorteHecho = Join-Path $Trabajo 'corte-hecho.txt'; $CorteIntento = Join-Path $Trabajo 'corte-intento.txt'; $CorteSolo = ''
+  $ocupF = Join-Path $Aqui 'programa\ocupado.txt'
+  if (-not $Corte -and -not $cfg.prueba -and -not (Reciente $CorteIntento 0.33) -and -not (Reciente $ocupF 0.05)) {
+    $CorteSolo = TocaCorte $(if (Test-Path $CorteHecho) { [IO.File]::ReadAllText($CorteHecho) } else { '' }) $firmas['notacredito'] (Get-Date)
+  }
+  if (-not $CorteSolo -and -not $Corte -and -not $cfg.prueba -and -not $faltaMotos -and -not (Reciente $PdfReintentar 3) -and (Test-Path $UltSubida) -and ((Get-Content -Raw $UltSubida).Trim() -eq $firmaTodo)) { exit 0 }
 
   # ---- 3) el MySQL 5.6 que trae el propio SICAR (no se baja nada) ----
   $SicarDir = Split-Path (Split-Path $Src -Parent) -Parent
@@ -442,7 +456,9 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
       cliente = $cliV
       articulos = $aIts; serie_vin = $serie; cobros = $aCob
       sugerido = [ordered]@{
-        enganche = (& $suma 'efectivo'); financiera = (& $suma 'transfer'); nota_credito_vales = (& $suma 'vale')
+        # (Fer 26-dic) con cheque, el cheque es la financiera y lo demas es el enganche (puede ser 0: credito sin enganche). Sin cheque, como siempre
+        enganche = $(if ((& $suma 'cheque') -gt 0) { [math]::Round((& $suma 'efectivo') + (& $suma 'tarjeta') + (& $suma 'transfer'), 2) } else { (& $suma 'efectivo') })
+        financiera = $(if ((& $suma 'cheque') -gt 0) { (& $suma 'cheque') } else { (& $suma 'transfer') }); cheque = (& $suma 'cheque'); nota_credito_vales = (& $suma 'vale')
         otros_cobros = $aOtros; revisar = @('enganche', 'financiera')
         regla = 'Enganche = efectivo; financiera = transferencia; vales = nota de crédito. Siempre revisar (no siempre es así).'
       }
@@ -724,7 +740,7 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
   $txtResp = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; b64 = [Convert]::ToBase64String($Utf8.GetBytes($json)) })
   L ('CRM: ' + $txtResp + (" ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds))
   if ($txtResp -match '"err"') { exit 2 }
-  if ($Corte) {
+  function SubeCorte {
     $ec = HacerCorte $Trabajo
     $pref = (Get-Date).ToString('yyyy-MM-dd') + ' ' + $ec.corte + ' '
     $nomV = $pref + 'RepUtilidadVen.xlsx'; $nomI = $pref + 'RepUtilidadIng.xlsx'
@@ -735,9 +751,16 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
     $ec.Remove('rutaV'); $ec.Remove('rutaI'); $ec['archivos'] = @($nomV, $nomI)
     $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = ($pref + 'estado.json'); reemplazar = 1; b64 = [Convert]::ToBase64String($Utf8.GetBytes(($ec | ConvertTo-Json -Compress))) })
     L ("Corte {0}: {1} tickets, ultimo {2}; CRM: {3}" -f $ec.corte, $ec.tickets, $ec.ultimo_ticket, $tr)
+    if ($tr -match '"err"') { throw "corte: el CRM no acepto estado.json: $tr" }
+    Marca $CorteHecho ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '|' + $firmas['notacredito'])
   }
+  if ($Corte) { SubeCorte }
   try { HacerPdfs $true } catch { L ('PDF: ' + $_.Exception.Message) }
   if ($script:Adelanta) { try { $t1 = Get-Date; [void](ImportarTablas $PDFTABLAS); L ("Moto cobrada sin factura: tablas listas en {0:N1} s" -f ((Get-Date) - $t1).TotalSeconds) } catch { L ('adelanto: ' + $_.Exception.Message) } }
+  if ($CorteSolo -and -not $Corte) {   # al final: primero van las facturas. Con una venta de moto en curso se deja para la siguiente vuelta
+    if ($script:Fresca -or (Reciente (Join-Path $Trabajo 'cobro-moto.txt') 0.25) -or (Reciente $ocupF 0.05)) { L "Corte solo ($CorteSolo): hay una venta en curso, va despues" }
+    else { Marca $CorteIntento (Get-Date).ToString('s'); try { $t1 = Get-Date; SubeCorte; L ("Corte solo ({0}): listo en {1:N1} s" -f $CorteSolo, ((Get-Date) - $t1).TotalSeconds) } catch { L ("Corte solo ({0}): {1}" -f $CorteSolo, $_.Exception.Message) } }
+  }
   Marca $UltSubida $firmaTodo
 }
 catch {

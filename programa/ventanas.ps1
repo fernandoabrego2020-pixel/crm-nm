@@ -44,8 +44,9 @@ function Guarda($v) {
   Move-Item "$f.tmp" $f -Force
 }
 function Tel10($x) { $t = ([string]$x -replace '\D', '') -replace '^(?:521|52|044|045|01)(?=\d{10}$)', ''; if ($t -match '^[2-9]\d{9}$' -and @($t.ToCharArray() | Select-Object -Unique).Count -gt 2) { return $t }; return '' }   # igual que tel10 del generador
+function EngOk($v) { return ($v.precio -gt 0 -and ($v.enganche -gt 0 -or $v.cero) -and $v.enganche -le $v.precio) }   # (Fer 26-dic: «a veces hay ventas a credito con enganche 0») cero = escribieron 0 o SICAR lo trae todo en cheque
 function Conf($v) { return "$($v.precio)|$($v.enganche)$(if ($v.tel) { "|$($v.tel)" })" }
-function Limpia($v) { foreach ($c in 'tel', 'telm') { if (-not $v.Contains($c)) { $v[$c] = '' } }; $v._tel = [string]$v.tel; if (-not $v.Contains('conf')) { $v.conf = '' }; $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue; $v._rq = [datetime]::MinValue; $v._pide = $false; $v._parte = 0; $v._b64 = ''; $v._nom = ''; if (-not $v.Contains('quien')) { $v.quien = 'no' } }
+function Limpia($v) { foreach ($c in 'tel', 'telm') { if (-not $v.Contains($c)) { $v[$c] = '' } }; $v._tel = [string]$v.tel; if (-not $v.Contains('cero')) { $v.cero = $false }; if (-not $v.Contains('conf')) { $v.conf = '' }; $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue; $v._rq = [datetime]::MinValue; $v._pide = $false; $v._parte = 0; $v._b64 = ''; $v._nom = ''; if (-not $v.Contains('quien')) { $v.quien = 'no' } }
 function NuevaVenta($d) {
   $v = [ordered]@{ fol = ''; serie = ''; articulo = ''; cliente = ''; ticket = 0; precio = 0.0; enganche = 0.0; prueba = $false; pdf = ''
     paso = 'verde'; vend = ''; orig = ''; verde = 'no'; paquete = 'no'; conf = ''; reporte = 'no'; archivo = ''; creada = (Get-Date).ToString('s'); quienAt = ''; quien = 'no' }
@@ -164,9 +165,9 @@ function Trabaja($v) {
   if ($v.paquete -eq 'no' -and -not $v._limite -and -not $v._edita -and @('donde', 'quien', 'espera', 'fin') -contains $v.paso) { $v._limite = (Get-Date).AddSeconds($Seg) }
   if ($v.paquete -eq 'fallo' -and (Get-Date) -ge $v._re) { MandaDatos $v }   # sin internet: se vuelve a intentar solo
   # si regresaron a revisar y no cambiaron nada, a los 30 s sigue adelante
-  if ($v.paso -eq 'datos' -and $v.conf -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio) { Confirma $v; if ($v.paquete -ne 'no') { $v.paso = 'quien'; if ($script:Activa -eq $v) { Pinta }; return } }
+  if ($v.paso -eq 'datos' -and $v.conf -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) { Confirma $v; if ($v.paquete -ne 'no') { $v.paso = 'quien'; if ($script:Activa -eq $v) { Pinta }; return } }
   # 2) se confirma al picar «Si, datos correctos» o solo a los 30 segundos
-  if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio) {
+  if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) {
     $v.paquete = 'si'; $v._limite = $null; $v.conf = Conf $v
     if ($v.paso -eq 'datos') { $v.paso = 'quien' }
     Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)$(if ($v.telm) { if ($v.tel) { ', telefono completado' } else { ', sin telefono: sale raya' } })"
@@ -427,7 +428,7 @@ function BuscaVentas {
     $tot = Num $x.factura.total; $vale = Num $x.sugerido.nota_credito_vales; if ($vale -gt 0 -and $vale -lt $tot * 0.5) { $tot = $tot - $vale }   # precio real = factura menos la nota de credito
     $eng = Num $x.sugerido.enganche; if ((-not $eng -and -not (Num $x.sugerido.financiera)) -or $eng -gt $tot) { $eng = $tot }
     Crm @{ op = 'vta_abre'; folio = $fo; ticket = [int]$x.ticket; serie = [string]$x.serie_vin } { param($r, $e) if (-not ($r -and $r.ok)) { Log "vta_abre: $e $($r.err)" } }   # el CRM espera estos datos antes de armar las hojas
-    [void](NuevaVenta @{ fol = $fo; serie = [string]$x.serie_vin; articulo = [string]@($x.articulos)[0].descripcion; cliente = [string]$x.cliente.nombre; ticket = [int]$x.ticket; precio = $tot; enganche = $eng; telm = $(if (-not $x.cliente.PSObject.Properties['celular'] -or (Tel10 $(if ($x.cliente.celular) { $x.cliente.celular } else { $x.cliente.telefono }))) { '' } else { 'pide' })
+    [void](NuevaVenta @{ fol = $fo; serie = [string]$x.serie_vin; articulo = [string]@($x.articulos)[0].descripcion; cliente = [string]$x.cliente.nombre; ticket = [int]$x.ticket; precio = $tot; enganche = $eng; cero = [bool](-not $eng -and (Num $x.sugerido.cheque) -gt 0); telm = $(if (-not $x.cliente.PSObject.Properties['celular'] -or (Tel10 $(if ($x.cliente.celular) { $x.cliente.celular } else { $x.cliente.telefono }))) { '' } else { 'pide' })
         pdf = (Join-Path $Base "sicar-trabajo\pdf\$fo factura.pdf") })
   }
   if ($primera -and -not (Test-Path $Vistas)) { [IO.File]::WriteAllText($Vistas, '', $Utf8) }
@@ -482,7 +483,7 @@ $Tit = 'FontSize="21" FontWeight="SemiBold" Foreground="#17212B"'
 $Impresora = '<Canvas Width="120" Height="92" HorizontalAlignment="Center" Margin="0,2,0,16"><Border Canvas.Left="28" Canvas.Top="0" Width="64" Height="56" CornerRadius="4" Background="#2E9E62"/><Border Canvas.Left="0" Canvas.Top="38" Width="120" Height="54" CornerRadius="10" Background="#DCE4E9"/><Border Canvas.Left="20" Canvas.Top="52" Width="80" Height="5" CornerRadius="2.5" Background="#8FA0AC"/><Ellipse Canvas.Left="98" Canvas.Top="72" Width="8" Height="8" Fill="#1590CC"/></Canvas>'
 $Vistas_ = @{
   verde   = "<StackPanel $NS>$Impresora<TextBlock $Tit HorizontalAlignment=`"Center`">Pon 1 hoja <Run Foreground=`"#1F7F4C`" FontWeight=`"Bold`">VERDE</Run></TextBlock><Button x:Name=`"Si`" Content=`"Listo`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
-  datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><StackPanel x:Name=`"TelP`" Visibility=`"Collapsed`" Margin=`"0,16,0,0`"><TextBlock x:Name=`"TelT`" Text=`"Falta el teléfono del cliente`" FontSize=`"13`" FontWeight=`"SemiBold`" Foreground=`"#B4321F`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Tel`" MaxLength=`"16`" AutomationProperties.Name=`"Teléfono del cliente`"/></StackPanel><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
+  datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock x:Name=`"EngT`" Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><StackPanel x:Name=`"TelP`" Visibility=`"Collapsed`" Margin=`"0,16,0,0`"><TextBlock x:Name=`"TelT`" Text=`"Falta el teléfono del cliente`" FontSize=`"13`" FontWeight=`"SemiBold`" Foreground=`"#B4321F`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Tel`" MaxLength=`"16`" AutomationProperties.Name=`"Teléfono del cliente`"/></StackPanel><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
   aviso   = "<StackPanel $NS><TextBlock x:Name=`"AvT`" Text=`"El reporte sigue en camino`" $Tit HorizontalAlignment=`"Center`"/><TextBlock x:Name=`"AvX`" Text=`"Búscalo en el CRM, Tramitar reporte`" FontSize=`"15`" Foreground=`"#55626D`" HorizontalAlignment=`"Center`" Margin=`"0,8,0,0`"/><Button x:Name=`"Si`" Content=`"OK`" IsDefault=`"True`" Margin=`"0,22,0,0`"/><Button x:Name=`"NoP`" Content=`"No puedo`" Visibility=`"Collapsed`" Margin=`"0,10,0,0`"/></StackPanel>"
   pend    = "<StackPanel $NS><Grid><TextBlock Text=`"Pendientes`" $Tit VerticalAlignment=`"Center`"/><Button x:Name=`"Cierra`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`" Margin=`"0,-6,-10,-6`"/></Grid><StackPanel x:Name=`"T1`" Margin=`"0,16,0,-10`"/><TextBlock x:Name=`"AvX`" FontSize=`"13`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" Visibility=`"Collapsed`" Margin=`"0,20,0,0`"/></StackPanel>"
   pendl   = "<StackPanel $NS><Grid Margin=`"0,0,0,12`"><StackPanel Orientation=`"Horizontal`"><Button x:Name=`"Atras`" AutomationProperties.Name=`"Regresar`" Margin=`"-10,0,4,0`"/><TextBlock x:Name=`"Titulo`" $Tit VerticalAlignment=`"Center`"/></StackPanel><Button x:Name=`"Cierra`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`" Margin=`"0,-6,-10,-6`"/></Grid><ScrollViewer x:Name=`"Rollo`" MaxHeight=`"400`" VerticalScrollBarVisibility=`"Auto`" Focusable=`"False`"><StackPanel x:Name=`"Filas`"/></ScrollViewer><TextBlock x:Name=`"AvX`" FontSize=`"15`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" Visibility=`"Collapsed`" Margin=`"0,4,0,4`"/></StackPanel>"
@@ -569,19 +570,19 @@ function Pinta {
     'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Pasa 'datos'; if (-not $v.prueba) { PideCorte } }) }
     'datos' {
       foreach ($k in 'Precio', 'Enganche') {
-        $t = N $k; $t.Style = $script:W.FindResource('Caja'); $t.Tag = $k.ToLower(); $n = [double]$v[$t.Tag]; $t.Text = $(if ($n -gt 0) { Pesos $n } else { '' })
-        $t.add_GotKeyboardFocus({ param($s, $e) $v = $script:Activa; $v._edita = $true; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { $n.ToString('0.##', $Inv) } else { '' }); $s.SelectAll(); Reloj })
+        $t = N $k; $t.Style = $script:W.FindResource('Caja'); $t.Tag = $k.ToLower(); $n = [double]$v[$t.Tag]; $t.Text = $(if ($n -gt 0 -or ($v.cero -and $t.Tag -eq 'enganche')) { Pesos $n } else { '' })
+        $t.add_GotKeyboardFocus({ param($s, $e) $v = $script:Activa; $v._edita = $true; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0 -or ($v.cero -and $s.Tag -eq 'enganche')) { $n.ToString('0.##', $Inv) } else { '' }); $s.SelectAll(); Reloj })
         $t.add_PreviewMouseLeftButtonDown({ param($s, $e) if (-not $s.IsKeyboardFocused) { $e.Handled = $true; [void]$s.Focus() } })
-        $t.add_TextChanged({ param($s, $e) if ($s.IsKeyboardFocused) { $script:Activa[$s.Tag] = Num $s.Text; Reloj } })
-        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { Pesos $n } else { '' }); if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
+        $t.add_TextChanged({ param($s, $e) if ($s.IsKeyboardFocused) { $script:Activa[$s.Tag] = Num $s.Text; if ($s.Tag -eq 'enganche') { $script:Activa.cero = ($s.Text -match '^\s*\$?\s*0+(\.0*)?\s*$') }; Reloj } })
+        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0 -or ($v.cero -and $s.Tag -eq 'enganche')) { Pesos $n } else { '' }); if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if (EngOk $v) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
       if ($v.telm) {   # Fer 26-dic: SICAR lo trae cortado o vacio; o se completa aqui o sale una raya, nunca un numero malo
         (N 'TelP').Visibility = 'Visible'; $t = N 'Tel'; $t.Style = $script:W.FindResource('Caja'); $t.Text = [string]$v._tel; TelPinta
         $t.add_GotKeyboardFocus({ param($s, $e) $script:Activa._edita = $true; Reloj })
         $t.add_TextChanged({ param($s, $e) $v = $script:Activa; $v._tel = ([string]$s.Text -replace '\D', ''); $v.tel = Tel10 $v._tel; TelPinta; Reloj })
-        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
+        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if (EngOk $v) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
-      if (-not $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) { $v._limite = (Get-Date).AddSeconds($Seg) }
+      if (-not $v._limite -and (EngOk $v)) { $v._limite = (Get-Date).AddSeconds($Seg) }
       $si.add_Click({ $v = $script:Activa; $v._edita = $false; Confirma $v; Pasa 'quien' })   # Fer 23-dic: al picar Si sale de inmediato; los 30 s son solo por si nadie pica
       Reloj
     }
@@ -639,9 +640,10 @@ function Mueve($antes) {   # la tarjeta cambia de alto y lo nuevo entra suave, s
 function TelPinta { $v = $script:Activa; $n = ([string]$v._tel).Length; $x = N 'TelT'; if ($v.tel) { $x.Text = 'Teléfono del cliente'; $x.Foreground = Pincel '#55626D' } else { $x.Text = $(if ($n) { "Van $n de 10 dígitos" } else { 'Falta el teléfono del cliente' }); $x.Foreground = Pincel '#B4321F' } }
 function Reloj {
   $v = $script:Activa; if (-not $v -or $v.paso -ne 'datos') { return }
-  $ok = ($v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio -and ($v.tel -or -not $v._tel)); $r = [double]$Seg; $anda = [bool]($v._limite -and -not $v._edita)
+  $ok = ((EngOk $v) -and ($v.tel -or -not $v._tel)); $r = [double]$Seg; $anda = [bool]($v._limite -and -not $v._edita)
   if ($anda) { $r = [math]::Max(0.0, ($v._limite - (Get-Date)).TotalSeconds) }
   $t = [string][int][math]::Ceiling($r); $x = N 'Segundos'; if ($x.Text -ne $t) { $x.Text = $t }
+  $f = ($v.precio -gt 0 -and -not $v.enganche -and -not $v.cero); $e = N 'EngT'; $e.Text = $(if ($f) { 'Enganche (0 si no dio)' } else { 'Enganche real' }); $e.Foreground = Pincel $(if ($f) { '#B4321F' } else { '#55626D' })
   $h = "$anda|$ok|$(if ($anda) { $v._limite.Ticks })"; if ($script:C.reloj -eq $h) { return }; $script:C.reloj = $h
   # el aro lo mueve Windows solo, cuadro por cuadro; aqui nada mas se le dice cuando empieza y cuando termina
   $largo = [math]::PI * 42 / 4; $aro = N 'Aro'; $pr = [Windows.Shapes.Shape]::StrokeDashOffsetProperty
@@ -855,30 +857,108 @@ function ConsejoVe {
   $hoy = (Get-Date).ToString('yyyy-MM-dd'); $c = ConsejoToca $hoy; if (-not $c) { return }
   [IO.File]::AppendAllText($ConsF, "$hoy|$($c.id)`r`n", $Utf8); ConsejoCuadro $c.t; Log "consejo del dia: $($c.id)"
 }
-# ---------- mensajes de Ana en las compus de oficina (Fer 26-dic: «en un cuadro chiquito y le des chance de responder en otro cuadro asi no te ignora») ----------
-# El agente deja mensaje.json; aqui se ensena abajo a la derecha, sin quitarle el teclado a nadie. «Luego» = regresa en una hora
-$MsF = Join-Path $Aqui 'mensaje.json'; $MsL = Join-Path $Aqui 'mensaje-luego.txt'; $script:Ms = $null; $script:MsId = ''; $script:MsAt = Get-Date; $script:MsYa = @{}
-function MsVa($op, $id, $x) { [IO.File]::WriteAllText((Join-Path $Aqui ('mensaje-va-' + (Get-Date).Ticks + '.json')), (@{ op = $op; id = $id; x = $x } | ConvertTo-Json -Compress), $Utf8) }
-function MsCuadro {
-  $b = Xaml "<Window $NS Title=`"Mensaje de Ana`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border Width=`"380`" Background=`"#FFFFFF`" CornerRadius=`"14`" BorderBrush=`"#CBD5DC`" BorderThickness=`"1`" Padding=`"22,18,22,20`"><StackPanel><TextBlock x:Name=`"H`" Text=`"Mensaje de Ana`" FontSize=`"18`" FontWeight=`"SemiBold`" Foreground=`"#17212B`"/><StackPanel x:Name=`"A`"><ScrollViewer MaxHeight=`"300`" VerticalScrollBarVisibility=`"Auto`" Margin=`"0,10,0,16`"><TextBlock x:Name=`"T`" FontSize=`"15`" LineHeight=`"22`" Foreground=`"#3C4954`" TextWrapping=`"Wrap`"/></ScrollViewer><Grid><Grid.ColumnDefinitions><ColumnDefinition Width=`"2*`"/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"R`" Content=`"Responder`"/><Button x:Name=`"L`" Grid.Column=`"2`" Content=`"Luego`"/></Grid></StackPanel><StackPanel x:Name=`"B`" Visibility=`"Collapsed`"><TextBox x:Name=`"X`" AutomationProperties.Name=`"Tu respuesta`" Height=`"96`" MaxLength=`"1400`" AcceptsReturn=`"True`" TextWrapping=`"Wrap`" VerticalScrollBarVisibility=`"Auto`" FontSize=`"15`" Padding=`"10,8`" BorderBrush=`"#CBD5DC`" Margin=`"0,12,0,14`"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width=`"2*`"/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"E`" Content=`"Enviar`" IsEnabled=`"False`"/><Button x:Name=`"V`" Grid.Column=`"2`" Content=`"Ver mensaje`"/></Grid></StackPanel></StackPanel></Border></Window>"
-  foreach ($k in 'R', 'E') { $b.FindName($k).Style = $script:W.FindResource('Azul') }; foreach ($k in 'L', 'V') { $b.FindName($k).Style = $script:W.FindResource('Opcion') }; foreach ($k in 'R', 'E', 'L', 'V') { $b.FindName($k).Height = 42; $b.FindName($k).FontSize = 14 }
-  $b.FindName('R').add_Click({ $w = $script:Ms; $w.FindName('A').Visibility = 'Collapsed'; $w.FindName('B').Visibility = 'Visible'; $w.FindName('H').Text = 'Tu respuesta'; [void]$w.Activate(); [void]$w.FindName('X').Focus(); MsLugar })
-  $b.FindName('V').add_Click({ MsVuelve; MsLugar })
-  $b.FindName('L').add_Click({ [IO.File]::WriteAllText($MsL, (Get-Date).AddMinutes(60).ToString('s')); $script:Ms.Hide(); Log 'mensaje: luego' })
-  $b.FindName('X').add_TextChanged({ param($s, $e) $script:Ms.FindName('E').IsEnabled = [bool]$s.Text.Trim() })
-  $b.FindName('E').add_Click({ $w = $script:Ms; $x = $w.FindName('X').Text.Trim(); if (-not $x) { return }; MsVa 'pnd_ofi_resp' $script:MsId $x; $script:MsYa[$script:MsId] = 1; $w.FindName('X').Text = ''; $w.Hide(); Log 'mensaje: contestaron' })
-  $b.add_MouseLeftButtonDown({ try { $script:Ms.DragMove() } catch {} }); $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Ms = $b
+# ---------- chat con Ana en las compus de oficina y de gerente (Fer 26-dic: «un chat chiquito en la pc asi como el cuadro de ventas, porque asi no te ignoran») ----------
+# El agente deja chat.json (toda la platica). Burbuja igual que la de Pendientes: se pica para abrir y para cerrar, y se puede arrastrar. Un mensaje nuevo lo abre solo, sin quitarle el teclado a nadie; cerrado, la burbuja dice cuantos hay sin leer
+# En oficinas siempre esta; en agencias solo si hay mensajes de las ultimas 24 h. Con una venta en curso se quita y luego regresa
+$ChF = Join-Path $Aqui 'chat.json'; $ChM = Join-Path $Aqui 'chat-mini.txt'; $ChV = Join-Path $Aqui 'chat-vistos.txt'; $ChP = Join-Path $Aqui 'chat-burbuja.txt'; $script:Ch = $null; $script:ChB = $null; $script:ChAt = Get-Date; $script:ChH = ''; $script:ChMios = New-Object Collections.ArrayList; $script:ChUlt = ''
+$script:ChL = @(); $script:ChYa = @{}; if (Test-Path $ChV) { foreach ($x in [IO.File]::ReadAllLines($ChV)) { if ($x) { $script:ChYa[$x] = 1 } } }; $script:ChSal = @{}; $script:ChToco = $false; $script:ChDesde = [datetime]::MaxValue; $script:ChMov = $false; $script:ChArr = $false; $script:ChTira = $false; $script:ChMal = 0; $script:ChRevAt = [datetime]::MinValue; $script:ChOk = $false; $script:ChDg = ''
+# Sergio (Fer 26-dic): el programa dijo «en pantalla» y el no vio nada. Ahora se le pregunta a Windows donde quedo: visible, dentro de un monitor, en este escritorio y sin algo encima
+if (-not ('NmC' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.Text;using System.Diagnostics;using System.Runtime.InteropServices;
+public static class NmC{[StructLayout(LayoutKind.Sequential)]struct R{public int l,t,r,b;}[StructLayout(LayoutKind.Sequential)]struct P{public int x,y;}[StructLayout(LayoutKind.Sequential)]struct MI{public int s;public R m,w;public uint f;}[StructLayout(LayoutKind.Sequential)]struct L{public uint s,t;}
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]static extern int GetWindowLong(IntPtr h,int i);[DllImport("user32.dll")]static extern IntPtr MonitorFromRect(ref R r,uint f);[DllImport("user32.dll")]static extern bool GetMonitorInfo(IntPtr m,ref MI i);
+ [DllImport("user32.dll")]static extern int GetSystemMetrics(int i);[DllImport("user32.dll")]static extern IntPtr WindowFromPoint(P p);[DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr h,uint f);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);
+ [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int z,uint f);[DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr h,int a,out int v,int n);[DllImport("kernel32.dll")]static extern uint WTSGetActiveConsoleSessionId();
+ public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}
+ // [bien, a la vista aunque algo la tape, dato corto para el aviso]
+ public static object[] Ve(IntPtr h){R r;GetWindowRect(h,out r);bool v=IsWindowVisible(h);int c=0;try{DwmGetWindowAttribute(h,14,out c,4);}catch{}bool top=(GetWindowLong(h,-20)&8)!=0;var i=new MI{s=Marshal.SizeOf(typeof(MI))};var m=MonitorFromRect(ref r,0);bool den=false;if(m!=IntPtr.Zero&&GetMonitorInfo(m,ref i))den=r.l>=i.m.l-12&&r.t>=i.m.t-12&&r.r<=i.m.r+12&&r.b<=i.m.b+12&&r.r-r.l>20;
+  string en="";var w=WindowFromPoint(new P{x=(r.l+r.r)/2,y=(r.t+r.b)/2});var a=w==IntPtr.Zero?w:GetAncestor(w,2);if(a!=h){en="nada";if(a!=IntPtr.Zero){uint p;GetWindowThreadProcessId(a,out p);en="otro";try{en=Process.GetProcessById((int)p).ProcessName;}catch{}}}
+  bool vi=v&&c==0&&den&&top;int se=0;try{se=Process.GetCurrentProcess().SessionId;}catch{}
+  return new object[]{vi&&en=="",vi,string.Format("{0} v{1}c{2}t{3} r{4},{5},{6},{7} m{8}:{9},{10},{11},{12} s{13}/{14} q{15}{16}",vi&&en==""?1:0,v?1:0,c,top?1:0,r.l,r.t,r.r,r.b,GetSystemMetrics(80),i.m.l,i.m.t,i.m.r,i.m.b,se,(int)WTSGetActiveConsoleSessionId(),(int)Quieto(),en==""?"":" encima:"+en)};}
+ public static void Sube(IntPtr h){SetWindowPos(h,new IntPtr(-1),0,0,0,0,0x0053);}
+ public static void Trae(IntPtr h){var i=new MI{s=Marshal.SizeOf(typeof(MI))};var z=new R{l=0,t=0,r=1,b=1};GetMonitorInfo(MonitorFromRect(ref z,1),ref i);R r;GetWindowRect(h,out r);SetWindowPos(h,new IntPtr(-1),i.w.r-(r.r-r.l)-16,i.w.b-(r.b-r.t)-90,0,0,0x0051);}
 }
-function MsVuelve { $w = $script:Ms; $w.FindName('B').Visibility = 'Collapsed'; $w.FindName('A').Visibility = 'Visible'; $w.FindName('H').Text = 'Mensaje de Ana' }
-function MsLugar { $script:Ms.UpdateLayout(); $a = [Windows.SystemParameters]::WorkArea; $script:Ms.Left = $a.Right - $script:Ms.ActualWidth - 20; $script:Ms.Top = $a.Bottom - 100 - $script:Ms.ActualHeight }
+'@ }
+function MsVa($op, $id, $x) { [IO.File]::WriteAllText((Join-Path $Aqui ('mensaje-va-' + (Get-Date).Ticks + '.json')), (@{ op = $op; id = $id; x = $x } | ConvertTo-Json -Compress), $Utf8); Start-Sleep -Milliseconds 2 }
+function ChOfi { return [IO.File]::Exists((Join-Path $Base 'oficina.txt')) }
+function ChHwnd($w) { return (New-Object Windows.Interop.WindowInteropHelper $w).Handle }
+function ChPon($w, $x, $y) { if ([math]::Abs($w.Left - $x) + [math]::Abs($w.Top - $y) -gt 0.6) { $w.Left = $x; $w.Top = $y } }
+function ChLugar {   # la burbuja junto a la de Pendientes, y el cuadro arriba de su burbuja; nunca encima de otro cuadro del programa
+  if ($script:ChArr) { return }; $a = [Windows.SystemParameters]::WorkArea; $x = $a.Right - 80; $y = $a.Bottom - 84
+  try { if ([IO.File]::Exists($ChP)) { $p = [IO.File]::ReadAllText($ChP) -split '\|'; if ($p.Count -eq 2) { $x = [double]::Parse($p[0], $Inv); $y = [double]::Parse($p[1], $Inv) } } } catch {}
+  $x = [math]::Max($a.Left, [math]::Min($a.Right - 64, $x)); $y = [math]::Max($a.Top, [math]::Min($a.Bottom - 64, $y))
+  if ($script:Bur -and -not (ChOfi) -and [math]::Abs($x - $script:Bur.Left) -lt 64 -and [math]::Abs($y - $script:Bur.Top) -lt 64) { $x = $script:Bur.Left - 66; $y = $script:Bur.Top; if ($x -lt $a.Left) { $x = $script:Bur.Left + 66 } }
+  ChPon $script:ChB $x $y; if ($script:ChMov -or -not $script:Ch.IsVisible) { return }
+  $w = $script:Ch.Width; $h = $script:Ch.Height; $i = [math]::Max($a.Left + 4, [math]::Min($a.Right - $w - 14, $x + 64 - $w)); $s = $y - $h - 4; if ($s -lt $a.Top) { $s = [math]::Min($a.Bottom - $h - 4, $y + 68) }; if ($s -lt $a.Top) { $s = $a.Top }
+  foreach ($o in $script:As, $script:Co) { if ($o -and $o.IsVisible -and $o.Left -gt -9000 -and $o.Left -lt $i + $w -and $o.Left + $o.ActualWidth -gt $i -and $o.Top -lt $s + $h -and $o.Top + $o.ActualHeight -gt $s -and $o.Left - $w - 10 -ge $a.Left) { $i = $o.Left - $w - 10 } }
+  ChPon $script:Ch $i $s
+}
+function ChArma {
+  $b = Xaml "<Window $NS Title=`"Ana`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" Width=`"356`" Height=`"456`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border Background=`"#FFFFFF`" CornerRadius=`"14`" BorderBrush=`"#CBD5DC`" BorderThickness=`"1`"><Grid><Grid.RowDefinitions><RowDefinition Height=`"Auto`"/><RowDefinition/><RowDefinition Height=`"Auto`"/></Grid.RowDefinitions><Border x:Name=`"H`" Background=`"#1590CC`" CornerRadius=`"13,13,0,0`" Padding=`"16,6,6,6`"><Grid><TextBlock Text=`"Ana`" FontSize=`"16`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`" VerticalAlignment=`"Center`"/><Button x:Name=`"M`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`"/></Grid></Border><ScrollViewer x:Name=`"S`" Grid.Row=`"1`" VerticalScrollBarVisibility=`"Auto`" Padding=`"12,10,8,4`"><StackPanel x:Name=`"P`"/></ScrollViewer><Border Grid.Row=`"2`" BorderBrush=`"#E3E9ED`" BorderThickness=`"0,1,0,0`" Padding=`"10,10,10,10`"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"8`"/><ColumnDefinition Width=`"96`"/></Grid.ColumnDefinitions><TextBox x:Name=`"X`" AutomationProperties.Name=`"Escribe aquí`" MinHeight=`"40`" MaxHeight=`"96`" MaxLength=`"1400`" AcceptsReturn=`"True`" TextWrapping=`"Wrap`" VerticalScrollBarVisibility=`"Auto`" FontSize=`"14.5`" Padding=`"8,8`" BorderBrush=`"#CBD5DC`"/><TextBlock x:Name=`"G`" Text=`"Escribe aquí`" FontSize=`"14.5`" Foreground=`"#8A97A1`" Margin=`"13,10,0,0`" IsHitTestVisible=`"False`"/><Button x:Name=`"E`" Grid.Column=`"2`" Content=`"Enviar`" IsEnabled=`"False`" VerticalAlignment=`"Bottom`"/></Grid></Border></Grid></Border></Window>"
+  $e = $b.FindName('E'); $e.Style = $script:W.FindResource('Azul'); $e.Height = 40; $e.FontSize = 14; $e.Padding = '0'
+  $m = $b.FindName('M'); $m.Style = $script:W.FindResource('Cierra'); [void]$m.ApplyTemplate(); $pa = $m.Template.FindName('b', $m); if ($pa) { $pa.Child.Stroke = Pincel '#FFFFFF' }; $m.add_Click({ ChCierra })
+  $b.FindName('H').add_MouseLeftButtonDown({ $script:ChMov = $true; try { $script:Ch.DragMove() } catch {} }); $b.add_PreviewMouseDown({ $script:ChToco = $true })
+  $b.FindName('X').add_TextChanged({ param($s, $e) $h = [bool]$s.Text.Trim(); $script:Ch.FindName('E').IsEnabled = $h; $script:Ch.FindName('G').Visibility = $(if ($s.Text) { 'Collapsed' } else { 'Visible' }); if ($s.Text) { $script:ChToco = $true } })
+  $b.FindName('X').add_PreviewKeyDown({ param($s, $e) if ($e.Key -eq 'Return' -and -not ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Shift)) { $e.Handled = $true; ChEnvia } })
+  $e.add_Click({ ChEnvia }); $b.add_Closing({ param($s, $e) if (-not $script:Salir -and -not $script:ChTira) { $e.Cancel = $true } }); $script:Ch = $b
+  $c = Xaml "<Window $NS Title=`"Chat con Ana`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" Width=`"64`" Height=`"64`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Grid x:Name=`"G`" Cursor=`"Hand`" AutomationProperties.Name=`"Abrir chat con Ana`" RenderTransformOrigin=`"0.5,0.5`"><Grid.RenderTransform><ScaleTransform x:Name=`"Z`"/></Grid.RenderTransform><Ellipse Width=`"60`" Height=`"60`" Fill=`"#0A0F1C26`" Margin=`"0,3,0,0`"/><Ellipse Width=`"55`" Height=`"55`" Fill=`"#160F1C26`" Margin=`"0,3,0,0`"/><Ellipse x:Name=`"C`" Width=`"50`" Height=`"50`" Fill=`"#1590CC`"/><TextBlock Text=`"Ana`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/><Border x:Name=`"N`" MinWidth=`"22`" Height=`"22`" CornerRadius=`"11`" Padding=`"5,0,5,0`" Background=`"#D8402B`" BorderBrush=`"#FFFFFF`" BorderThickness=`"2`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Top`" Margin=`"0,2,2,0`" Visibility=`"Collapsed`"><TextBlock x:Name=`"NT`" FontSize=`"11.5`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Border></Grid></Window>"
+  $c.add_MouseEnter({ $script:ChB.FindName('C').Fill = Pincel '#107DB3' }); $c.add_MouseLeave({ $script:ChB.FindName('C').Fill = Pincel '#1590CC' })
+  $c.add_MouseLeftButtonDown({ $b = $script:ChB; $x = $b.Left; $y = $b.Top; $script:ChArr = $true; try { $b.DragMove() } catch {}; $script:ChArr = $false
+      if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { $script:ChToco = $true; if ($script:Ch.IsVisible) { ChCierra } else { Log 'chat: lo abrieron'; ChAbre; [void]$script:Ch.Activate(); [void]$script:Ch.FindName('X').Focus() } } else { $script:ChMov = $false; try { [IO.File]::WriteAllText($ChP, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {}; ChLugar } })
+  $c.add_Closing({ param($s, $e) if (-not $script:Salir -and -not $script:ChTira) { $e.Cancel = $true } }); $script:ChB = $c
+}
+function ChRehace {   # Windows la dejo en otro escritorio o nunca la pinto: se tira y se hace otra
+  $x = $script:Ch.FindName('X').Text; $ab = $script:Ch.IsVisible; $script:ChTira = $true; try { $script:Ch.Close(); $script:ChB.Close() } catch {}; $script:ChTira = $false
+  ChArma; ChPinta; ChCuenta; ChMuestra $script:ChB; if ($ab) { ChAbre }; if ($x) { $script:Ch.FindName('X').Text = $x }; Log 'chat: se hizo otra vez la ventana'
+}
+function ChMuestra($w) { if (-not $w.IsVisible) { $w.Left = -20000; $w.Show(); $w.UpdateLayout(); ChLugar; [NmC]::Sube((ChHwnd $w)); $script:ChRevAt = [datetime]::MinValue } }
+function ChAbre { if (Test-Path $ChM) { Remove-Item $ChM -Force }; if (-not $script:Ch.IsVisible) { $script:ChDesde = Get-Date; $script:ChMov = $false; ChMuestra $script:Ch }; $script:Ch.FindName('S').ScrollToEnd() }
+function ChCierra { [IO.File]::WriteAllText($ChM, (Get-Date).ToString('s')); ChVistos; $script:Ch.Hide(); $script:ChDesde = [datetime]::MaxValue; ChCuenta; Log 'chat: cerrado' }
+function ChEsconde { if ($script:Ch.IsVisible) { $script:Ch.Hide(); $script:ChDesde = [datetime]::MaxValue }; if ($script:ChB.IsVisible) { $script:ChB.Hide() } }
+function ChEnvia {
+  $c = $script:Ch.FindName('X'); $x = $c.Text.Trim(); if (-not $x) { return }; $script:ChToco = $true; ChVistos; $ms = [long]([DateTime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds; $id = 's' + $ms
+  MsVa 'pnd_ofi_dice' $id $x; [void]$script:ChMios.Add(@{ id = $id; s = 1; x = $x; t = $ms }); $c.Text = ''; ChPinta; Log 'chat: escribieron'
+}
+function ChLista { $h = @{}; $o = @($script:ChL); foreach ($m in $o) { $h[[string]$m.id] = 1 }; foreach ($m in @($script:ChMios)) { if ($h[[string]$m.id]) { $script:ChMios.Remove($m) } else { $o += $m } }; return $o }
+function ChFaltan { return @($script:ChL | Where-Object { -not $_.s -and -not $script:ChYa[[string]$_.id] }) }
+function ChCuenta { $n = @(ChFaltan).Count; $b = $script:ChB.FindName('N'); $script:ChB.FindName('NT').Text = $(if ($n -gt 9) { '9+' } else { [string]$n }); $b.Visibility = $(if ($n) { 'Visible' } else { 'Collapsed' }) }
+function ChVistos {   # «visto» de verdad: esta a la vista y alguien lo toco, o lleva 5 s ahi con alguien usando la compu
+  if (-not $script:Ch.IsVisible -or -not $script:ChOk) { return }; if (-not $script:ChToco -and (((Get-Date) - $script:ChDesde).TotalSeconds -lt 5 -or [NmC]::Quieto() -gt 20)) { return }
+  $n = 0; foreach ($m in (ChFaltan)) { $script:ChYa[[string]$m.id] = 1; [IO.File]::AppendAllText($ChV, "$($m.id)`r`n"); MsVa 'pnd_ofi_visto' ([string]$m.id) "$($script:ChDg)$(if ($script:ChToco) { ' toco' })"; $n++ }; if ($n) { ChCuenta; Log "chat: visto$(if ($script:ChToco) { ', lo tocaron' })" }
+}
+function ChRevisa {   # cada 2 s se le pregunta a Windows si de verdad esta en la pantalla; si no, se corrige
+  if ((Get-Date) -lt $script:ChRevAt) { return }; $script:ChRevAt = (Get-Date).AddSeconds(2); $ab = $script:Ch.IsVisible; $w = $(if ($ab) { $script:Ch } else { $script:ChB }); $h = ChHwnd $w; $v = [NmC]::Ve($h)
+  if ($ab -and $script:ChB.IsVisible -and $v[1]) { $q = [NmC]::Ve((ChHwnd $script:ChB)); if (-not $q[1]) { $v = $q; $h = ChHwnd $script:ChB } }
+  $script:ChOk = [bool]$v[0]; $script:ChDg = [string]$v[2]
+  if ($v[1] -and ($v[0] -or -not $ab)) { $script:ChMal = 0; if ($ab) { foreach ($m in (ChFaltan)) { if ($script:ChSal[[string]$m.id] -ne 1) { $script:ChSal[[string]$m.id] = 1; MsVa 'pnd_ofi_sale' ([string]$m.id) $script:ChDg; Log 'chat: en pantalla' } } }; return }
+  $script:ChMal++; $n = $script:ChMal; if ($n -le 6 -or $n % 30 -eq 0) { Log "chat: no se ve ($($v[2]))" }
+  if ($v[1]) { [NmC]::Sube($h) } elseif ($n -eq 3 -or $n % 60 -eq 0) { ChRehace } elseif ($n -eq 1) { $script:ChMov = $false; ChLugar; [NmC]::Sube($h) } else { $script:ChMov = $true; [NmC]::Trae($h) }
+  if ($n -eq 5 -and $ab) { foreach ($m in (ChFaltan)) { if (-not $script:ChSal[[string]$m.id]) { $script:ChSal[[string]$m.id] = 2; MsVa 'pnd_ofi_sale' ([string]$m.id) ([string]$v[2]) } } }
+}
+function ChPinta {
+  $L = @(ChLista); $p = $script:Ch.FindName('P'); $p.Children.Clear(); $dia = ''
+  if (-not $L.Count) { $t = New-Object Windows.Controls.TextBlock; $t.Text = 'Aquí me puedes escribir.'; $t.FontSize = 14; $t.Foreground = Pincel '#55626D'; $t.Margin = '4,6,4,6'; [void]$p.Children.Add($t) }
+  foreach ($m in $L) {
+    $f = ([datetime]'1970-01-01').AddMilliseconds([double]$m.t).ToLocalTime(); $d = $f.ToString('d MMM', $CulMx); if ([double]$m.t -gt 0 -and $d -ne $dia) { $dia = $d; $t = New-Object Windows.Controls.TextBlock; $t.Text = $(if ($f.Date -eq (Get-Date).Date) { 'Hoy' } else { $d }); $t.FontSize = 11.5; $t.Foreground = Pincel '#8A97A1'; $t.HorizontalAlignment = 'Center'; $t.Margin = '0,2,0,8'; [void]$p.Children.Add($t) }
+    $b = New-Object Windows.Controls.Border; $b.CornerRadius = '12'; $b.Padding = '12,8,12,8'; $b.MaxWidth = 268; $b.Margin = '0,0,0,2'; $b.HorizontalAlignment = $(if ($m.s) { 'Right' } else { 'Left' }); $b.Background = Pincel $(if ($m.s) { '#D9EEF8' } else { '#F0F3F5' })
+    $t = New-Object Windows.Controls.TextBlock; $t.Text = [string]$m.x; $t.TextWrapping = 'Wrap'; $t.FontSize = 14.5; $t.LineHeight = 20; $t.Foreground = Pincel '#17212B'; $b.Child = $t; [void]$p.Children.Add($b)
+    $t = New-Object Windows.Controls.TextBlock; $t.Text = $(if ([double]$m.t -gt 0) { $f.ToString('h:mm') } else { '' }); $t.FontSize = 11; $t.Foreground = Pincel '#8A97A1'; $t.Margin = '6,0,6,8'; $t.HorizontalAlignment = $b.HorizontalAlignment; [void]$p.Children.Add($t)
+  }
+  $script:Ch.UpdateLayout(); $script:Ch.FindName('S').ScrollToEnd()
+}
 function MsVe {
-  if ((Get-Date) -lt $script:MsAt) { return }; $script:MsAt = (Get-Date).AddSeconds(2); $ve = $script:Ms -and $script:Ms.IsVisible
-  if (-not [IO.File]::Exists($MsF)) { if ($ve) { $script:Ms.Hide() }; return }; if ($script:Activa -and $script:Activa.paso -notlike 'pend*') { if ($ve) { $script:Ms.Hide() }; return }   # primero la venta; al terminar regresa
-  $j = LeeJson $MsF; if (-not $j -or -not $j.id -or $script:MsYa[[string]$j.id]) { return }
-  if ($ve -and $script:MsId -eq [string]$j.id) { return }
-  if ([IO.File]::Exists($MsL)) { if ($script:MsId -ne [string]$j.id -and $script:MsId) { Remove-Item $MsL -Force } elseif ((Get-Date) -lt [datetime]([IO.File]::ReadAllText($MsL))) { return } }
-  if (-not $script:Ms) { MsCuadro }; $nu = $script:MsId -ne [string]$j.id; $script:MsId = [string]$j.id; $script:Ms.FindName('T').Text = [string]$j.x; if ($nu) { MsVuelve }
-  $script:Ms.Left = -20000; $script:Ms.Show(); MsLugar; if ($nu) { MsVa 'pnd_ofi_visto' $script:MsId ''; Log 'mensaje: en pantalla' }
+  if ((Get-Date) -lt $script:ChAt) { return }; $script:ChAt = (Get-Date).AddSeconds(1); if (-not [IO.File]::Exists($ChF)) { return }; $of = ChOfi; if (-not $of -and ($Vend -or $Cfg.prueba)) { return }
+  if (-not $script:Ch) { if (-not $of -and [IO.File]::GetLastWriteTime($ChF) -lt (Get-Date).AddHours(-24)) { return }; ChArma; Log 'chat: listo' }; if ($script:ChArr) { return }
+  if ($script:Activa -and $script:Activa.paso -notlike 'pend*') { ChEsconde; return }   # primero la venta; al terminar regresa
+  $h = [string][IO.File]::GetLastWriteTimeUtc($ChF).Ticks
+  if ($h -ne $script:ChH) { $j = LeeJson $ChF; if ($null -eq $j) { return }; $script:ChH = $h; $script:ChL = @($j.c | Where-Object { $_ -and $_.id }); ChPinta; ChCuenta }
+  $l = @(ChLista); if (-not $of) { $t = 0; foreach ($m in $l) { $t = [math]::Max($t, [double]$m.t) }; if (([DateTime]::UtcNow - ([datetime]'1970-01-01').AddMilliseconds($t)).TotalHours -ge 24) { ChEsconde; return } }
+  $a = @($script:ChL | Where-Object { -not $_.s }); $u = $(if ($a.Count) { [string]$a[-1].id } else { '' }); $nu = $u -and $u -ne $script:ChUlt; $pri = -not $script:ChUlt; $script:ChUlt = $u; $mini = [IO.File]::Exists($ChM); if ($nu -and $pri -and $mini -and $script:ChYa[$u]) { $nu = $false }   # al prender la compu no se abre por algo que ya vio
+  ChMuestra $script:ChB
+  if ($nu) { $script:ChToco = $false; $script:ChDesde = Get-Date; ChAbre; $z = $script:ChB.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 1.6 1 500)) } }
+  elseif ($mini) { if ($l.Count -and -not $l[-1].s -and ((Get-Date) - [IO.File]::GetLastWriteTime($ChM)).TotalMinutes -ge 60) { $script:ChToco = $false; ChAbre } }   # si sigue sin contestar, a la hora se vuelve a abrir
+  elseif (-not $script:Ch.IsVisible) { if ($l.Count) { ChAbre } else { [IO.File]::WriteAllText($ChM, (Get-Date).ToString('s')) } }
+  ChLugar; ChRevisa; ChVistos
 }
 # ---------- que programas se usan (Fer 24-dic: «un programa que rastree que hacen en las compus para ver que mas podemos automatizar») ----------
 # Solo mide mientras Fer lo tenga prendido en su CRM (actividad-on.txt). Anota tiempo por programa, brincos entre programas y de donde a donde copian.
