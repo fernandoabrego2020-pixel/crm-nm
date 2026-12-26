@@ -229,7 +229,7 @@ function Llega($h, $fin) {   # apenas entran a una financiera quedan listas las 
   if (Abre $h $fal) { $script:Vistas += $id; if (-not @($script:Abri | Where-Object { $_.id -eq $id }).Count) { $script:Abri += @{ fin = $fin; id = $id; vista = $false } }; Guarda-Abri }
 }
 function Empieza($p) {
-  $script:S = @{ id = (Get-Date).ToString('s'); at = (Get-Date); fin = $p.fin; D = @{}; V = @{} }; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"; Vivo
+  $script:S = @{ id = (Get-Date).ToString('s'); at = (Get-Date); fin = $p.fin; D = @{}; V = @{} }; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|empieza aqui"; Vivo
   $mi = Nombre (Actual $p.h); $hay = @(Pestanas $p.h | ForEach-Object { Nombre $_ }); $script:Vistas += $mi
   $script:Abri = @($script:Abri | Where-Object { -not $_.vista -and $_.id -ne $mi -and $_.fin -ne $p.fin -and $hay -contains $_.id })   # las que nadie ha usado con otro cliente se aprovechan
   $fal = @($SITIOS.Keys | Where-Object { $k = $_; $k -ne $p.fin -and -not @($script:Abri | Where-Object { $_.fin -eq $k }).Count })
@@ -265,6 +265,16 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
 }
 # (Fer 24-dic: «que yo me entere cuando usen cada uno de los sistemas»): solo cual sistema y a que hora; nada del cliente. El agente lo manda al CRM
 function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
+# (Fer 26-dic: «que cuente uso como que se activo y que internamente registren como se uso, si mandaron el codigo o que paso»): hora, sistema y que paso; nada del cliente. Sube con el registro de cada hora
+function Deta($k, $x) { $f = Join-Path $Aqui ('detalle-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm:ss') + "|$k|$x`r`n", $Utf8); return } catch { Start-Sleep -Milliseconds 40 } } }
+$QUE = @{ fotos = 'fotos de la INE'; datos = 'datos del cliente'; registro = 'datos del cliente'; curp = 'datos del cliente'; sesion = 'pide iniciar sesion'; mapa = 'mapa: falta mandar el codigo'; domicilio = 'domicilio: falta mandar el codigo' }
+function Cuenta($p, $w, $ps, $antes) {   # cada cosa se anota una vez por consulta y por financiera
+  $que = @(); $w.vio = @($w.vio)
+  if ($ps.id -eq 'nip') { $que += 'se le mando el codigo al cliente' } elseif ($QUE[$ps.id]) { $que += $QUE[$ps.id] } elseif ($ps.id -eq 'otra' -and $ps.espera -eq 'iniciar sesion') { $que += 'pide iniciar sesion' }
+  if ($antes -eq 'nip' -and $ps.id -ne 'nip') { if ($ps.id -eq 'tablero' -or $ps.espera -match 'sesion') { $que += 'salieron de la pantalla del codigo' } elseif (-not $QUE[$ps.id] -and $ps.espera -notmatch 'codigo') { $w.paso2 = 1; $que += 'paso la pantalla del codigo' } }
+  if ($w.paso2 -and $ps.id -ne 'tablero') { $t = Llano $p.textos; $si = $t -match '\b(aprobad[oa]|autorizad[oa]|felicidades)\b'; $no = $t -match '\b(rechazad[oa]|no (fue|es|pudo ser) (aprobad|autorizad|posible)|no aprobad[oa])'; if ($no) { $que += 'la pagina dice que no' } elseif ($si) { $que += 'la pagina dice aprobado' } }
+  foreach ($x in $que) { if ($w.vio -notcontains $x) { $w.vio += $x; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|$x" } }
+}
 function Vuelta {
   $f = [NmA]::GetForegroundWindow(); if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 45) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
   if (-not [NmA]::Es($f) -or (-not $script:S -and [NmA]::T($f) -notmatch $TITULO)) { return }   # las demas paginas ni se tocan (con una consulta en curso solo se ve la direccion: Galgo les pone titulos que no dicen Galgo)
@@ -273,9 +283,9 @@ function Vuelta {
   elseif ($script:S -and $p.fin -eq $script:S.fin -and $ps.id -eq 'tablero') { $script:S.V[$p.fin].paso = 'otra-vez' }   # regreso al tablero: lo que empiece despues es otro cliente
   if (-not $script:S) { Llega $f $p.fin; return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
   if (-not $mia) { foreach ($a in $script:Abri) { if ($a.fin -eq $p.fin -and -not $a.vista) { $a.vista = $true; Guarda-Abri } } }
-  Junta $p $w
+  Cuenta $p $w $ps ([string]$w.lug -replace '^.*\|', ''); Junta $p $w
   $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { if ($w.lug -match '\|tablero$' -and [int]$w.pico.n) { $w.arranco = $true }; $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
-  $n = 0; if ($ps.llena) { $n = [int](Llena $p $w); if ($n -and -not $mia -and -not $script:S.uso) { $script:S.uso = $true; Uso 'fin' } }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
+  $n = 0; if ($ps.llena) { $n = [int](Llena $p $w); if ($n -and -not $mia -and -not $script:S.uso) { $script:S.uso = $true; Uso 'fin'; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|la lleno el asistente" } }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
   $toca = $ps.espera; if ($ps.id -eq 'tablero' -and $w.arranco) { $toca = 'ya empezo una con este cliente' }   # si regresan al tablero a ver otra cosa, no crea otro negocio
   if ($ps.avanza -and -not $toca) {
     $falta = $ps.pideAntes -and -not $script:S.D[$ps.pideAntes]
@@ -292,7 +302,7 @@ if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Asistente-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   if (Apagado) { exit 0 }; [NmF]::Dpi(); Lee-Abri; Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
   while ($true) {
-    if (Apagado) { Log 'lo apagaron desde el cuadro'; exit 0 }
+    if (Apagado) { Log 'lo apagaron desde el cuadro'; Deta 'fin' 'apagaron el asistente'; exit 0 }
     if (-not $script:S -and ((Get-Date) - $script:VistaAt).TotalMinutes -gt 3) { Log 'ya no hay financieras a la vista: se apaga'; exit 0 }
     $ms = $(if ($script:S) { 600 } else { 1500 })
     try { $sw = [Diagnostics.Stopwatch]::StartNew(); Vuelta; if ($sw.ElapsedMilliseconds -gt 500) { $ms = [math]::Min($(if ($script:S) { 2000 } else { 6000 }), $sw.ElapsedMilliseconds * 3) } }   # pagina pesada: se mira menos seguido
