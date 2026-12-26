@@ -86,7 +86,7 @@ if ($Rol -ne 'vendedor') {
     $s2 = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 8)   # sin «StartWhenAvailable»: si estaba apagada a las 23:00, no debe apagarse al prenderla
     Register-ScheduledTask -TaskName $TAR[1] -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $Aqui 'horario.ps1')`" -Apaga") -Trigger (New-ScheduledTaskTrigger -Daily -At '23:00') -Principal $pr -Settings $s2 -Force | Out-Null
     Log 'horario: prende 10:00 y 18:30, se apaga 23:00'
-    $q = (cmd.exe /c 'powercfg /q SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 2>&1' | Out-String); $x = [regex]::Matches($q, '0x[0-9a-f]{8}'); $bf = $(if ($x.Count -ge 2) { [Convert]::ToInt32($x[$x.Count - 2].Value, 16) } else { -1 }); $su = (Get-ItemProperty $MX).ShowSleepOption; $ap = $(if (Test-Path $ME) { (Get-ItemProperty $ME).value } else { -1 })
+    $q = (cmd.exe /c 'powercfg /qh SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 2>&1' | Out-String); $x = [regex]::Matches($q, '0x[0-9a-f]{8}'); $bf = $(if ($x.Count -ge 2) { [Convert]::ToInt32($x[$x.Count - 2].Value, 16) } else { -1 }); $su = (Get-ItemProperty $MX).ShowSleepOption; $ap = $(if (Test-Path $ME) { (Get-ItemProperty $ME).value } else { -1 })
     Log "energia: boton fisico $(if ($bf -eq 2) { 'hiberna' } else { "en $bf" }), Suspender $(if ($su -eq 0) { 'quitado' } else { 'sigue' }), Apagar $(if ($ap -eq 1) { 'quitado' } else { "en $ap" })"; [IO.File]::WriteAllText($EnF, "2|$bf|$su|$ap")
   }
 }

@@ -2,7 +2,7 @@
 $ErrorActionPreference='Continue'; $script:mal=0; function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++} }
 $env:NM_FINGE='1'; $env:NM_SINPAUSA='1'; $Bs=Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; New-Item -ItemType Directory -Force $Bs|Out-Null; Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'programa') $Bs -Recurse -Force; $P=Join-Path $Bs 'programa'; $E=Join-Path $P 'equipo.ps1'; $yo=[Security.Principal.WindowsIdentity]::GetCurrent()
 $MX='HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'; $PM='HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start'; function V($k,$n){ (Get-ItemProperty $k -EA SilentlyContinue).$n }
-function Boton { $x=[regex]::Matches((powercfg /q SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION|Out-String),'0x[0-9a-f]{8}'); if($x.Count -ge 2){$x[$x.Count-2].Value} }
+function Boton { $x=[regex]::Matches((powercfg /qh SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION|Out-String),'0x[0-9a-f]{8}'); if($x.Count -ge 2){$x[$x.Count-2].Value} }
 function Admin($q){ & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $E -Admin @q -Rol gerente -Sid $yo.User.Value -Usuario $yo.Name | Out-Null }
 Write-Host "   antes: boton $(Boton)"; Admin @('-Energia')
 Ok ((V $MX 'ShowSleepOption') -eq 0 -and (V "$PM\HideSleep" 'value') -eq 1) 'Suspender quitado'; Ok ((V "$PM\HideShutDown" 'value') -eq 1 -and (V $MX 'ShowHibernateOption') -eq 1) 'Apagar quitado y Hibernar visible'; Ok ((Boton) -eq '0x00000002') "boton fisico hiberna ($(Boton))"
@@ -17,7 +17,7 @@ function Prende { Start-Process powershell.exe -PassThru -WindowStyle Hidden -Ar
 $v=Prende; Ok (Hasta 60 { [bool](Bot 'Falta un permiso de Windows') }) 'sale el cuadro'; Start-Sleep 1
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing; try{ $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\salida"|Out-Null; $i.Save("$env:GITHUB_WORKSPACE\salida\energia.png") }catch{}
 Ok (Pica 'No puedo') 'se puede picar No puedo'; Start-Sleep 5; Ok (-not (Bot 'Falta un permiso de Windows')) 'ese dia ya no vuelve a salir'; Ok ($null -eq (V $MX 'ShowSleepOption')) 'y no cambia nada'
-Stop-Process -Id $v.Id -Force; [IO.File]::WriteAllText("$P\energia-visto.txt",'2026-01-01|1'); $v=Prende; Ok (Pica 'Listo') 'al otro dia: Listo'; Ok (Hasta 60 { (Test-Path "$Bs\energia.txt") }) 'corre la parte de administrador'; Ok ((V $MX 'ShowSleepOption') -eq 0 -and (Boton) -eq '0x00000002') 'Suspender quitado y boton en hibernar'
+Stop-Process -Id $v.Id -Force; [IO.File]::WriteAllText("$P\energia-visto.txt",'2026-01-01|1'); $v=Prende; Ok (Hasta 60 { [bool](Bot 'Falta un permiso de Windows') }) 'al otro dia vuelve a salir'; Start-Sleep 2; Ok (Pica 'Listo') 'Listo'; Ok (Hasta 60 { (Test-Path "$Bs\energia.txt") }) 'corre la parte de administrador'; Ok ((V $MX 'ShowSleepOption') -eq 0 -and (Boton) -eq '0x00000002') 'Suspender quitado y boton en hibernar'
 Stop-Process -Id $v.Id -Force; [IO.File]::WriteAllText("$P\energia-visto.txt",'2026-01-01|1'); $v=Prende; Start-Sleep 15; Ok (-not (Bot 'Falta un permiso de Windows')) 'ya hecho: no vuelve a pedir'; Ok (-not $v.HasExited) 'el programa sigue vivo'; Stop-Process -Id $v.Id -Force
 Get-Content "$Bs\registro.txt","$P\ventanas.log" -Encoding UTF8 -EA SilentlyContinue | Select-String 'energia|ERROR' | ForEach-Object { Write-Host "   $_" }
 Write-Host "FALLAS: $($script:mal)"; exit $script:mal
