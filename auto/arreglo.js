@@ -242,7 +242,9 @@ else (async () => {
   // Pagos duplicados (Fer 26-dic: «si hay algo duplicado corrígelo, pero que sea una corrección real»). El renglón no se borra: queda en 0, como CANCELADO y con la nota de cuál es el bueno.
   // Todos comprobados: ese ticket ya no existe en SICAR y el mismo dinero está en el ticket que lo sustituyó.
   const doble = (folio, cod, montos, tipos, nota, ademas) => montos.flatMap(([m, veces]) => {
-    const de1 = (v, de) => Math.abs(Number(v[de("cobrado")]) - m) < .01 && (!ademas || ademas(v, de));
+    const bueno = Number(/T-(\d+)/.exec(nota)[1]);
+    // candado: el cobro bueno tiene que estar en la misma hoja, con el mismo monto y las mismas veces; si no, no se toca
+    const de1 = (v, de, et, todas) => Math.abs(Number(v[de("cobrado")]) - m) < .01 && (!ademas || ademas(v, de)) && todas.filter((w) => Number(w[de("operacion de venta")]) === bueno && Math.abs(Number(w[de("cobrado")]) - m) < .01).length >= (veces || 1);
     return [[P, folio, cod, "tipo pago", tipos, "CANCELADO", veces || 1, de1], [P, folio, cod, "concepto", null, nota, veces || 1, de1], [P, folio, cod, "cobrado", m, 0, veces || 1, de1]];
   });
   const mas = { lerma: doble(966, /^0747krathos/, [[45000]], ["otro"], "DUPLICADO, ES EL T-967"),
@@ -257,10 +259,10 @@ else (async () => {
     if (!enc) return null;
     const de = (n) => Object.keys(enc).sort((a, b) => numCol(a) - numCol(b)).find((k) => enc[k] === n), hoja = de("folio") ? V : P, F = hoja === V ? de("folio") : de("operacion de venta"), C = hoja === V ? de("codigo") : de("serie");
     if (!F || !C) return null;
-    const cambios = new Map();
+    const cambios = new Map(), todas = hoja === P ? filas.map((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return v; }) : [];
     for (const [h, folio, cod, campo, viejo, nuevo, veces, ademas] of reglas) {
       if (h !== hoja) continue; const K = de(campo); if (!K) { console.log(`${et}: sin columna ${campo}`); continue; }
-      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return (folio === null ? vacio(v[F]) && !!ademas(v, de, et) : Number(v[F]) === folio && (!ademas || ademas(v, de, et))) && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === null ? norm(v[K]) !== norm(nuevo) : viejo === "" ? vacio(v[K]) : [].concat(viejo).map(String).includes(norm(v[K]))); });
+      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return (folio === null ? vacio(v[F]) && !!ademas(v, de, et, todas) : Number(v[F]) === folio && (!ademas || ademas(v, de, et, todas))) && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === null ? norm(v[K]) !== norm(nuevo) : viejo === "" ? vacio(v[K]) : [].concat(viejo).map(String).includes(norm(v[K]))); });
       if (!hay.length && folio === null) { if (/TEN/i.test(et)) for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (/^ten-*717$/.test(norm(v[de("fact")]).replace(/ /g, "")) || (vacio(v[F]) && /^moto/.test(norm(v[de("tipo")])) && Number(v[de("fecha")]) > 46356)) console.log(`${et}: renglón ${f.r}: fact «${v[de("fact")] ?? ""}» folio «${v[F] ?? ""}» fecha ${v[de("fecha")]} código «${v[C] ?? ""}» artículo «${v[de("articulo")] ?? ""}» importe 32000: ${cerca(v[de("con iva")], 32000) ? "sí" : "no"}`); } continue; }
       if (!hay.length) {   // ¿ya estaba bien, o el renglón es distinto?
         for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (Number(v[F]) === folio && (cod.test(norm(v[C]).replace(/ /g, "")) || /^(ler-46[56]|vall-28[56])$/.test(norm(v[de("fact")])))) console.log(`${et}: folio ${folio} no cambia: ${campo} dice «${campo === "fact" || campo === "tipo" ? String(v[K] ?? "") : Number(v[K])}» · mismo código: ${cod.test(norm(v[C]).replace(/ /g, "")) ? "sí" : "no"} (renglón ${f.r})`); }
