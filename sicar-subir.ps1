@@ -453,7 +453,7 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
       $hoyL = (Get-Date).ToString('yyyy-MM-dd'); $loc = New-Object Collections.Generic.List[object]
       foreach ($x in $lista) { if ($x.es_moto -and $x.factura -and ([string]$x.factura.fecha).StartsWith($hoyL)) {
           $fl = [ordered]@{ serie_folio = $x.factura.serie_folio; fecha = $x.factura.fecha; total = $x.factura.total }
-          $loc.Add([ordered]@{ ticket = $x.ticket; es_moto = $true; serie_vin = $x.serie_vin; total = $x.total; cliente = [ordered]@{ nombre = $x.cliente.nombre }; articulos = $x.articulos; sugerido = $x.sugerido; factura = $fl }) } }
+          $loc.Add([ordered]@{ ticket = $x.ticket; es_moto = $true; serie_vin = $x.serie_vin; total = $x.total; cliente = [ordered]@{ nombre = $x.cliente.nombre; celular = $x.cliente.celular; telefono = $x.cliente.telefono }; articulos = $x.articulos; sugerido = $x.sugerido; factura = $fl }) } }
       $fL = Join-Path $Trabajo 'ventas-locales.json'; $jL = ([ordered]@{ ventas = (A $loc) } | ConvertTo-Json -Depth 8 -Compress)
       if (-not (Test-Path $fL) -or [IO.File]::ReadAllText($fL) -ne $jL) { [IO.File]::WriteAllText("$fL.tmp", $jL, $Utf8); Move-Item "$fL.tmp" $fL -Force }
     } catch { L ('ventas-locales: ' + $_.Exception.Message) }

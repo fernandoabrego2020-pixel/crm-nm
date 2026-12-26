@@ -1,0 +1,21 @@
+name: motor
+# Programas abiertos (Python, LibreOffice, poppler) que ocupan las compus para armar PDF. Solo corre con [motor] en el mensaje; no lleva formatos ni datos.
+on:
+  push:
+    branches: [ventanas-prueba]
+permissions: { contents: write }
+jobs:
+  motor:
+    if: contains(github.event.head_commit.message, '[motor]')
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github\motor\arma-motor.ps1; exit $LASTEXITCODE
+      - shell: bash
+        run: |
+          gh release create motor-1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Motor 1" --notes "Python, LibreOffice y poppler sin cambios, juntos en un zip para las compus de las agencias. Huella: $(cat "$RUNNER_TEMP/motor-1.sha256")" "$RUNNER_TEMP/motor-1.zip"

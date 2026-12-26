@@ -1,0 +1,16 @@
+name: actividad
+on:
+  push:
+    branches: [ventanas-prueba]
+permissions: { contents: read }
+jobs:
+  prueba:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar en Windows real
+        shell: powershell
+        run: |
+          powershell -NoProfile -Sta -ExecutionPolicy Bypass -File .github\prueba\actividad.ps1
+          exit $LASTEXITCODE
