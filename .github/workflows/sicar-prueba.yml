@@ -12,5 +12,7 @@ jobs:
       - name: Probar en Windows real
         shell: powershell
         run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\serie.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\sicar.ps1
           exit $LASTEXITCODE
