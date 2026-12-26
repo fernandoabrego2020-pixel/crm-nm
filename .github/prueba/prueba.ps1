@@ -71,6 +71,10 @@ $t0 = Get-Date; Pica $b; Ok ([bool](Bot 'Daniel')) 'primero pregunta de quien es
 Ok (Hasta { Reg $LV 'datos confirmados, precio 32900, enganche 4500' } 3) 'al picar Si sale de inmediato'
 Pica 'Regresar'; Ok ([bool](Bot $b)) 'se puede regresar a corregir'; Foto '5-regreso'; Pica $b; Start-Sleep 2; Ok (([regex]::Matches([IO.File]::ReadAllText($LV), 'datos confirmados')).Count -eq 1) 'si no cambia nada, no sale otra vez'
 Pica 'Regresar'; $c = Cajas; $c[1].SetFocus(); Start-Sleep -Milliseconds 400; [Windows.Forms.SendKeys]::SendWait('5000'); Start-Sleep -Milliseconds 400; Pica $b; Ok (Hasta { Reg $LV 'datos confirmados, precio 32900, enganche 5000' } 3) 'si corrigen, se manda otra vez con el dato nuevo'
+# (Fer 26-dic) enganche 0 = credito sin enganche; vacio no deja seguir
+Pica 'Regresar'; $c = Cajas; $c[1].SetFocus(); Start-Sleep -Milliseconds 400; [Windows.Forms.SendKeys]::SendWait('{DEL}'); Start-Sleep -Milliseconds 500; $bs = Bot $b; Ok (-not $bs.Current.IsEnabled) 'enganche vacio: no deja confirmar'; Foto '5b-vacio'
+[Windows.Forms.SendKeys]::SendWait('0'); Start-Sleep -Milliseconds 500; Ok ((Bot $b).Current.IsEnabled) 'con 0 si deja'; Foto '5c-cero'; Pica $b; Ok (Hasta { Reg $LV 'datos confirmados, precio 32900, enganche 0(\D|$)' } 3) 'enganche 0 sale'
+Pica 'Regresar'; $c = Cajas; $c[1].SetFocus(); Start-Sleep -Milliseconds 400; [Windows.Forms.SendKeys]::SendWait('5000'); Start-Sleep -Milliseconds 400; Pica $b; Start-Sleep 1
 Pica 'Otro'; Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('Luis Prueba'); Foto '6-otro'; Pica 'Listo'
 Ok ([bool](Bot 'Facebook')) 'la ultima pregunta es de donde llego'; Foto '7-donde'; Pica 'Facebook'
 Ok (-not (Vent)) 'al elegir de donde llego ya no hay mas cuadros'

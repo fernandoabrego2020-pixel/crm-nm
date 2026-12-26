@@ -21,7 +21,7 @@ Ve 'ventas de SICAR' {
 Ve 'datos de una venta' {   # los mismos calculos que hacen los cuadros, con la ultima factura real y sin mandarla
   $x = $script:vt; if (-not $x) { return @($false, 'sin factura con que probar') }
   $tot = Num $x.factura.total; $vale = Num $x.sugerido.nota_credito_vales; if ($vale -gt 0 -and $vale -lt $tot * 0.5) { $tot -= $vale }; $eng = Num $x.sugerido.enganche; if ((-not $eng -and -not (Num $x.sugerido.financiera)) -or $eng -gt $tot) { $eng = $tot }
-  @(($tot -gt 0 -and $eng -gt 0 -and ([string]$x.serie_vin).Length -eq 17 -and [int]$x.ticket -gt 0), "$($x.factura.serie_folio), precio $(Pesos $tot), enganche $(Pesos $eng), serie $(if (([string]$x.serie_vin).Length -eq 17) { 'completa' } else { 'INCOMPLETA' })")
+  @(($tot -gt 0 -and ($eng -gt 0 -or (Num $x.sugerido.financiera) -gt 0) -and ([string]$x.serie_vin).Length -eq 17 -and [int]$x.ticket -gt 0), "$($x.factura.serie_folio), precio $(Pesos $tot), enganche $(Pesos $eng), serie $(if (([string]$x.serie_vin).Length -eq 17) { 'completa' } else { 'INCOMPLETA' })")
 }
 Ve 'factura en PDF' { $fo = [string]$script:vt.factura.serie_folio; $f = Join-Path $Base "sicar-trabajo\pdf\$fo factura.pdf"; $ya = Join-Path $Base 'descargas-ya.txt'; $d = (Test-Path $ya) -and ([IO.File]::ReadAllText($ya) -match [regex]::Escape("$fo factura.pdf")); @((Test-Path $f), "$fo $(if (Test-Path $f) { 'lista' } else { 'no esta' })$(if ($d) { ', ya copiada a Descargas' })") }
 Ve 'impresora de hojas' {

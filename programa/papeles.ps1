@@ -151,7 +151,7 @@ function Nuevas {
 function Paso($fo) {
   $s = $script:J[$fo]; if (((Get-Date) - $s.ve).TotalMinutes -gt 45) { Cierra $fo 'paso el tiempo'; return }
   $w = LeeJson (Join-Path $Aqui "ventas\$fo.json"); $p = Propuesta $s.v; $con = $false; $tel = $(if ([string]$w.tel -match '^\d{10}$') { [string]$w.tel } else { '' })
-  if ($w) { if ([double]$w.precio -gt 0 -and [double]$w.enganche -gt 0 -and [double]$w.enganche -le [double]$w.precio) { $p = @([double]$w.precio, [double]$w.enganche) }; $con = ([string]$w.paquete -ne 'no') }
+  if ($w) { if ([double]$w.precio -gt 0 -and ([double]$w.enganche -gt 0 -or $w.cero) -and [double]$w.enganche -le [double]$w.precio) { $p = @([double]$w.precio, [double]$w.enganche) }; $con = ([string]$w.paquete -ne 'no') }
   if ($con -and -not $s.conf) { $s.conf = Get-Date }
   if (-not $s.ap) { if ((Get-Date) -ge $s.apAt) { $s.apAt = (Get-Date).AddSeconds(20); $q = Aparta $fo $s.v; if ($q[0]) { $s.ap = $q } }; if (-not $s.ap) { return } }
   $pdf = Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf"; if (-not (Test-Path $pdf) -or ((Get-Date) - (Get-Item $pdf).LastWriteTime).TotalSeconds -lt 1) { return }
