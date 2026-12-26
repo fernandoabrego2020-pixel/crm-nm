@@ -1,0 +1,50 @@
+﻿$ErrorActionPreference='Stop'; $script:mal=0
+function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++} }
+function Hasta([scriptblock]$c,$s=40){ $t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt $s){ try{ if(& $c){return $true} }catch{}; Start-Sleep -Milliseconds 400 }; return $false }
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
+$AE=[Windows.Automation.AutomationElement]; $R=$env:GITHUB_WORKSPACE; $T=$env:RUNNER_TEMP; $B=Join-Path $T 'ofi'; $P=Join-Path $B 'programa'; New-Item -ItemType Directory -Force $P|Out-Null; Copy-Item (Join-Path $R 'programa\*') $P -Recurse -Force; Copy-Item (Join-Path $P 'agente.ps1') (Join-Path $B 'agente.ps1')
+$Sal=Join-Path $R 'salida'; New-Item -ItemType Directory -Force $Sal|Out-Null
+$L=Join-Path $T 'ofi.log'; $E=Join-Path $T 'ofi-estado.json'; [IO.File]::WriteAllText($E,'{"aprobada":0,"c":[]}')
+$py=Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\oficina.py'),$L,$E,$R) -WindowStyle Hidden -PassThru; Start-Sleep 2
+[IO.File]::WriteAllText((Join-Path $B 'cfg.json'),'{"prueba":true,"suc":"lerma","rol":"gerente","puerto":47399,"url":"http://127.0.0.1:8126/","pagina":"http://127.0.0.1:8126/crm-nm/"}'); [IO.File]::WriteAllText((Join-Path $P 'consejos-vistos.txt'),(Get-Date).ToString('yyyy-MM-dd')+"|x`r`n")
+function Lg { if(Test-Path $L){[IO.File]::ReadAllText($L)}else{''} }
+function Ven($n){ $AE::RootElement.FindFirst('Children',(New-Object Windows.Automation.PropertyCondition($AE::NameProperty,$n))) }
+function El($v,$n){ $v.FindFirst('Descendants',(New-Object Windows.Automation.PropertyCondition($AE::NameProperty,$n))) }
+function Pica($v,$n){ (El $v $n).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 }
+function Foto($n){ $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save((Join-Path $Sal "$n.png")) }
+Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class Rt{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e);[DllImport("user32.dll")]public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int z,uint f);[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int n);public static void Clic(int x,int y){SetCursorPos(x,y);System.Threading.Thread.Sleep(120);mouse_event(2,0,0,0,IntPtr.Zero);System.Threading.Thread.Sleep(60);mouse_event(4,0,0,0,IntPtr.Zero);}}'
+function Burb($n='Chat con Ana'){ $z=(Ven $n).Current.BoundingRectangle; [Rt]::Clic([int]($z.X+$z.Width/2),[int]($z.Y+$z.Height/2)); [Rt]::SetCursorPos(5,5)|Out-Null; Start-Sleep -Milliseconds 900 }
+function Cua($n){ $z=(Ven $n).Current.BoundingRectangle; return $z }
+function Dentro($n){ $z=Cua $n; $s=[Windows.Forms.Screen]::PrimaryScreen.WorkingArea; return ($z.X -ge $s.X-2 -and $z.Y -ge $s.Y-2 -and $z.Right -le $s.Right+2 -and $z.Bottom -le $s.Bottom+2 -and $z.Width -gt 20) }
+function Encima($a,$b){ $x=Cua $a; $y=Cua $b; return $x.IntersectsWith($y) }
+function Cuantos($r){ @([regex]::Matches((Lg),$r)).Count }
+function Teclea($x){ $v=Ven 'Ana'; foreach($q in $v.FindAll('Descendants',(New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty,[Windows.Automation.ControlType]::Edit)))){ $q.SetFocus() }; Start-Sleep -Milliseconds 500; [Windows.Forms.SendKeys]::SendWait($x); Start-Sleep 1 }
+$ag=Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $B 'agente.ps1')) -WindowStyle Hidden -PassThru
+Ok (Hasta { (Lg) -match 'pnd_pide' } 60) 'pide conectarse sola'; Start-Sleep 3; Ok (-not (Test-Path (Join-Path $B 'oficina.txt'))) 'sin aprobar no tiene llave'
+[IO.File]::WriteAllText($E,'{"aprobada":1,"c":[]}'); Ok (Hasta { Test-Path (Join-Path $B 'oficina.txt') } 90) 'al aprobarla queda conectada'; Ok (Hasta { (Lg) -match '"op": "pnd_aqui"' } 60) 'avisa su version'; Ok (@([regex]::Matches((Lg),'"op": "pnd_pide"')).Count -eq 1) 'pidio una sola vez'
+$ms={ [long]([DateTime]::UtcNow-[datetime]'1970-01-01').TotalMilliseconds }; function Pon($l){ [IO.File]::WriteAllText($E,(ConvertTo-Json -InputObject @{aprobada=1;c=@($l)} -Depth 5 -Compress),(New-Object Text.UTF8Encoding $false)) }
+Ok (Hasta { [bool](Ven 'Chat con Ana') } 60) 'sin mensajes: solo la burbuja'; Start-Sleep 1; Foto '1-burbuja'; Ok (-not (Ven 'Ana')) 'y no estorba'; Ok (Dentro 'Chat con Ana') "la burbuja esta en la pantalla ($(Cua 'Chat con Ana'))"
+Burb; Ok (Hasta { [bool](Ven 'Ana') } 5) 'se pica y se abre'; Ok ([bool](Ven 'Chat con Ana')) 'la burbuja se queda'; Ok (-not (Encima 'Ana' 'Chat con Ana')) 'el cuadro no tapa la burbuja'; Burb; Ok (-not (Ven 'Ana')) 'se pica otra vez y se cierra'
+Write-Host '== llega un mensaje'; [Rt]::SetCursorPos(5,5)|Out-Null; Start-Sleep 22
+$t=& $ms; $m1=@{id='m1798300000001';x="Hola, este es un mensaje de prueba para ver c$([char]243)mo se lee. $([char]191)Me ayudas con un dato?";t=$t-120000}; $m2=@{id='m1798300000002';x='Es para ver dos mensajes seguidos, uno corto.';t=$t-60000}; Pon $m1,$m2
+$t0=Get-Date; Ok (Hasta { [bool](Ven 'Ana') } 50) 'al llegar un mensaje se abre sola'; "   tardo $([int]((Get-Date)-$t0).TotalSeconds) s"; $v=Ven 'Ana'; Ok ([bool](El $v $m1.x) -and [bool](El $v $m2.x)) 'se ven los dos'; Ok (Dentro 'Ana') "el cuadro esta en la pantalla ($(Cua 'Ana'))"
+Ok (Hasta { (Cuantos '"op": "pnd_ofi_sale"') -eq 2 } 30) 'avisa que ya esta a la vista'; Ok ((Lg) -match '"op": "pnd_ofi_sale".*"x": "1 v1c0t1 r\d+,\d+,\d+,\d+ m\d') 'con donde quedo'; ((Lg) -split "`n" | Select-String 'pnd_ofi_sale' | Select-Object -First 1) -replace '.*"x": ','   '; Foto '2-chat'
+Start-Sleep 8; Ok ((Cuantos 'pnd_ofi_visto') -eq 0) 'nadie en la compu: todavia no cuenta como visto'
+$x=Cua 'Ana'; [Rt]::Clic([int]($x.X+60),[int]($x.Y+200)); Ok (Hasta { (Cuantos 'pnd_ofi_visto') -eq 2 } 30) 'lo tocan: visto los dos'; Ok ((Lg) -match 'pnd_ofi_visto.*toco') 'y dice que lo tocaron'
+Ok (-not (El $v 'Enviar').Current.IsEnabled) 'vacia no se puede enviar'; Teclea 'respuesta de ejemplo'; Ok ((El (Ven 'Ana') 'Enviar').Current.IsEnabled) 'ya se puede enviar'; Foto '3-escribe'
+[Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 700; Ok ([bool](El (Ven 'Ana') 'respuesta de ejemplo')) 'con Enter aparece al instante'; Ok (Hasta { (Lg) -match 'pnd_ofi_dice' } 20) 'sale'; Ok ((Lg) -match 'respuesta de ejemplo') 'y completa'
+$m3=@{id='m1798300000003';x='Listo, gracias.';t=(& $ms)}; $t0=Get-Date; Pon $m1,$m2,$m3; Ok (Hasta { [bool](El (Ven 'Ana') 'Listo, gracias.') } 30) 'platicando, lo nuevo llega rapido'; "   tardo $([int]((Get-Date)-$t0).TotalSeconds) s"; Start-Sleep 2
+Ok (@((Ven 'Ana').FindAll('Descendants',(New-Object Windows.Automation.PropertyCondition($AE::NameProperty,'respuesta de ejemplo')))).Count -eq 1) 'lo suyo no sale dos veces'; [Windows.Forms.SendKeys]::SendWait('{F15}'); Ok (Hasta { (Cuantos 'pnd_ofi_visto') -eq 3 } 30) 'usando la compu, se cuenta como visto solo'; Foto '4-platica'
+Write-Host '== lo que le paso a Sergio: el programa cree que esta en pantalla y no se ve'
+$h=[IntPtr](Ven 'Ana').Current.NativeWindowHandle; [void][Rt]::SetWindowPos($h,[IntPtr]::Zero,-20000,300,0,0,0x15); Ok (-not (Dentro 'Ana')) 'se manda fuera de la pantalla'; Ok (Hasta { Dentro 'Ana' } 12) 'regresa sola'
+$h=[IntPtr](Ven 'Ana').Current.NativeWindowHandle; [void][Rt]::ShowWindow($h,0); Start-Sleep -Milliseconds 300; Ok (-not (Ven 'Ana')) 'Windows la esconde'; Ok (Hasta { Dentro 'Ana' } 15) 'regresa sola'
+$h=[IntPtr](Ven 'Ana').Current.NativeWindowHandle; [void][Rt]::SetWindowPos($h,[IntPtr](-2),0,0,0,0,0x13); $n=Start-Process notepad -PassThru; Start-Sleep 5; Foto '5-encima'; Ok ([bool]([IO.File]::ReadAllText((Join-Path $P 'ventanas.log')) -match 'no se ve')) 'queda anotado que no se veia'; Stop-Process -Id $n.Id -Force -EA SilentlyContinue
+$n0=Cuantos 'pnd_ofi_visto'; Pica (Ven 'Ana') 'Cerrar'; Start-Sleep 3; Ok (-not (Ven 'Ana') -and [bool](Ven 'Chat con Ana')) 'con la X se cierra y queda la burbuja'; Foto '6-cerrado'
+Write-Host '== se prende la compu con un mensaje pendiente (el chat es la primera ventana del programa)'
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'ofi\\(programa\\)?\w+\.ps1' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue }; Start-Sleep 2; Ok (-not (Ven 'Chat con Ana')) 'apagado'
+$m4=@{id='m1798300000004';x='Otra duda.';t=(& $ms)}; Pon $m1,$m2,$m3,$m4
+$ag=Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $B 'agente.ps1')) -WindowStyle Hidden -PassThru
+Ok (Hasta { [bool](Ven 'Ana') } 90) 'al prender se abre con lo nuevo'; Ok (Hasta { Dentro 'Ana' } 10) "y si esta en la pantalla ($(Cua 'Ana'))"; Ok (Hasta { (Cuantos 'm1798300000004.*"x": "1 v1') -ge 1 } 30) 'Windows confirma que se ve'; Ok ((Cuantos 'pnd_ofi_sale') -eq 4) 'lo de antes no se avisa otra vez'; Foto '7-al-prender'
+Burb; Ok (-not (Ven 'Ana')) 'se cierra'; $z=Cua 'Chat con Ana'; $m5=@{id='m1798300000005';x='Una mas.';t=(& $ms)}; Pon $m1,$m2,$m3,$m4,$m5; Ok (Hasta { [bool](Ven 'Ana') } 45) 'otro mensaje la vuelve a abrir'; Ok ((Cuantos 'pnd_ofi_dice') -eq 1) 'una sola respuesta'
+$rg=[IO.File]::ReadAllText((Join-Path $B 'registro.txt'))+[IO.File]::ReadAllText((Join-Path $P 'ventanas.log')); Ok ($rg -notmatch 'mensaje de prueba|de ejemplo|Otra duda') 'el registro no guarda el mensaje ni la respuesta'; $rg -split "`n" | Select-String 'oficina|chat|ERROR|error' | ForEach-Object { "  $_" }
+Stop-Process -Id $ag.Id,$py.Id -Force -EA SilentlyContinue; Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'ofi\\programa' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue }; Write-Host "FALLAS: $($script:mal)"; exit $script:mal
