@@ -219,23 +219,26 @@ function Aviso {
   $script:AqAt = (Get-Date).AddMinutes(5)   # si no lo recibio el CRM, se intenta otra vez
   try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; uso = $us; apa = $apa; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); [IO.File]::WriteAllText($UsF, $sg); $script:AcAt = (Get-Date).AddMinutes(15); ActSwitch $r.act; if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
 }
-# ---------- oficinas (Fer 26-dic: «agregas aqui oficinas»): las compus donde se eligio 0. Piden conectarse solas, Fer pica de quien es en Impresoras, y reciben mensajes de Ana ----------
+# ---------- oficinas y chat (Fer 26-dic: «agregas aqui oficinas»): las compus donde se eligio 0. Piden conectarse solas, Fer pica de quien es en Impresoras, y reciben mensajes de Ana ----------
 $OfF = Join-Path $D 'oficina.txt'; $OfP = Join-Path $D 'oficina-pide.txt'; $OfM = Join-Path $Prog 'chat.json'; $script:OfCh = [datetime]::MinValue; $script:OfAt = (Get-Date).AddSeconds(15); $script:OfV = [datetime]::MinValue; $script:OfE = ''
 function Oficina {
-  if (-not $cfg.prueba -or ($env:GITHUB_ACTIONS -and -not $cfg.url)) { return }
-  $tk = ''; if (Test-Path $OfF) { $tk = ([IO.File]::ReadAllText($OfF)).Trim() }
+  $ag = -not $cfg.prueba -and $cfg.tok -and -not $Vend; if ($env:GITHUB_ACTIONS -and -not $cfg.url) { return }   # las compus de gerente entran al mismo chat con la llave de su agencia
+  if ($ag) { $h = (Get-Date).Hour; if ((($h -lt 8 -or $h -ge 21) -and -not $env:GITHUB_ACTIONS) -or (Test-Path $YaH) -or $script:PapE.Count) { return }; $oc = Join-Path $Prog 'ocupado.txt'; if ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2) { return } }   # la venta y sus hojas van primero
+  elseif (-not $cfg.prueba) { return }
+  $tk = $(if ($ag) { [string]$cfg.tok } else { '' }); if (-not $ag -and (Test-Path $OfF)) { $tk = ([IO.File]::ReadAllText($OfF)).Trim() }
   try {
     if ($tk) { foreach ($f in @(Get-ChildItem $Prog -Filter 'mensaje-va-*.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {   # lo que vieron o contestaron: sale enseguida, y si no hay internet se intenta otra vez
-      $j = [IO.File]::ReadAllText($f.FullName, $Utf8) | ConvertFrom-Json; $r = Api @{ op = [string]$j.op; impr = $tk; id = [string]$j.id; x = [string]$j.x }; if ($r.ok -or $r.err -eq 'datos') { Remove-Item $f.FullName -Force; if ($j.op -ne 'pnd_ofi_visto') { $script:OfAt = (Get-Date).AddSeconds(3); $script:OfCh = Get-Date } } else { break } } }
-    if ((Get-Date) -lt $script:OfAt) { return }; $script:OfAt = (Get-Date).AddSeconds($(if (-not $tk) { 60 } elseif (((Get-Date) - $script:OfCh).TotalMinutes -lt 10) { 12 } else { 30 }))   # platicando: cada 12 s
+      $j = [IO.File]::ReadAllText($f.FullName, $Utf8) | ConvertFrom-Json; $r = Api @{ op = [string]$j.op; impr = $tk; id = [string]$j.id; x = [string]$j.x }; if ($r.ok -or @('datos', 'op', 'tel', 'perm') -contains $r.err) { Remove-Item $f.FullName -Force; if ($j.op -eq 'pnd_ofi_dice') { $script:OfAt = (Get-Date).AddSeconds(3); $script:OfCh = Get-Date } } else { break } } }
+    if ((Get-Date) -lt $script:OfAt) { return }; $script:OfAt = (Get-Date).AddSeconds($(if (-not $tk) { 60 } elseif (((Get-Date) - $script:OfCh).TotalMinutes -lt 10) { 12 } elseif ($ag) { 60 } else { 30 }))   # platicando: cada 12 s
     if (-not $tk) {
       $id = ''; if (Test-Path $OfP) { $id = ([IO.File]::ReadAllText($OfP)).Trim() }
       if ($id) { $r = Api @{ op = 'pnd_aprobado'; id = $id }; if ($r.tok) { [IO.File]::WriteAllText($OfF, [string]$r.tok); Remove-Item $OfP -Force -ErrorAction SilentlyContinue; $script:OfAt = Get-Date; Log 'oficina: ya la aprobaron'; return }; if (-not $r.err) { return } }
       $r = Api @{ op = 'pnd_pide'; suc = 'oficinas'; pc = $env:COMPUTERNAME; us = $env:USERNAME }; if ($r.ok) { [IO.File]::WriteAllText($OfP, [string]$r.id); Log 'oficina: pide conectarse' } else { $script:OfAt = (Get-Date).AddMinutes(30) }; return
     }
-    if ((Get-Date) -ge $script:OfV) { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = [string]$script:V.version; uso = (UsoLee) }; if ($r.err -eq 'auth') { Remove-Item $OfF -Force; Log 'oficina: la llave ya no sirve, la pide otra vez'; return }; if ($r.ok) { $script:OfV = (Get-Date).AddMinutes(10) } }
+    if (-not $ag -and (Get-Date) -ge $script:OfV) { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = [string]$script:V.version; uso = (UsoLee) }; if ($r.err -eq 'auth') { Remove-Item $OfF -Force; Log 'oficina: la llave ya no sirve, la pide otra vez'; return }; if ($r.ok) { $script:OfV = (Get-Date).AddMinutes(10) } }
     $r = Api @{ op = 'pnd_ofi_ve'; impr = $tk; chat = 1 }
-    if ($r.ok) { $c = $(if ($r.PSObject.Properties['c']) { @($r.c) } elseif ($r.m) { @(@{ id = [string]$r.m.id; x = [string]$r.m.x; t = 0 }) } else { @() })
+    if ($ag -and -not $r.ok) { $script:OfAt = (Get-Date).AddMinutes(10) }
+    if ($r.ok -and (-not $ag -or @($r.c | Where-Object { $_ }).Count -or (Test-Path $OfM))) { $c = $(if ($r.PSObject.Properties['c']) { @($r.c) } elseif ($r.m) { @(@{ id = [string]$r.m.id; x = [string]$r.m.x; t = 0 }) } else { @() })
       $t = ConvertTo-Json -InputObject ([ordered]@{ c = @($c) }) -Compress -Depth 4; $ya = ''; if (Test-Path $OfM) { $ya = [IO.File]::ReadAllText($OfM, $Utf8) }
       if ($t -ne $ya) { [IO.File]::WriteAllText($OfM, $t, $Utf8); if ($ya) { $script:OfCh = Get-Date }; Log 'oficina: cambio el chat' } }
   } catch { $m = $_.Exception.Message; if ($m -ne $script:OfE) { $script:OfE = $m; Log "oficina: $m" } }
