@@ -73,16 +73,16 @@ function GenPon {
 
 # ---------- armar ----------
 function Clave($p, $e) { $a = [math]::Round([double]$p * 100); $b = [math]::Round([double]$e * 100); if ($b -ge $a - 50) { $b = $a }; return ('{0}|{1}' -f $a, $b) }   # igual que vtaClave_ del servidor
-function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy) {   # arranca y regresa el proceso; las hojas quedan en <papeles>\<factura>\<clave>
+function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy, $tel) {   # arranca y regresa el proceso; las hojas quedan en <papeles>\<factura>\<clave>
   $dir = Join-Path $Tra $fo; New-Item -ItemType Directory -Force $dir | Out-Null; $k = (Clave $pre $eng) -replace '\|', '-'; $out = Join-Path $dir $k; $ped = Join-Path $dir "$k.json"
   foreach ($x in $out, "$out.ok") { if (Test-Path $x) { Remove-Item $x -Recurse -Force } }
-  $o = [ordered]@{ v = $v; suc = $Suc; precio = $pre; enganche = $eng; financiera = [string]$fin; folio = [string]$rf; factura = (Join-Path $D "sicar-trabajo\pdf\$($v.factura.serie_folio) factura.pdf") }
+  $o = [ordered]@{ v = $v; suc = $Suc; precio = $pre; enganche = $eng; financiera = [string]$fin; folio = [string]$rf; factura = (Join-Path $D "sicar-trabajo\pdf\$($v.factura.serie_folio) factura.pdf"); tel = [string]$tel; vendedor_despues = 1 }
   [IO.File]::WriteAllText($ped, ($o | ConvertTo-Json -Depth 10), $Utf8)
   $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'py\python.exe'; $i.Arguments = '"{0}" "{1}" "{2}"' -f (Join-Path $Gen 'local.py'), $ped, $out; $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = $Gen
   $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8
   $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri
   if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = [DateTime]::UtcNow.AddHours(-6).ToString('yyyy-MM-dd') }
-  $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); t = Get-Date; prim = $null; fin = $null; ok = $false }
+  $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); tel = [string]$tel; t = Get-Date; prim = $null; fin = $null; ok = $false }
 }
 function Hoja($a, $n) { if (-not (Test-Path $a.out)) { return $null }; $f = Get-ChildItem $a.out -Recurse -Filter $n -File -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { return $f.FullName }; return $null }
 function ArmaVe($a, $fo) {   # como va
@@ -123,6 +123,13 @@ function Compara($fo, $a, $srv) {
 $script:J = @{}; $LocF = Join-Path $D 'sicar-trabajo\motos-locales.json'; $script:LocH = ''; $script:LocL = @(); $HecF = Join-Path $Tra 'hechas.txt'; $UltF = Join-Path $Tra 'folio.txt'
 function LeeVentas { if (-not (Test-Path $LocF)) { return }; $i = Get-Item $LocF; $h = "$($i.LastWriteTimeUtc.Ticks)|$($i.Length)"; if ($h -eq $script:LocH) { return }; $j = LeeJson $LocF; if ($j) { $script:LocH = $h; $script:LocL = @($j.ventas) } }
 function Fecha($s) { $t = [datetime]::MinValue; [void][datetime]::TryParse(([string]$s).Replace('T', ' '), $Inv, [Globalization.DateTimeStyles]::None, [ref]$t); return $t }
+function Vendedor($s, $w, $fo) {   # Fer 26-dic: quien entrega sale del cuadro «¿De quién es la venta?»; se escribe en las hojas ya hechas. Si algo falla, van sin el nombre
+  $n = [string]$w.vend; if (-not $n -and $Suc -eq 'lerma') { $n = 'Zayuri Calderon' }; $n = ($n -replace '["\r\n\\]', ' ').Trim(); if (-not $n) { return $s.a.todo }
+  try { $o = Join-Path $Tra "$fo\con-vendedor.pdf"; if (Test-Path $o) { Remove-Item $o -Force }; $pa = $env:PATH; $env:PATH = (Join-Path $Mot 'pp') + ";$pa"; $env:PYTHONUTF8 = '1'; $env:PYTHONDONTWRITEBYTECODE = '1'
+    try { $r = Corre (Join-Path $Mot 'py\python.exe') ('"{0}" "{1}" "{2}" "{3}"' -f (Join-Path $Gen 'vendedor.py'), $s.a.todo, $o, $n) 20 } finally { $env:PATH = $pa }
+    if ($r -eq 0 -and (Test-Path $o) -and (Get-Item $o).Length -gt 1000) { return $o }; Log "${fo}: el nombre de quien entrega no se pudo escribir (codigo $r)" } catch { Log "${fo}: el nombre de quien entrega no se pudo escribir" }
+  return $s.a.todo
+}
 function Num($x) { $n = 0.0; [void][double]::TryParse([string]$x, [Globalization.NumberStyles]::Any, $Inv, [ref]$n); return $n }
 function Propuesta($x) {   # lo mismo que ponen los cuadros al abrir
   $tot = Num $x.factura.total; $vale = Num $x.sugerido.nota_credito_vales; if ($vale -gt 0 -and $vale -lt $tot * 0.5) { $tot = $tot - $vale }
@@ -143,15 +150,15 @@ function Nuevas {
 }
 function Paso($fo) {
   $s = $script:J[$fo]; if (((Get-Date) - $s.ve).TotalMinutes -gt 45) { Cierra $fo 'paso el tiempo'; return }
-  $w = LeeJson (Join-Path $Aqui "ventas\$fo.json"); $p = Propuesta $s.v; $con = $false
+  $w = LeeJson (Join-Path $Aqui "ventas\$fo.json"); $p = Propuesta $s.v; $con = $false; $tel = $(if ([string]$w.tel -match '^\d{10}$') { [string]$w.tel } else { '' })
   if ($w) { if ([double]$w.precio -gt 0 -and [double]$w.enganche -gt 0 -and [double]$w.enganche -le [double]$w.precio) { $p = @([double]$w.precio, [double]$w.enganche) }; $con = ([string]$w.paquete -ne 'no') }
   if ($con -and -not $s.conf) { $s.conf = Get-Date }
   if (-not $s.ap) { if ((Get-Date) -ge $s.apAt) { $s.apAt = (Get-Date).AddSeconds(20); $q = Aparta $fo $s.v; if ($q[0]) { $s.ap = $q } }; if (-not $s.ap) { return } }
   $pdf = Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf"; if (-not (Test-Path $pdf) -or ((Get-Date) - (Get-Item $pdf).LastWriteTime).TotalSeconds -lt 1) { return }
   $k = Clave $p[0] $p[1]
-  if ($s.a -and $s.a.k -ne $k -and ($con -or $s.a.fin) -and $s.est -ne 'cola') { Mata $s.a.p; $s.a = $null; $s.est = 'arma'; if ($s.kI) { Lista { Apunta $fo $s.kI 'ok' } } }   # corrigieron precio o enganche
+  if ($s.a -and ($s.a.k -ne $k -or $s.a.tel -ne $tel) -and ($con -or $s.a.fin) -and $s.est -ne 'cola') { $s.re = [bool]($s.kI -eq $k); Mata $s.a.p; $s.a = $null; $s.mal = $null; $s.est = 'arma'; if ($s.kI) { Lista { Apunta $fo $s.kI 'ok' } } }   # corrigieron precio, enganche o telefono
   if (-not $s.a) { if ($s.mal -eq $k) { return }; if ($script:Cal -and -not $script:Cal.HasExited) { if (((Get-Date) - $script:Cal.StartTime).TotalSeconds -lt 40) { return }; Mata $script:Cal } foreach ($z in $script:J.Values) { if ($z.a -and -not $z.a.p.HasExited) { return } }   # una a la vez
-    $s.a = Arma $fo $s.v $p[0] $p[1] $s.ap[0] $s.ap[1] ''; return }
+    $s.a = Arma $fo $s.v $p[0] $p[1] $s.ap[0] $s.ap[1] '' $tel; return }
   ArmaVe $s.a $fo; if ($s.a.fin -and -not $s.a.ok) { $s.mal = $k; if ($con) { Cierra $fo 'queda en el servidor' }; return }
   if (-not $con) { return }
   if ($Modo -ne 'si') {   # sombra: ni una hoja
@@ -161,13 +168,15 @@ function Paso($fo) {
     return
   }
   if ($s.est -eq 'arma' -and $s.a.prim) {
-    $ya = Lista { $e = Estado $fo $k; if (-not $e -or $e -eq 'mal') { Apunta $fo $k 'va'; return '' }; return $e }
+    $ya = Lista { $e = Estado $fo $k; if (-not $e -or $e -eq 'mal' -or $s.re) { Apunta $fo $k 'va'; return '' }; return $e }
     if ($ya) { Cierra $fo "ya estaba: $ya"; return }
-    if ($s.kI -and $s.kI -ne $k) { try { $da = Join-Path $Aqui 'avisos'; New-Item -ItemType Directory -Force $da | Out-Null; [IO.File]::WriteAllText((Join-Path $da 'corregida.json'), '{"t":"Salen hojas corregidas","x":"Tira las hojas blancas anteriores"}', $Utf8) } catch {} }
+    if ($s.kI -and ($s.kI -ne $k -or $s.re)) { $s.re = $false; try { $da = Join-Path $Aqui 'avisos'; New-Item -ItemType Directory -Force $da | Out-Null; [IO.File]::WriteAllText((Join-Path $da 'corregida.json'), '{"t":"Salen hojas corregidas","x":"Tira las hojas blancas anteriores"}', $Utf8) } catch {} }
     $r = Imprime $fo $k $s.a.prim 'factura y guia'; if (-not $r) { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'la impresora no la acepto; queda en el servidor'; return }
     $s.imp = @($r); $s.kI = $k; $s.est = 'resto'; Log ('{0}: imprimiendo {1:N0} s despues de confirmar y {2:N0} s despues de facturar' -f $fo, ((Get-Date) - $s.conf).TotalSeconds, ((Get-Date) - $s.tf).TotalSeconds)
   }
-  if ($s.est -eq 'resto' -and $s.a.fin) { $r = $(if ($s.a.ok) { Imprime $fo $k $s.a.todo 'el resto' } else { $null }); if ($r) { $s.imp += $r; $s.est = 'cola' } else { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'el resto no salio de aqui; lo manda el servidor completo'; return } }
+  if ($s.est -eq 'resto' -and $s.a.fin) {
+    if ($s.a.ok -and -not $w.vend -and ((Get-Date) - $s.conf).TotalSeconds -lt 15) { return }   # un momento mas por si ya van a picar de quien es la venta: su nombre va en el checklist
+    $r = $(if ($s.a.ok) { Imprime $fo $k (Vendedor $s $w $fo) 'el resto' } else { $null }); if ($r) { $s.imp += $r; $s.est = 'cola' } else { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'el resto no salio de aqui; lo manda el servidor completo'; return } }
   if ($s.est -eq 'cola') {
     foreach ($z in $s.imp) { if ($z.res) { continue }; $q = ImpDecide $z (ImpCola $z.imp) ((Get-Date) - $z.t).TotalSeconds; if (-not $q) { return }; if ($q.quita -and -not (ImpQuita $q.quita $z.imp $z.j)) { $q.ok = $true; $q.at = 1 }; $z.res = $q }
     $mal = @($s.imp | Where-Object { -not $_.res.ok }); $at = @($s.imp | Where-Object { $_.res.at })
