@@ -192,7 +192,7 @@ function UsoLee {   # lo que usaron en los ultimos 3 dias: «2026-12-24:fin=3@17
     foreach ($x in [IO.File]::ReadAllLines($f)) { if ($x -match '^(\d\d:\d\d)\|([a-z]{3})$') { $c[$matches[2]] = 1 + [int]$c[$matches[2]]; $u[$matches[2]] = $matches[1] } }
     if ($c.Count) { $o += $h + ':' + (@($c.Keys | Sort-Object | ForEach-Object { "$_=$($c[$_])@$($u[$_])" }) -join ',') }
   }
-  Get-ChildItem $Prog -Filter 'uso-20*.txt' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-8) } | Remove-Item -Force -ErrorAction SilentlyContinue
+  Get-ChildItem $Prog -Filter '*-20*.txt' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(uso|detalle)-20' -and $_.LastWriteTime -lt (Get-Date).AddDays(-8) } | Remove-Item -Force -ErrorAction SilentlyContinue
   return ($o -join ';')
 }
 $UsF = Join-Path $D 'uso-enviado.txt'

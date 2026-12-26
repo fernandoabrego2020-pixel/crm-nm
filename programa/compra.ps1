@@ -136,12 +136,14 @@ function Permisos($q) {
 }
 # (Fer 24-dic: «que yo me entere cuando usen cada uno de los sistemas»): solo cual sistema y a que hora; nada del cliente. El agente lo manda al CRM
 function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
+# (Fer 26-dic: «que cuente uso como que se activo y que internamente registren como se uso, si mandaron el codigo o que paso»): hora, sistema y que paso; nada del cliente. Sube con el registro de cada hora
+function Deta($k, $x) { $f = Join-Path $Aqui ('detalle-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm:ss') + "|$k|$x`r`n", $Utf8); return } catch { Start-Sleep -Milliseconds 40 } } }
 function Haz($q) {
   Pon $q 'abriendo'; $r = Abre $q; Log "compra $($q.id): $r"
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
-  if ($r -eq 'enviado') { if (-not $q.prueba) { Uso 'com' }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
+  if ($r -eq 'enviado') { $ti = $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }); if (-not $q.prueba) { Uso $ti; Deta $ti "$($q.id)|se le paso a Claude" }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { if (-not $q.prueba) { Deta $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }) "$($q.id)|no se pudo: $r" }; Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
 }
-function FinF($q, $x) { Log "factura $($q.fid): $x"; Pon $q 'fin'; Remove-Item (Join-Path $Avisos 'factura.json'), (Join-Path $Avisos 'permiso.json'), (Join-Path $Aqui 'factura-resp.json') -Force -ErrorAction SilentlyContinue }
+function FinF($q, $x) { Log "factura $($q.fid): $x"; Deta 'fac' "$($q.id)|$x"; Pon $q 'fin'; Remove-Item (Join-Path $Avisos 'factura.json'), (Join-Path $Avisos 'permiso.json'), (Join-Path $Aqui 'factura-resp.json') -Force -ErrorAction SilentlyContinue }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Compra-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   Log 'arranca'; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}; $q = $null; $pideAt = [datetime]::MinValue; $script:PerHay = $false; $err = ''
@@ -178,13 +180,13 @@ if (-not $SoloFunciones) {
           if ($rx -eq 'listo') { [void](Dile $qf 'listo'); Log 'ya lo hicieron: Claude lo comprueba' }
           Permisos $qf
           if ((Get-Date) -ge $pideF) { $pideF = (Get-Date).AddSeconds(30); $r = Dile $qf 'vigila'; $fa = Join-Path $Avisos 'factura.json'
-            if ($r.paso) { FinF $qf 'nadie contesto: pasa a otra agencia' } elseif ($r.fin) { FinF $qf 'terminada' } elseif ($r.pide -and $r.pide -ne $pidio) { $pidio = [string]$r.pide; Aviso 'factura' 'Una factura necesita tu ayuda' $pidio 'factura-resp.json'; Log 'pide ayuda a quien esta en la compu' } elseif ($r -and -not $r.pide) { $pidio = ''; Remove-Item $fa -Force -ErrorAction SilentlyContinue } }
+            if ($r.paso) { FinF $qf 'nadie contesto: pasa a otra agencia' } elseif ($r.fin) { FinF $qf 'terminada' } elseif ($r.pide -and $r.pide -ne $pidio) { $pidio = [string]$r.pide; Aviso 'factura' 'Una factura necesita tu ayuda' $pidio 'factura-resp.json'; Log 'pide ayuda a quien esta en la compu'; Deta 'fac' "$($qf.id)|pide ayuda a quien esta en la compu" } elseif ($r -and -not $r.pide) { $pidio = ''; Remove-Item $fa -Force -ErrorAction SilentlyContinue } }
         }
         if (-not ($q -and $q.st -eq 'enviado')) { Start-Sleep -Seconds 4 }
       }
       if ($q -and $q.st -eq 'enviado') {
         if (((Get-Date) - [datetime]$q.t).TotalMinutes -gt $(if ($q.prueba) { 5 } else { 90 })) { Pon $q 'fin' }
-        else { Permisos $q; if ((Get-Date) -ge $pideAt) { $pideAt = (Get-Date).AddSeconds($(if ($q.primera) { 25 } else { 120 })); $r = Dile $q 'vigila'; if ($r.voy) { Voy $r.voy } elseif ($r) { Remove-Item (Join-Path $Avisos 'voy.json') -Force -ErrorAction SilentlyContinue }; if ($r.fin) { Log "compra $($q.id): terminada"; Pon $q 'fin' } } }
+        else { Permisos $q; if ((Get-Date) -ge $pideAt) { $pideAt = (Get-Date).AddSeconds($(if ($q.primera) { 25 } else { 120 })); $r = Dile $q 'vigila'; if ($r.voy) { Voy $r.voy } elseif ($r) { Remove-Item (Join-Path $Avisos 'voy.json') -Force -ErrorAction SilentlyContinue }; if ($r.fin) { Log "compra $($q.id): terminada"; if (-not $q.prueba) { Deta 'com' "$($q.id)|terminada" }; Pon $q 'fin' } } }
         Start-Sleep -Seconds 4
       }
     } catch { $m = $_.Exception.Message; if ($m -ne $err) { $err = $m; Log "ERROR: $m (linea $($_.InvocationInfo.ScriptLineNumber))" }; Start-Sleep -Seconds 5 }

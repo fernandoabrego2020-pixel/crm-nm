@@ -207,6 +207,7 @@ function ImpHojas {
           agente_fecha = $(if (Test-Path $agente) { (Get-Item $agente).LastWriteTime.ToString('yyyy-MM-dd HH:mm') } else { '' })
           impresora_predeterminada = $impDef; impresoras = $imps
           sicar_subir_log = @(& $deHoy $Log); agente_registro = @(& $deHoy (Join-Path $Aqui 'registro.txt'))
+          detalle = @($(foreach ($dd in 0, 1) { $ff = (Get-Date).AddDays(-$dd).ToString('yyyy-MM-dd'); $fp = Join-Path $Aqui "programa\detalle-$ff.txt"; if (Test-Path $fp) { Get-Content -Encoding UTF8 $fp | Select-Object -Last 150 | ForEach-Object { "$ff $_" } } })); asistente_log = @(@(& $deHoy (Join-Path $Aqui 'programa\asistente.log')) | Select-Object -Last 150); compra_log = @(@(& $deHoy (Join-Path $Aqui 'programa\compra.log')) | Select-Object -Last 100)
         }
         $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = "$hoyR registro.json"; reemplazar = 1; b64 = [Convert]::ToBase64String($Utf8.GetBytes(($reg | ConvertTo-Json -Depth 4 -Compress))) })
         if ($tr -match '"ok"\s*:\s*true') { Marca $RegMarca $horaK } else { L ('registro: el CRM no lo acepto: ' + $tr) }
