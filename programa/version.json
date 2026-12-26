@@ -1,5 +1,5 @@
 {
- "version": "1.11.1",
+ "version": "1.12.0",
  "autoprueba": "24dic-c",
  "modulos": [
   {
@@ -84,14 +84,14 @@
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
   "datos.json": "62020eddef5b3666ce81ba644ed9970da9435ca7700dac962127bf17253f97bc",
-  "equipo.ps1": "b79af0a4c28f415139a1028f353f25e5595e37fca7ddb2c3b88db2482a45cd82",
+  "equipo.ps1": "4e9b51b43e4c89821cde69c53b3aa6aaedb86fe2f6708c521c49a2d402f1de3e",
   "financieras.ps1": "2b046999bc814aafe5a81ee239b25edeeb3a03d02cb9fb3bc115484a53806c51",
   "guardia.ps1": "2d64cde95166bebf550deb2a4b9a45451239430a8dfbea26fffb0ef592909688",
   "horario.ps1": "ff00a4df1d2683c7d0a6772d6d2ff77fdaef25c026ce8f0a406806799b167f1c",
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
   "papeles.ps1": "918485f51489b51fa8225d28995b8ac68578cfbad9a6eb990ffcc7c93a9bdfff",
-  "ventanas.ps1": "cc24bc5537a6b036c85a4a68f33b522239993dbfca8522ecd5748d8fd2545936",
+  "ventanas.ps1": "687fb900ed157006cfff4e7046e9cd170bf75e1c578456f34be2a184d7bd7893",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
   "extension/manifest.json": "d91ad32a94afd9e02ff0113780356e1e9ff8dee997427b2abec94608de77abb6",

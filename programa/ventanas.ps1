@@ -616,7 +616,7 @@ function Queja($f) {
   $cab.Tag = @{ d = $d; q = $q }; $cab.add_Click({ param($s, $e) $v = PendToca; $a = $s.Tag.d.Visibility -ne 'Visible'; $s.Tag.d.Visibility = $(if ($a) { 'Visible' } else { 'Collapsed' }); $v.op[$s.Tag.q] = $a; if ($a) { $s.Tag.d.UpdateLayout(); $s.Tag.d.BringIntoView() } })
   return $c
 }
-function Responde($a, $x) { if ($a -notmatch '^[a-z\-]{3,30}\.json$') { return }; [IO.File]::WriteAllText((Join-Path $Aqui $a), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "factura: $x" }
+function Responde($a, $x) { if ($a -notmatch '^[a-z\-]{3,30}\.json$') { return }; if ($a -eq 'energia-resp.json') { EnergiaPide $x; return }; [IO.File]::WriteAllText((Join-Path $Aqui $a), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "factura: $x" }
 function Contesta($x) { [IO.File]::WriteAllText((Join-Path $Aqui 'compra-resp.json'), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "compra: contestaron $($x.Substring(0, 2))"; Pasa 'fin' }
 function Curva($de, $a, $ms) { $n = New-Object Windows.Media.Animation.DoubleAnimation $de, $a, (New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))); $n.FillBehavior = 'Stop'; $n.EasingFunction = $script:Suave; return $n }
 $script:Suave = New-Object Windows.Media.Animation.CubicEase; $script:Suave.EasingMode = 'EaseOut'
@@ -896,11 +896,29 @@ function BurbujaVe {
   if (-not $script:Bur) { return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
 }
+# ---------- permiso para la energia (Fer 25-dic: «hay otro boton suspender que confunde seria mejor desactivarlo y que el boton fisico hiberne») ----------
+# Windows solo deja cambiarlo con el «Si» de alguien en la compu. Sale una vez al dia, con alguien enfrente y sin ventas abiertas, hasta que quede (maximo 6 dias)
+Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmE{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}}'
+$EnF = Join-Path $Base 'energia.txt'; $EnV = Join-Path $Aqui 'energia-visto.txt'; $script:EnAt = (Get-Date).AddMinutes($(if ($env:NM_ENERGIA) { 0 } else { 4 }))
+function EnergiaVe {
+  if ($Vend -or $Cfg.prueba -or -not $Cfg.tok -or (Get-Date) -lt $script:EnAt) { return }; $script:EnAt = (Get-Date).AddSeconds($(if ($env:NM_ENERGIA) { 2 } else { 60 }))
+  if ((Test-Path $EnF) -and [IO.File]::ReadAllText($EnF) -match '^2') { $script:EnAt = (Get-Date).AddHours(6); return }
+  $h = Get-Date; if (-not $env:NM_ENERGIA -and ($h.Hour -lt 10 -or $h.Hour -ge 19 -or [NmE]::Quieto() -gt 45)) { return }; if ($script:Ventas.Count) { return }
+  $d = ''; $n = 0; if (Test-Path $EnV) { $x = [IO.File]::ReadAllText($EnV).Split('|'); $d = $x[0]; $n = [int]$x[1] }; if ($d -eq $h.ToString('yyyy-MM-dd') -or $n -ge 6) { return }
+  [IO.File]::WriteAllText($EnV, "$($h.ToString('yyyy-MM-dd'))|$($n + 1)"); New-Item -ItemType Directory -Force $DirA | Out-Null
+  [IO.File]::WriteAllText((Join-Path $DirA 'energia.json'), (@{ t = 'Falta un permiso de Windows'; x = 'Pica Listo y luego «Sí»'; frente = ''; resp = 'energia-resp.json' } | ConvertTo-Json -Compress), $Utf8)
+}
+function EnergiaPide($x) {
+  if ($x -ne 'listo') { Log 'energia: hoy no pueden dar el permiso'; return }
+  $falta = -not (Test-Path (Join-Path $Base 'anclado.txt')); $yo = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $a = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Aqui 'equipo.ps1') + '" -Admin' + $(if (-not $falta) { ' -Energia' }) + ' -Rol gerente -Sid ' + $yo.User.Value + ' -Usuario "' + $yo.Name + '"'; Log "energia: se pide el permiso$(if ($falta) { ' (con barra y horario)' })"
+  Fondo { param($a) try { [void](Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList $a); 'dieron el permiso' } catch { 'no dieron el permiso' } } $a { param($r, $e) Log "energia: $r $e" }
+}
 function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
   try {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
-    if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
+    if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta; try { EnergiaVe } catch { Log "energia: $($_.Exception.Message)" } }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
     Turno; BurbujaVe; AsisVe; ConsejoVe; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso

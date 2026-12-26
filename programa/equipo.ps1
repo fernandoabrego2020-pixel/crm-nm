@@ -3,8 +3,9 @@
 #  -Admin: ancla a la barra CRM, WhatsApp y Claude; en compus de gerente, horario: prende 10:00 y 18:30, se apaga 23:00.
 #  Horario: Windows solo puede despertar una compu HIBERNANDO. Por eso «Apagar» se cambia por «Hibernar» (se ve apagada, no gasta) y el boton fisico hace lo mismo. Desconectada de la luz no prende.
 #  -Accesos: solo corrige los iconos de una compu ya instalada (lo corre agente.ps1 al actualizarse; sin administrador)
+#  -Energia (con -Admin): solo la parte del horario y los botones de energia (Fer 25-dic: «hay otro boton suspender que confunde, seria mejor desactivarlo»)
 #  -Quitar (con -Admin): regresa todo como estaba.
-param([switch]$Admin, [switch]$Accesos, [switch]$Quitar, [string]$Rol = 'gerente', [string]$Sid = '', [string]$Usuario = '')
+param([switch]$Admin, [switch]$Accesos, [switch]$Quitar, [switch]$Energia, [string]$Rol = 'gerente', [string]$Sid = '', [string]$Usuario = '')
 $ErrorActionPreference = 'Stop'
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui; $Utf8 = New-Object Text.UTF8Encoding $false
 $UrlCrm = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
@@ -56,13 +57,13 @@ public static class NmL{
 }
 
 $HU = $(if ($Sid) { "Registry::HKEY_USERS\$Sid" } else { 'HKCU:' }); $Pol = "$HU\Software\Policies\Microsoft\Windows\Explorer"; $Xml = Join-Path $Base 'barra.xml'
-$ME = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start\HideShutDown'; $MX = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'; $TAR = 'Novamotos - prende', 'Novamotos - apaga'
+$ME = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start\HideShutDown'; $MX = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'; $MS = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start\HideSleep'; $EnF = Join-Path $Base 'energia.txt'; $TAR = 'Novamotos - prende', 'Novamotos - apaga'
 if ($Quitar) {
   Hace 'quitar la barra' { Remove-ItemProperty $Pol -Name StartLayoutFile, LockedStartLayout -ErrorAction SilentlyContinue }
-  Hace 'quitar horarios' { foreach ($t in $TAR) { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }; if (Test-Path $ME) { Set-ItemProperty $ME -Name value -Value 0 -Type DWord }; Remove-ItemProperty $MX -Name ShowHibernateOption -ErrorAction SilentlyContinue; powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3 | Out-Null; powercfg /setactive SCHEME_CURRENT | Out-Null }
+  Hace 'quitar horarios' { foreach ($t in $TAR) { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }; if (Test-Path $ME) { Set-ItemProperty $ME -Name value -Value 0 -Type DWord }; if (Test-Path $MS) { Set-ItemProperty $MS -Name value -Value 0 -Type DWord }; foreach ($k in 'ShowHibernateOption', 'ShowSleepOption') { Remove-ItemProperty $MX -Name $k -ErrorAction SilentlyContinue }; Remove-Item $EnF -Force -ErrorAction SilentlyContinue; powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3 | Out-Null; powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS SBUTTONACTION 1 | Out-Null; powercfg /setactive SCHEME_CURRENT | Out-Null }
   Log 'quitado'; return
 }
-Hace 'anclar a la barra' {
+if (-not $Energia) { Hace 'anclar a la barra' {
   $wa = ''; $cl = ''; foreach ($a in @(Get-StartApps)) { if ($a.Name -eq 'WhatsApp') { $wa = $a.AppID }; if ($a.Name -eq 'Claude') { $cl = $a.AppID } }
   function Pin($id) { if ($id -match '!') { return "<taskbar:UWA AppUserModelID=`"$id`"/>" }; return "<taskbar:DesktopApp DesktopApplicationID=`"$([Security.SecurityElement]::Escape($id))`"/>" }
   $lk = { param($n) "<taskbar:DesktopApp DesktopApplicationLinkPath=`"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Novamotos\$n.lnk`"/>" }
@@ -71,18 +72,21 @@ Hace 'anclar a la barra' {
   [IO.File]::WriteAllText($Xml, $t, $Utf8); if (-not (Test-Path $Pol)) { New-Item $Pol -Force | Out-Null }
   Set-ItemProperty $Pol -Name StartLayoutFile -Value $Xml -Type ExpandString; Set-ItemProperty $Pol -Name LockedStartLayout -Value 1 -Type DWord
   [IO.File]::WriteAllText((Join-Path $Base 'anclado.txt'), 'si'); Log "a la barra: $($P.Count) iconos"
-}
+} }
 Hace 'ver el modelo' { $c = Get-CimInstance Win32_ComputerSystem; $b = Get-CimInstance Win32_BIOS; $w = @(foreach ($n in 'root\HP\InstrumentedBIOS', 'root\dcim\sysman\biosattributes') { try { if (Get-CimClass -Namespace $n -ErrorAction Stop | Select-Object -First 1) { $n } } catch {} }); try { if (Get-CimInstance -Namespace root\wmi -ClassName Lenovo_BiosSetting -ErrorAction Stop | Select-Object -First 1) { $w += 'Lenovo' } } catch {}; Log "compu: $($c.Manufacturer) $($c.Model), BIOS $($b.SMBIOSBIOSVersion), alarma de BIOS por programa: $(if ($w) { $w -join ', ' } else { 'no' })" }
 if ($Rol -ne 'vendedor') {
   Hace 'poner los horarios' {
-    $o = (cmd.exe /c 'powercfg /hibernate on 2>&1' | Out-String).Trim(); if ($LASTEXITCODE -and -not $env:NM_FINGE) { Log "esta compu no puede hibernar: $o"; return }
-    foreach ($m in '/setacvalueindex', '/setdcvalueindex') { powercfg $m SCHEME_CURRENT SUB_SLEEP RTCWAKE 1 | Out-Null; powercfg $m SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 2 | Out-Null }; powercfg /setactive SCHEME_CURRENT | Out-Null
+    $o = (cmd.exe /c 'powercfg /hibernate on 2>&1' | Out-String).Trim(); if ($LASTEXITCODE -and -not $env:NM_FINGE) { Log "esta compu no puede hibernar: $o"; [IO.File]::WriteAllText($EnF, '2|no hiberna'); return }
+    foreach ($m in '/setacvalueindex', '/setdcvalueindex') { powercfg $m SCHEME_CURRENT SUB_SLEEP RTCWAKE 1 | Out-Null; powercfg $m SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 2 | Out-Null; powercfg $m SCHEME_CURRENT SUB_BUTTONS SBUTTONACTION 2 | Out-Null }; powercfg /setactive SCHEME_CURRENT | Out-Null
     if (Test-Path $ME) { Set-ItemProperty $ME -Name value -Value 1 -Type DWord }; if (-not (Test-Path $MX)) { New-Item $MX -Force | Out-Null }; Set-ItemProperty $MX -Name ShowHibernateOption -Value 1 -Type DWord
+    if (Test-Path $MS) { Set-ItemProperty $MS -Name value -Value 1 -Type DWord }; Set-ItemProperty $MX -Name ShowSleepOption -Value 0 -Type DWord   # solo queda «Hibernar»
     $pr = New-ScheduledTaskPrincipal -UserId $Usuario -LogonType Interactive -RunLevel Limited
     $s1 = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
     Register-ScheduledTask -TaskName $TAR[0] -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $Aqui 'horario.ps1')`" -Prende") -Trigger @((New-ScheduledTaskTrigger -Daily -At '10:00'), (New-ScheduledTaskTrigger -Daily -At '18:30')) -Principal $pr -Settings $s1 -Force | Out-Null
     $s2 = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 8)   # sin «StartWhenAvailable»: si estaba apagada a las 23:00, no debe apagarse al prenderla
     Register-ScheduledTask -TaskName $TAR[1] -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $Aqui 'horario.ps1')`" -Apaga") -Trigger (New-ScheduledTaskTrigger -Daily -At '23:00') -Principal $pr -Settings $s2 -Force | Out-Null
     Log 'horario: prende 10:00 y 18:30, se apaga 23:00'
+    $q = (cmd.exe /c 'powercfg /q SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 2>&1' | Out-String); $x = [regex]::Matches($q, '0x[0-9a-f]{8}'); $bf = $(if ($x.Count -ge 2) { [Convert]::ToInt32($x[$x.Count - 2].Value, 16) } else { -1 }); $su = (Get-ItemProperty $MX).ShowSleepOption; $ap = $(if (Test-Path $ME) { (Get-ItemProperty $ME).value } else { -1 })
+    Log "energia: boton fisico $(if ($bf -eq 2) { 'hiberna' } else { "en $bf" }), Suspender $(if ($su -eq 0) { 'quitado' } else { 'sigue' }), Apagar $(if ($ap -eq 1) { 'quitado' } else { "en $ap" })"; [IO.File]::WriteAllText($EnF, "2|$bf|$su|$ap")
   }
 }

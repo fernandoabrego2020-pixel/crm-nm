@@ -1,18 +1,23 @@
-﻿# ¿Que puede cambiar de la energia un usuario SIN permiso de administrador? (asi corre el programa en las agencias)
-$ErrorActionPreference='Continue'
-$P='C:\nmprueba'; New-Item -ItemType Directory -Force $P|Out-Null; icacls $P /grant 'Everyone:(OI)(CI)F' | Out-Null
-$c=ConvertTo-SecureString 'Prueba-9x7!kq' -AsPlainText -Force; New-LocalUser -Name nmgte -Password $c | Out-Null; Add-LocalGroupMember -SID 'S-1-5-32-545' -Member nmgte -EA SilentlyContinue
-@'
-$o='C:\nmprueba\sale.txt'; function D($t){ [IO.File]::AppendAllText($o,"$t`r`n") }
-D "admin: $(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) usuario: $env:USERNAME"
-$SB='4f971e89-eebd-4455-a8de-9e59040e7347'; $PB='7648efa3-dd9c-4e3e-b566-50f929386280'; $UB='a7066653-8d6c-40a8-910e-a1f54b84c7e5'; $SS='238c9fa8-0aad-41ed-83f4-97be242c8f20'; $AS='abfc2519-3608-4c2a-94ea-171b0ed546ab'; $RT='bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d'
-foreach($x in @('fisico',$SB,$PB,2),@('menu',$SB,$UB,2),@('permite-suspender',$SS,$AS,0),@('despertar',$SS,$RT,1)){ $r=(cmd.exe /c "powercfg /setacvalueindex SCHEME_CURRENT $($x[1]) $($x[2]) $($x[3]) 2>&1"|Out-String).Trim(); $e=$LASTEXITCODE; $q=(cmd.exe /c "powercfg /q SCHEME_CURRENT $($x[1]) $($x[2]) 2>&1"|Out-String); $v=[regex]::Matches($q,'0x[0-9a-f]{8}'); D "$($x[0]): codigo $e [$r] queda $(if($v.Count -ge 2){$v[$v.Count-2].Value}else{'no se ve'})" }
-D "activar: $((cmd.exe /c 'powercfg /setactive SCHEME_CURRENT 2>&1'|Out-String).Trim()) $LASTEXITCODE"; D ((cmd.exe /c 'powercfg /a 2>&1'|Out-String))
-foreach($k in 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'){ try{ if(-not(Test-Path $k)){New-Item $k -Force -EA Stop|Out-Null}; Set-ItemProperty $k -Name NMx -Value 1 -Type DWord -EA Stop; D "si puede escribir $k" }catch{ D "no puede $k" } }
-D 'fin'
-'@ | Set-Content "$P\u.ps1" -Encoding UTF8
-$cr=New-Object Management.Automation.PSCredential('.\nmgte',$c); try{ Start-Process powershell.exe -Credential $cr -WorkingDirectory $P -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\nmprueba\u.ps1' -Wait }catch{ Write-Host "no arranco: $($_.Exception.Message)" }
-Get-Content "$P\sale.txt" | ForEach-Object { Write-Host "   $_" }
-Write-Host '== ahora como administrador'; powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP abfc2519-3608-4c2a-94ea-171b0ed546ab 0; Write-Host "   permite-suspender codigo $LASTEXITCODE"
-foreach($k in 'HideShutDown','HideSleep','HideHibernate'){ $r="HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start\$k"; Write-Host "   $k existe: $(Test-Path $r) valor $((Get-ItemProperty $r -EA SilentlyContinue).value)" }
-Write-Host "FALLAS 0"; exit 0
+﻿# Quitar «Suspender» y dejar el boton fisico en hibernar: la parte de administrador y el cuadro que pide el permiso
+$ErrorActionPreference='Continue'; $script:mal=0; function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++} }
+$env:NM_FINGE='1'; $env:NM_SINPAUSA='1'; $Bs=Join-Path $env:LOCALAPPDATA 'NovamotosImprimir'; New-Item -ItemType Directory -Force $Bs|Out-Null; Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'programa') $Bs -Recurse -Force; $P=Join-Path $Bs 'programa'; $E=Join-Path $P 'equipo.ps1'; $yo=[Security.Principal.WindowsIdentity]::GetCurrent()
+$MX='HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'; $PM='HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start'; function V($k,$n){ (Get-ItemProperty $k -EA SilentlyContinue).$n }
+function Boton { $x=[regex]::Matches((powercfg /q SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION|Out-String),'0x[0-9a-f]{8}'); if($x.Count -ge 2){$x[$x.Count-2].Value} }
+function Admin($q){ & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $E -Admin @q -Rol gerente -Sid $yo.User.Value -Usuario $yo.Name | Out-Null }
+Write-Host "   antes: boton $(Boton)"; Admin @('-Energia')
+Ok ((V $MX 'ShowSleepOption') -eq 0 -and (V "$PM\HideSleep" 'value') -eq 1) 'Suspender quitado'; Ok ((V "$PM\HideShutDown" 'value') -eq 1 -and (V $MX 'ShowHibernateOption') -eq 1) 'Apagar quitado y Hibernar visible'; Ok ((Boton) -eq '0x00000002') "boton fisico hiberna ($(Boton))"
+Ok ([IO.File]::ReadAllText("$Bs\energia.txt") -match '^2\|2\|0\|1') "queda apuntado: $([IO.File]::ReadAllText("$Bs\energia.txt"))"; Ok (-not (Test-Path "$Bs\anclado.txt")) 'con -Energia no toca la barra'; Ok ([bool](Get-ScheduledTask 'Novamotos - prende' -EA SilentlyContinue)) 'deja el horario'
+Admin @('-Quitar'); Ok ($null -eq (V $MX 'ShowSleepOption') -and (V "$PM\HideSleep" 'value') -eq 0 -and -not (Test-Path "$Bs\energia.txt")) 'se puede regresar todo'
+Write-Host '== el cuadro'; Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $AE=[Windows.Automation.AutomationElement]
+function Bot($n){ foreach($w in $AE::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)){ try{ $b=$w.FindFirst('Descendants',(New-Object Windows.Automation.PropertyCondition($AE::NameProperty,$n))); if($b){return $b} }catch{} } }
+function Pica($n,$s=60){ $t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt $s){ $b=Bot $n; if($b){ try{ $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }catch{} }; Start-Sleep -Milliseconds 400 }; return $false }
+function Hasta($s,[scriptblock]$que){ $t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt $s){ if(& $que){return $true}; Start-Sleep -Milliseconds 400 }; return $false }
+[IO.File]::WriteAllText("$Bs\cfg.json",'{"suc":"lerma","tok":"tttttttttttttttttttttttttttttttttttttttt","url":"http://127.0.0.1:9/"}'); [IO.File]::WriteAllText("$Bs\anclado.txt",'si'); $env:NM_ENERGIA='1'
+function Prende { Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -Sta -ExecutionPolicy Bypass -File `"$P\ventanas.ps1`"" }
+$v=Prende; Ok (Hasta 60 { [bool](Bot 'Falta un permiso de Windows') }) 'sale el cuadro'; Start-Sleep 1
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing; try{ $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\salida"|Out-Null; $i.Save("$env:GITHUB_WORKSPACE\salida\energia.png") }catch{}
+Ok (Pica 'No puedo') 'se puede picar No puedo'; Start-Sleep 5; Ok (-not (Bot 'Falta un permiso de Windows')) 'ese dia ya no vuelve a salir'; Ok ($null -eq (V $MX 'ShowSleepOption')) 'y no cambia nada'
+Stop-Process -Id $v.Id -Force; [IO.File]::WriteAllText("$P\energia-visto.txt",'2026-01-01|1'); $v=Prende; Ok (Pica 'Listo') 'al otro dia: Listo'; Ok (Hasta 60 { (Test-Path "$Bs\energia.txt") }) 'corre la parte de administrador'; Ok ((V $MX 'ShowSleepOption') -eq 0 -and (Boton) -eq '0x00000002') 'Suspender quitado y boton en hibernar'
+Stop-Process -Id $v.Id -Force; [IO.File]::WriteAllText("$P\energia-visto.txt",'2026-01-01|1'); $v=Prende; Start-Sleep 15; Ok (-not (Bot 'Falta un permiso de Windows')) 'ya hecho: no vuelve a pedir'; Ok (-not $v.HasExited) 'el programa sigue vivo'; Stop-Process -Id $v.Id -Force
+Get-Content "$Bs\registro.txt","$P\ventanas.log" -Encoding UTF8 -EA SilentlyContinue | Select-String 'energia|ERROR' | ForEach-Object { Write-Host "   $_" }
+Write-Host "FALLAS: $($script:mal)"; exit $script:mal
