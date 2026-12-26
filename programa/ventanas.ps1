@@ -44,8 +44,9 @@ function Guarda($v) {
   Move-Item "$f.tmp" $f -Force
 }
 function Tel10($x) { $t = ([string]$x -replace '\D', '') -replace '^(?:521|52|044|045|01)(?=\d{10}$)', ''; if ($t -match '^[2-9]\d{9}$' -and @($t.ToCharArray() | Select-Object -Unique).Count -gt 2) { return $t }; return '' }   # igual que tel10 del generador
+function EngOk($v) { return ($v.precio -gt 0 -and ($v.enganche -gt 0 -or $v.cero) -and $v.enganche -le $v.precio) }   # (Fer 26-dic: «a veces hay ventas a credito con enganche 0») cero = escribieron 0 o SICAR lo trae todo en cheque
 function Conf($v) { return "$($v.precio)|$($v.enganche)$(if ($v.tel) { "|$($v.tel)" })" }
-function Limpia($v) { foreach ($c in 'tel', 'telm') { if (-not $v.Contains($c)) { $v[$c] = '' } }; $v._tel = [string]$v.tel; if (-not $v.Contains('conf')) { $v.conf = '' }; $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue; $v._rq = [datetime]::MinValue; $v._pide = $false; $v._parte = 0; $v._b64 = ''; $v._nom = ''; if (-not $v.Contains('quien')) { $v.quien = 'no' } }
+function Limpia($v) { foreach ($c in 'tel', 'telm') { if (-not $v.Contains($c)) { $v[$c] = '' } }; $v._tel = [string]$v.tel; if (-not $v.Contains('cero')) { $v.cero = $false }; if (-not $v.Contains('conf')) { $v.conf = '' }; $v._limite = $null; $v._edita = $false; $v._sig = [datetime]::MinValue; $v._re = [datetime]::MinValue; $v._rq = [datetime]::MinValue; $v._pide = $false; $v._parte = 0; $v._b64 = ''; $v._nom = ''; if (-not $v.Contains('quien')) { $v.quien = 'no' } }
 function NuevaVenta($d) {
   $v = [ordered]@{ fol = ''; serie = ''; articulo = ''; cliente = ''; ticket = 0; precio = 0.0; enganche = 0.0; prueba = $false; pdf = ''
     paso = 'verde'; vend = ''; orig = ''; verde = 'no'; paquete = 'no'; conf = ''; reporte = 'no'; archivo = ''; creada = (Get-Date).ToString('s'); quienAt = ''; quien = 'no' }
@@ -164,9 +165,9 @@ function Trabaja($v) {
   if ($v.paquete -eq 'no' -and -not $v._limite -and -not $v._edita -and @('donde', 'quien', 'espera', 'fin') -contains $v.paso) { $v._limite = (Get-Date).AddSeconds($Seg) }
   if ($v.paquete -eq 'fallo' -and (Get-Date) -ge $v._re) { MandaDatos $v }   # sin internet: se vuelve a intentar solo
   # si regresaron a revisar y no cambiaron nada, a los 30 s sigue adelante
-  if ($v.paso -eq 'datos' -and $v.conf -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio) { Confirma $v; if ($v.paquete -ne 'no') { $v.paso = 'quien'; if ($script:Activa -eq $v) { Pinta }; return } }
+  if ($v.paso -eq 'datos' -and $v.conf -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) { Confirma $v; if ($v.paquete -ne 'no') { $v.paso = 'quien'; if ($script:Activa -eq $v) { Pinta }; return } }
   # 2) se confirma al picar «Si, datos correctos» o solo a los 30 segundos
-  if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio) {
+  if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) {
     $v.paquete = 'si'; $v._limite = $null; $v.conf = Conf $v
     if ($v.paso -eq 'datos') { $v.paso = 'quien' }
     Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)$(if ($v.telm) { if ($v.tel) { ', telefono completado' } else { ', sin telefono: sale raya' } })"
@@ -427,7 +428,7 @@ function BuscaVentas {
     $tot = Num $x.factura.total; $vale = Num $x.sugerido.nota_credito_vales; if ($vale -gt 0 -and $vale -lt $tot * 0.5) { $tot = $tot - $vale }   # precio real = factura menos la nota de credito
     $eng = Num $x.sugerido.enganche; if ((-not $eng -and -not (Num $x.sugerido.financiera)) -or $eng -gt $tot) { $eng = $tot }
     Crm @{ op = 'vta_abre'; folio = $fo; ticket = [int]$x.ticket; serie = [string]$x.serie_vin } { param($r, $e) if (-not ($r -and $r.ok)) { Log "vta_abre: $e $($r.err)" } }   # el CRM espera estos datos antes de armar las hojas
-    [void](NuevaVenta @{ fol = $fo; serie = [string]$x.serie_vin; articulo = [string]@($x.articulos)[0].descripcion; cliente = [string]$x.cliente.nombre; ticket = [int]$x.ticket; precio = $tot; enganche = $eng; telm = $(if (-not $x.cliente.PSObject.Properties['celular'] -or (Tel10 $(if ($x.cliente.celular) { $x.cliente.celular } else { $x.cliente.telefono }))) { '' } else { 'pide' })
+    [void](NuevaVenta @{ fol = $fo; serie = [string]$x.serie_vin; articulo = [string]@($x.articulos)[0].descripcion; cliente = [string]$x.cliente.nombre; ticket = [int]$x.ticket; precio = $tot; enganche = $eng; cero = [bool](-not $eng -and (Num $x.sugerido.cheque) -gt 0); telm = $(if (-not $x.cliente.PSObject.Properties['celular'] -or (Tel10 $(if ($x.cliente.celular) { $x.cliente.celular } else { $x.cliente.telefono }))) { '' } else { 'pide' })
         pdf = (Join-Path $Base "sicar-trabajo\pdf\$fo factura.pdf") })
   }
   if ($primera -and -not (Test-Path $Vistas)) { [IO.File]::WriteAllText($Vistas, '', $Utf8) }
@@ -482,7 +483,7 @@ $Tit = 'FontSize="21" FontWeight="SemiBold" Foreground="#17212B"'
 $Impresora = '<Canvas Width="120" Height="92" HorizontalAlignment="Center" Margin="0,2,0,16"><Border Canvas.Left="28" Canvas.Top="0" Width="64" Height="56" CornerRadius="4" Background="#2E9E62"/><Border Canvas.Left="0" Canvas.Top="38" Width="120" Height="54" CornerRadius="10" Background="#DCE4E9"/><Border Canvas.Left="20" Canvas.Top="52" Width="80" Height="5" CornerRadius="2.5" Background="#8FA0AC"/><Ellipse Canvas.Left="98" Canvas.Top="72" Width="8" Height="8" Fill="#1590CC"/></Canvas>'
 $Vistas_ = @{
   verde   = "<StackPanel $NS>$Impresora<TextBlock $Tit HorizontalAlignment=`"Center`">Pon 1 hoja <Run Foreground=`"#1F7F4C`" FontWeight=`"Bold`">VERDE</Run></TextBlock><Button x:Name=`"Si`" Content=`"Listo`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
-  datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><StackPanel x:Name=`"TelP`" Visibility=`"Collapsed`" Margin=`"0,16,0,0`"><TextBlock x:Name=`"TelT`" Text=`"Falta el teléfono del cliente`" FontSize=`"13`" FontWeight=`"SemiBold`" Foreground=`"#B4321F`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Tel`" MaxLength=`"16`" AutomationProperties.Name=`"Teléfono del cliente`"/></StackPanel><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
+  datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock x:Name=`"EngT`" Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><StackPanel x:Name=`"TelP`" Visibility=`"Collapsed`" Margin=`"0,16,0,0`"><TextBlock x:Name=`"TelT`" Text=`"Falta el teléfono del cliente`" FontSize=`"13`" FontWeight=`"SemiBold`" Foreground=`"#B4321F`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Tel`" MaxLength=`"16`" AutomationProperties.Name=`"Teléfono del cliente`"/></StackPanel><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
   aviso   = "<StackPanel $NS><TextBlock x:Name=`"AvT`" Text=`"El reporte sigue en camino`" $Tit HorizontalAlignment=`"Center`"/><TextBlock x:Name=`"AvX`" Text=`"Búscalo en el CRM, Tramitar reporte`" FontSize=`"15`" Foreground=`"#55626D`" HorizontalAlignment=`"Center`" Margin=`"0,8,0,0`"/><Button x:Name=`"Si`" Content=`"OK`" IsDefault=`"True`" Margin=`"0,22,0,0`"/><Button x:Name=`"NoP`" Content=`"No puedo`" Visibility=`"Collapsed`" Margin=`"0,10,0,0`"/></StackPanel>"
   pend    = "<StackPanel $NS><Grid><TextBlock Text=`"Pendientes`" $Tit VerticalAlignment=`"Center`"/><Button x:Name=`"Cierra`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`" Margin=`"0,-6,-10,-6`"/></Grid><StackPanel x:Name=`"T1`" Margin=`"0,16,0,-10`"/><TextBlock x:Name=`"AvX`" FontSize=`"13`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" Visibility=`"Collapsed`" Margin=`"0,20,0,0`"/></StackPanel>"
   pendl   = "<StackPanel $NS><Grid Margin=`"0,0,0,12`"><StackPanel Orientation=`"Horizontal`"><Button x:Name=`"Atras`" AutomationProperties.Name=`"Regresar`" Margin=`"-10,0,4,0`"/><TextBlock x:Name=`"Titulo`" $Tit VerticalAlignment=`"Center`"/></StackPanel><Button x:Name=`"Cierra`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`" Margin=`"0,-6,-10,-6`"/></Grid><ScrollViewer x:Name=`"Rollo`" MaxHeight=`"400`" VerticalScrollBarVisibility=`"Auto`" Focusable=`"False`"><StackPanel x:Name=`"Filas`"/></ScrollViewer><TextBlock x:Name=`"AvX`" FontSize=`"15`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" Visibility=`"Collapsed`" Margin=`"0,4,0,4`"/></StackPanel>"
@@ -569,19 +570,19 @@ function Pinta {
     'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Pasa 'datos'; if (-not $v.prueba) { PideCorte } }) }
     'datos' {
       foreach ($k in 'Precio', 'Enganche') {
-        $t = N $k; $t.Style = $script:W.FindResource('Caja'); $t.Tag = $k.ToLower(); $n = [double]$v[$t.Tag]; $t.Text = $(if ($n -gt 0) { Pesos $n } else { '' })
-        $t.add_GotKeyboardFocus({ param($s, $e) $v = $script:Activa; $v._edita = $true; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { $n.ToString('0.##', $Inv) } else { '' }); $s.SelectAll(); Reloj })
+        $t = N $k; $t.Style = $script:W.FindResource('Caja'); $t.Tag = $k.ToLower(); $n = [double]$v[$t.Tag]; $t.Text = $(if ($n -gt 0 -or ($v.cero -and $t.Tag -eq 'enganche')) { Pesos $n } else { '' })
+        $t.add_GotKeyboardFocus({ param($s, $e) $v = $script:Activa; $v._edita = $true; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0 -or ($v.cero -and $s.Tag -eq 'enganche')) { $n.ToString('0.##', $Inv) } else { '' }); $s.SelectAll(); Reloj })
         $t.add_PreviewMouseLeftButtonDown({ param($s, $e) if (-not $s.IsKeyboardFocused) { $e.Handled = $true; [void]$s.Focus() } })
-        $t.add_TextChanged({ param($s, $e) if ($s.IsKeyboardFocused) { $script:Activa[$s.Tag] = Num $s.Text; Reloj } })
-        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0) { Pesos $n } else { '' }); if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
+        $t.add_TextChanged({ param($s, $e) if ($s.IsKeyboardFocused) { $script:Activa[$s.Tag] = Num $s.Text; if ($s.Tag -eq 'enganche') { $script:Activa.cero = ($s.Text -match '^\s*\$?\s*0+(\.0*)?\s*$') }; Reloj } })
+        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; $n = [double]$v[$s.Tag]; $s.Text = $(if ($n -gt 0 -or ($v.cero -and $s.Tag -eq 'enganche')) { Pesos $n } else { '' }); if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if (EngOk $v) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
       if ($v.telm) {   # Fer 26-dic: SICAR lo trae cortado o vacio; o se completa aqui o sale una raya, nunca un numero malo
         (N 'TelP').Visibility = 'Visible'; $t = N 'Tel'; $t.Style = $script:W.FindResource('Caja'); $t.Text = [string]$v._tel; TelPinta
         $t.add_GotKeyboardFocus({ param($s, $e) $script:Activa._edita = $true; Reloj })
         $t.add_TextChanged({ param($s, $e) $v = $script:Activa; $v._tel = ([string]$s.Text -replace '\D', ''); $v.tel = Tel10 $v._tel; TelPinta; Reloj })
-        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if ($v.precio -gt 0 -and $v.enganche -gt 0) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
+        $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if (EngOk $v) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
-      if (-not $v._limite -and $v.precio -gt 0 -and $v.enganche -gt 0) { $v._limite = (Get-Date).AddSeconds($Seg) }
+      if (-not $v._limite -and (EngOk $v)) { $v._limite = (Get-Date).AddSeconds($Seg) }
       $si.add_Click({ $v = $script:Activa; $v._edita = $false; Confirma $v; Pasa 'quien' })   # Fer 23-dic: al picar Si sale de inmediato; los 30 s son solo por si nadie pica
       Reloj
     }
@@ -639,9 +640,10 @@ function Mueve($antes) {   # la tarjeta cambia de alto y lo nuevo entra suave, s
 function TelPinta { $v = $script:Activa; $n = ([string]$v._tel).Length; $x = N 'TelT'; if ($v.tel) { $x.Text = 'Teléfono del cliente'; $x.Foreground = Pincel '#55626D' } else { $x.Text = $(if ($n) { "Van $n de 10 dígitos" } else { 'Falta el teléfono del cliente' }); $x.Foreground = Pincel '#B4321F' } }
 function Reloj {
   $v = $script:Activa; if (-not $v -or $v.paso -ne 'datos') { return }
-  $ok = ($v.precio -gt 0 -and $v.enganche -gt 0 -and $v.enganche -le $v.precio -and ($v.tel -or -not $v._tel)); $r = [double]$Seg; $anda = [bool]($v._limite -and -not $v._edita)
+  $ok = ((EngOk $v) -and ($v.tel -or -not $v._tel)); $r = [double]$Seg; $anda = [bool]($v._limite -and -not $v._edita)
   if ($anda) { $r = [math]::Max(0.0, ($v._limite - (Get-Date)).TotalSeconds) }
   $t = [string][int][math]::Ceiling($r); $x = N 'Segundos'; if ($x.Text -ne $t) { $x.Text = $t }
+  $f = ($v.precio -gt 0 -and -not $v.enganche -and -not $v.cero); $e = N 'EngT'; $e.Text = $(if ($f) { 'Enganche (0 si no dio)' } else { 'Enganche real' }); $e.Foreground = Pincel $(if ($f) { '#B4321F' } else { '#55626D' })
   $h = "$anda|$ok|$(if ($anda) { $v._limite.Ticks })"; if ($script:C.reloj -eq $h) { return }; $script:C.reloj = $h
   # el aro lo mueve Windows solo, cuadro por cuadro; aqui nada mas se le dice cuando empieza y cuando termina
   $largo = [math]::PI * 42 / 4; $aro = N 'Aro'; $pr = [Windows.Shapes.Shape]::StrokeDashOffsetProperty

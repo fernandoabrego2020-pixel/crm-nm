@@ -456,7 +456,9 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
       cliente = $cliV
       articulos = $aIts; serie_vin = $serie; cobros = $aCob
       sugerido = [ordered]@{
-        enganche = (& $suma 'efectivo'); financiera = (& $suma 'transfer'); nota_credito_vales = (& $suma 'vale')
+        # (Fer 26-dic) con cheque, el cheque es la financiera y lo demas es el enganche (puede ser 0: credito sin enganche). Sin cheque, como siempre
+        enganche = $(if ((& $suma 'cheque') -gt 0) { [math]::Round((& $suma 'efectivo') + (& $suma 'tarjeta') + (& $suma 'transfer'), 2) } else { (& $suma 'efectivo') })
+        financiera = $(if ((& $suma 'cheque') -gt 0) { (& $suma 'cheque') } else { (& $suma 'transfer') }); cheque = (& $suma 'cheque'); nota_credito_vales = (& $suma 'vale')
         otros_cobros = $aOtros; revisar = @('enganche', 'financiera')
         regla = 'Enganche = efectivo; financiera = transferencia; vales = nota de crédito. Siempre revisar (no siempre es así).'
       }
