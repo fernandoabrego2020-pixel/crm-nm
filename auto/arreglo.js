@@ -231,7 +231,7 @@ else (async () => {
   console.log("Corrección 26-dic: facturas y tipo capturados a mano · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
   const V = "v", P = "p";   // hoja de ventas / hoja de pagos
   const REGLAS = {
-    lerma: [[V, 985, /^2523pathcross300/, "fact", "ler-465", "LER-466"], [V, 986, /^4171mh125/, "fact", "ler-466", "LER-465"]],
+    lerma: [[V, 985, /^2523pathcross300/, "fact", ["ler-465", "ler-"], "LER-466"], [V, 986, /^4171mh125/, "fact", "ler-466", "LER-465"]],
     valle: [[V, 458, /^0585mh250/, "fact", "", "VALL-285"], [V, 459, /^1827kb300/, "fact", "", "VALL-286"], [P, 458, /^0585mh250/, "fact", "", "VALL-285", 3],
       [P, 456, /^1827kb300/, "fact", "", "VALL-286"], [P, 456, /^1827kb300/, "operacion de venta", 456, 459]],
     santiago: [[V, 895, /^3879raven300/, "fact", "san-525", "SAN-527"], [V, 920, /^2395zs250r/, "fact", "san-940", "SAN-540"]],
@@ -246,7 +246,7 @@ else (async () => {
     const cambios = new Map();
     for (const [h, folio, cod, campo, viejo, nuevo, veces] of reglas) {
       if (h !== hoja) continue; const K = de(campo); if (!K) { console.log(`${et}: sin columna ${campo}`); continue; }
-      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return Number(v[F]) === folio && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === "" ? vacio(v[K]) : norm(v[K]) === String(viejo)); });
+      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return Number(v[F]) === folio && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === "" ? vacio(v[K]) : [].concat(viejo).map(String).includes(norm(v[K]))); });
       if (!hay.length) {   // ¿ya estaba bien, o el renglón es distinto?
         for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (Number(v[F]) === folio && (cod.test(norm(v[C]).replace(/ /g, "")) || /^(ler-46[56]|vall-28[56])$/.test(norm(v[de("fact")])))) console.log(`${et}: folio ${folio} no cambia: ${campo} dice «${campo === "fact" || campo === "tipo" ? String(v[K] ?? "") : Number(v[K])}» · mismo código: ${cod.test(norm(v[C]).replace(/ /g, "")) ? "sí" : "no"} (renglón ${f.r})`); }
         continue;
