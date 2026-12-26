@@ -797,7 +797,8 @@ function nuevos(df, base, ing, precios) {
     if (pg && !["TRASPASO", "REGALO", "CANCELADO"].includes(o.cat)) {
       const lista = pg.filter((x) => x.fp !== "VA" && x.monto > 0.5);
       if (lista.length) {
-        o.pagosSicar = lista.map((x) => ({ fp: x.fp, monto: x.monto, fin: x.fp === "CH" || (x.fp === "TR" && o.cat === "MOTO") }));
+        const che = lista.some((x) => x.fp === "CH");   // v52 (Fer 26-dic): si hay cheque, el cheque es la financiera y la transferencia es del cliente
+        o.pagosSicar = lista.map((x) => ({ fp: x.fp, monto: x.monto, fin: x.fp === "CH" || (x.fp === "TR" && o.cat === "MOTO" && !che) }));
         o.preguntas = o.preguntas.filter((q) => q !== "pago");
         if (o.pagosSicar.some((x) => x.fin)) o.preguntas.push("fin");
       }
@@ -1321,6 +1322,8 @@ function asigPc(base, o, r, x) {
   if (x.origen) { const n = norm(x.origen); r.origen = ig(base.opciones.origenes, x.origen) || (base.opciones.origenes || []).find((a) => (/face/.test(n) && /face/.test(norm(a))) || (/recomend|refer/.test(n) && /recomend|refer/.test(norm(a))) || (/camb/.test(n) && /camb/.test(norm(a))) || (/tienda|piso/.test(n) && /tienda|piso|visita/.test(norm(a)))) || String(x.origen).toUpperCase(); }
   const dif = o.bruto - Number(x.precio || 0);
   if (Number(x.precio) > 0 && !(o.ncSicar > 0.5) && dif > 0.5 && dif <= o.bruto * NC_VALE_MAX) { r.nc = Math.round(dif * 100) / 100; if (!o.ncFalta) o.ncFalta = { monto: r.nc, tipo: "precio", seguro: 1 }; else o.ncFalta.monto = r.nc; o.nc = r.nc; }
+  // v52 (Fer 26-dic, AODESV-53): si la agencia confirmó que pagaron la moto completa (enganche = precio) y no hay cheque, la transferencia es del cliente, no de una financiera
+  if (o.pagosSicar && Number(x.precio) > 0 && Number(x.enganche) >= Number(x.precio) - 0.5 && !o.pagosSicar.some((q) => q.fp === "CH")) { o.pagosSicar.forEach((q) => { q.fin = false; }); o.preguntas = o.preguntas.filter((q) => q !== "fin"); }
   if (o.preguntas.includes("fin") && x.fin && x.finId) {
     const re = FIN_RE[String(x.fin).toUpperCase()], op = re && (base.opciones.financieras || []).find((a) => re.test(norm(a)));
     if (re) { r.fin = op || { MAXIKASH: "MAXI" }[String(x.fin).toUpperCase()] || String(x.fin).toUpperCase(); r.finId = String(x.finId); }
