@@ -235,7 +235,7 @@ else (async () => {
     valle: [[V, 458, /^0585mh250/, "fact", "", "VALL-285"], [V, 459, /^1827kb300/, "fact", "", "VALL-286"], [P, 458, /^0585mh250/, "fact", "", "VALL-285", 3],
       [P, 456, /^1827kb300/, "fact", "", "VALL-286"], [P, 456, /^1827kb300/, "operacion de venta", 456, 459]],
     santiago: [[V, 895, /^3879raven300/, "fact", "san-525", "SAN-527"], [V, 920, /^2395zs250r/, "fact", "san-940", "SAN-540"]],
-    tenancingo: [[V, 1225, /^6365jin150/, "tipo", "pendiente", "MOTOS"], [V, null, /./, "folio", "", 1220, 1, (v, de, et) => /^maestro/.test(et) && Number(v[de("fecha")]) === 46361 && /^moto/.test(norm(v[de("tipo")])) && cerca(v[de("con iva")], 32000) && /^kb ?250 blanco/.test(norm(v[de("articulo")]))]],   // el maestro traía TEN-717 sin folio: el Ejecutivo la dejaba fuera
+    tenancingo: [[V, 1225, /^6365jin150/, "tipo", "pendiente", "MOTOS"], [V, null, /^/, "folio", "", 1220, 1, (v, de, et) => /^maestro/.test(et) && Number(v[de("fecha")]) === 46361 && /^moto/.test(norm(v[de("tipo")])) && cerca(v[de("con iva")], 32000) && /^kb ?250 blanco/.test(norm(v[de("articulo")]))]],   // el maestro traía TEN-717 sin folio: el Ejecutivo la dejaba fuera
   };
   const corrige = (reglas, tot) => (xml, et, ss) => {
     const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m; while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0], r: +at(m[0], "r") });
