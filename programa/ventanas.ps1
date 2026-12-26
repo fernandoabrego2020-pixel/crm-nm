@@ -311,7 +311,7 @@ function BuscaAvisos {
     if (((Get-Date) - $f.LastWriteTime).TotalHours -gt 2) { Remove-Item $f.FullName -Force; continue }
     if (@($script:Ventas | Where-Object { $_.avA -eq $f.FullName }).Count) { continue }
     $j = LeeJson $f.FullName; if (-not $j -or -not $j.t) { continue }
-    $v = [ordered]@{ fol = '_aviso'; paso = $(if ($j.voy) { 'voy' } else { 'aviso' }); avT = [string]$j.t; avX = [string]$j.x; avA = $f.FullName; frente = [string]$j.frente; avR = [string]$j.resp; prueba = $true; paquete = 'si'; verde = 'no'; quien = 'aviso'; precio = 0.0; enganche = 0.0; creada = (Get-Date).ToString('s') }
+    $v = [ordered]@{ fol = '_aviso'; paso = $(if ($j.voy) { 'voy' } else { 'aviso' }); avT = [string]$j.t; avX = [string]$j.x; avA = $f.FullName; frente = [string]$j.frente; avR = [string]$j.resp; avS = [string]$j.solo; prueba = $true; paquete = 'si'; verde = 'no'; quien = 'aviso'; precio = 0.0; enganche = 0.0; creada = (Get-Date).ToString('s') }
     [void]$script:Ventas.Add($v); Log "aviso: $($j.t)"
   }
 }
@@ -514,7 +514,7 @@ function Pinta {
     'aviso' {
       if ($v.avT) { (N 'AvT').Text = [string]$v.avT; (N 'AvX').Text = [string]$v.avX }
       if ($v.avR) {   # (Fer 25-dic) una factura que ocupa a una persona: «Listo» = ya lo hice, «No puedo» = que le toque a otra agencia
-        $si.Content = 'Listo'; $np = N 'NoP'; $np.Style = $script:W.FindResource('Opcion'); $np.Height = $si.Height; $np.Margin = New-Object Windows.Thickness 0, 10, 0, 0; $np.Visibility = 'Visible'
+        $si.Content = 'Listo'; $np = N 'NoP'; $np.Style = $script:W.FindResource('Opcion'); $np.Height = $si.Height; $np.Margin = New-Object Windows.Thickness 0, 10, 0, 0; if (-not $v.avS) { $np.Visibility = 'Visible' }
         $np.add_Click({ $v = $script:Activa; Responde ([string]$v.avR) 'nopuedo'; $v.reporte = 'no'; Pasa 'fin' })
       }
       $si.add_Click({ $v = $script:Activa; if ($v.avR) { Responde ([string]$v.avR) 'listo' }; $v.reporte = 'no'; $fr = [string]$v.frente; Pasa 'fin'; if ($fr) { $pf = Get-Process -Name $fr -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1; if ($pf) { Fondo $Trae $pf.MainWindowHandle { param($r, $e) } } } })
@@ -897,22 +897,27 @@ function BurbujaVe {
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
 }
 # ---------- permiso para la energia (Fer 25-dic: «hay otro boton suspender que confunde seria mejor desactivarlo y que el boton fisico hiberne») ----------
-# Windows solo deja cambiarlo con el «Si» de alguien en la compu. Sale una vez al dia, con alguien enfrente y sin ventas abiertas, hasta que quede (maximo 6 dias)
+# Windows solo deja cambiarlo con el «Si» de alguien en la compu. Fer 26-dic: «que ese cuadro les aparezca hasta que piquen si, porque ni leen y cierran»:
+# mientras no lo den, vuelve a salir a los 2 min de que lo cierran o dicen «No», con alguien enfrente y sin ventas abiertas (una venta siempre va primero). Si la cuenta de Windows no es de administrador, cada 2 horas
 Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmE{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}}'
-$EnF = Join-Path $Base 'energia.txt'; $EnV = Join-Path $Aqui 'energia-visto.txt'; $script:EnAt = (Get-Date).AddMinutes($(if ($env:NM_ENERGIA) { 0 } else { 4 }))
+$EnF = Join-Path $Base 'energia.txt'; $EnV = Join-Path $Aqui 'energia-visto.txt'; $script:EnUac = $false; $script:EnAdm = $null; $script:EnSi = 0; $script:EnAt = (Get-Date).AddMinutes($(if ($env:NM_ENERGIA) { 0 } else { 4 }))
 function EnergiaVe {
-  if ($Vend -or $Cfg.prueba -or -not $Cfg.tok -or (Get-Date) -lt $script:EnAt) { return }; $script:EnAt = (Get-Date).AddSeconds($(if ($env:NM_ENERGIA) { 2 } else { 60 }))
+  if ($Vend -or $Cfg.prueba -or -not $Cfg.tok -or (Get-Date) -lt $script:EnAt) { return }; $script:EnAt = (Get-Date).AddSeconds($(if ($env:NM_ENERGIA) { 2 } else { 20 }))
   if ((Test-Path $EnF) -and [IO.File]::ReadAllText($EnF) -match '^2') { $script:EnAt = (Get-Date).AddHours(6); return }
   $h = Get-Date; if (-not $env:NM_ENERGIA -and ($h.Hour -lt 10 -or $h.Hour -ge 19 -or [NmE]::Quieto() -gt 45)) { return }; if ($script:Ventas.Count) { return }
-  $d = ''; $n = 0; if (Test-Path $EnV) { $x = [IO.File]::ReadAllText($EnV).Split('|'); $d = $x[0]; $n = [int]$x[1] }; if ($d -eq $h.ToString('yyyy-MM-dd') -or $n -ge 6) { return }
-  [IO.File]::WriteAllText($EnV, "$($h.ToString('yyyy-MM-dd'))|$($n + 1)"); New-Item -ItemType Directory -Force $DirA | Out-Null
-  [IO.File]::WriteAllText((Join-Path $DirA 'energia.json'), (@{ t = 'Falta un permiso de Windows'; x = 'Pica Listo y luego «Sí»'; frente = ''; resp = 'energia-resp.json' } | ConvertTo-Json -Compress), $Utf8)
+  if ($script:EnUac) { return }   # Windows ya les esta preguntando
+  $n = 0; $u = [datetime]::MinValue; if (Test-Path $EnV) { $x = [IO.File]::ReadAllText($EnV).Split('|'); [void][datetime]::TryParse($x[0], [ref]$u); if ($x.Count -gt 1) { $n = [int]$x[1] } }
+  if ($null -eq $script:EnAdm) { try { $script:EnAdm = [bool](@([Security.Principal.WindowsIdentity]::GetCurrent().Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count) } catch { $script:EnAdm = $true }; if (-not $script:EnAdm) { Log 'energia: esta cuenta de Windows no es de administrador, va a pedir contrasena' } }
+  if (($h - $u).TotalSeconds -lt $(if ($env:NM_ENERGIA) { 6 } elseif ($script:EnAdm -and $script:EnSi -lt 3) { 120 } else { 7200 })) { return }
+  if ($n % 10 -eq 0) { Log "energia: vez $($n + 1) que se pide" }
+  [IO.File]::WriteAllText($EnV, "$($h.ToString('s'))|$($n + 1)"); New-Item -ItemType Directory -Force $DirA | Out-Null
+  [IO.File]::WriteAllText((Join-Path $DirA 'energia.json'), (@{ t = 'Falta un permiso de Windows'; x = 'Pica Listo y luego «Sí»'; frente = ''; resp = 'energia-resp.json'; solo = 1 } | ConvertTo-Json -Compress), $Utf8)
 }
 function EnergiaPide($x) {
-  if ($x -ne 'listo') { Log 'energia: hoy no pueden dar el permiso'; return }
+  if ($x -ne 'listo') { return }; $script:EnUac = $true
   $falta = -not (Test-Path (Join-Path $Base 'anclado.txt')); $yo = [Security.Principal.WindowsIdentity]::GetCurrent()
   $a = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Aqui 'equipo.ps1') + '" -Admin' + $(if (-not $falta) { ' -Energia' }) + ' -Rol gerente -Sid ' + $yo.User.Value + ' -Usuario "' + $yo.Name + '"'; Log "energia: se pide el permiso$(if ($falta) { ' (con barra y horario)' })"
-  Fondo { param($a) try { [void](Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList $a); 'dieron el permiso' } catch { 'no dieron el permiso' } } $a { param($r, $e) Log "energia: $r $e" }
+  Fondo { param($a) try { [void](Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList $a); 'dieron el permiso' } catch { 'no dieron el permiso' } } $a { param($r, $e) $script:EnUac = $false; if ($r -eq 'dieron el permiso') { $script:EnSi++ }; Log "energia: $r $e"; [IO.File]::WriteAllText($EnV, "$((Get-Date).ToString('s'))|1") }
 }
 function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
