@@ -1,7 +1,7 @@
 name: ventanas-prueba
 on:
   push:
-    branches: [ventanas-prueba]
+    branches: [ventanas-prueba, facturas-turno]
 permissions: { contents: read }
 jobs:
   prueba:
