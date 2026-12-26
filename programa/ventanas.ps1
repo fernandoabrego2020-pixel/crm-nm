@@ -854,6 +854,31 @@ function ConsejoVe {
   $hoy = (Get-Date).ToString('yyyy-MM-dd'); $c = ConsejoToca $hoy; if (-not $c) { return }
   [IO.File]::AppendAllText($ConsF, "$hoy|$($c.id)`r`n", $Utf8); ConsejoCuadro $c.t; Log "consejo del dia: $($c.id)"
 }
+# ---------- mensajes de Ana en las compus de oficina (Fer 26-dic: «en un cuadro chiquito y le des chance de responder en otro cuadro asi no te ignora») ----------
+# El agente deja mensaje.json; aqui se ensena abajo a la derecha, sin quitarle el teclado a nadie. «Luego» = regresa en una hora
+$MsF = Join-Path $Aqui 'mensaje.json'; $MsL = Join-Path $Aqui 'mensaje-luego.txt'; $script:Ms = $null; $script:MsId = ''; $script:MsAt = Get-Date; $script:MsYa = @{}
+function MsVa($op, $id, $x) { [IO.File]::WriteAllText((Join-Path $Aqui ('mensaje-va-' + (Get-Date).Ticks + '.json')), (@{ op = $op; id = $id; x = $x } | ConvertTo-Json -Compress), $Utf8) }
+function MsCuadro {
+  $b = Xaml "<Window $NS Title=`"Mensaje de Ana`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border Width=`"380`" Background=`"#FFFFFF`" CornerRadius=`"14`" BorderBrush=`"#CBD5DC`" BorderThickness=`"1`" Padding=`"22,18,22,20`"><StackPanel><TextBlock x:Name=`"H`" Text=`"Mensaje de Ana`" FontSize=`"18`" FontWeight=`"SemiBold`" Foreground=`"#17212B`"/><StackPanel x:Name=`"A`"><ScrollViewer MaxHeight=`"300`" VerticalScrollBarVisibility=`"Auto`" Margin=`"0,10,0,16`"><TextBlock x:Name=`"T`" FontSize=`"15`" LineHeight=`"22`" Foreground=`"#3C4954`" TextWrapping=`"Wrap`"/></ScrollViewer><Grid><Grid.ColumnDefinitions><ColumnDefinition Width=`"2*`"/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"R`" Content=`"Responder`"/><Button x:Name=`"L`" Grid.Column=`"2`" Content=`"Luego`"/></Grid></StackPanel><StackPanel x:Name=`"B`" Visibility=`"Collapsed`"><TextBox x:Name=`"X`" AutomationProperties.Name=`"Tu respuesta`" Height=`"96`" MaxLength=`"1400`" AcceptsReturn=`"True`" TextWrapping=`"Wrap`" VerticalScrollBarVisibility=`"Auto`" FontSize=`"15`" Padding=`"10,8`" BorderBrush=`"#CBD5DC`" Margin=`"0,12,0,14`"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width=`"2*`"/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"E`" Content=`"Enviar`" IsEnabled=`"False`"/><Button x:Name=`"V`" Grid.Column=`"2`" Content=`"Ver mensaje`"/></Grid></StackPanel></StackPanel></Border></Window>"
+  foreach ($k in 'R', 'E') { $b.FindName($k).Style = $script:W.FindResource('Azul') }; foreach ($k in 'L', 'V') { $b.FindName($k).Style = $script:W.FindResource('Opcion') }; foreach ($k in 'R', 'E', 'L', 'V') { $b.FindName($k).Height = 42; $b.FindName($k).FontSize = 14 }
+  $b.FindName('R').add_Click({ $w = $script:Ms; $w.FindName('A').Visibility = 'Collapsed'; $w.FindName('B').Visibility = 'Visible'; $w.FindName('H').Text = 'Tu respuesta'; [void]$w.Activate(); [void]$w.FindName('X').Focus(); MsLugar })
+  $b.FindName('V').add_Click({ MsVuelve; MsLugar })
+  $b.FindName('L').add_Click({ [IO.File]::WriteAllText($MsL, (Get-Date).AddMinutes(60).ToString('s')); $script:Ms.Hide(); Log 'mensaje: luego' })
+  $b.FindName('X').add_TextChanged({ param($s, $e) $script:Ms.FindName('E').IsEnabled = [bool]$s.Text.Trim() })
+  $b.FindName('E').add_Click({ $w = $script:Ms; $x = $w.FindName('X').Text.Trim(); if (-not $x) { return }; MsVa 'pnd_ofi_resp' $script:MsId $x; $script:MsYa[$script:MsId] = 1; $w.FindName('X').Text = ''; $w.Hide(); Log 'mensaje: contestaron' })
+  $b.add_MouseLeftButtonDown({ try { $script:Ms.DragMove() } catch {} }); $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Ms = $b
+}
+function MsVuelve { $w = $script:Ms; $w.FindName('B').Visibility = 'Collapsed'; $w.FindName('A').Visibility = 'Visible'; $w.FindName('H').Text = 'Mensaje de Ana' }
+function MsLugar { $script:Ms.UpdateLayout(); $a = [Windows.SystemParameters]::WorkArea; $script:Ms.Left = $a.Right - $script:Ms.ActualWidth - 20; $script:Ms.Top = $a.Bottom - 100 - $script:Ms.ActualHeight }
+function MsVe {
+  if ((Get-Date) -lt $script:MsAt) { return }; $script:MsAt = (Get-Date).AddSeconds(2); $ve = $script:Ms -and $script:Ms.IsVisible
+  if (-not [IO.File]::Exists($MsF)) { if ($ve) { $script:Ms.Hide() }; return }; if ($script:Activa) { if ($ve) { $script:Ms.Hide() }; return }   # primero la venta; al terminar regresa
+  $j = LeeJson $MsF; if (-not $j -or -not $j.id -or $script:MsYa[[string]$j.id]) { return }
+  if ($ve -and $script:MsId -eq [string]$j.id) { return }
+  if ([IO.File]::Exists($MsL)) { if ($script:MsId -ne [string]$j.id -and $script:MsId) { Remove-Item $MsL -Force } elseif ((Get-Date) -lt [datetime]([IO.File]::ReadAllText($MsL))) { return } }
+  if (-not $script:Ms) { MsCuadro }; $nu = $script:MsId -ne [string]$j.id; $script:MsId = [string]$j.id; $script:Ms.FindName('T').Text = [string]$j.x; if ($nu) { MsVuelve }
+  $script:Ms.Left = -20000; $script:Ms.Show(); MsLugar; if ($nu) { MsVa 'pnd_ofi_visto' $script:MsId ''; Log 'mensaje: en pantalla' }
+}
 # ---------- que programas se usan (Fer 24-dic: «un programa que rastree que hacen en las compus para ver que mas podemos automatizar») ----------
 # Solo mide mientras Fer lo tenga prendido en su CRM (actividad-on.txt). Anota tiempo por programa, brincos entre programas y de donde a donde copian.
 # NUNCA guarda lo que se teclea, lo que se copia, titulos de ventanas, direcciones, fotos de pantalla ni nombres: el titulo solo se usa en el momento para saber que programa es.
@@ -934,7 +959,7 @@ function Vuelta {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
     if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta; try { EnergiaVe } catch { Log "energia: $($_.Exception.Message)" } }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
-    Turno; BurbujaVe; AsisVe; ConsejoVe; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
+    Turno; BurbujaVe; AsisVe; ConsejoVe; MsVe; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if (@($script:Ventas | Where-Object { $_.paso -notlike 'pend*' }).Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }
