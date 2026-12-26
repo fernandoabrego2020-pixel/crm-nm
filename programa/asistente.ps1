@@ -267,11 +267,11 @@ function Lista($p) {   # ya no falta nada en esta pantalla?
 function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
 # (Fer 26-dic: «que cuente uso como que se activo y que internamente registren como se uso, si mandaron el codigo o que paso»): hora, sistema y que paso; nada del cliente. Sube con el registro de cada hora
 function Deta($k, $x) { $f = Join-Path $Aqui ('detalle-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm:ss') + "|$k|$x`r`n", $Utf8); return } catch { Start-Sleep -Milliseconds 40 } } }
-$QUE = @{ fotos = 'fotos de la INE'; datos = 'datos del cliente'; registro = 'datos del cliente'; curp = 'datos del cliente'; sesion = 'pide iniciar sesion'; mapa = 'mapa: falta mandar el codigo'; domicilio = 'domicilio: falta mandar el codigo' }
+$DICE = @{ fotos = 'fotos de la INE'; datos = 'datos del cliente'; registro = 'datos del cliente'; curp = 'datos del cliente'; sesion = 'pide iniciar sesion'; mapa = 'mapa: falta mandar el codigo'; domicilio = 'domicilio: falta mandar el codigo' }
 function Cuenta($p, $w, $ps, $antes) {   # cada cosa se anota una vez por consulta y por financiera
   $que = @(); $w.vio = @($w.vio)
-  if ($ps.id -eq 'nip') { $que += 'se le mando el codigo al cliente' } elseif ($QUE[$ps.id]) { $que += $QUE[$ps.id] } elseif ($ps.id -eq 'otra' -and $ps.espera -eq 'iniciar sesion') { $que += 'pide iniciar sesion' }
-  if ($antes -eq 'nip' -and $ps.id -ne 'nip') { if ($ps.id -eq 'tablero' -or $ps.espera -match 'sesion') { $que += 'salieron de la pantalla del codigo' } elseif (-not $QUE[$ps.id] -and $ps.espera -notmatch 'codigo') { $w.paso2 = 1; $que += 'paso la pantalla del codigo' } }
+  if ($ps.id -eq 'nip') { $que += 'se le mando el codigo al cliente' } elseif ($DICE[$ps.id]) { $que += $DICE[$ps.id] } elseif ($ps.id -eq 'otra' -and $ps.espera -eq 'iniciar sesion') { $que += 'pide iniciar sesion' }
+  if ($antes -eq 'nip' -and $ps.id -ne 'nip') { if ($ps.id -eq 'tablero' -or $ps.espera -match 'sesion') { $que += 'salieron de la pantalla del codigo' } elseif (-not $DICE[$ps.id] -and $ps.espera -notmatch 'codigo') { $w.paso2 = 1; $que += 'paso la pantalla del codigo' } }
   if ($w.paso2 -and $ps.id -ne 'tablero') { $t = Llano $p.textos; $si = $t -match '\b(aprobad[oa]|autorizad[oa]|felicidades)\b'; $no = $t -match '\b(rechazad[oa]|no (fue|es|pudo ser) (aprobad|autorizad|posible)|no aprobad[oa])'; if ($no) { $que += 'la pagina dice que no' } elseif ($si) { $que += 'la pagina dice aprobado' } }
   foreach ($x in $que) { if ($w.vio -notcontains $x) { $w.vio += $x; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|$x" } }
 }
