@@ -236,9 +236,21 @@ else (async () => {
       [P, 456, /^1827kb300/, "fact", "", "VALL-286"], [P, 456, /^1827kb300/, "operacion de venta", 456, 459],
       // folio 465: casco cobrado en efectivo en SICAR ($1,448) y en el Excel de la agencia del 24-dic; en el reporte lo capturaron como regalo
       [V, 465, /^7502317473476/, "tipo", "regalo", "ACCESORIO"], [P, 465, /^7502317473476/, "cobrado", 0, 1448], [P, 465, /^7502317473476/, "tipo pago", "regalo", "EFECTIVO"], [P, 465, /^7502317473476/, "operacion", "regalo", "CONTADO"], [P, 465, /^7502317473476/, "valor de venta", 0, 1448]],
-    santiago: [[V, 895, /^3879raven300/, "fact", "san-525", "SAN-527"], [V, 920, /^2395zs250r/, "fact", "san-940", "SAN-540"]],
+    santiago: [[V, 895, /^3879raven300/, "fact", "san-525", "SAN-527"], [V, 920, /^2395zs250r/, "fact", "san-940", "SAN-540"], [V, 920, /^2395zs250r/, "codigo", "2395zs250rnegro/verde", "1650ZS250RNEGRO/VERDE"], [P, 920, /^2395zs250r/, "serie", "2395zs250rnegro/verde", "1650ZS250RNEGRO/VERDE"]],
     tenancingo: [[V, 1225, /^6365jin150/, "tipo", "pendiente", "MOTOS"], [V, null, /^/, "folio", "", 1220, 1, (v, de, et) => /^maestro/.test(et) && Number(v[de("fecha")]) === 46361 && /^moto/.test(norm(v[de("tipo")])) && cerca(v[de("con iva")], 32000) && /^kb ?250 blanco/.test(norm(v[de("articulo")]))]],   // el maestro traía TEN-717 sin folio: el Ejecutivo la dejaba fuera
   };
+  // Pagos duplicados (Fer 26-dic: «si hay algo duplicado corrígelo, pero que sea una corrección real»). El renglón no se borra: queda en 0, como CANCELADO y con la nota de cuál es el bueno.
+  // Todos comprobados: ese ticket ya no existe en SICAR y el mismo dinero está en el ticket que lo sustituyó.
+  const doble = (folio, cod, montos, tipos, nota, ademas) => montos.flatMap(([m, veces]) => {
+    const de1 = (v, de) => Math.abs(Number(v[de("cobrado")]) - m) < .01 && (!ademas || ademas(v, de));
+    return [[P, folio, cod, "tipo pago", tipos, "CANCELADO", veces || 1, de1], [P, folio, cod, "concepto", null, nota, veces || 1, de1], [P, folio, cod, "cobrado", m, 0, veces || 1, de1]];
+  });
+  const mas = { lerma: doble(966, /^0747krathos/, [[45000]], ["otro"], "DUPLICADO, ES EL T-967"),
+    atlacomulco: [...doble(654, /^laegazcn7/, [[31500], [900], [9600]], ["cancelado"], "DUPLICADO, ES EL T-666"), ...doble(656, /^laegazcn7/, [[31500], [900], [9600]], ["cancelado"], "DUPLICADO, ES EL T-667")],
+    aodes: doble(76, /^0543pathcross/, [[40000], [49900], [50000], [20000, 3]], ["transferencia", "mercado pago"], "DUPLICADO, ES EL T-78"),
+    almoloya: [...doble(405, /^symss4107t1001114/, [[17950], [31950]], ["efectivo", "galgo"], "DUPLICADO, ES EL T-406"), ...doble(390, /^symss4108t1000408/, [[49900]], ["atrato"], "DUPLICADO, ES EL T-391")],
+    valle: doble(null, /^/, [[60500]], ["mercado pago"], "DUPLICADO, ES EL T-461", (v, de) => Number(v[de("fecha pago")]) === 46361 && /^mh 250 rojo/.test(norm(v[de("unidad vendida")]))) };
+  for (const k in mas) (REGLAS[k] = REGLAS[k] || []).push(...mas[k]);
   const corrige = (reglas, tot) => (xml, et, ss) => {
     const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m; while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0], r: +at(m[0], "r") });
     let enc = null; for (const f of filas.slice(0, 25)) { const h = {}; for (const c of celdas(f.x)) h[col(c.a)] = norm(valor(c, ss)); const vs = Object.values(h); if (vs.includes("fact") && (vs.includes("folio") || vs.includes("cobrado"))) { enc = h; break; } }
@@ -248,7 +260,7 @@ else (async () => {
     const cambios = new Map();
     for (const [h, folio, cod, campo, viejo, nuevo, veces, ademas] of reglas) {
       if (h !== hoja) continue; const K = de(campo); if (!K) { console.log(`${et}: sin columna ${campo}`); continue; }
-      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return (folio === null ? vacio(v[F]) && !!ademas(v, de, et) : Number(v[F]) === folio) && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === "" ? vacio(v[K]) : [].concat(viejo).map(String).includes(norm(v[K]))); });
+      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return (folio === null ? vacio(v[F]) && !!ademas(v, de, et) : Number(v[F]) === folio && (!ademas || ademas(v, de, et))) && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === null ? norm(v[K]) !== norm(nuevo) : viejo === "" ? vacio(v[K]) : [].concat(viejo).map(String).includes(norm(v[K]))); });
       if (!hay.length && folio === null) { if (/TEN/i.test(et)) for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (/^ten-*717$/.test(norm(v[de("fact")]).replace(/ /g, "")) || (vacio(v[F]) && /^moto/.test(norm(v[de("tipo")])) && Number(v[de("fecha")]) > 46356)) console.log(`${et}: renglón ${f.r}: fact «${v[de("fact")] ?? ""}» folio «${v[F] ?? ""}» fecha ${v[de("fecha")]} código «${v[C] ?? ""}» artículo «${v[de("articulo")] ?? ""}» importe 32000: ${cerca(v[de("con iva")], 32000) ? "sí" : "no"}`); } continue; }
       if (!hay.length) {   // ¿ya estaba bien, o el renglón es distinto?
         for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (Number(v[F]) === folio && (cod.test(norm(v[C]).replace(/ /g, "")) || /^(ler-46[56]|vall-28[56])$/.test(norm(v[de("fact")])))) console.log(`${et}: folio ${folio} no cambia: ${campo} dice «${campo === "fact" || campo === "tipo" ? String(v[K] ?? "") : Number(v[K])}» · mismo código: ${cod.test(norm(v[C]).replace(/ /g, "")) ? "sí" : "no"} (renglón ${f.r})`); }
