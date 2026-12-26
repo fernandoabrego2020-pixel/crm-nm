@@ -235,7 +235,7 @@ else (async () => {
     valle: [[V, 458, /^0585mh250/, "fact", "", "VALL-285"], [V, 459, /^1827kb300/, "fact", "", "VALL-286"], [P, 458, /^0585mh250/, "fact", "", "VALL-285", 3],
       [P, 456, /^1827kb300/, "fact", "", "VALL-286"], [P, 456, /^1827kb300/, "operacion de venta", 456, 459]],
     santiago: [[V, 895, /^3879raven300/, "fact", "san-525", "SAN-527"], [V, 920, /^2395zs250r/, "fact", "san-940", "SAN-540"]],
-    tenancingo: [[V, 1225, /^6365jin150/, "tipo", "pendiente", "MOTOS"]],
+    tenancingo: [[V, 1225, /^6365jin150/, "tipo", "pendiente", "MOTOS"], [V, null, /^\d*kb250/, "folio", "", 1220, 1, (v, de) => norm(v[de("fact")]).replace(/ /g, "") === "ten--717"]],   // el maestro traía TEN-717 sin folio: el Ejecutivo la dejaba fuera
   };
   const corrige = (reglas, tot) => (xml, et, ss) => {
     const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m; while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0], r: +at(m[0], "r") });
@@ -244,9 +244,10 @@ else (async () => {
     const de = (n) => Object.keys(enc).sort((a, b) => numCol(a) - numCol(b)).find((k) => enc[k] === n), hoja = de("folio") ? V : P, F = hoja === V ? de("folio") : de("operacion de venta"), C = hoja === V ? de("codigo") : de("serie");
     if (!F || !C) return null;
     const cambios = new Map();
-    for (const [h, folio, cod, campo, viejo, nuevo, veces] of reglas) {
+    for (const [h, folio, cod, campo, viejo, nuevo, veces, ademas] of reglas) {
       if (h !== hoja) continue; const K = de(campo); if (!K) { console.log(`${et}: sin columna ${campo}`); continue; }
-      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return Number(v[F]) === folio && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === "" ? vacio(v[K]) : [].concat(viejo).map(String).includes(norm(v[K]))); });
+      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return (folio === null ? vacio(v[F]) && !!ademas(v, de) : Number(v[F]) === folio) && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === "" ? vacio(v[K]) : [].concat(viejo).map(String).includes(norm(v[K]))); });
+      if (!hay.length && folio === null) { if (/TEN/i.test(et)) for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (/^ten-*717$/.test(norm(v[de("fact")]).replace(/ /g, "")) || (vacio(v[F]) && /^moto/.test(norm(v[de("tipo")])) && Number(v[de("fecha")]) > 46356)) console.log(`${et}: renglón ${f.r}: fact «${v[de("fact")] ?? ""}» folio «${v[F] ?? ""}» fecha ${v[de("fecha")]} código kb250: ${cod.test(norm(v[C]).replace(/ /g, "")) ? "sí" : "no"}`); } continue; }
       if (!hay.length) {   // ¿ya estaba bien, o el renglón es distinto?
         for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (Number(v[F]) === folio && (cod.test(norm(v[C]).replace(/ /g, "")) || /^(ler-46[56]|vall-28[56])$/.test(norm(v[de("fact")])))) console.log(`${et}: folio ${folio} no cambia: ${campo} dice «${campo === "fact" || campo === "tipo" ? String(v[K] ?? "") : Number(v[K])}» · mismo código: ${cod.test(norm(v[C]).replace(/ /g, "")) ? "sí" : "no"} (renglón ${f.r})`); }
         continue;
