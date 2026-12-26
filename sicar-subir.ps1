@@ -418,6 +418,7 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
     $cls = @($items.Values | ForEach-Object { $_ } | Where-Object { $_.importe -ge 10000 -and $_.clave } | ForEach-Object { "'" + ([string]$_.clave).Replace('\', '\\').Replace("'", "''") + "'" } | Select-Object -Unique)
     if ($cls.Count) { foreach ($r in (Q ("select clave, replace(replace(replace(ifnull(caracteristicas,''), char(13), ' '), char(10), ' '), char(9), ' ') from articulo where clave in (" + ($cls -join ',') + ")") 's')) { $m = $VIN.Matches(([string]$r[1]).ToUpper()); if ($m.Count -eq 1 -and $m[0].Value -match '[A-Z]' -and ($m[0].Value -replace '\D', '').Length -ge 4) { $vinArt[[string]$r[0]] = $m[0].Value } } }
   } catch { L ('Serie del articulo: ' + $_.Exception.Message); $vinArt = @{} }
+  function ConceptosDe($x) { $m = [regex]::Match([string]$x, '(?is)<(?:\w+:)?Conceptos\b.*?</(?:\w+:)?Conceptos>'); if (-not $m.Success) { return '' }; return $m.Value }
   $lista = New-Object Collections.Generic.List[object]
   foreach ($v in $ventas) {
     $ven = $v[0]
@@ -425,8 +426,8 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
     $cob = if ($cobros.ContainsKey($ven)) { $cobros[$ven] } else { New-Object Collections.Generic.List[object] }
     $fac = if ($facturas.ContainsKey($ven)) { $facturas[$ven] } else { $null }
     $serie = $null
-    $textos = @($its | ForEach-Object { [string]$_.clave }) + @($its | ForEach-Object { [string]$_.descripcion }) + @([string]$(if ($fac) { $fac.xml }))
-    foreach ($tx in $textos) { if (-not $tx) { continue }; $m = $VIN.Match(([string]$tx).ToUpper()); if ($m.Success) { $serie = $m.Value; break } }
+    $textos = @($its | ForEach-Object { [string]$_.clave }) + @($its | ForEach-Object { [string]$_.descripcion }) + @(ConceptosDe $(if ($fac) { $fac.xml }))   # (Fer 26-dic, AODESV-53) solo los conceptos: el sello digital de la factura trae letras al azar y una vez parecieron una serie
+    foreach ($tx in $textos) { if (-not $tx) { continue }; $m = @($VIN.Matches(([string]$tx).ToUpper()) | Where-Object { $_.Value -match '\d{4}$' }); if ($m.Count) { $serie = $m[0].Value; break } }   # una serie siempre acaba en 4 numeros
     if (-not $serie) { foreach ($it in $its) { if ($it.importe -ge 10000 -and $vinArt.ContainsKey([string]$it.clave)) { $serie = $vinArt[[string]$it.clave]; break } } }
     $suma = { param($p) [math]::Round((($cob | Where-Object { ([string]$_.forma).ToLower().Contains($p) } | ForEach-Object { $_.monto }) | Measure-Object -Sum).Sum, 2) }
     $otros = New-Object Collections.Generic.List[object]
