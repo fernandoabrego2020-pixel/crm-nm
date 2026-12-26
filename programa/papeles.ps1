@@ -127,7 +127,7 @@ function Compara($fo, $a, $srv) {
 function PdfListo($f) {   # completo y ya cerrado; antes se esperaba 1 s mas
   if (-not [IO.File]::Exists($f)) { return $false }
   try { $s = [IO.File]::Open($f, 'Open', 'Read', 'None') } catch { return $false }
-  try { $n = [int][math]::Min(2048, $s.Length); if ($n -lt 100) { return $false }; $b = New-Object byte[] $n; [void]$s.Seek(-$n, 'End'); [void]$s.Read($b, 0, $n); if ([Text.Encoding]::ASCII.GetString($b).Contains('%%EOF')) { return $true } } finally { $s.Close() }
+  try { $n = [int][math]::Min(2048, $s.Length); if ($n -gt 100) { $b = New-Object byte[] $n; [void]$s.Seek(-$n, 'End'); [void]$s.Read($b, 0, $n); if ([Text.Encoding]::ASCII.GetString($b).Contains("%%EOF")) { return $true } } } finally { $s.Close() }
   return ((Get-Date) - (Get-Item $f).LastWriteTime).TotalSeconds -ge 1
 }
 $script:J = @{}; $LocF = Join-Path $D 'sicar-trabajo\motos-locales.json'; $script:LocH = ''; $script:LocL = @(); $HecF = Join-Path $Tra 'hechas.txt'; $UltF = Join-Path $Tra 'folio.txt'
