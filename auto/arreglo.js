@@ -174,7 +174,7 @@ async function arreglarLibro(u8, prueba, etiqueta, fn) {
   let cambios = 0;
   for (const h of hojas) {
     const t = at(new RegExp(`<Relationship\\b[^>]*\\bId="${h.id}"[^>]*>`).exec(rels)[0], "Target"), p = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\.\//, "");
-    const xml = await zip.file(p).async("string"), nuevo = fn ? fn(xml, etiqueta + " · " + h.n) : arreglarHoja(xml, ss, etiqueta + " · " + h.n);
+    const xml = await zip.file(p).async("string"), nuevo = fn ? fn(xml, etiqueta + " · " + h.n, ss) : arreglarHoja(xml, ss, etiqueta + " · " + h.n);
     if (nuevo) { zip.file(p, nuevo); cambios++; }
   }
   if (!cambios) return null;
@@ -225,19 +225,57 @@ else if (process.env.ARREGLO === "asis") (async () => {   // revisar si quedó l
   }
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
 else (async () => {
-  console.log("Reparación 18-dic: celdas que rompió el arreglo de Santiago 925 y 923 · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
-  const info = (await api("trep_info", { sucs: ["maestro", "santiago", "santiago_inc"] })).info || {};
-  for (const [k, prueba, tipo] of [
-    ["maestro", (n) => /^san\b/i.test(n.trim()) && /vta|pago/i.test(n), "maestro"],
-    ["santiago", () => true, "generado"],
-    ["santiago_inc", () => true, "generado"]]) {
+  /* 26-dic (Fer: «puedes corregir renglones pero no agregar»): facturas y tipo mal capturados A MANO (los 8 ya venían así en los Excel subidos el 7, 9 y 14-dic;
+   * ninguno lo puso el robot). Solo se cambia la celda mala y solo si folio, código de la moto y valor viejo coinciden. No se tocan fechas (se respeta el mes en
+   * que lo registraron: ALM-258 y SAN-527 se quedan donde están), importes, ni se agregan renglones. */
+  console.log("Corrección 26-dic: facturas y tipo capturados a mano · modo " + (APLICAR ? "APLICAR" : "solo revisar"));
+  const V = "v", P = "p";   // hoja de ventas / hoja de pagos
+  const REGLAS = {
+    lerma: [[V, 985, /^2523pathcross300/, "fact", "ler-465", "LER-466"], [V, 986, /^4171mh125/, "fact", "ler-466", "LER-465"]],
+    valle: [[V, 458, /^0585mh250/, "fact", "", "VALL-285"], [V, 459, /^1827kb300/, "fact", "", "VALL-286"], [P, 458, /^0585mh250/, "fact", "", "VALL-285", 3],
+      [P, 456, /^1827kb300/, "fact", "", "VALL-286"], [P, 456, /^1827kb300/, "operacion de venta", 456, 459]],
+    santiago: [[V, 895, /^3879raven300/, "fact", "san-525", "SAN-527"], [V, 920, /^2395zs250r/, "fact", "san-940", "SAN-540"]],
+    tenancingo: [[V, 1225, /^6365jin150/, "tipo", "pendiente", "MOTOS"]],
+  };
+  const corrige = (reglas, tot) => (xml, et, ss) => {
+    const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m; while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0], r: +at(m[0], "r") });
+    let enc = null; for (const f of filas.slice(0, 25)) { const h = {}; for (const c of celdas(f.x)) h[col(c.a)] = norm(valor(c, ss)); const vs = Object.values(h); if (vs.includes("fact") && (vs.includes("folio") || vs.includes("cobrado"))) { enc = h; break; } }
+    if (!enc) return null;
+    const de = (n) => Object.keys(enc).sort((a, b) => numCol(a) - numCol(b)).find((k) => enc[k] === n), hoja = de("folio") ? V : P, F = hoja === V ? de("folio") : de("operacion de venta"), C = hoja === V ? de("codigo") : de("serie");
+    if (!F || !C) return null;
+    const cambios = new Map();
+    for (const [h, folio, cod, campo, viejo, nuevo, veces] of reglas) {
+      if (h !== hoja) continue; const K = de(campo); if (!K) { console.log(`${et}: sin columna ${campo}`); continue; }
+      const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return Number(v[F]) === folio && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === "" ? vacio(v[K]) : norm(v[K]) === String(viejo)); });
+      const ok = hay.length === (veces || 1); console.log(`${et}: folio ${folio} ${campo} → ${nuevo}: ${hay.length} (renglón ${hay.map((f) => f.r).join(",") || "ninguno"})${ok ? "" : " · NO se toca"}`); if (!ok) continue;
+      for (const f of hay) {
+        let x = cambios.get(f) || f.x; const q = typeof nuevo === "number" ? { n: nuevo } : { t: nuevo };
+        if (new RegExp(`<c\\b[^>]*\\br="${K}${f.r}"`).test(x)) x = poner(x, K, q);
+        else {   // la celda no existe en el renglón: se pone en su lugar, con el estilo del renglón de arriba
+          const ar = filas.find((g) => g.r === f.r - 1), es = ar && new RegExp(`<c\\b[^>]*\\br="${K}${f.r - 1}"[^>]*>`).exec(ar.x), st = es ? at(es[0], "s") : null;
+          const nueva = `<c r="${K}${f.r}"${st ? ` s="${st}"` : ""} t="inlineStr"><is><t xml:space="preserve">${esc(nuevo)}</t></is></c>`, sig = celdas(x).find((c) => numCol(col(c.a)) > numCol(K));
+          x = sig ? x.replace(sig.todo, nueva + sig.todo) : x.replace("</row>", nueva + "</row>");
+        }
+        cambios.set(f, x); tot.n++;
+      }
+    }
+    if (!cambios.size) return null;
+    let out = xml; for (const [f, x] of [...cambios].sort((p, q) => q[0].i - p[0].i)) out = out.slice(0, f.i) + x + out.slice(f.i + f.x.length);
+    return out;
+  };
+  const sucs = Object.keys(REGLAS), claves = ["maestro", ...sucs, ...sucs.map((s) => s + "_inc")];
+  const info = (await api("trep_info", { sucs: claves })).info || {};
+  for (const k of claves) {
     if (!info[k]) { console.log(k + ": no hay archivo"); continue; }
     const r = await bajar(k); if (!r) { console.log(k + ": no se pudo bajar"); continue; }
-    respaldo(k + "__" + r.nombre, r.u8);
-    const out = await arreglarLibro(r.u8, prueba, k, repararHoja);
+    const tot = { n: 0 }, reglas = k === "maestro" ? sucs.flatMap((s) => REGLAS[s]) : REGLAS[k.replace("_inc", "")];
+    const out = await arreglarLibro(r.u8, () => true, k, corrige(reglas, tot));
     if (!out) { console.log(k + ": sin cambio"); continue; }
-    if (!APLICAR) { console.log(k + ": listo para cambiar (no se guardó)"); continue; }
-    const g = await subir(k, r.nombre, out, info[k].tipo || tipo, info[k].extra);
-    console.log(k + ": guardado " + (g && (g.nombre || g.ok) ? "ok" : JSON.stringify(g).slice(0, 80)));
+    respaldo(k + "__" + r.nombre, r.u8);
+    // comprobación: se vuelve a abrir lo que se va a guardar y ya no debe quedar nada por corregir
+    if (await arreglarLibro(out, () => true, k + " (comprobación)", corrige(reglas, { n: 0 }))) throw new Error(k + ": quedó algo sin corregir, no se guarda");
+    if (!APLICAR) { console.log(`${k}: ${tot.n} celdas listas para cambiar (no se guardó)`); continue; }
+    const g = await subir(k, r.nombre, out, info[k].tipo || (k === "maestro" ? "maestro" : "generado"), info[k].extra);
+    console.log(`${k}: ${tot.n} celdas · guardado ${g && (g.nombre || g.ok) ? "ok" : JSON.stringify(g).slice(0, 80)}`);
   }
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
