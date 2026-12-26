@@ -1,5 +1,5 @@
 {
- "version": "1.10.1",
+ "version": "1.11.0",
  "autoprueba": "24dic-c",
  "modulos": [
   {
@@ -36,6 +36,23 @@
    ]
   },
   {
+   "id": "facturas",
+   "archivo": "compra.ps1",
+   "tipo": "pedido",
+   "si": [
+    "factura-pedida.json",
+    "factura-estado.json"
+   ],
+   "sucs": [
+    "atlacomulco",
+    "santiago",
+    "tenancingo",
+    "valle",
+    "aodes",
+    "almoloya"
+   ]
+  },
+  {
    "id": "asistente",
    "archivo": "asistente.ps1",
    "tipo": "pedido",
@@ -55,10 +72,10 @@
   }
  ],
  "archivos": {
-  "agente.ps1": "6205615fc4161fef9f1b467c51feebd0e49b344722182ad7fab51bd15245d9bf",
+  "agente.ps1": "298c59ee94d887d2e1bf918c03a412bb734fd51e616c66ff85acd441eee96c69",
   "asistente.ps1": "b878da9ebb8a537179e7de026d63b4e9b3a47ec12cd8062da7d4b1aae22fdd53",
   "autoprueba.ps1": "98c7ad48222be25e05d9add00378e22bc4c68fe6eec4d3c94e2f2b4c61c8dc6d",
-  "compra.ps1": "61fc58007336fcece34dc26081f8bff5c1dbf19519e1716aeb6b8c0fcbf22737",
+  "compra.ps1": "0f8021a5a400a67c1597f15254d21f0009ea971feb872b9bf86cdd8020e0c87b",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
   "datos.json": "2309a325919c3a3a969bb277ede87166f3e647528c74dc072079c3e770897389",
@@ -69,7 +86,7 @@
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
   "papeles.ps1": "8faca09d9f0b84ef785df3bf43a64843c22ae2b8c2d724cb08c85e425ca204ae",
-  "ventanas.ps1": "47f5ba7d373086857f9b9ac84a51bfd1303d7d65baf8a2346bb63b8c7271e364",
+  "ventanas.ps1": "cc24bc5537a6b036c85a4a68f33b522239993dbfca8522ecd5748d8fd2545936",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
   "extension/manifest.json": "d91ad32a94afd9e02ff0113780356e1e9ff8dee997427b2abec94608de77abb6",
