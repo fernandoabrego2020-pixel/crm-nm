@@ -90,6 +90,12 @@ function Pon($q, $st) { $q.st = $st; $q.t = (Get-Date).ToString('s'); [IO.File]:
 
 # ---------- abrir y mandar ----------
 function HayClaude { return (Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') -or [bool](Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue) }
+function PorQue {   # para arreglarlo a distancia: si hay proceso, ventanas, cuadros de escribir, botones y en que pagina quedo. Nada de lo que dice la pantalla
+  $w = @(Ventanas); $e = 0; $bo = 0; $u = ''
+  foreach ($h in $w) { $e += @(Todos $h $CT::Edit).Count; $bo += @(Todos $h $CT::Button).Count; if (-not $u) { $u = Direccion $h } }
+  $u = (($u -replace '^https?://', '') -replace '[?#].*', '') -replace '[0-9a-f\-]{20,}', 'x'
+  return ('no-abre p{0} w{1} e{2} b{3} {4}' -f @(Get-Process -Name $Proc -ErrorAction SilentlyContinue).Count, $w.Count, $e, $bo, $u).Trim()
+}
 function Abre($q) {
   if (-not (HayClaude)) { return 'sin-claude' }
   $estaba = [bool](Get-Process -Name $Proc -ErrorAction SilentlyContinue); Log "compra $($q.id): abro un chat nuevo$(if (-not $estaba) { ' (Claude estaba cerrado)' })"
@@ -102,7 +108,7 @@ function Abre($q) {
     if ($u -match '/login' -or (HayBoton $ENTRAR)) { if (-not $ses) { $ses = $true; Log 'Claude pide iniciar sesion'; Aviso 'sesion' 'Inicia sesión en Claude' $(if ($q.tipo -eq 'fac') { 'La factura empieza sola cuando entres' } else { 'La compra empieza sola cuando entres' }); [void](Dile $q 'sesion') } }
     elseif ($n -ge 3) { break }
   }
-  if (-not $c) { if ($ses) { return 'sesion' }; return 'no-abre' }
+  if (-not $c) { if ($ses) { return 'sesion' }; if ($q.tipo -ne 'fac') { return 'no-abre' }; return (PorQue) }
   Start-Sleep -Milliseconds 900; [void][NmC]::Frente($c.h)
   Pon $q 'mandando'
   $b = Hasta { Boton $c.h $ENVIAR } 6
