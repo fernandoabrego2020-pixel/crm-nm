@@ -390,6 +390,7 @@ function PendVuelta {
   $clic = [bool]$script:PendClic; $script:PendClic = $false
   if ($b) { if ($clic) { $b.creada = (Get-Date).ToString('s'); $script:W.Topmost = $true; [void]$script:W.Activate() }; if ($b.mal -and $PendTok -and (Get-Date) -gt $b.re) { $b.re = (Get-Date).AddSeconds(30); PendTrae $true '' }; return }
   $n = Get-Date; $ya = ''; if (Test-Path $PendF) { $ya = [IO.File]::ReadAllText($PendF).Trim() }
+  if ([IO.File]::Exists((Join-Path $Base 'oficina.txt'))) { return }   # Oficinas (Fer 26-dic): ahi no hay pendientes de agencia; los de ejemplo solo confunden
   if ($Cfg.prueba -or -not $PendTok) {   # en la compu de prueba no hay agencia: salen una vez, con ejemplos (primero el de gerentes, luego el de vendedores)
     if ($ya -and -not $clic) { return }; $q = @('g', 'v'); if ($Vend) { $q = @('v') } elseif ($Cfg.rol) { $q = @('g') }
     if (-not $script:PendTurno) { $script:PendTurno = 0 }; $d = @{}; foreach ($k in $PendEj.Keys) { $d[$k] = @{ n = $PendEj[$k].n; l = @($PendEj[$k].l) } }
@@ -872,7 +873,7 @@ function MsVuelve { $w = $script:Ms; $w.FindName('B').Visibility = 'Collapsed'; 
 function MsLugar { $script:Ms.UpdateLayout(); $a = [Windows.SystemParameters]::WorkArea; $script:Ms.Left = $a.Right - $script:Ms.ActualWidth - 20; $script:Ms.Top = $a.Bottom - 100 - $script:Ms.ActualHeight }
 function MsVe {
   if ((Get-Date) -lt $script:MsAt) { return }; $script:MsAt = (Get-Date).AddSeconds(2); $ve = $script:Ms -and $script:Ms.IsVisible
-  if (-not [IO.File]::Exists($MsF)) { if ($ve) { $script:Ms.Hide() }; return }; if ($script:Activa) { if ($ve) { $script:Ms.Hide() }; return }   # primero la venta; al terminar regresa
+  if (-not [IO.File]::Exists($MsF)) { if ($ve) { $script:Ms.Hide() }; return }; if ($script:Activa -and $script:Activa.paso -notlike 'pend*') { if ($ve) { $script:Ms.Hide() }; return }   # primero la venta; al terminar regresa
   $j = LeeJson $MsF; if (-not $j -or -not $j.id -or $script:MsYa[[string]$j.id]) { return }
   if ($ve -and $script:MsId -eq [string]$j.id) { return }
   if ([IO.File]::Exists($MsL)) { if ($script:MsId -ne [string]$j.id -and $script:MsId) { Remove-Item $MsL -Force } elseif ((Get-Date) -lt [datetime]([IO.File]::ReadAllText($MsL))) { return } }
@@ -927,7 +928,7 @@ function ActMide([datetime]$a) {
   if ($o.toco -and ($a - $o.guarda).TotalSeconds -ge 60) { $o.guarda = $a; ActGuarda $o }
 }
 function BurbujaVe {
-  if (-not $script:Bur) { return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
+  if (-not $script:Bur) { return }; if ([IO.File]::Exists((Join-Path $Base 'oficina.txt'))) { if ($script:Bur.IsVisible) { $script:Bur.Hide() }; return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
 }
 # ---------- permiso para la energia (Fer 25-dic: «hay otro boton suspender que confunde seria mejor desactivarlo y que el boton fisico hiberne») ----------
