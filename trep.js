@@ -794,6 +794,11 @@ function nuevos(df, base, ing, precios) {
       const va = pg.filter((x) => x.fp === "VA").reduce((s, x) => s + x.monto, 0), tot = pg.reduce((s, x) => s + (x.monto > 0 ? x.monto : 0), 0);
       if (va > 0.5 && va >= tot - 1 && va >= t.venta * 0.95) Object.assign(o, { cat: "TRASPASO", venta: base.traspasoIgual ? t.costo : 0, preguntas: o.preguntas.filter((q) => q === "art") });
     }
+    // v55 (26-dic, Tenancingo 1244 y 1246): accesorio pagado todo con vales y al costo = regalo de la agencia. Antes se quedaba esperando una forma de pago que no existe y dejaba el reporte incompleto
+    if (["ACCESORIO", "REFACCION"].includes(o.cat) && pg && !(ncV > 0.5) && Math.abs(t.venta - (+t.costo || 0)) < 1) {
+      const va = pg.filter((x) => x.fp === "VA").reduce((s, x) => s + x.monto, 0), tot = pg.reduce((s, x) => s + (x.monto > 0 ? x.monto : 0), 0);
+      if (va > 0.5 && va >= tot - 0.5) { Object.assign(o, { cat: "REGALO", venta: 0, preguntas: o.preguntas.filter((q) => q === "art") }); delete o.piezas; }
+    }
     if (pg && !["TRASPASO", "REGALO", "CANCELADO"].includes(o.cat)) {
       const lista = pg.filter((x) => x.fp !== "VA" && x.monto > 0.5);
       if (lista.length) {
@@ -1315,7 +1320,7 @@ function asesorDe(base, cuenta) {
 }
 /* v50 (Fer 23-dic): lo que contestó la agencia en los cuadros de su compu al facturar (pc: 1). Se liga por número de ticket o de factura, y manda sobre lo demás:
  * vendedor y cómo llegó (tal cual lo eligieron), precio real (la diferencia con la factura es la nota de crédito) y la financiera con su ID. */
-const FIN_RE = { MAXIKASH: /maxi|max id/, GALGO: /galgo|galdo/, ATRATO: /atrato/ };
+const FIN_RE = { MAXIKASH: /maxi|max id/, GALGO: /galgo|galdo/, ATRATO: /atrato/, COPPEL: /coppel/, AZTECA: /azteca/ };
 function asigPc(base, o, r, x) {
   const ig = (l, v) => (l || []).find((a) => aplaste(a) === aplaste(v)) || null;
   if (x.asesor) r.asesor = ig(base.opciones.asesores, x.asesor) || asesorDe(base, x.asesor) || String(x.asesor).toUpperCase();
@@ -1324,9 +1329,9 @@ function asigPc(base, o, r, x) {
   if (Number(x.precio) > 0 && !(o.ncSicar > 0.5) && dif > 0.5 && dif <= o.bruto * NC_VALE_MAX) { r.nc = Math.round(dif * 100) / 100; if (!o.ncFalta) o.ncFalta = { monto: r.nc, tipo: "precio", seguro: 1 }; else o.ncFalta.monto = r.nc; o.nc = r.nc; }
   // v52 (Fer 26-dic, AODESV-53): si la agencia confirmó que pagaron la moto completa (enganche = precio) y no hay cheque, la transferencia es del cliente, no de una financiera
   if (o.pagosSicar && Number(x.precio) > 0 && Number(x.enganche) >= Number(x.precio) - 0.5 && !o.pagosSicar.some((q) => q.fp === "CH")) { o.pagosSicar.forEach((q) => { q.fin = false; }); o.preguntas = o.preguntas.filter((q) => q !== "fin"); }
-  if (o.preguntas.includes("fin") && x.fin && x.finId) {
+  if (o.preguntas.includes("fin") && x.fin) {   // v55: si ya se sabe la financiera pero no el ID, se escribe el nombre y se queda pendiente solo el ID (Coppel y Azteca no llevan)
     const re = FIN_RE[String(x.fin).toUpperCase()], op = re && (base.opciones.financieras || []).find((a) => re.test(norm(a)));
-    if (re) { r.fin = op || { MAXIKASH: "MAXI" }[String(x.fin).toUpperCase()] || String(x.fin).toUpperCase(); r.finId = String(x.finId); }
+    if (re) { r.fin = op || { MAXIKASH: "MAXI" }[String(x.fin).toUpperCase()] || String(x.fin).toUpperCase(); r.finId = String(x.finId || ""); r.sinId = !x.finId && /MAXI|GALGO|ATRATO/i.test(x.fin) ? 1 : 0; }
   }
 }
 function aplicarAsig(base, movs, resp, asig) {
@@ -1363,6 +1368,7 @@ function faltanDe(base, o, r) {
   if (moto && base.opciones.asesores.length && !lleno(r.asesor)) f.push("asesor");
   if (cobra && !o.pagosSicar && !(r.pagos || []).some((x) => lleno(x.tipo))) f.push("pago");
   if (o.preguntas.includes("fin") && !lleno(r.fin)) f.push("fin");
+  else if (o.preguntas.includes("fin") && r.sinId && !lleno(r.finId)) f.push("ID");
   // v49 (Fer 17-dic, Santiago 925): una nota de crédito de más de media venta no es descuento (en todo el histórico la mayor es 20%); era lo de la financiera escrito en la casilla equivocada y la venta salía casi en cero
   if (moto && o.bruto > 0 && lleno(r.nc) && Number.isFinite(+r.nc) && +r.nc > o.bruto * NC_VALE_MAX) f.push("nc");
   if (moto && base.opciones.origenes.length && !lleno(r.origen)) f.push("origen");
