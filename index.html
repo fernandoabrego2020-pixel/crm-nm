@@ -2269,7 +2269,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v512';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v513';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3195,16 +3195,17 @@ async function imprLoad(){
   const w=document.getElementById('impw');if(!w)return;if(!r||!r.ok){w.innerHTML='<p class="note" style="text-align:center">Sin conexión</p>';return}
   const hace=t=>{if(!t)return '';const mi=Math.round((Date.now()-t)/6e4);return mi<11?'conectada':mi<90?'hace '+mi+' min':'hace '+Math.round(mi/60)+' h'};
   /* v498 (Fer 24-dic): palomita o tache por paquete; cada compu confirma su versión del Programa Novamotos */
-  const pcs=(k,x)=>{if(!r.pcs)return '';const L=r.pcs[k]||[],ln=(q,p)=>{const ok=p&&p.v&&(!nv||p.v===nv);return '<br><small>'+(ok?'✅':p&&!p.v?'⏳':p?'🔄':'❌')+' '+q+(p?(p.r==='v'?' · '+esc(p.pc):'')+' <span style="color:var(--mu)">'+(p.v?esc(p.v)+(ok?'':' → '+esc(nv)):'sin confirmar')+'</span>':'')+'</small>'},
-    g=L.filter(p=>p.r==='g').sort((a,b)=>b.t-a.t),v=L.filter(p=>p.r!=='g');return ln('Gerente',g[0])+(v.length?v.map(p=>ln('Vendedores',p)).join(''):ln('Vendedores'))};
+  const pcs=(k,x)=>{if(!r.pcs)return '';const L=r.pcs[k]||[],ln=(q,p)=>{const ok=p&&p.v&&(!nv||p.v===nv);return '<br><small>'+(ok?'✅':p&&!p.v?'⏳':p?'🔄':'❌')+' '+q+(p?(p.r==='v'?' · '+esc(p.pc):'')+' <span style="color:var(--mu)">'+(p.v?esc(p.v)+(ok?'':' → '+esc(nv)+(Date.now()-p.t>54e5?' · '+esc(hace(p.t)):'')):'sin confirmar')+'</span>':'')+'</small>'},
+    g=L.filter(p=>p.r==='g').sort((a,b)=>b.t-a.t),v=L.filter(p=>p.r!=='g'&&(p.v||Date.now()-p.t<864e5));   /* v513 (Fer 26-dic): una compu autorizada que nunca se conectó sale de la lista al día siguiente */
+    return ln('Gerente',g[0])+(v.length?v.map(p=>ln('Vendedores',p)).join(''):ln('Vendedores'))};
   /* v512 (Fer 26-dic): Oficinas = las compus donde se eligió 0; al conectar una, se pica de quién es */
   const ofi=()=>{if(!r.ofi)return '';const L=(r.pcs&&r.pcs.oficinas)||[],vv=p=>p.v&&Date.now()-p.t<25*6e4,N=r.ofi.nom||[];
-    return '<div class="sgc" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px"><span style="width:9px;height:9px;border-radius:50%;background:'+(L.some(vv)?'var(--g8)':L.length?'#e0a030':'var(--ln)')+'"></span><span style="flex:1"><b>Oficinas</b>'+(r.ofi.pide?'<br><small style="color:var(--mu)">'+esc(r.ofi.pide)+' · ¿de quién es?</small><br><span style="display:inline-flex;gap:6px;margin-top:6px">'+N.map(q=>'<button type="button" class="sgmini" data-ia="oficinas" data-in="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</span>':'')+
+    return '<div class="sgc" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px"><span style="width:9px;height:9px;border-radius:50%;background:'+(L.some(vv)?'var(--g8)':L.length?'#e0a030':'var(--ln)')+'"></span><span style="flex:1"><b>Oficinas</b>'+(r.ofi.pide?'<br><small style="color:var(--mu)">'+esc(r.ofi.pide)+' · ¿de quién es?</small><br><span style="display:inline-flex;gap:6px;margin-top:6px">'+N.map(q=>'<button type="button" class="sgmini" data-ia="oficinas" data-in="'+esc(q)+'" data-iq="'+esc(r.ofi.pide)+'">'+esc(q)+'</button>').join('')+'</span>':'')+
       N.map(q=>{const p=L.filter(z=>z.nom===q).sort((a,b)=>b.t-a.t)[0],ok=p&&p.v&&(!nv||p.v===nv);return '<br><small>'+(ok?'✅':p&&!p.v?'⏳':p?'🔄':'❌')+' '+esc(q)+(p?' <span style="color:var(--mu)">'+(p.v?esc(p.v)+(ok?'':' → '+esc(nv))+(vv(p)?'':' · '+esc(hace(p.t))):'sin confirmar')+'</span>':'')+'</small>'}).join('')+'</span></div>'};
   w.innerHTML=IMPS.map(([k,n])=>{const x=r.sucs[k]||{},on=x.visto&&Date.now()-x.visto<11*6e4;
     return '<div class="sgc" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px"><span style="width:9px;height:9px;border-radius:50%;background:'+(on?'var(--g8)':x.tiene?'#e0a030':'var(--ln)')+'"></span><span style="flex:1"><b>'+n+'</b><br><small style="color:var(--mu)">'+(x.pide?'Pide conectar: '+esc(x.pide):x.tiene?esc(hace(x.visto)||'sin conectar')+(x.imp?' · '+esc(x.imp):''):'Sin instalar')+'</small>'+pcs(k,x)+'</span>'+(x.pide?'<button type="button" class="sgmini" data-ia="'+k+'" style="background:var(--g8);color:#fff;border-color:transparent">Aprobar</button>':'')+'</div>'}).join('')+ofi();
   clearTimeout(window.IMPT);window.IMPT=setTimeout(()=>{if(document.getElementById('impw'))imprLoad()},15000);
-  w.onclick=async e=>{const b=e.target.closest&&e.target.closest('[data-ia]');if(!b)return;b.disabled=true;b.textContent='Aprobando…';let c=null;try{c=await api('imp_aprobar',Object.assign({suc:b.dataset.ia},b.dataset.in?{nom:b.dataset.in}:{}))}catch(x){}
+  w.onclick=async e=>{const b=e.target.closest&&e.target.closest('[data-ia]');if(!b)return;b.disabled=true;b.textContent='Aprobando…';let c=null;try{c=await api('imp_aprobar',Object.assign({suc:b.dataset.ia},b.dataset.in?{nom:b.dataset.in,q:b.dataset.iq||''}:{}))}catch(x){}
     if(c&&c.ok){toast('Aprobada ✓ en un momento queda conectada',1);imprLoad()}else{b.disabled=false;b.textContent=b.dataset.in||'Aprobar';toast((c&&c.err)||'No se pudo',1)}};
 }
 function tfacView(){
