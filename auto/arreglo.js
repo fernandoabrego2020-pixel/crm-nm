@@ -247,7 +247,11 @@ else (async () => {
     for (const [h, folio, cod, campo, viejo, nuevo, veces] of reglas) {
       if (h !== hoja) continue; const K = de(campo); if (!K) { console.log(`${et}: sin columna ${campo}`); continue; }
       const hay = filas.filter((f) => { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); return Number(v[F]) === folio && cod.test(norm(v[C]).replace(/ /g, "")) && (viejo === "" ? vacio(v[K]) : norm(v[K]) === String(viejo)); });
-      const ok = hay.length === (veces || 1); console.log(`${et}: folio ${folio} ${campo} → ${nuevo}: ${hay.length} (renglón ${hay.map((f) => f.r).join(",") || "ninguno"})${ok ? "" : " · NO se toca"}`); if (!ok) continue;
+      if (!hay.length) {   // ¿ya estaba bien, o el renglón es distinto?
+        for (const f of filas) { const v = {}; for (const c of celdas(f.x)) v[col(c.a)] = valor(c, ss); if (Number(v[F]) === folio && (cod.test(norm(v[C]).replace(/ /g, "")) || /^(ler-46[56]|vall-28[56])$/.test(norm(v[de("fact")])))) console.log(`${et}: folio ${folio} no cambia: ${campo} dice «${campo === "fact" || campo === "tipo" ? String(v[K] ?? "") : Number(v[K])}» · mismo código: ${cod.test(norm(v[C]).replace(/ /g, "")) ? "sí" : "no"} (renglón ${f.r})`); }
+        continue;
+      }
+      const ok = hay.length === (veces || 1) || (veces === 3 && hay.length === 2 && /^maestro/.test(et)); console.log(`${et}: folio ${folio} ${campo} → ${nuevo}: ${hay.length} (renglón ${hay.map((f) => f.r).join(",") || "ninguno"})${ok ? "" : " · NO se toca"}`); if (!ok) continue;
       for (const f of hay) {
         let x = cambios.get(f) || f.x; const q = typeof nuevo === "number" ? { n: nuevo } : { t: nuevo };
         if (new RegExp(`<c\\b[^>]*\\br="${K}${f.r}"`).test(x)) x = poner(x, K, q);
