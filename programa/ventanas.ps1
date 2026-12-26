@@ -514,7 +514,7 @@ function Pinta {
     'aviso' {
       if ($v.avT) { (N 'AvT').Text = [string]$v.avT; (N 'AvX').Text = [string]$v.avX }
       if ($v.avR) {   # (Fer 25-dic) una factura que ocupa a una persona: «Listo» = ya lo hice, «No puedo» = que le toque a otra agencia
-        $si.Content = 'Listo'; $np = N 'NoP'; $np.Style = $script:W.FindResource('Opcion'); $np.Height = $si.Height; $np.Margin = New-Object Windows.Thickness 0, 10, 0, 0; if (-not $v.avS) { $np.Visibility = 'Visible' }
+        $si.Content = 'Listo'; $np = N 'NoP'; $np.Style = $script:W.FindResource('Opcion'); $np.Height = $si.Height; $np.Margin = New-Object Windows.Thickness 0, 10, 0, 0; if ($v.avS) { $np.Parent.Children.Remove($np) } else { $np.Visibility = 'Visible' }
         $np.add_Click({ $v = $script:Activa; Responde ([string]$v.avR) 'nopuedo'; $v.reporte = 'no'; Pasa 'fin' })
       }
       $si.add_Click({ $v = $script:Activa; if ($v.avR) { Responde ([string]$v.avR) 'listo' }; $v.reporte = 'no'; $fr = [string]$v.frente; Pasa 'fin'; if ($fr) { $pf = Get-Process -Name $fr -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1; if ($pf) { Fondo $Trae $pf.MainWindowHandle { param($r, $e) } } } })
