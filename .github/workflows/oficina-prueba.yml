@@ -6,13 +6,19 @@ permissions: { contents: read }
 jobs:
   prueba:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Probar en Windows real
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\oficina.ps1
+          exit $LASTEXITCODE
+      - name: Probar en una agencia
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\chat-agencia.ps1
           exit $LASTEXITCODE
       - name: Fotos
         if: always()
