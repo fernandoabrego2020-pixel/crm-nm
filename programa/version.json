@@ -1,5 +1,5 @@
 {
- "version": "1.11.1",
+ "version": "1.11.2",
  "autoprueba": "24dic-c",
  "modulos": [
   {
@@ -80,7 +80,7 @@
   "agente.ps1": "298c59ee94d887d2e1bf918c03a412bb734fd51e616c66ff85acd441eee96c69",
   "asistente.ps1": "b878da9ebb8a537179e7de026d63b4e9b3a47ec12cd8062da7d4b1aae22fdd53",
   "autoprueba.ps1": "98c7ad48222be25e05d9add00378e22bc4c68fe6eec4d3c94e2f2b4c61c8dc6d",
-  "compra.ps1": "0f8021a5a400a67c1597f15254d21f0009ea971feb872b9bf86cdd8020e0c87b",
+  "compra.ps1": "0dbb18c280e31d3d52c322bddc7c134207b67fabeaf69ca48360b0ea3f563ac3",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
   "datos.json": "62020eddef5b3666ce81ba644ed9970da9435ca7700dac962127bf17253f97bc",
