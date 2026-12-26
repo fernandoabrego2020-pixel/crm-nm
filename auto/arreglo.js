@@ -244,7 +244,7 @@ else (async () => {
   const doble = (folio, cod, montos, tipos, nota, ademas) => montos.flatMap(([m, veces]) => {
     const bueno = Number(/T-(\d+)/.exec(nota)[1]);
     // candado: el cobro bueno tiene que estar en la misma hoja, con el mismo monto y las mismas veces; si no, no se toca
-    const de1 = (v, de, et, todas) => Math.abs(Number(v[de("cobrado")]) - m) < .01 && (!ademas || ademas(v, de)) && todas.filter((w) => Number(w[de("operacion de venta")]) === bueno && Math.abs(Number(w[de("cobrado")]) - m) < .01).length >= (veces || 1);
+    const de1 = (v, de, et, todas) => Math.abs(Number(v[de("cobrado")]) - m) < .01 && (!ademas || ademas(v, de)) && ((B) => B.filter((x) => Math.abs(x - m) < .01).length >= (veces || 1) || Math.abs(B.reduce((x, y) => x + y, 0) - m) < .01)(todas.filter((w) => Number(w[de("operacion de venta")]) === bueno).map((w) => Number(w[de("cobrado")]) || 0));   // o el bueno está en partes que suman lo mismo (LER 967: 4,500 + 40,500)
     return [[P, folio, cod, "tipo pago", tipos, "CANCELADO", veces || 1, de1], [P, folio, cod, "concepto", null, nota, veces || 1, de1], [P, folio, cod, "cobrado", m, 0, veces || 1, de1]];
   });
   const mas = { lerma: doble(966, /^0747krathos/, [[45000]], ["otro"], "DUPLICADO, ES EL T-967"),
