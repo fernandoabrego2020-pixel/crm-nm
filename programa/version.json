@@ -1,5 +1,5 @@
 {
- "version": "1.13.1",
+ "version": "1.13.2",
  "autoprueba": "24dic-c",
  "modulos": [
   {
@@ -77,7 +77,7 @@
   }
  ],
  "archivos": {
-  "agente.ps1": "2ea2ae3a0f1e5a7ba7cfdb06990975abbb9cc03f907cec37febe8e73097e9723",
+  "agente.ps1": "db95cc6292d38c321df1c8f535cc65176423d32f09d585e8943b557b33362388",
   "asistente.ps1": "ab1a7b1c2fc0b40cd21f2679ad92e4eb57bc3fab815302a4ffbf5e716dca8698",
   "autoprueba.ps1": "f0c5688a85c8453dc0734ae4bfb01a84ed10562bf1c46ee8f2e99a7c2bdc62f0",
   "compra.ps1": "d006a9ba0107bcb30d88e7315f50a75d888a2ce14d278ce112ccf0b0c27d8adf",
@@ -90,7 +90,7 @@
   "horario.ps1": "ff00a4df1d2683c7d0a6772d6d2ff77fdaef25c026ce8f0a406806799b167f1c",
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
-  "papeles.ps1": "7d02e550f4871ff1b969e7904601efa31771a8e652d142c01f42ec03af43391e",
+  "papeles.ps1": "e8c0ac451093abb2a56850a14783ab8fe6576caae04f5f7645ac587315904ad2",
   "ventanas.ps1": "f61cfe4f283ff6d5cee1842a6e1054a55a893172f6398df37b3c7a8615c360da",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",

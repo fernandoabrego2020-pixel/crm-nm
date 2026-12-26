@@ -8,7 +8,7 @@
 # - Si la compu no tiene SICAR, sale en silencio (vuelve a buscar una vez al dia).
 # - Si no encuentra el MySQL de SICAR, no reintenta hasta 6 horas despues.
 # - Lee cfg.json de su carpeta: {tok, suc}. Opcionales: url, dias, sicar (carpeta db\sicar).
-param([switch]$Corte, [switch]$Vigia)
+param([switch]$Corte, [switch]$Vigia, [switch]$DelVigia)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Aqui   = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.6.0'
+$Version = '3.7.0'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -41,7 +41,23 @@ function TocaCorte($hecho, $firmaNc, $ahora) {
   if ($ult -lt $u) { return 'el del dia' }; return ''
 }
 
-# ---- 00) vigia (Fer 21-dic): un solo proceso que cada 5 s mira la fecha de los archivos de SICAR (no los abre, no usa internet).
+# Java despierto para el PDF de la factura (ver 9b). arranque.txt = programa, carpeta y argumentos con que se prende; lo deja la corrida normal y asi el vigia lo puede despertar desde el primer movimiento de SICAR
+$genDir = Join-Path $Trabajo 'gen'; $VivoF = Join-Path $genDir 'vivo.txt'; $ArrF = Join-Path $genDir 'arranque.txt'
+function GenEstado {   # '' = no hay; arranca | listo | nosirve
+  if (-not (Test-Path $VivoF)) { return '' }; try { $x = [IO.File]::ReadAllText($VivoF); $s = ((Get-Date) - (Get-Item $VivoF).LastWriteTime).TotalSeconds } catch { return 'arranca' }
+  if ($s -gt $(if ($x -eq 'arranca 0') { 25 } else { 6 }) -or $x -like 'adios*') { return '' }; return ($x -split ' ')[0]
+}
+function GenDespierta {
+  if ((GenEstado) -or -not (Test-Path $ArrF) -or (Reciente (Join-Path $genDir 'nosirve.txt') 6)) { return }
+  $x = [IO.File]::ReadAllText($ArrF, $Utf8) -split "`n", 3; if ($x.Count -lt 3 -or -not (Test-Path $x[0])) { return }
+  $li = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024); if ($li -lt 700) { L "Java despierto: hay $li MB libres, no se prende"; return }
+  Get-ChildItem $genDir -Filter '*.txt' | Where-Object { 'arranque.txt', 'nosirve.txt' -notcontains $_.Name } | Remove-Item -Force -ErrorAction SilentlyContinue; [IO.File]::WriteAllText($VivoF, 'arranca 0')
+  $env:__COMPAT_LAYER = 'RunAsInvoker'; try { $p = Start-Process -FilePath $x[0] -ArgumentList $x[2] -WorkingDirectory $x[1] -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $genDir 'java.log') -RedirectStandardError (Join-Path $genDir 'java-err.log') } finally { $env:__COMPAT_LAYER = $null }
+  try { $p.PriorityClass = 'BelowNormal' } catch { }; L "Java despierto: prende ($li MB libres)"
+}
+function EsDeVenta($a, $b, $idx) { $x = $a -split ';'; $y = $b -split ';'; foreach ($i in $idx) { if ($i -ge 0 -and $x[$i] -ne $y[$i]) { return $true } }; return $false }
+
+# ---- 00) vigia (Fer 21-dic): un solo proceso que cada segundo mira la fecha de los archivos de SICAR (no los abre, no usa internet).
 #       Cuando cambian y ya se quedaron quietos, corre este mismo script normal. Si se cierra, la corrida de cada 5 min lo vuelve a prender.
 #       Para apagarlo en una compu: "vigia": false en cfg.json.
 if ($Vigia) {
@@ -54,21 +70,23 @@ if ($Vigia) {
     if (-not $dir -and (Test-Path $rutaF)) { $dir = (Get-Content -Raw $rutaF).Trim() }
     if (-not $dir -or -not (Test-Path (Join-Path $dir 'venta.ibd'))) { exit 0 }
     $firmaV = { ($TABLAS | ForEach-Object { $f = New-Object IO.FileInfo (Join-Path $dir "$_.ibd"); '{0}|{1}' -f $f.LastWriteTimeUtc.Ticks, $f.Length }) -join ';' }
-    $base = & $firmaV; $antes = $base; $ultV = [datetime]::MinValue
+    $base = & $firmaV; $antes = $base; $ultV = [datetime]::MinValue; $quieto = 0; $deVenta = @('venta', 'movimiento', 'facturacfdi', 'facturacfdiven', 'xmlcfdi', 'cliente' | ForEach-Object { [array]::IndexOf($TABLAS, $_) })
     L 'vigia: arranca'
     while ($true) {
-      Start-Sleep -Seconds 5
+      Start-Sleep -Seconds 1
       $h = (Get-Date).Hour
       if ($h -lt 10 -or $h -ge 20) { break }
       if ((Get-Item $yo).LastWriteTimeUtc -ne $miFecha) { break }   # llego version nueva: la siguiente corrida prende el vigia nuevo
       $ahora = & $firmaV
-      if ($ahora -ne $base -and $ahora -eq $antes -and ((Get-Date) - $ultV).TotalSeconds -ge 30) {
+      if ($ahora -eq $antes) { $quieto++ } else { $quieto = 0; if ($cv.java_vivo -ne $false -and (EsDeVenta $antes $ahora $deVenta)) { try { GenDespierta } catch { L ('Java despierto: ' + $_.Exception.Message) } } }   # primer movimiento de una venta: Java va despertando mientras SICAR acaba de guardar
+      # (Fer 26-dic: papeles en menos de 10 s) antes eran 5 a 10 s de espera y 30 entre corridas: la factura que salia pegada al cobro perdia hasta 20 s. Lo que no es de venta (existencias, precios) sigue cada 30
+      if ($ahora -ne $base -and $quieto -ge 3 -and ((Get-Date) - $ultV).TotalSeconds -ge $(if (EsDeVenta $base $ahora $deVenta) { 4 } else { 30 })) {
         # si hay una corrida en curso, se espera a que termine para no perder el cambio
         $mt = New-Object Threading.Mutex($false, 'Global\NovamotosSicarSubir'); $libre = $false
         try { $libre = $mt.WaitOne(0) } catch [Threading.AbandonedMutexException] { $libre = $true }
         if ($libre) {
           $mt.ReleaseMutex(); $base = $ahora; $ultV = Get-Date
-          Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $yo + '"')) -WindowStyle Hidden
+          Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $yo + '"'), '-DelVigia') -WindowStyle Hidden
         }
         $mt.Dispose()
       }
@@ -118,6 +136,7 @@ if (Reciente $FalloMaria 6) { exit 0 }
 
 # ---- una sola corrida a la vez ----
 $mtx = New-Object Threading.Mutex($false, 'Global\NovamotosSicarSubir')
+$Suelto = $false; $tieneS = $false
 if (-not $mtx.WaitOne(0)) { exit 0 }
 try {
   $cfg = Get-Content -Raw -Encoding UTF8 (Join-Path $Aqui 'cfg.json') | ConvertFrom-Json
@@ -192,7 +211,7 @@ function ImpHojas {
   } catch { L ('programa Novamotos: ' + $_.Exception.Message) }
 
   # ---- 0b) el CRM pide un corte (alguien abrio Tramitar reporte): op sic_corte responde {corte:1} una sola vez por pedido ----
-  if (-not $cfg.prueba -and -not $Corte) {
+  if (-not $cfg.prueba -and -not $Corte -and -not $DelVigia) {   # el vigia trae una venta: eso no espera a internet, lo ve la corrida de cada 5 min
     try { if ((Subir ([ordered]@{ op = 'sic_corte'; impr = $cfg.tok })) -match '"corte"\s*:\s*1') { $Corte = $true; L 'El CRM pidio un corte' } } catch { }
   }
   # corte pedido a mano: archivo sicar-trabajo\corte-pedido.txt (se borra solo)
@@ -200,7 +219,7 @@ function ImpHojas {
   if (-not $Corte -and (Test-Path $CortePedido)) { $Corte = $true; Remove-Item $CortePedido -Force -ErrorAction SilentlyContinue; L 'Corte pedido a mano' }
   # ---- 0c) registro del dia para el Checklist (una vez por hora): version, impresora, lo que subio, lo que imprimio y errores ----
   # Sube "FECHA registro.json" a la carpeta de la sucursal (reemplaza). Sin contrasenas ni datos de clientes.
-  if (-not $cfg.prueba) {
+  if (-not $cfg.prueba -and -not $DelVigia) {
     try {
       $RegMarca = Join-Path $Trabajo 'registro-subido.txt'
       $horaK = (Get-Date).ToString('yyyy-MM-dd HH')
@@ -492,6 +511,110 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
     }
   }
   # ---- 6b) inventario: articulos activos con existencia (motos = una por unidad, con datos de Caracteristicas) ----
+  # ---- 9b) (Fer 26-dic: papeles en menos de 10 s) el mismo motor del PDF, pero despierto: Java tarda unos 13 s en prender y eso era lo que esperaban los papeles.
+  #   Se prende en cuanto SICAR se mueve (dan de alta al cliente, cobran) y se apaga solo a los 20 min sin uso. Si no esta o no contesta, el PDF sale como siempre. Para quitarlo en una compu: "java_vivo": false en cfg.json ----
+  function JavaArgs($extra) {
+    $jars = @(foreach ($sub in 'modulos', 'bundle', 'lib') { Get-ChildItem -Path (Join-Path $SicarDir $sub) -Filter *.jar -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } })
+    return ('-XX:+IgnoreUnrecognizedVMOptions -XX:TieredStopAtLevel=1 -XX:+UseSerialGC {0}-javaagent:"{1}" -Djava.awt.headless=true "-Dsicar.url={2}" -Dsicar.user=root "-Dsicar.pass=" -cp "{3}"' -f $extra, (Join-Path $SicarDir 'lib\eclipselink.jar'), "jdbc:mysql://127.0.0.1:$Puerto/s?useSSL=false&zeroDateTimeBehavior=convertToNull&characterEncoding=latin1", (($jars + $genDir) -join ';'))
+  }
+  function GenPrende {
+    if ($cfg.prueba -or $cfg.java_vivo -eq $false -or (Get-Date).Hour -ge 20) { return }
+    try {
+      $java = Join-Path $SicarDir 'jre8\bin\java.exe'; $no = Join-Path $genDir 'nosirve.txt'; if (-not (Test-Path $java) -or (Reciente $no 6)) { return }
+      $e = GenEstado; if ($e -eq 'nosirve') { Marca $no 'x'; L 'Java despierto: aqui no arranca; el PDF sigue como antes'; return }
+      New-Item -ItemType Directory -Force -Path $genDir | Out-Null; $cla = Join-Path $genDir 'GenV.class'; $b = [Convert]::FromBase64String('yv66vgAAADQCHgoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWCQAIAAkHAAoMAAsADAEABEdlblYBAANkaXIBAA5MamF2YS9pby9GaWxlOwoADgAPBwAQDAARABIBAAxqYXZhL2lvL0ZpbGUBAAdnZXRQYXRoAQAUKClMamF2YS9sYW5nL1N0cmluZzsHABQBABBqYXZhL2xhbmcvU3RyaW5nBwAWAQAXamF2YS9sYW5nL1N0cmluZ0J1aWxkZXIKABUAAwoAFQAZDAAaABsBAAZhcHBlbmQBAC0oTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsIAB0BAAQudG1wCgAVAB8MACAAEgEACHRvU3RyaW5nCgAiACMHACQMACUAJgEAE2phdmEvbmlvL2ZpbGUvUGF0aHMBAANnZXQBADsoTGphdmEvbGFuZy9TdHJpbmc7W0xqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9uaW8vZmlsZS9QYXRoOwgAKAEABVVURi04CgATACoMACsALAEACGdldEJ5dGVzAQAWKExqYXZhL2xhbmcvU3RyaW5nOylbQgcALgEAGGphdmEvbmlvL2ZpbGUvT3Blbk9wdGlvbgoAMAAxBwAyDAAzADQBABNqYXZhL25pby9maWxlL0ZpbGVzAQAFd3JpdGUBAEcoTGphdmEvbmlvL2ZpbGUvUGF0aDtbQltMamF2YS9uaW8vZmlsZS9PcGVuT3B0aW9uOylMamF2YS9uaW8vZmlsZS9QYXRoOwcANgEAGGphdmEvbmlvL2ZpbGUvQ29weU9wdGlvbgkAOAA5BwA6DAA7ADwBACBqYXZhL25pby9maWxlL1N0YW5kYXJkQ29weU9wdGlvbgEAEFJFUExBQ0VfRVhJU1RJTkcBACJMamF2YS9uaW8vZmlsZS9TdGFuZGFyZENvcHlPcHRpb247CgAwAD4MAD8AQAEABG1vdmUBAFkoTGphdmEvbmlvL2ZpbGUvUGF0aDtMamF2YS9uaW8vZmlsZS9QYXRoO1tMamF2YS9uaW8vZmlsZS9Db3B5T3B0aW9uOylMamF2YS9uaW8vZmlsZS9QYXRoOwcAQgEAE2phdmEvbGFuZy9FeGNlcHRpb24HAEQBAB5zaWNhci9zbW9kdWxvcy9wcmludC9JbXByZXNvcmEIAEYBAAtmYWN0dXJhY2ZkaQoAQwBIDAAFAEkBABUoTGphdmEvbGFuZy9TdHJpbmc7KVYJAAgASwwATABNAQADaW1wAQAgTHNpY2FyL3Ntb2R1bG9zL3ByaW50L0ltcHJlc29yYTsHAE8BABRqYXZhL3V0aWwvUHJvcGVydGllcwoATgADBwBSAQAXamF2YS9pby9GaWxlSW5wdXRTdHJlYW0KAFEASAoATgBVDABWAFcBAARsb2FkAQAYKExqYXZhL2lvL0lucHV0U3RyZWFtOylWCgBZAFoHAFsMAFwABgEAE2phdmEvaW8vSW5wdXRTdHJlYW0BAAVjbG9zZQcAXgEAE2phdmEvbGFuZy9UaHJvd2FibGUKAF0AYAwAYQBiAQANYWRkU3VwcHJlc3NlZAEAGChMamF2YS9sYW5nL1Rocm93YWJsZTspVgoATgBkDABlAGYBABNzdHJpbmdQcm9wZXJ0eU5hbWVzAQARKClMamF2YS91dGlsL1NldDsLAGgAaQcAagwAawBsAQANamF2YS91dGlsL1NldAEACGl0ZXJhdG9yAQAWKClMamF2YS91dGlsL0l0ZXJhdG9yOwsAbgBvBwBwDABxAHIBABJqYXZhL3V0aWwvSXRlcmF0b3IBAAdoYXNOZXh0AQADKClaCwBuAHQMAHUAdgEABG5leHQBABQoKUxqYXZhL2xhbmcvT2JqZWN0OwgAeAEADGZhY3R1cmFjZmRpLgoAEwB6DAB7AHwBAApzdGFydHNXaXRoAQAVKExqYXZhL2xhbmcvU3RyaW5nOylaCgATAH4MAH8AgAEACXN1YnN0cmluZwEAFShJKUxqYXZhL2xhbmcvU3RyaW5nOwoATgCCDACDAIQBAAtnZXRQcm9wZXJ0eQEAJihMamF2YS9sYW5nL1N0cmluZzspTGphdmEvbGFuZy9TdHJpbmc7CACGAQADc2V0CgATAIgMAIkAigEABmNoYXJBdAEABChJKUMKAIwAjQcAjgwAjwCQAQATamF2YS9sYW5nL0NoYXJhY3RlcgEAC3RvVXBwZXJDYXNlAQAEKEMpQwoAFQCSDAAaAJMBABwoQylMamF2YS9sYW5nL1N0cmluZ0J1aWxkZXI7CgCVAJYHAJcMAJgAmQEAD2phdmEvbGFuZy9DbGFzcwEACmdldE1ldGhvZHMBAB0oKVtMamF2YS9sYW5nL3JlZmxlY3QvTWV0aG9kOwoAmwCcBwCdDACeABIBABhqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2QBAAdnZXROYW1lCgATAKAMAKEAogEABmVxdWFscwEAFShMamF2YS9sYW5nL09iamVjdDspWgoAmwCkDAClAKYBABFnZXRQYXJhbWV0ZXJDb3VudAEAAygpSQoAmwCoDACpAKoBABFnZXRQYXJhbWV0ZXJUeXBlcwEAFCgpW0xqYXZhL2xhbmcvQ2xhc3M7CQCsAK0HAK4MAK8AsAEAEWphdmEvbGFuZy9Cb29sZWFuAQAEVFlQRQEAEUxqYXZhL2xhbmcvQ2xhc3M7CgCsALIMALMAfAEADHBhcnNlQm9vbGVhbgoArAC1DAC2ALcBAAd2YWx1ZU9mAQAWKFopTGphdmEvbGFuZy9Cb29sZWFuOwoAmwC5DAC6ALsBAAZpbnZva2UBADkoTGphdmEvbGFuZy9PYmplY3Q7W0xqYXZhL2xhbmcvT2JqZWN0OylMamF2YS9sYW5nL09iamVjdDsJAL0ArQcAvgEAEWphdmEvbGFuZy9JbnRlZ2VyCgC9AMAMAMEAwgEACHBhcnNlSW50AQAVKExqYXZhL2xhbmcvU3RyaW5nOylJCgC9AMQMALYAxQEAFihJKUxqYXZhL2xhbmcvSW50ZWdlcjsJAAgAxwwAyADJAQADZW1mAQAoTGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXJGYWN0b3J5OwsAywDMBwDNDADOAM8BACZqYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyRmFjdG9yeQEACGdldENhY2hlAQAbKClMamF2YXgvcGVyc2lzdGVuY2UvQ2FjaGU7CwDRANIHANMMANQABgEAF2phdmF4L3BlcnNpc3RlbmNlL0NhY2hlAQAIZXZpY3RBbGwLAMsA1gwA1wDYAQATY3JlYXRlRW50aXR5TWFuYWdlcgEAIygpTGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXI7CADaAQAzc2VsZWN0IGYgZnJvbSBGYWN0dXJhY2ZkaSBmIHdoZXJlIGYuc2VyaWVGb2xpbyA9IDpzCwDcAN0HAN4MAN8A4AEAH2phdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXIBAAtjcmVhdGVRdWVyeQEALShMamF2YS9sYW5nL1N0cmluZzspTGphdmF4L3BlcnNpc3RlbmNlL1F1ZXJ5OwgA4gEAAXMLAOQA5QcA5gwA5wDoAQAXamF2YXgvcGVyc2lzdGVuY2UvUXVlcnkBAAxzZXRQYXJhbWV0ZXIBAD8oTGphdmEvbGFuZy9TdHJpbmc7TGphdmEvbGFuZy9PYmplY3Q7KUxqYXZheC9wZXJzaXN0ZW5jZS9RdWVyeTsLAOQA6gwA6wB2AQAPZ2V0U2luZ2xlUmVzdWx0BwDtAQAec2ljYXIvc21vZHVsb3MvanBhL0ZhY3R1cmFjZmRpBwDvAQAcc2ljYXIvc21vZHVsb3MvanBhL1ZlbnRhQ29uZgsA3ADxDADyAPMBAARmaW5kAQA3KExqYXZhL2xhbmcvQ2xhc3M7TGphdmEvbGFuZy9PYmplY3Q7KUxqYXZhL2xhbmcvT2JqZWN0OwoA9QD2BwD3DAD4APkBABdzaWNhci9zZXNlbGxvc2NmZGkvQ0ZESQEAEm9idGVuZXJGYWN0dXJhQ0ZESQEAfChMc2ljYXIvc21vZHVsb3MvanBhL0ZhY3R1cmFjZmRpO0xzaWNhci9zbW9kdWxvcy9wcmludC9JbXByZXNvcmE7THNpY2FyL3Ntb2R1bG9zL2pwYS9WZW50YUNvbmY7KUxzaWNhci9zcmVwb3J0ZXNsaWIvUmVwb3J0ZTsKAPsA/AcA/QwA/gD/AQAac2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGUBAAVzZXRFbQEAJChMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlcjspVgsBAQECBwEDDAEEAQUBABtzaWNhci9zcmVwb3J0ZXNsaWIvSVJlcG9ydGUBABJnZW5lcmFySmFzcGVyUHJpbnQBAG8oTHNpY2FyL3NyZXBvcnRlc2xpYi9SZXBvcnRlO0xqYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyRmFjdG9yeTspTG5ldC9zZi9qYXNwZXJyZXBvcnRzL2VuZ2luZS9KYXNwZXJQcmludDsIAQcBAAwgZmFjdHVyYS50bXALAQkAHwcBCgEAEmphdmEvbmlvL2ZpbGUvUGF0aAoBDAENBwEODAEPARABAC9uZXQvc2YvamFzcGVycmVwb3J0cy9lbmdpbmUvSmFzcGVyRXhwb3J0TWFuYWdlcgEAFWV4cG9ydFJlcG9ydFRvUGRmRmlsZQEAPihMbmV0L3NmL2phc3BlcnJlcG9ydHMvZW5naW5lL0phc3BlclByaW50O0xqYXZhL2xhbmcvU3RyaW5nOylWCAESAQAMIGZhY3R1cmEucGRmCwDcAFoKAA4ASAoBFgEXBwEYDAEZARoBACZqYXZhL2xhbmcvbWFuYWdlbWVudC9NYW5hZ2VtZW50RmFjdG9yeQEAEGdldFJ1bnRpbWVNWEJlYW4BACYoKUxqYXZhL2xhbmcvbWFuYWdlbWVudC9SdW50aW1lTVhCZWFuOwsBHACcBwEdAQAiamF2YS9sYW5nL21hbmFnZW1lbnQvUnVudGltZU1YQmVhbggBHwEAAUAKABMBIQwBIgEjAQAFc3BsaXQBACcoTGphdmEvbGFuZy9TdHJpbmc7KVtMamF2YS9sYW5nL1N0cmluZzsIASUBAAdhcnJhbmNhBwEnAQAQamF2YS9sYW5nL1RocmVhZBIAAAEpDAEqASsBAANydW4BADsoW0xqYXZhL2xhbmcvU3RyaW5nO0xqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1J1bm5hYmxlOwoBJgEtDAAFAS4BABcoTGphdmEvbGFuZy9SdW5uYWJsZTspVgoBJgEwDAExATIBAAlzZXREYWVtb24BAAQoWilWCgEmATQMATUABgEABXN0YXJ0BwE3AQARamF2YS91dGlsL0hhc2hNYXAKATYAAwgBOgEAGmphdmF4LnBlcnNpc3RlbmNlLmpkYmMudXJsCAE8AQAJc2ljYXIudXJsCgE+AIIHAT8BABBqYXZhL2xhbmcvU3lzdGVtCwFBAUIHAUMMAUQBRQEADWphdmEvdXRpbC9NYXABAANwdXQBADgoTGphdmEvbGFuZy9PYmplY3Q7TGphdmEvbGFuZy9PYmplY3Q7KUxqYXZhL2xhbmcvT2JqZWN0OwgBRwEAG2phdmF4LnBlcnNpc3RlbmNlLmpkYmMudXNlcggBSQEACnNpY2FyLnVzZXIIAUsBAARyb290CgE+AU0MAIMBTgEAOChMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL1N0cmluZzspTGphdmEvbGFuZy9TdHJpbmc7CAFQAQAfamF2YXgucGVyc2lzdGVuY2UuamRiYy5wYXNzd29yZAgBUgEACnNpY2FyLnBhc3MIAVQBAAAIAVYBAB1qYXZheC5wZXJzaXN0ZW5jZS5qZGJjLmRyaXZlcggBWAEAFWNvbS5teXNxbC5qZGJjLkRyaXZlcggBWgEAGWVjbGlwc2VsaW5rLmxvZ2dpbmcubGV2ZWwIAVwBAAdXQVJOSU5HCAFeAQAHU2ljYXJQVQoBYAFhBwFiDAFjAWQBAB1qYXZheC9wZXJzaXN0ZW5jZS9QZXJzaXN0ZW5jZQEAGmNyZWF0ZUVudGl0eU1hbmFnZXJGYWN0b3J5AQBLKExqYXZhL2xhbmcvU3RyaW5nO0xqYXZhL3V0aWwvTWFwOylMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlckZhY3Rvcnk7CAFmAQAbc2ljYXIuc3lzdGVtLkN1cnJlbmN5U3lzdGVtCgCVAWgMAWkBagEAB2Zvck5hbWUBACUoTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvQ2xhc3M7CAFsAQAEaW5pdAoAlQFuDAFvAXABABFnZXREZWNsYXJlZE1ldGhvZAEAQChMamF2YS9sYW5nL1N0cmluZztbTGphdmEvbGFuZy9DbGFzczspTGphdmEvbGFuZy9yZWZsZWN0L01ldGhvZDsKAJsBcgwBcwEyAQANc2V0QWNjZXNzaWJsZQoACAF1DAF2AEkBAAlpbXByZXNvcmEIAXgBAAh2aXZvLnR4dAgBegEACG5vc2lydmUgCgAIAXwMAX0BfgEAA3BvbgEAJyhMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL1N0cmluZzspVgkBPgGADAGBAYIBAANvdXQBABVMamF2YS9pby9QcmludFN0cmVhbTsIAYQBAA9FUlJPUiBhcnJhbnF1ZSAKABUBhgwAGgGHAQAtKExqYXZhL2xhbmcvT2JqZWN0OylMamF2YS9sYW5nL1N0cmluZ0J1aWxkZXI7CgGJAYoHAYsMAYwASQEAE2phdmEvaW8vUHJpbnRTdHJlYW0BAAdwcmludGxuCgE+AY4MAY8BkAEABGV4aXQBAAQoSSlWCgATAZIMAZMAcgEAB2lzRW1wdHkIAZUBAAhjYWxpZW50YQoADgGXDAAFAZgBACMoTGphdmEvaW8vRmlsZTtMamF2YS9sYW5nL1N0cmluZzspVgoADgGaDAGbAHIBAAZta2RpcnMKAAgBnQwBngF+AQAEaGFjZQgBoAEACmNhbGllbnRhOiAKAA4BogwBowGkAQAJbGlzdEZpbGVzAQARKClbTGphdmEvaW8vRmlsZTsKAA4BpgwBpwByAQAGZGVsZXRlCAGpAQAFbGlzdG8IAasBAAZsaXN0byAKAa0BrgcBrwwBsAGxAQAQamF2YS9sYW5nL0RvdWJsZQEAC3BhcnNlRG91YmxlAQAVKExqYXZhL2xhbmcvU3RyaW5nOylEBkDtTAAAAAAACgE+AbUMAbYBtwEAEWN1cnJlbnRUaW1lTWlsbGlzAQADKClKCAG5AQAJc2lndWUudHh0CAG7AQAJYWRpb3MudHh0CgAOAb0MAb4AcgEABmV4aXN0cxIAAQHADAHBAcIBAAZhY2NlcHQBABooKUxqYXZhL2lvL0ZpbGVuYW1lRmlsdGVyOwoADgHEDAGjAcUBACkoTGphdmEvaW8vRmlsZW5hbWVGaWx0ZXI7KVtMamF2YS9pby9GaWxlOwoADgHHDAHIAckBAAZ0b1BhdGgBABYoKUxqYXZhL25pby9maWxlL1BhdGg7CgAwAcsMAcwBzQEADHJlYWRBbGxMaW5lcwEAJihMamF2YS9uaW8vZmlsZS9QYXRoOylMamF2YS91dGlsL0xpc3Q7CwHPAdAHAdEMAdIApgEADmphdmEvdXRpbC9MaXN0AQAEc2l6ZQsBzwHUDAAlAdUBABUoSSlMamF2YS9sYW5nL09iamVjdDsKABMB1wwB2AASAQAEdHJpbQgB2gEAA09LIAgB3AEAAQoIAd4BAAZFUlJPUiAIAeABAAEgCgAOAJwIAeMBAAVwaWRlLQgB5QEABmxpc3RvLQoAEwHnDAHoAekBAAdyZXBsYWNlAQBEKExqYXZhL2xhbmcvQ2hhclNlcXVlbmNlO0xqYXZhL2xhbmcvQ2hhclNlcXVlbmNlOylMamF2YS9sYW5nL1N0cmluZzsFAAAAAAAAAFAKASYB7QwB7gHvAQAFc2xlZXABAAQoSilWCAHxAQAGYWRpb3MgCAHzAQAELnR4dAoAEwH1DAH2AHwBAAhlbmRzV2l0aAUAAAAAAAAD6AEABENvZGUBAA1TdGFja01hcFRhYmxlBwH8AQAbW0xqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQAKRXhjZXB0aW9ucwEABG1haW4BABYoW0xqYXZhL2xhbmcvU3RyaW5nOylWBwIBAQATW0xqYXZhL2xhbmcvU3RyaW5nOwcCAwEAD1tMamF2YS9pby9GaWxlOwEADWxhbWJkYSRtYWluJDEBACMoTGphdmEvaW8vRmlsZTtMamF2YS9sYW5nL1N0cmluZzspWgEADWxhbWJkYSRtYWluJDABACgoW0xqYXZhL2xhbmcvU3RyaW5nO0xqYXZhL2xhbmcvU3RyaW5nOylWAQAQQm9vdHN0cmFwTWV0aG9kcxAABg8GAgsKAAgCDAwCBgIHEAIFDwYCDwoACAIQDAIEAgUPBgISCgITAhQHAhUMAhYCFwEAImphdmEvbGFuZy9pbnZva2UvTGFtYmRhTWV0YWZhY3RvcnkBAAttZXRhZmFjdG9yeQEAzChMamF2YS9sYW5nL2ludm9rZS9NZXRob2RIYW5kbGVzJExvb2t1cDtMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL2ludm9rZS9NZXRob2RUeXBlO0xqYXZhL2xhbmcvaW52b2tlL01ldGhvZFR5cGU7TGphdmEvbGFuZy9pbnZva2UvTWV0aG9kSGFuZGxlO0xqYXZhL2xhbmcvaW52b2tlL01ldGhvZFR5cGU7KUxqYXZhL2xhbmcvaW52b2tlL0NhbGxTaXRlOwEADElubmVyQ2xhc3NlcwcCGgEAJWphdmEvbGFuZy9pbnZva2UvTWV0aG9kSGFuZGxlcyRMb29rdXAHAhwBAB5qYXZhL2xhbmcvaW52b2tlL01ldGhvZEhhbmRsZXMBAAZMb29rdXAAIQAIAAIAAAADAAgAyADJAAAACABMAE0AAAAIAAsADAAAAAcAAQAFAAYAAQH5AAAAEQABAAEAAAAFKrcAAbEAAAAAAAgBfQF+AAEB+QAAAHsABgADAAAAWLIAB7YADQS9ABNZA7sAFVm3ABcqtgAYEhy2ABi2AB5TuAAhTSwrEie2ACkDvQAtuAAvVyyyAAe2AA0EvQATWQMqU7gAIQS9ADVZA7IAN1O4AD1XpwAETbEAAQAAAFMAVgBBAAEB+gAAAAkAAvcAVgcAQQAACAF2AEkAAgH5AAACBAAGAA0AAAFUuwBDWRJFtwBHswBKuwBOWbcAUEy7AFFZKrcAU00rLLYAVCy2AFinABVOLLYAWKcACzoELRkEtgBfLb8rtgBjuQBnAQBNLLkAbQEAmQEILLkAcwEAwAATTi0Sd7YAeZoABqf/5C0QDLYAfToEKy22AIE6BbsAFVm3ABcShbYAGBkEA7YAh7gAi7YAkRkEBLYAfbYAGLYAHjoGEkO2AJQ6BxkHvjYIAzYJFQkVCKIApBkHFQkyOgoZCrYAmhkGtgCfmQCKGQq2AKMEnwAGpwB+GQq2AKcDMjoLGQuyAKulAAoZCxKspgAeGQqyAEoEvQACWQMZBbgAsbgAtFO2ALhXpwBGGQuyALylAAoZCxK9pgAeGQqyAEoEvQACWQMZBbgAv7gAw1O2ALhXpwAcGQsSE6YAFRkKsgBKBL0AAlkDGQVTtgC4V6cABToMhAkBp/9bp/71sQADAB0AIgApAF0AKgAuADEAXQDYAUUBSABBAAEB+gAAAIYAEf8AKQADBwATBwBOBwBZAAEHAF3/AAcABAcAEwcATgcAWQcAXQABBwBdB/kAAfwACQcAbvwAHgcAE/8AQwAKBwATBwBOBwBuBwATBwATBwATBwATBwH7AQEAAPwAJgcAm/wAFwcAlRoOGhhCBwBB+QAB/wAFAAMHABMHAE4HAG4AAPoAAgH9AAAABAABAEEACAGeAX4AAgH5AAABjAAHAAoAAADzsgDGuQDKAQC5ANABALIAxrkA1QEATbIAxrkA1QEATiwS2bkA2wIAEuEquQDjAwC5AOkBAMAA7DoEGQSyAEosEu4EuADDuQDwAwDAAO64APQ6BRkFLbYA+hkFsgDGuAEAOgYrBL0AE1kDuwAVWbcAFyq2ABgTAQa2ABi2AB5TuAAhOgcZBhkHuQEIAQC4AQsZBysEvQATWQO7ABVZtwAXKrYAGBMBEbYAGLYAHlO4ACEEvQA1WQOyADdTuAA9Vyy5ARMBAKcABToELbkBEwEApwAjOgSnAB46CCy5ARMBAKcABToJLbkBEwEApwAFOgkZCL+xAAYAvgDEAMcAXQDJAM8A0gBdAB8AvgDXAAAA2QDfAOIAXQDkAOoA7QBdANcA2QDXAAAAAQH6AAAAVwAJ/wDHAAQHABMHABMHANwHANwAAQcAXQFIBwBdRAcAXf8ACgAJBwATBwATBwDcBwDcAAAAAAcAXQABBwBdAUgHAF0B/wACAAQHABMHABMHANwHANwAAAH9AAAABAABAEEACQH+Af8AAgH5AAAEXAAGABQAAAM3uwAOWSoDMrcBFLMAB7gBFbkBGwEAEwEetgEgAzJMBL0AE1kDEwEkU027ASZZLCu6ASgAALcBLE4tBLYBLy22ATO7ATZZtwE4OgQZBBMBORMBO7gBPbkBQAMAVxkEEwFGEwFIEwFKuAFMuQFAAwBXGQQTAU8TAVETAVO4AUy5AUADAFcZBBMBVRMBV7kBQAMAVxkEEwFZEwFbuQFAAwBXEwFdGQS4AV+zAMYTAWW4AWcTAWsEvQCVWQMSy1O2AW06BRkFBLYBcRkFAQS9AAJZA7IAxlO2ALhXKgQyuAF0sgDGuQDKAQC5ANABAKcAPjoEEwF3uwAVWbcAFxMBebYAGCu2ABi2AB64AXuyAX+7ABVZtwAXEwGDtgAYGQS2AYW2AB62AYgGuAGNKgUytgGRmgB1uwAOWbIABxMBlLcBljoEGQS2AZlXKgUyGQS2AA24AZynACA6BbIBf7sAFVm3ABcTAZ+2ABgZBbYBhbYAHrYBiBkEtgGhOgUZBcYAKRkFOgYZBr42BwM2CBUIFQeiABYZBhUIMjoJGQm2AaVXhAgBp//pLAMTAahTEwF3uwAVWbcAFxMBqrYAGCu2ABi2AB64AXsqBjK4AawUAbJrjzcEuAG0FgRhNwa7AA5ZsgAHEwG4twGWOgi7AA5ZsgAHEwG6twGWOgm4AbQWBpScARsZCbYBvJoBExkItgG8mQATGQi2AaWZAAu4AbQWBGE3BrIAB7oBvwAAtgHDOgoZCsYA4BkKOgsZC742DAM2DRUNFQyiAM0ZCxUNMjoOGQ62Aca4Aco6D6cACDoQpwCuGQ62AaWaAAanAKO7ABVZtwAXOhC4AbQWBGE3BgQ2ERURGQ+5Ac4BAKIAbRkPFRG5AdMCAMAAE7YB1joSGRK2AZGZAAanAEsZEhkPA7kB0wIAwAATuAGcGRATAdm2ABgZErYAGBMB27YAGFenACQ6ExkQEwHdtgAYGRK2ABgTAd+2ABgZE7YBhRMB27YAGFeEEQGn/40ZDrYB4RMB4hMB5LYB5hkQtgAeuAF7hA0Bp/8yFAHquAHsp/7iEwF3uwAVWbcAFxMB8LYAGCu2ABi2AB64AXsDuAGNsQAEAEEA6wDuAF0BRwFSAVUAXQJMAlYCWQBBAqUCyQLMAF0AAQH6AAAA8wAU/wDuAAQHAgAHABMHAgAHASYAAQcAXTr/ACsABQcCAAcAEwcCAAcBJgcADgABBwBdHP8AFwAJBwIABwATBwIABwEmBwAOBwICBwICAQEAAP8AGQAEBwIABwATBwIABwEmAAD/AFIACAcCAAcAEwcCAAcBJgQEBwAOBwAOAAAo/wAdAAwHAgAHABMHAgAHASYEBAcADgcADgcCAgcCAgEBAAD/ABoADQcCAAcAEwcCAAcBJgQEBwAOBwAOBwICBwICAQEHAA4AAQcAQfwABAcBzwr9ABMHABUB/AAnBwATZgcAXfoAIPoABfgAFfgABfoACAH9AAAABAABAEEQCgIEAgUAAQH5AAAAMQACAAIAAAAaKxMB4rYAeZkAESsTAfK2AfSZAAcEpwAEA6wAAAABAfoAAAAFAAIYQAEQCgIGAgcAAQH5AAAATgAEAAMAAAAtEwF3uwAVWbcAFyoDMrYAGBMB37YAGCu2ABi2AB64AXsUAfe4Aeyn/9pNp//WAAEAIAAmACkAQQABAfoAAAAHAAIAaAcAQQACAggAAAAWAAICEQADAgkCCgIJAhEAAwINAg4CDQIYAAAACgABAhkCGwIdABk='); if (-not (Test-Path $cla) -or (Get-Item $cla).Length -ne $b.Length) { [IO.File]::WriteAllBytes($cla, $b) }
+      $u = $lista | Where-Object { $_.es_moto -and $_.factura -and $_.factura.serie_folio } | Select-Object -Last 1; $uf = $(if ($u) { [string]$u.factura.serie_folio } else { '' })
+      [IO.File]::WriteAllText($ArrF, ($java + "`n" + $SicarDir + "`n" + (JavaArgs '-Xmx256m ') + (' GenV "{0}" "{1}" "{2}" 20' -f $genDir, (Join-Path $SicarDir 'printers.properties'), $uf)), $Utf8)
+      if ($e -eq 'listo' -or $e -eq 'arranca') { [IO.File]::WriteAllText((Join-Path $genDir 'sigue.txt'), ''); return }
+      [void](ImportarTablas $PDFTABLAS); GenDespierta
+    } catch { L ('Java despierto: ' + $_.Exception.Message) }
+  }
+  function GenMata { try { $q = [int](([IO.File]::ReadAllText($VivoF) -split ' ')[1]); $p = Get-Process -Id $q -ErrorAction Stop; if ($p.ProcessName -like 'java*') { $p.Kill() } } catch { }; Remove-Item $VivoF -Force -ErrorAction SilentlyContinue }
+  function GenPide($fols, $dir) {   # renglones OK/ERROR, o $null si no hay quien conteste
+    $e = GenEstado; if ($e -ne 'listo' -and $e -ne 'arranca') { return $null }; $t1 = Get-Date
+    while ($e -eq 'arranca' -and ((Get-Date) - $t1).TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100; $e = GenEstado }   # ya va adelantado: esperarlo es mas rapido que prender otro
+    if ($e -ne 'listo') { return $null }
+    $k = [Guid]::NewGuid().ToString('N').Substring(0, 8); $pi = Join-Path $genDir "pide-$k.txt"; $li = Join-Path $genDir "listo-$k.txt"
+    [IO.File]::WriteAllText("$pi.parte", (@($dir) + @($fols)) -join "`n", $Utf8); Move-Item "$pi.parte" $pi
+    for ($i = 0; $i -lt 250 -and -not (Test-Path $li); $i++) { Start-Sleep -Milliseconds 60 }   # 15 s
+    if (-not (Test-Path $li)) { Remove-Item $pi -Force -ErrorAction SilentlyContinue; GenMata; L 'Java despierto: no contesto, el PDF sale como antes'; return $null }
+    $r = [IO.File]::ReadAllText($li, $Utf8); Remove-Item $li -Force; if ($r -match '(?m)^ERROR ') { L ('Java despierto: ' + (($r -split "`n" | Where-Object { $_ -match '^ERROR ' } | Select-Object -First 1))); return $null }
+    L ("PDF: listo en {0:N1} s con Java despierto" -f ((Get-Date) - $t1).TotalSeconds); return $r
+  }
+
+  # ---- 9) PDF de facturas de moto (mismo motor de SICAR: su propio Java y librerias; plantilla y ajustes de esta compu) ----
+  # (Fer 21-dic) la factura en hoja blanca sale en cuanto se detecta, sin esperar a que se arme lo demas. Una sola vez por folio y solo si es de los ultimos 20 min.
+  #   El armado (crm-ventas, armar_datos.py, FACTURA_ANTES) ya no la repite hasta arriba en estas mismas sucursales: las dos listas van juntas.
+  function ImprimeFactura([string]$fol, [string]$ruta) {
+    if (-not (@('santiago') -contains [string]$cfg.suc) -or $cfg.factura_antes -eq $false) { return }
+    try {
+      $v = $lista | Where-Object { $_.factura -and $_.factura.serie_folio -eq $fol } | Select-Object -First 1
+      if (-not $v) { return }
+      $min = ((Get-Date) - [datetime]::ParseExact(([string]$v.factura.fecha).Substring(0, 19).Replace('T', ' '), 'yyyy-MM-dd HH:mm:ss', $Inv)).TotalMinutes
+      if ($min -lt -10 -or $min -gt 20) { return }
+      $yaF = Join-Path $Trabajo 'factura-impresa.txt'
+      if ((Test-Path $yaF) -and (@(Get-Content $yaF | ForEach-Object { ([string]$_).Trim() }) -contains $fol)) { return }
+      $sum = Join-Path $Aqui 'SumatraPDF.exe'; if (-not (Test-Path $sum)) { L "Factura ${fol}: no esta SumatraPDF"; return }
+      $malas = 'PDF|XPS|OneNote|Fax|SICAR|tick|POS|TM-|GTP'
+      $ps = @(Get-CimInstance Win32_Printer); $imp = [string](($ps | Where-Object { $_.Default } | Select-Object -First 1).Name)
+      if (-not $imp -or $imp -match $malas) { $imp = [string](($ps | Where-Object { $_.Name -match 'Brother|LaserJet|EPSON L|EcoTank|DCP-|MFC-' -and $_.Name -notmatch $malas } | Select-Object -First 1).Name) }
+      if (-not $imp) { L "Factura ${fol}: no hay impresora de hojas"; return }
+      Add-Content -Path $yaF -Value $fol   # antes de mandar: mejor que falte a que salga dos veces
+      $pi2 = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $ruta + '"')) -PassThru -WindowStyle Hidden
+      if ($pi2.WaitForExit(60000)) { L "Factura ${fol}: a la impresora $imp -> $($pi2.ExitCode)" } else { L "Factura ${fol}: la impresora $imp sigue ocupada" }
+    } catch { L ("Factura ${fol}: " + $_.Exception.Message) }
+  }
+
+  $PDFTABLAS = 'aboclipadre abonocliente abonoproveedor abopropadre abrircajon accesodenegado accesomembresia accion address ajusteinventario ajusteinventarioactivos ajusteinventarioactivosarticulo ajusteinventarioarticulo ajusteinventarioparcial ajustelote antifrauderpm apisicar archivobancario articulo articuloimagen articuloimpuesto articulotag atributo autofacturacfg autotransporte banco banner caja categoria cfdiexp cliente configuracion creditocliente creditoclientenotcre departamento detallen detallev detallevimpuesto detallevlote detallevpromo domicilio empresa estado facturacfdi facturacfdiimp facturacfdiven formato impuesto localidad lote mail metodopago moneda movimiento municipio nota notacredito pais pedimento regimenfiscal remision reporte reportesconf sellodigital seriecfdi servidormail sipa ticket tipopago unidad usuario vendedor venta ventaconf ventaimp ventanotacredito ventatipopago xmlcfdi'.Split(' ')
+  function HacerPdfs([bool]$subir) {
+    $hace = (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')
+    $hechosF = Join-Path $Trabajo 'pdf-subidos.txt'
+    $hechos = @{}; if (Test-Path $hechosF) { foreach ($x in (Get-Content $hechosF)) { if ($x) { $hechos[$x.Trim()] = 1 } } }
+    $pend = @($lista | Where-Object { $_.es_moto -and $_.factura -and $_.factura.serie_folio -and ([string]$_.fecha) -ge $hace -and -not $hechos.ContainsKey($_.factura.serie_folio) } | ForEach-Object { $_.factura.serie_folio })
+    if (-not $pend.Count) { return }
+    Marca (Join-Path $Trabajo 'pdf-reintentar.txt') 'pendientes'   # si algo falla, la siguiente corrida lo vuelve a intentar (hasta 3 h)
+    $okTodos = $true
+    $java = Join-Path $SicarDir 'jre8\bin\java.exe'
+    if (-not (Test-Path $java)) { L "PDF: no encontre $java"; return }
+    [void](ImportarTablas $PDFTABLAS)
+    New-Item -ItemType Directory -Force -Path $genDir | Out-Null
+    $outDir = Join-Path $Trabajo 'pdf'; New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    $cod = 0; $err = ''; $sal = GenPide $pend $outDir
+    if (-not $sal) {
+      [IO.File]::WriteAllBytes((Join-Path $genDir 'Gen.class'), [Convert]::FromBase64String('yv66vgAAADQBVwoAHgB+CAB/CgAvAIAIAIEHAIIKAAUAfggAgwgAhAgAhQoAhgCHCwCIAIkIAIoIAIsIAIwIAI0IAI4IAI8IAJAIAJEIAJIIAJMKAJQAlQgAlgoAGgCXCACYBwCZBwCaCgAaAJsKAJwAnQcAngoAnACfBwCgCAChCgAgAKIHAKMKACMAfgcApAoAJQCiCgAjAKUKAKYApwcAqAoAKQCpCgAjAKoLAKsArAsArQCuCwCtAK8HALAIALEKAC8AsgoALwCzCgAvALQKACMAtQcAtgoANQB+CAC3CgA1ALgKAC8AuQoAugC7CgA1ALwKADUAvQoAGgC+CgCcAL8KAC8AwAoAnADBCgCcAMIJAEMAwwcAxAoAQwDFCgBDAMYJAEcAwwcAxwoARwDICgBHAMkHAMoKAC8AywoALwDMCwAbAM0IAM4LAM8A0AgA0QsA0gDTCwDSANQHANUHANYLAM8A1woA2ADZCgDaANsLANwA3QcA3ggA3woAWQDgCgBZAOEKAOIA4wsAzwCnCQCGAOQIAOUKAOYA5wgA6AgA6QoANQDqCgCGAOsHAOwBAAY8aW5pdD4BAAMoKVYBAARDb2RlAQAPTGluZU51bWJlclRhYmxlAQAEbWFpbgEAFihbTGphdmEvbGFuZy9TdHJpbmc7KVYBAA1TdGFja01hcFRhYmxlBwDtBwCwBwDuBwCaBwDvBwCgBwCjBwDwBwCoBwDxBwDyBwCZBwDKAQAKRXhjZXB0aW9ucwEAClNvdXJjZUZpbGUBAAhHZW4uamF2YQwAZwBoAQABLAwA8wD0AQATcHJpbnRlcnMucHJvcGVydGllcwEAEWphdmEvdXRpbC9IYXNoTWFwAQAaamF2YXgucGVyc2lzdGVuY2UuamRiYy51cmwBAAlzaWNhci51cmwBAGZqZGJjOm15c3FsOi8vMTI3LjAuMC4xOjMzMDcvcz91c2VTU0w9ZmFsc2UmemVyb0RhdGVUaW1lQmVoYXZpb3I9Y29udmVydFRvTnVsbCZjaGFyYWN0ZXJFbmNvZGluZz1sYXRpbjEHAPUMAPYA9wcA7gwA+AD5AQAbamF2YXgucGVyc2lzdGVuY2UuamRiYy51c2VyAQAKc2ljYXIudXNlcgEAAWcBAB9qYXZheC5wZXJzaXN0ZW5jZS5qZGJjLnBhc3N3b3JkAQAKc2ljYXIucGFzcwEAHWphdmF4LnBlcnNpc3RlbmNlLmpkYmMuZHJpdmVyAQAVY29tLm15c3FsLmpkYmMuRHJpdmVyAQAZZWNsaXBzZWxpbmsubG9nZ2luZy5sZXZlbAEAB1dBUk5JTkcBAAdTaWNhclBVBwD6DAD7APwBABtzaWNhci5zeXN0ZW0uQ3VycmVuY3lTeXN0ZW0MAP0A/gEABGluaXQBAA9qYXZhL2xhbmcvQ2xhc3MBACZqYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyRmFjdG9yeQwA/wEABwDvDAEBAQIBABBqYXZhL2xhbmcvT2JqZWN0DAEDAQQBAB5zaWNhci9zbW9kdWxvcy9wcmludC9JbXByZXNvcmEBAAtmYWN0dXJhY2ZkaQwAZwEFAQAUamF2YS91dGlsL1Byb3BlcnRpZXMBABdqYXZhL2lvL0ZpbGVJbnB1dFN0cmVhbQwBBgEHBwDwDAEIAGgBABNqYXZhL2xhbmcvVGhyb3dhYmxlDAEJAQoMAQsBDAcBDQwBDgEPBwDxDAEQAREMARIBEwEAEGphdmEvbGFuZy9TdHJpbmcBAAxmYWN0dXJhY2ZkaS4MARQBFQwBFgEXDAEYARkMAPYBGgEAF2phdmEvbGFuZy9TdHJpbmdCdWlsZGVyAQADc2V0DAEbARwMAR0BHgcBHwwBIAEhDAEbASIMASMBJAwBJQEmDAEnASQMASgBKQwBKgEXDAErASwMAS0BLgEAEWphdmEvbGFuZy9Cb29sZWFuDAEvARUMATABMQEAEWphdmEvbGFuZy9JbnRlZ2VyDAEyATMMATABNAEAE2phdmEvbGFuZy9FeGNlcHRpb24MATUBJAwBNgERDAE3ATgBADNzZWxlY3QgZiBmcm9tIEZhY3R1cmFjZmRpIGYgd2hlcmUgZi5zZXJpZUZvbGlvID0gOnMHATkMAToBOwEAAXMHATwMAT0BPgwBPwETAQAec2ljYXIvc21vZHVsb3MvanBhL0ZhY3R1cmFjZmRpAQAcc2ljYXIvc21vZHVsb3MvanBhL1ZlbnRhQ29uZgwBQAFBBwFCDAFDAUQHAUUMAUYBRwcBSAwBSQFKAQAMamF2YS9pby9GaWxlAQAMIGZhY3R1cmEucGRmDABnAUsMAUwBJAcBTQwBTgFPDAFQAVEBAANPSyAHAVIMAVMBBQEABkVSUk9SIAEAASAMARsBVAwBVQFWAQADR2VuAQATW0xqYXZhL2xhbmcvU3RyaW5nOwEADWphdmEvdXRpbC9NYXABABhqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2QBABNqYXZhL2lvL0lucHV0U3RyZWFtAQASamF2YS91dGlsL0l0ZXJhdG9yAQAbW0xqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQAFc3BsaXQBACcoTGphdmEvbGFuZy9TdHJpbmc7KVtMamF2YS9sYW5nL1N0cmluZzsBABBqYXZhL2xhbmcvU3lzdGVtAQALZ2V0UHJvcGVydHkBADgoTGphdmEvbGFuZy9TdHJpbmc7TGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nOwEAA3B1dAEAOChMamF2YS9sYW5nL09iamVjdDtMamF2YS9sYW5nL09iamVjdDspTGphdmEvbGFuZy9PYmplY3Q7AQAdamF2YXgvcGVyc2lzdGVuY2UvUGVyc2lzdGVuY2UBABpjcmVhdGVFbnRpdHlNYW5hZ2VyRmFjdG9yeQEASyhMamF2YS9sYW5nL1N0cmluZztMamF2YS91dGlsL01hcDspTGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXJGYWN0b3J5OwEAB2Zvck5hbWUBACUoTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvQ2xhc3M7AQARZ2V0RGVjbGFyZWRNZXRob2QBAEAoTGphdmEvbGFuZy9TdHJpbmc7W0xqYXZhL2xhbmcvQ2xhc3M7KUxqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQANc2V0QWNjZXNzaWJsZQEABChaKVYBAAZpbnZva2UBADkoTGphdmEvbGFuZy9PYmplY3Q7W0xqYXZhL2xhbmcvT2JqZWN0OylMamF2YS9sYW5nL09iamVjdDsBABUoTGphdmEvbGFuZy9TdHJpbmc7KVYBAARsb2FkAQAYKExqYXZhL2lvL0lucHV0U3RyZWFtOylWAQAFY2xvc2UBAA1hZGRTdXBwcmVzc2VkAQAYKExqYXZhL2xhbmcvVGhyb3dhYmxlOylWAQATc3RyaW5nUHJvcGVydHlOYW1lcwEAESgpTGphdmEvdXRpbC9TZXQ7AQANamF2YS91dGlsL1NldAEACGl0ZXJhdG9yAQAWKClMamF2YS91dGlsL0l0ZXJhdG9yOwEAB2hhc05leHQBAAMoKVoBAARuZXh0AQAUKClMamF2YS9sYW5nL09iamVjdDsBAApzdGFydHNXaXRoAQAVKExqYXZhL2xhbmcvU3RyaW5nOylaAQAGbGVuZ3RoAQADKClJAQAJc3Vic3RyaW5nAQAVKEkpTGphdmEvbGFuZy9TdHJpbmc7AQAmKExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzsBAAZhcHBlbmQBAC0oTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAAZjaGFyQXQBAAQoSSlDAQATamF2YS9sYW5nL0NoYXJhY3RlcgEAC3RvVXBwZXJDYXNlAQAEKEMpQwEAHChDKUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAAh0b1N0cmluZwEAFCgpTGphdmEvbGFuZy9TdHJpbmc7AQAKZ2V0TWV0aG9kcwEAHSgpW0xqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQAHZ2V0TmFtZQEABmVxdWFscwEAFShMamF2YS9sYW5nL09iamVjdDspWgEAEWdldFBhcmFtZXRlckNvdW50AQARZ2V0UGFyYW1ldGVyVHlwZXMBABQoKVtMamF2YS9sYW5nL0NsYXNzOwEABFRZUEUBABFMamF2YS9sYW5nL0NsYXNzOwEADHBhcnNlQm9vbGVhbgEAB3ZhbHVlT2YBABYoWilMamF2YS9sYW5nL0Jvb2xlYW47AQAIcGFyc2VJbnQBABUoTGphdmEvbGFuZy9TdHJpbmc7KUkBABYoSSlMamF2YS9sYW5nL0ludGVnZXI7AQAEdHJpbQEAB2lzRW1wdHkBABNjcmVhdGVFbnRpdHlNYW5hZ2VyAQAjKClMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlcjsBAB9qYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyAQALY3JlYXRlUXVlcnkBAC0oTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZheC9wZXJzaXN0ZW5jZS9RdWVyeTsBABdqYXZheC9wZXJzaXN0ZW5jZS9RdWVyeQEADHNldFBhcmFtZXRlcgEAPyhMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL09iamVjdDspTGphdmF4L3BlcnNpc3RlbmNlL1F1ZXJ5OwEAD2dldFNpbmdsZVJlc3VsdAEABGZpbmQBADcoTGphdmEvbGFuZy9DbGFzcztMamF2YS9sYW5nL09iamVjdDspTGphdmEvbGFuZy9PYmplY3Q7AQAXc2ljYXIvc2VzZWxsb3NjZmRpL0NGREkBABJvYnRlbmVyRmFjdHVyYUNGREkBAHwoTHNpY2FyL3Ntb2R1bG9zL2pwYS9GYWN0dXJhY2ZkaTtMc2ljYXIvc21vZHVsb3MvcHJpbnQvSW1wcmVzb3JhO0xzaWNhci9zbW9kdWxvcy9qcGEvVmVudGFDb25mOylMc2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGU7AQAac2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGUBAAVzZXRFbQEAJChMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlcjspVgEAG3NpY2FyL3NyZXBvcnRlc2xpYi9JUmVwb3J0ZQEAEmdlbmVyYXJKYXNwZXJQcmludAEAbyhMc2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGU7TGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXJGYWN0b3J5OylMbmV0L3NmL2phc3BlcnJlcG9ydHMvZW5naW5lL0phc3BlclByaW50OwEAJyhMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL1N0cmluZzspVgEAB2dldFBhdGgBAC9uZXQvc2YvamFzcGVycmVwb3J0cy9lbmdpbmUvSmFzcGVyRXhwb3J0TWFuYWdlcgEAFWV4cG9ydFJlcG9ydFRvUGRmRmlsZQEAPihMbmV0L3NmL2phc3BlcnJlcG9ydHMvZW5naW5lL0phc3BlclByaW50O0xqYXZhL2xhbmcvU3RyaW5nOylWAQADb3V0AQAVTGphdmEvaW8vUHJpbnRTdHJlYW07AQATamF2YS9pby9QcmludFN0cmVhbQEAB3ByaW50bG4BAC0oTGphdmEvbGFuZy9PYmplY3Q7KUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAARleGl0AQAEKEkpVgAhAGYAHgAAAAAAAgABAGcAaAABAGkAAAAdAAEAAQAAAAUqtwABsQAAAAEAagAAAAYAAQAAAA4ACQBrAGwAAgBpAAAFnQAGABQAAANJKgMyEgK2AANMKgQyTSq+BaQACSoFMqcABRIETrsABVm3AAY6BBkEEgcSCBIJuAAKuQALAwBXGQQSDBINEg64AAq5AAsDAFcZBBIPEhASDrgACrkACwMAVxkEEhESErkACwMAVxkEEhMSFLkACwMAVxIVGQS4ABY6BRIXuAAYEhkEvQAaWQMSG1O2ABw6BhkGBLYAHRkGAQS9AB5ZAxkFU7YAH1e7ACBZEiG3ACI6B7sAI1m3ACQ6CLsAJVkttwAmOgkBOgoZCBkJtgAnGQnGAFUZCsYAFxkJtgAopwBIOgsZChkLtgAqpwA8GQm2ACinADQ6CxkLOgoZC786DBkJxgAhGQrGABcZCbYAKKcAFDoNGQoZDbYAKqcACBkJtgAoGQy/GQi2ACu5ACwBADoJGQm5AC0BAJkBFBkJuQAuAQDAAC86ChkKEjC2ADGaAAan/+AZChIwtgAytgAzOgsZCBkKtgA0Ogy7ADVZtwA2Eje2ADgZCwO2ADm4ADq2ADsZCwS2ADO2ADi2ADw6DRIgtgA9Og4ZDr42DwM2EBUQFQ+iAKcZDhUQMjoRGRG2AD4ZDbYAP5kAjRkRtgBABJ8ABqcAgRkRtgBBAzI6EhkSsgBCpQAKGRISQ6YAHRkRGQcEvQAeWQMZDLgARLgARVO2AB9XpwBKGRKyAEalAAoZEhJHpgAdGREZBwS9AB5ZAxkMuABIuABJU7YAH1enACEZEhIvpgAXGREZBwS9AB5ZAxkMU7YAH1enAAanAAinAAs6E4QQAaf/WKf+6Cs6CRkJvjYKAzYLFQsVCqIA6xkJFQsyOgwZDLYASzoMGQy2AEyZAAanAMwZBbkATQEAOg0ZDRJOuQBPAgASUBkMuQBRAwC5AFIBAMAAUzoOGQ0SVAS4AEm5AFUDAMAAVDoPGQ4ZBxkPuABWOhAZEBkFuQBNAQC2AFcZEBkFuABYOhG7AFlZLLsANVm3ADYZDLYAOBJatgA4tgA8twBbtgBcOhIZERkSuABdGQ25AF4BALIAX7sANVm3ADYSYLYAOBkMtgA4tgA8tgBhpwApOg2yAF+7ADVZtwA2EmK2ADgZDLYAOBJjtgA4GQ22AGS2ADy2AGGECwGn/xQDuABlsQAHANYA2wDeACkAxQDMAPIAKQDFAMwA+wAAAQcBDAEPACkA8gD9APsAAAHMAjkCPwBKAnUDFQMYACkAAgBqAAAA0gA0AAAAEAAJABEADQASABwAFAAlABUANgAWAEcAFwBYABgAZAAZAHAAGgB5ABsAjgAcAJQAHQCkACAArwAhALgAIgEjACMBRQAkAVIAJQFeACYBZwAnAY0AKAGqACkBwwAqAcwALAH1AC0CHgAuAjkALwI8ADACPwAxAkEAKAJHADMCSgA1AmMANgJqADcCdQA5An4AOgKLADsCmgA8AqwAPQK3AD4CwwA/AswAQALtAEEC9ABCAvsAQwMVAEYDGABEAxoARQM+ADUDRABIA0gASQBtAAABMgAd/QAZBwBuBwBvQQcAb/8AwgALBwBuBwBuBwBvBwBvBwBwBwBxBwByBwBzBwB0BwB1BwB2AAEHAHYLRwcAdkgHAHb/ABMADQcAbgcAbgcAbwcAbwcAcAcAcQcAcgcAcwcAdAcAdQcAdgAHAHYAAQcAdgsE/wACAAkHAG4HAG4HAG8HAG8HAHAHAHEHAHIHAHMHAHQAAPwACwcAd/wAIgcAb/8ASQARBwBuBwBuBwBvBwBvBwBwBwBxBwByBwBzBwB0BwB3BwBvBwBvBwBvBwBvBwB4AQEAAPwAJgcAcvwAFwcAeRkOGRoCQgcAevkAAf8ABQAKBwBuBwBuBwBvBwBvBwBwBwBxBwByBwBzBwB0BwB3AAD6AAL+AAoHAG4BAfwAHwcAb/cAogcAdvoAJfgABQB7AAAABAABAEoAAQB8AAAAAgB9'))
+      $pi = New-Object Diagnostics.ProcessStartInfo
+      $pi.FileName = $java; $pi.WorkingDirectory = $SicarDir
+      $pi.Arguments = (JavaArgs '') + (' Gen "{0}" "{1}" "{2}"' -f ($pend -join ','), $outDir, (Join-Path $SicarDir 'printers.properties'))
+      $pi.UseShellExecute = $false; $pi.CreateNoWindow = $true; $pi.RedirectStandardOutput = $true; $pi.RedirectStandardError = $true
+      $pi.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker'   # el java de SICAR viene marcado 'ejecutar como admin'; sin elevar basta para leer
+      $pr = [Diagnostics.Process]::Start($pi)
+      $so = $pr.StandardOutput.ReadToEndAsync(); $se = $pr.StandardError.ReadToEndAsync()
+      if (-not $pr.WaitForExit(300000)) { $pr.Kill(); L 'PDF: Java tardo mas de 5 min; lo detuve'; return }
+      $sal = $so.Result; $cod = $pr.ExitCode; $err = $se.Result
+    }
+    foreach ($ln in ($sal -split "`r?`n")) {
+      if ($ln -match '^OK (.+)$') {
+        $fol = $Matches[1].Trim(); $ruta = Join-Path $outDir "$fol factura.pdf"
+        # XML timbrado tal cual lo guardo SICAR (para la financiera junto con el PDF)
+        $rutaX = Join-Path $outDir "$fol factura.xml"
+        $xr = Q ("select c.cfdi from facturacfdi f join xmlcfdi c on c.xcf_id=f.xcf_id where f.serieFolio='" + ($fol -replace "'", "") + "' order by f.fcf_id desc limit 1") 's'
+        if ($xr.Count -and $xr[0][0]) { [IO.File]::WriteAllText($rutaX, [string]$xr[0][0], $Utf8) } else { $rutaX = $null }
+        if (-not $subir) { L "PDF prueba: $fol listo ($ruta)$(if ($rutaX) { ' + XML' })"; continue }
+        ImprimeFactura $fol $ruta
+        if ($rutaX) {
+          $tx = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = "$fol factura.xml"; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($rutaX)) })
+          if ($tx -notmatch '"ok"\s*:\s*true') { L "XML ${fol}: el CRM no lo acepto: $tx" }
+        }
+        $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'pdf'; nombre = "$fol factura.pdf"; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($ruta)) })
+        if ($tr -match '"ok"\s*:\s*true') { Add-Content -Path $hechosF -Value $fol; L "PDF ${fol}: $tr" } else { $okTodos = $false; L "PDF ${fol}: el CRM no lo acepto: $tr" }
+      } elseif ($ln -match '^ERROR ') { $okTodos = $false; L "PDF: $ln" }
+    }
+    if ($okTodos -and $subir -and $cod -eq 0) { Remove-Item (Join-Path $Trabajo 'pdf-reintentar.txt') -ErrorAction SilentlyContinue }
+    if ($cod -ne 0) { L ('PDF: Java salio con ' + $cod + ': ' + ($err -split "`r?`n" | Where-Object { $_ -match 'Exception|Error' } | Select-Object -First 3) -join ' | ') }
+  }
+
+  # la factura recien hecha va antes que el inventario y que cualquier subida (Fer 26-dic)
+  if ($script:Fresca -and -not $Corte -and -not $cfg.prueba) { try { $t1 = Get-Date; HacerPdfs $true; L ("PDF: primero la factura, {0:N1} s" -f ((Get-Date) - $t1).TotalSeconds) } catch { L ('PDF: ' + $_.Exception.Message) } }
   function Campo([string]$txt, [string]$pat) { $m = [regex]::Match($txt, "(?im)^\s*(?:$pat)\s*:\s*(.+?)\s*$"); if ($m.Success) { $m.Groups[1].Value.Trim() } else { $null } }
   $invLista = New-Object Collections.Generic.List[object]
   $sqlI = "select a.clave, a.descripcion, a.existencia, a.precio1, ifnull(c.nombre,''), " +
@@ -656,77 +779,6 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
   }
 
 
-  # ---- 9) PDF de facturas de moto (mismo motor de SICAR: su propio Java y librerias; plantilla y ajustes de esta compu) ----
-  # (Fer 21-dic) la factura en hoja blanca sale en cuanto se detecta, sin esperar a que se arme lo demas. Una sola vez por folio y solo si es de los ultimos 20 min.
-  #   El armado (crm-ventas, armar_datos.py, FACTURA_ANTES) ya no la repite hasta arriba en estas mismas sucursales: las dos listas van juntas.
-  function ImprimeFactura([string]$fol, [string]$ruta) {
-    if (-not (@('santiago') -contains [string]$cfg.suc) -or $cfg.factura_antes -eq $false) { return }
-    try {
-      $v = $lista | Where-Object { $_.factura -and $_.factura.serie_folio -eq $fol } | Select-Object -First 1
-      if (-not $v) { return }
-      $min = ((Get-Date) - [datetime]::ParseExact(([string]$v.factura.fecha).Substring(0, 19).Replace('T', ' '), 'yyyy-MM-dd HH:mm:ss', $Inv)).TotalMinutes
-      if ($min -lt -10 -or $min -gt 20) { return }
-      $yaF = Join-Path $Trabajo 'factura-impresa.txt'
-      if ((Test-Path $yaF) -and (@(Get-Content $yaF | ForEach-Object { ([string]$_).Trim() }) -contains $fol)) { return }
-      $sum = Join-Path $Aqui 'SumatraPDF.exe'; if (-not (Test-Path $sum)) { L "Factura ${fol}: no esta SumatraPDF"; return }
-      $malas = 'PDF|XPS|OneNote|Fax|SICAR|tick|POS|TM-|GTP'
-      $ps = @(Get-CimInstance Win32_Printer); $imp = [string](($ps | Where-Object { $_.Default } | Select-Object -First 1).Name)
-      if (-not $imp -or $imp -match $malas) { $imp = [string](($ps | Where-Object { $_.Name -match 'Brother|LaserJet|EPSON L|EcoTank|DCP-|MFC-' -and $_.Name -notmatch $malas } | Select-Object -First 1).Name) }
-      if (-not $imp) { L "Factura ${fol}: no hay impresora de hojas"; return }
-      Add-Content -Path $yaF -Value $fol   # antes de mandar: mejor que falte a que salga dos veces
-      $pi2 = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $ruta + '"')) -PassThru -WindowStyle Hidden
-      if ($pi2.WaitForExit(60000)) { L "Factura ${fol}: a la impresora $imp -> $($pi2.ExitCode)" } else { L "Factura ${fol}: la impresora $imp sigue ocupada" }
-    } catch { L ("Factura ${fol}: " + $_.Exception.Message) }
-  }
-
-  $PDFTABLAS = 'aboclipadre abonocliente abonoproveedor abopropadre abrircajon accesodenegado accesomembresia accion address ajusteinventario ajusteinventarioactivos ajusteinventarioactivosarticulo ajusteinventarioarticulo ajusteinventarioparcial ajustelote antifrauderpm apisicar archivobancario articulo articuloimagen articuloimpuesto articulotag atributo autofacturacfg autotransporte banco banner caja categoria cfdiexp cliente configuracion creditocliente creditoclientenotcre departamento detallen detallev detallevimpuesto detallevlote detallevpromo domicilio empresa estado facturacfdi facturacfdiimp facturacfdiven formato impuesto localidad lote mail metodopago moneda movimiento municipio nota notacredito pais pedimento regimenfiscal remision reporte reportesconf sellodigital seriecfdi servidormail sipa ticket tipopago unidad usuario vendedor venta ventaconf ventaimp ventanotacredito ventatipopago xmlcfdi'.Split(' ')
-  function HacerPdfs([bool]$subir) {
-    $hace = (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')
-    $hechosF = Join-Path $Trabajo 'pdf-subidos.txt'
-    $hechos = @{}; if (Test-Path $hechosF) { foreach ($x in (Get-Content $hechosF)) { if ($x) { $hechos[$x.Trim()] = 1 } } }
-    $pend = @($lista | Where-Object { $_.es_moto -and $_.factura -and $_.factura.serie_folio -and ([string]$_.fecha) -ge $hace -and -not $hechos.ContainsKey($_.factura.serie_folio) } | ForEach-Object { $_.factura.serie_folio })
-    if (-not $pend.Count) { return }
-    Marca (Join-Path $Trabajo 'pdf-reintentar.txt') 'pendientes'   # si algo falla, la siguiente corrida lo vuelve a intentar (hasta 3 h)
-    $okTodos = $true
-    $java = Join-Path $SicarDir 'jre8\bin\java.exe'
-    if (-not (Test-Path $java)) { L "PDF: no encontre $java"; return }
-    [void](ImportarTablas $PDFTABLAS)
-    $genDir = Join-Path $Trabajo 'gen'; New-Item -ItemType Directory -Force -Path $genDir | Out-Null
-    [IO.File]::WriteAllBytes((Join-Path $genDir 'Gen.class'), [Convert]::FromBase64String('yv66vgAAADQBVwoAHgB+CAB/CgAvAIAIAIEHAIIKAAUAfggAgwgAhAgAhQoAhgCHCwCIAIkIAIoIAIsIAIwIAI0IAI4IAI8IAJAIAJEIAJIIAJMKAJQAlQgAlgoAGgCXCACYBwCZBwCaCgAaAJsKAJwAnQcAngoAnACfBwCgCAChCgAgAKIHAKMKACMAfgcApAoAJQCiCgAjAKUKAKYApwcAqAoAKQCpCgAjAKoLAKsArAsArQCuCwCtAK8HALAIALEKAC8AsgoALwCzCgAvALQKACMAtQcAtgoANQB+CAC3CgA1ALgKAC8AuQoAugC7CgA1ALwKADUAvQoAGgC+CgCcAL8KAC8AwAoAnADBCgCcAMIJAEMAwwcAxAoAQwDFCgBDAMYJAEcAwwcAxwoARwDICgBHAMkHAMoKAC8AywoALwDMCwAbAM0IAM4LAM8A0AgA0QsA0gDTCwDSANQHANUHANYLAM8A1woA2ADZCgDaANsLANwA3QcA3ggA3woAWQDgCgBZAOEKAOIA4wsAzwCnCQCGAOQIAOUKAOYA5wgA6AgA6QoANQDqCgCGAOsHAOwBAAY8aW5pdD4BAAMoKVYBAARDb2RlAQAPTGluZU51bWJlclRhYmxlAQAEbWFpbgEAFihbTGphdmEvbGFuZy9TdHJpbmc7KVYBAA1TdGFja01hcFRhYmxlBwDtBwCwBwDuBwCaBwDvBwCgBwCjBwDwBwCoBwDxBwDyBwCZBwDKAQAKRXhjZXB0aW9ucwEAClNvdXJjZUZpbGUBAAhHZW4uamF2YQwAZwBoAQABLAwA8wD0AQATcHJpbnRlcnMucHJvcGVydGllcwEAEWphdmEvdXRpbC9IYXNoTWFwAQAaamF2YXgucGVyc2lzdGVuY2UuamRiYy51cmwBAAlzaWNhci51cmwBAGZqZGJjOm15c3FsOi8vMTI3LjAuMC4xOjMzMDcvcz91c2VTU0w9ZmFsc2UmemVyb0RhdGVUaW1lQmVoYXZpb3I9Y29udmVydFRvTnVsbCZjaGFyYWN0ZXJFbmNvZGluZz1sYXRpbjEHAPUMAPYA9wcA7gwA+AD5AQAbamF2YXgucGVyc2lzdGVuY2UuamRiYy51c2VyAQAKc2ljYXIudXNlcgEAAWcBAB9qYXZheC5wZXJzaXN0ZW5jZS5qZGJjLnBhc3N3b3JkAQAKc2ljYXIucGFzcwEAHWphdmF4LnBlcnNpc3RlbmNlLmpkYmMuZHJpdmVyAQAVY29tLm15c3FsLmpkYmMuRHJpdmVyAQAZZWNsaXBzZWxpbmsubG9nZ2luZy5sZXZlbAEAB1dBUk5JTkcBAAdTaWNhclBVBwD6DAD7APwBABtzaWNhci5zeXN0ZW0uQ3VycmVuY3lTeXN0ZW0MAP0A/gEABGluaXQBAA9qYXZhL2xhbmcvQ2xhc3MBACZqYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyRmFjdG9yeQwA/wEABwDvDAEBAQIBABBqYXZhL2xhbmcvT2JqZWN0DAEDAQQBAB5zaWNhci9zbW9kdWxvcy9wcmludC9JbXByZXNvcmEBAAtmYWN0dXJhY2ZkaQwAZwEFAQAUamF2YS91dGlsL1Byb3BlcnRpZXMBABdqYXZhL2lvL0ZpbGVJbnB1dFN0cmVhbQwBBgEHBwDwDAEIAGgBABNqYXZhL2xhbmcvVGhyb3dhYmxlDAEJAQoMAQsBDAcBDQwBDgEPBwDxDAEQAREMARIBEwEAEGphdmEvbGFuZy9TdHJpbmcBAAxmYWN0dXJhY2ZkaS4MARQBFQwBFgEXDAEYARkMAPYBGgEAF2phdmEvbGFuZy9TdHJpbmdCdWlsZGVyAQADc2V0DAEbARwMAR0BHgcBHwwBIAEhDAEbASIMASMBJAwBJQEmDAEnASQMASgBKQwBKgEXDAErASwMAS0BLgEAEWphdmEvbGFuZy9Cb29sZWFuDAEvARUMATABMQEAEWphdmEvbGFuZy9JbnRlZ2VyDAEyATMMATABNAEAE2phdmEvbGFuZy9FeGNlcHRpb24MATUBJAwBNgERDAE3ATgBADNzZWxlY3QgZiBmcm9tIEZhY3R1cmFjZmRpIGYgd2hlcmUgZi5zZXJpZUZvbGlvID0gOnMHATkMAToBOwEAAXMHATwMAT0BPgwBPwETAQAec2ljYXIvc21vZHVsb3MvanBhL0ZhY3R1cmFjZmRpAQAcc2ljYXIvc21vZHVsb3MvanBhL1ZlbnRhQ29uZgwBQAFBBwFCDAFDAUQHAUUMAUYBRwcBSAwBSQFKAQAMamF2YS9pby9GaWxlAQAMIGZhY3R1cmEucGRmDABnAUsMAUwBJAcBTQwBTgFPDAFQAVEBAANPSyAHAVIMAVMBBQEABkVSUk9SIAEAASAMARsBVAwBVQFWAQADR2VuAQATW0xqYXZhL2xhbmcvU3RyaW5nOwEADWphdmEvdXRpbC9NYXABABhqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2QBABNqYXZhL2lvL0lucHV0U3RyZWFtAQASamF2YS91dGlsL0l0ZXJhdG9yAQAbW0xqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQAFc3BsaXQBACcoTGphdmEvbGFuZy9TdHJpbmc7KVtMamF2YS9sYW5nL1N0cmluZzsBABBqYXZhL2xhbmcvU3lzdGVtAQALZ2V0UHJvcGVydHkBADgoTGphdmEvbGFuZy9TdHJpbmc7TGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nOwEAA3B1dAEAOChMamF2YS9sYW5nL09iamVjdDtMamF2YS9sYW5nL09iamVjdDspTGphdmEvbGFuZy9PYmplY3Q7AQAdamF2YXgvcGVyc2lzdGVuY2UvUGVyc2lzdGVuY2UBABpjcmVhdGVFbnRpdHlNYW5hZ2VyRmFjdG9yeQEASyhMamF2YS9sYW5nL1N0cmluZztMamF2YS91dGlsL01hcDspTGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXJGYWN0b3J5OwEAB2Zvck5hbWUBACUoTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvQ2xhc3M7AQARZ2V0RGVjbGFyZWRNZXRob2QBAEAoTGphdmEvbGFuZy9TdHJpbmc7W0xqYXZhL2xhbmcvQ2xhc3M7KUxqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQANc2V0QWNjZXNzaWJsZQEABChaKVYBAAZpbnZva2UBADkoTGphdmEvbGFuZy9PYmplY3Q7W0xqYXZhL2xhbmcvT2JqZWN0OylMamF2YS9sYW5nL09iamVjdDsBABUoTGphdmEvbGFuZy9TdHJpbmc7KVYBAARsb2FkAQAYKExqYXZhL2lvL0lucHV0U3RyZWFtOylWAQAFY2xvc2UBAA1hZGRTdXBwcmVzc2VkAQAYKExqYXZhL2xhbmcvVGhyb3dhYmxlOylWAQATc3RyaW5nUHJvcGVydHlOYW1lcwEAESgpTGphdmEvdXRpbC9TZXQ7AQANamF2YS91dGlsL1NldAEACGl0ZXJhdG9yAQAWKClMamF2YS91dGlsL0l0ZXJhdG9yOwEAB2hhc05leHQBAAMoKVoBAARuZXh0AQAUKClMamF2YS9sYW5nL09iamVjdDsBAApzdGFydHNXaXRoAQAVKExqYXZhL2xhbmcvU3RyaW5nOylaAQAGbGVuZ3RoAQADKClJAQAJc3Vic3RyaW5nAQAVKEkpTGphdmEvbGFuZy9TdHJpbmc7AQAmKExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzsBAAZhcHBlbmQBAC0oTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAAZjaGFyQXQBAAQoSSlDAQATamF2YS9sYW5nL0NoYXJhY3RlcgEAC3RvVXBwZXJDYXNlAQAEKEMpQwEAHChDKUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAAh0b1N0cmluZwEAFCgpTGphdmEvbGFuZy9TdHJpbmc7AQAKZ2V0TWV0aG9kcwEAHSgpW0xqYXZhL2xhbmcvcmVmbGVjdC9NZXRob2Q7AQAHZ2V0TmFtZQEABmVxdWFscwEAFShMamF2YS9sYW5nL09iamVjdDspWgEAEWdldFBhcmFtZXRlckNvdW50AQARZ2V0UGFyYW1ldGVyVHlwZXMBABQoKVtMamF2YS9sYW5nL0NsYXNzOwEABFRZUEUBABFMamF2YS9sYW5nL0NsYXNzOwEADHBhcnNlQm9vbGVhbgEAB3ZhbHVlT2YBABYoWilMamF2YS9sYW5nL0Jvb2xlYW47AQAIcGFyc2VJbnQBABUoTGphdmEvbGFuZy9TdHJpbmc7KUkBABYoSSlMamF2YS9sYW5nL0ludGVnZXI7AQAEdHJpbQEAB2lzRW1wdHkBABNjcmVhdGVFbnRpdHlNYW5hZ2VyAQAjKClMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlcjsBAB9qYXZheC9wZXJzaXN0ZW5jZS9FbnRpdHlNYW5hZ2VyAQALY3JlYXRlUXVlcnkBAC0oTGphdmEvbGFuZy9TdHJpbmc7KUxqYXZheC9wZXJzaXN0ZW5jZS9RdWVyeTsBABdqYXZheC9wZXJzaXN0ZW5jZS9RdWVyeQEADHNldFBhcmFtZXRlcgEAPyhMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL09iamVjdDspTGphdmF4L3BlcnNpc3RlbmNlL1F1ZXJ5OwEAD2dldFNpbmdsZVJlc3VsdAEABGZpbmQBADcoTGphdmEvbGFuZy9DbGFzcztMamF2YS9sYW5nL09iamVjdDspTGphdmEvbGFuZy9PYmplY3Q7AQAXc2ljYXIvc2VzZWxsb3NjZmRpL0NGREkBABJvYnRlbmVyRmFjdHVyYUNGREkBAHwoTHNpY2FyL3Ntb2R1bG9zL2pwYS9GYWN0dXJhY2ZkaTtMc2ljYXIvc21vZHVsb3MvcHJpbnQvSW1wcmVzb3JhO0xzaWNhci9zbW9kdWxvcy9qcGEvVmVudGFDb25mOylMc2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGU7AQAac2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGUBAAVzZXRFbQEAJChMamF2YXgvcGVyc2lzdGVuY2UvRW50aXR5TWFuYWdlcjspVgEAG3NpY2FyL3NyZXBvcnRlc2xpYi9JUmVwb3J0ZQEAEmdlbmVyYXJKYXNwZXJQcmludAEAbyhMc2ljYXIvc3JlcG9ydGVzbGliL1JlcG9ydGU7TGphdmF4L3BlcnNpc3RlbmNlL0VudGl0eU1hbmFnZXJGYWN0b3J5OylMbmV0L3NmL2phc3BlcnJlcG9ydHMvZW5naW5lL0phc3BlclByaW50OwEAJyhMamF2YS9sYW5nL1N0cmluZztMamF2YS9sYW5nL1N0cmluZzspVgEAB2dldFBhdGgBAC9uZXQvc2YvamFzcGVycmVwb3J0cy9lbmdpbmUvSmFzcGVyRXhwb3J0TWFuYWdlcgEAFWV4cG9ydFJlcG9ydFRvUGRmRmlsZQEAPihMbmV0L3NmL2phc3BlcnJlcG9ydHMvZW5naW5lL0phc3BlclByaW50O0xqYXZhL2xhbmcvU3RyaW5nOylWAQADb3V0AQAVTGphdmEvaW8vUHJpbnRTdHJlYW07AQATamF2YS9pby9QcmludFN0cmVhbQEAB3ByaW50bG4BAC0oTGphdmEvbGFuZy9PYmplY3Q7KUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsBAARleGl0AQAEKEkpVgAhAGYAHgAAAAAAAgABAGcAaAABAGkAAAAdAAEAAQAAAAUqtwABsQAAAAEAagAAAAYAAQAAAA4ACQBrAGwAAgBpAAAFnQAGABQAAANJKgMyEgK2AANMKgQyTSq+BaQACSoFMqcABRIETrsABVm3AAY6BBkEEgcSCBIJuAAKuQALAwBXGQQSDBINEg64AAq5AAsDAFcZBBIPEhASDrgACrkACwMAVxkEEhESErkACwMAVxkEEhMSFLkACwMAVxIVGQS4ABY6BRIXuAAYEhkEvQAaWQMSG1O2ABw6BhkGBLYAHRkGAQS9AB5ZAxkFU7YAH1e7ACBZEiG3ACI6B7sAI1m3ACQ6CLsAJVkttwAmOgkBOgoZCBkJtgAnGQnGAFUZCsYAFxkJtgAopwBIOgsZChkLtgAqpwA8GQm2ACinADQ6CxkLOgoZC786DBkJxgAhGQrGABcZCbYAKKcAFDoNGQoZDbYAKqcACBkJtgAoGQy/GQi2ACu5ACwBADoJGQm5AC0BAJkBFBkJuQAuAQDAAC86ChkKEjC2ADGaAAan/+AZChIwtgAytgAzOgsZCBkKtgA0Ogy7ADVZtwA2Eje2ADgZCwO2ADm4ADq2ADsZCwS2ADO2ADi2ADw6DRIgtgA9Og4ZDr42DwM2EBUQFQ+iAKcZDhUQMjoRGRG2AD4ZDbYAP5kAjRkRtgBABJ8ABqcAgRkRtgBBAzI6EhkSsgBCpQAKGRISQ6YAHRkRGQcEvQAeWQMZDLgARLgARVO2AB9XpwBKGRKyAEalAAoZEhJHpgAdGREZBwS9AB5ZAxkMuABIuABJU7YAH1enACEZEhIvpgAXGREZBwS9AB5ZAxkMU7YAH1enAAanAAinAAs6E4QQAaf/WKf+6Cs6CRkJvjYKAzYLFQsVCqIA6xkJFQsyOgwZDLYASzoMGQy2AEyZAAanAMwZBbkATQEAOg0ZDRJOuQBPAgASUBkMuQBRAwC5AFIBAMAAUzoOGQ0SVAS4AEm5AFUDAMAAVDoPGQ4ZBxkPuABWOhAZEBkFuQBNAQC2AFcZEBkFuABYOhG7AFlZLLsANVm3ADYZDLYAOBJatgA4tgA8twBbtgBcOhIZERkSuABdGQ25AF4BALIAX7sANVm3ADYSYLYAOBkMtgA4tgA8tgBhpwApOg2yAF+7ADVZtwA2EmK2ADgZDLYAOBJjtgA4GQ22AGS2ADy2AGGECwGn/xQDuABlsQAHANYA2wDeACkAxQDMAPIAKQDFAMwA+wAAAQcBDAEPACkA8gD9APsAAAHMAjkCPwBKAnUDFQMYACkAAgBqAAAA0gA0AAAAEAAJABEADQASABwAFAAlABUANgAWAEcAFwBYABgAZAAZAHAAGgB5ABsAjgAcAJQAHQCkACAArwAhALgAIgEjACMBRQAkAVIAJQFeACYBZwAnAY0AKAGqACkBwwAqAcwALAH1AC0CHgAuAjkALwI8ADACPwAxAkEAKAJHADMCSgA1AmMANgJqADcCdQA5An4AOgKLADsCmgA8AqwAPQK3AD4CwwA/AswAQALtAEEC9ABCAvsAQwMVAEYDGABEAxoARQM+ADUDRABIA0gASQBtAAABMgAd/QAZBwBuBwBvQQcAb/8AwgALBwBuBwBuBwBvBwBvBwBwBwBxBwByBwBzBwB0BwB1BwB2AAEHAHYLRwcAdkgHAHb/ABMADQcAbgcAbgcAbwcAbwcAcAcAcQcAcgcAcwcAdAcAdQcAdgAHAHYAAQcAdgsE/wACAAkHAG4HAG4HAG8HAG8HAHAHAHEHAHIHAHMHAHQAAPwACwcAd/wAIgcAb/8ASQARBwBuBwBuBwBvBwBvBwBwBwBxBwByBwBzBwB0BwB3BwBvBwBvBwBvBwBvBwB4AQEAAPwAJgcAcvwAFwcAeRkOGRoCQgcAevkAAf8ABQAKBwBuBwBuBwBvBwBvBwBwBwBxBwByBwBzBwB0BwB3AAD6AAL+AAoHAG4BAfwAHwcAb/cAogcAdvoAJfgABQB7AAAABAABAEoAAQB8AAAAAgB9'))
-    $outDir = Join-Path $Trabajo 'pdf'; New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-    $jars = @(foreach ($sub in 'modulos', 'bundle', 'lib') { Get-ChildItem -Path (Join-Path $SicarDir $sub) -Filter *.jar -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } })
-    $cp = (($jars + $genDir) -join ';')
-    $props = Join-Path $SicarDir 'printers.properties'
-    $jdbc = "jdbc:mysql://127.0.0.1:$Puerto/s?useSSL=false&zeroDateTimeBehavior=convertToNull&characterEncoding=latin1"
-    $pi = New-Object Diagnostics.ProcessStartInfo
-    $pi.FileName = $java; $pi.WorkingDirectory = $SicarDir
-    $pi.Arguments = ('-javaagent:"{0}" -Djava.awt.headless=true "-Dsicar.url={1}" -Dsicar.user=root "-Dsicar.pass=" -cp "{2}" Gen "{3}" "{4}" "{5}"' -f (Join-Path $SicarDir 'lib\eclipselink.jar'), $jdbc, $cp, ($pend -join ','), $outDir, $props)
-    $pi.UseShellExecute = $false; $pi.CreateNoWindow = $true; $pi.RedirectStandardOutput = $true; $pi.RedirectStandardError = $true
-    $pi.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker'   # el java de SICAR viene marcado 'ejecutar como admin'; sin elevar basta para leer
-    $pr = [Diagnostics.Process]::Start($pi)
-    $so = $pr.StandardOutput.ReadToEndAsync(); $se = $pr.StandardError.ReadToEndAsync()
-    if (-not $pr.WaitForExit(300000)) { $pr.Kill(); L 'PDF: Java tardo mas de 5 min; lo detuve'; return }
-    foreach ($ln in ($so.Result -split "`r?`n")) {
-      if ($ln -match '^OK (.+)$') {
-        $fol = $Matches[1].Trim(); $ruta = Join-Path $outDir "$fol factura.pdf"
-        # XML timbrado tal cual lo guardo SICAR (para la financiera junto con el PDF)
-        $rutaX = Join-Path $outDir "$fol factura.xml"
-        $xr = Q ("select c.cfdi from facturacfdi f join xmlcfdi c on c.xcf_id=f.xcf_id where f.serieFolio='" + ($fol -replace "'", "") + "' order by f.fcf_id desc limit 1") 's'
-        if ($xr.Count -and $xr[0][0]) { [IO.File]::WriteAllText($rutaX, [string]$xr[0][0], $Utf8) } else { $rutaX = $null }
-        if (-not $subir) { L "PDF prueba: $fol listo ($ruta)$(if ($rutaX) { ' + XML' })"; continue }
-        ImprimeFactura $fol $ruta
-        if ($rutaX) {
-          $tx = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'archivo'; nombre = "$fol factura.xml"; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($rutaX)) })
-          if ($tx -notmatch '"ok"\s*:\s*true') { L "XML ${fol}: el CRM no lo acepto: $tx" }
-        }
-        $tr = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; tipo = 'pdf'; nombre = "$fol factura.pdf"; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($ruta)) })
-        if ($tr -match '"ok"\s*:\s*true') { Add-Content -Path $hechosF -Value $fol; L "PDF ${fol}: $tr" } else { $okTodos = $false; L "PDF ${fol}: el CRM no lo acepto: $tr" }
-      } elseif ($ln -match '^ERROR ') { $okTodos = $false; L "PDF: $ln" }
-    }
-    if ($okTodos -and $subir -and $pr.ExitCode -eq 0) { Remove-Item (Join-Path $Trabajo 'pdf-reintentar.txt') -ErrorAction SilentlyContinue }
-    if ($pr.ExitCode -ne 0) { L ('PDF: Java salio con ' + $pr.ExitCode + ': ' + ($se.Result -split "`r?`n" | Where-Object { $_ -match 'Exception|Error' } | Select-Object -First 3) -join ' | ') }
-  }
-
   if ($cfg.prueba) {
     [IO.File]::WriteAllText((Join-Path $Trabajo 'ventas-prueba.json'), $json, $Utf8)
     $ec = HacerCorte $Trabajo
@@ -736,7 +788,12 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
     L ("PRUEBA: ventas-prueba.json + RepUtilidadVen/Ing.xlsx + estado-prueba.json guardados, sin subir ({0} tickets, {1:N1} s)" -f $ec.tickets, ((Get-Date) - $T0).TotalSeconds)
     exit 0
   }
-  if ($script:Fresca -and -not $Corte) { try { $t1 = Get-Date; HacerPdfs $true; L ("PDF: primero la factura, {0:N1} s" -f ((Get-Date) - $t1).TotalSeconds) } catch { L ('PDF: ' + $_.Exception.Message) } }   # Santiago y Tenancingo: los papeles se arman aqui y solo falta este PDF
+  if ($script:Adelanta) { try { $t1 = Get-Date; [void](ImportarTablas $PDFTABLAS); L ("Moto cobrada sin factura: tablas listas en {0:N1} s" -f ((Get-Date) - $t1).TotalSeconds) } catch { L ('adelanto: ' + $_.Exception.Message) } }
+  if (-not $script:Fresca) { GenPrende }   # con factura recien hecha no se le quita compu a los papeles
+  # (Fer 26-dic) la factura suele salir a los pocos segundos del cobro: mientras esto sube, la siguiente corrida ya puede leer SICAR. Las subidas van formadas para que nunca gane una vieja
+  $mtxS = New-Object Threading.Mutex($false, 'Global\NovamotosSicarSube'); $tieneS = $false; try { $tieneS = $mtxS.WaitOne(60000) } catch [Threading.AbandonedMutexException] { $tieneS = $true }
+  $hePdf = Join-Path $Trabajo 'pdf-reintentar.txt'
+  if ($tieneS -and $DelVigia -and -not $Corte -and -not $CorteSolo -and -not (Test-Path $hePdf)) { $mtx.ReleaseMutex(); $Suelto = $true }
   $txtResp = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; b64 = [Convert]::ToBase64String($Utf8.GetBytes($json)) })
   L ('CRM: ' + $txtResp + (" ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds))
   if ($txtResp -match '"err"') { exit 2 }
@@ -754,9 +811,9 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
     if ($tr -match '"err"') { throw "corte: el CRM no acepto estado.json: $tr" }
     Marca $CorteHecho ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '|' + $firmas['notacredito'])
   }
+  if ($Suelto) { Marca $UltSubida $firmaTodo; exit 0 }
   if ($Corte) { SubeCorte }
   try { HacerPdfs $true } catch { L ('PDF: ' + $_.Exception.Message) }
-  if ($script:Adelanta) { try { $t1 = Get-Date; [void](ImportarTablas $PDFTABLAS); L ("Moto cobrada sin factura: tablas listas en {0:N1} s" -f ((Get-Date) - $t1).TotalSeconds) } catch { L ('adelanto: ' + $_.Exception.Message) } }
   if ($CorteSolo -and -not $Corte) {   # al final: primero van las facturas. Con una venta de moto en curso se deja para la siguiente vuelta
     if ($script:Fresca -or (Reciente (Join-Path $Trabajo 'cobro-moto.txt') 0.25) -or (Reciente $ocupF 0.05)) { L "Corte solo ($CorteSolo): hay una venta en curso, va despues" }
     else { Marca $CorteIntento (Get-Date).ToString('s'); try { $t1 = Get-Date; SubeCorte; L ("Corte solo ({0}): listo en {1:N1} s" -f $CorteSolo, ((Get-Date) - $t1).TotalSeconds) } catch { L ("Corte solo ({0}): {1}" -f $CorteSolo, $_.Exception.Message) } }
@@ -768,5 +825,6 @@ catch {
   exit 1
 }
 finally {
-  $mtx.ReleaseMutex()
+  if ($tieneS) { try { $mtxS.ReleaseMutex() } catch { } }
+  if (-not $Suelto) { $mtx.ReleaseMutex() }
 }
