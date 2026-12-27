@@ -1,10 +1,11 @@
 name: equipo
 on:
   push:
-    branches: [ventanas-prueba]
+    branches: [adjuntos-prueba]
 permissions: { contents: read }
 jobs:
   prueba:
+    if: contains(github.event.head_commit.message, '[completa]')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:

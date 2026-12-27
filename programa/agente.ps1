@@ -278,6 +278,7 @@ $AdTrab = {
 }
 function AdLim($m) { return ([string]$m -replace "[`"'][^`"']*\\[^`"']*[`"']", 'el archivo') }   # el registro sube al CRM: sin rutas ni nombres de archivos
 function AdBorra($k) { foreach ($x in [IO.Directory]::GetFiles($AdD, "$k.*")) { if ($x -notlike '*.ok') { try { [IO.File]::Delete($x) } catch {} } } }
+function AdMal($k, $x) { [IO.File]::WriteAllText((Join-Path $AdD "$k.mal"), $x); foreach ($z in [IO.Directory]::GetFiles($AdD, "$k.*")) { if ($z -notlike '*.mal') { try { [IO.File]::Delete($z) } catch {} } } }   # ya no se va a mandar: se borra la copia, pero el cuadro nunca dice «Listo»
 function Adjuntos {
   if (-not [IO.Directory]::Exists($AdD) -or $Vend) { return }; $oc = Join-Path $Prog 'ocupado.txt'; $ve = [IO.File]::Exists($oc) -and ((Get-Date) - [IO.File]::GetLastWriteTime($oc)).TotalMinutes -lt 2
   try {
@@ -290,8 +291,8 @@ function Adjuntos {
     $fs = @([IO.Directory]::GetFiles($AdD, 'baja-m*.json')) + @([IO.Directory]::GetFiles($AdD, 's*.json') | Sort-Object); if (-not $fs.Count) { return }
     $tk = $(if (-not $cfg.prueba) { [string]$cfg.tok } elseif ([IO.File]::Exists($OfF)) { ([IO.File]::ReadAllText($OfF)).Trim() } else { '' }); if (-not $tk) { return }
     foreach ($f in $fs) { $k = [IO.Path]::GetFileNameWithoutExtension($f); $m = Join-Path $AdD "$k.mal"
-      if ([IO.File]::Exists($m)) { $x = [IO.File]::ReadAllText($m); $ho = ((Get-Date) - [IO.File]::GetLastWriteTime($m)).TotalSeconds; if ($x -like 'no*') { if ($ho -gt 172800) { AdBorra $k }; continue }; if ($ho -lt [math]::Min(300, 20 * [int]($x -replace '\D', ''))) { continue }; [IO.File]::Delete($m) }
-      $j = $null; try { $j = [IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json } catch {}; $b = $k -like 'baja-*'; if (-not $j.id -or (-not $b -and -not [IO.File]::Exists((Join-Path $AdD ([string]$j.f))))) { AdBorra $k; continue }
+      if ([IO.File]::Exists($m)) { $x = [IO.File]::ReadAllText($m); $ho = ((Get-Date) - [IO.File]::GetLastWriteTime($m)).TotalSeconds; if ($x -like 'no*') { if ($ho -gt 172800) { if ($k -like 'baja-*') { AdBorra $k } else { AdMal $k $x } }; continue }; if ($ho -lt [math]::Min(300, 20 * [int]($x -replace '\D', ''))) { continue }; [IO.File]::Delete($m) }
+      $j = $null; try { $j = [IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json } catch {}; $b = $k -like 'baja-*'; if (-not $j.id -or (-not $b -and -not [IO.File]::Exists((Join-Path $AdD ([string]$j.f))))) { AdMal $k 'no perdido'; continue }
       $a = @{ url = $U; tk = $tk; prog = [string]$script:V.version; id = [string]$j.id; n = [string]$j.n; baja = $b; re = $AdRe; f = $(if ($b) { '' } else { Join-Path $AdD ([string]$j.f) }); de = $(if ($b) { Descargas } else { '' }) }; $sh = [hashtable]::Synchronized(@{})
       $ps = [PowerShell]::Create(); [void]$ps.AddScript($AdTrab.ToString()).AddArgument($a).AddArgument($sh); $script:AdP = @{ ps = $ps; k = $k; sh = $sh; h = $ps.BeginInvoke() }; return }
   } catch { $m = AdLim $_.Exception.Message; if ($m -ne $script:AdE) { $script:AdE = $m; Log "chat: archivos: $m" } }

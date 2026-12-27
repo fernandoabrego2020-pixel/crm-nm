@@ -930,7 +930,7 @@ function AdPinta {   # lo que se va a mandar, arriba de donde se escribe
   ChBoton
 }
 function AdEstado($id) {   # va, mal o listo
-  $f = Join-Path $AdD $id; if (-not [IO.File]::Exists("$f.json")) { return 'listo', '' }; if (-not [IO.File]::Exists("$f.mal")) { return 'va', '' }; $m = ''; try { $m = [IO.File]::ReadAllText("$f.mal") } catch {}; return 'mal', $m
+  $f = Join-Path $AdD $id; if (-not [IO.File]::Exists("$f.mal")) { if ([IO.File]::Exists("$f.json")) { return 'va', '' }; return 'listo', '' }; $m = ''; try { $m = [IO.File]::ReadAllText("$f.mal") } catch {}; return 'mal', $m
 }
 function AdOtra($id) { try { [IO.File]::Delete((Join-Path $AdD "$id.mal")) } catch {}; ChPinta 1 }
 function AdYaBajo($id) { $f = Join-Path $AdD "baja-$id.ok"; if ([IO.File]::Exists($f)) { try { $p = [IO.File]::ReadAllText($f, $Utf8).Trim(); if ([IO.File]::Exists($p) -and $p -match $AdRe) { return $p } } catch {} }; return '' }
@@ -945,7 +945,7 @@ function AdVe {   # cambio algo en la carpeta: se vuelve a pintar; y si acaban d
 function AdTarjeta($m) {   # nombre, tamano y como va
   $s = New-Object Windows.Controls.StackPanel; $t = New-Object Windows.Controls.TextBlock; $t.Text = [string]$m.a.n; $t.TextWrapping = 'Wrap'; $t.FontSize = 14; $t.FontWeight = 'SemiBold'; $t.Foreground = Pincel '#17212B'; [void]$s.Children.Add($t)
   $id = [string]$m.id; $k = AdKb $m.a.z; $bt = ''; $col = '#55626D'
-  if ($m.s) { $q = AdEstado $id; $e = $(if ($q[0] -eq 'va') { 'Subiendo…' } elseif ($q[0] -eq 'listo') { 'Listo' } elseif ($q[1] -match '^no grande') { 'No se pudo: pesa más de 10 MB' } elseif ($q[1] -like 'no*') { 'No se pudo: ese archivo no se recibe' } else { $bt = 'Reintentar'; 'No se pudo' }); if ($q[0] -eq 'mal') { $col = '#B3341F' } }
+  if ($m.s) { $q = AdEstado $id; $e = $(if ($q[0] -eq 'va') { 'Subiendo…' } elseif ($q[0] -eq 'listo') { 'Listo' } elseif ($q[1] -match '^no grande') { 'No se pudo: pesa más de 10 MB' } elseif ($q[1] -like 'no perdido*') { 'No se pudo, mándalo otra vez' } elseif ($q[1] -like 'no*') { 'No se pudo: ese archivo no se recibe' } else { $bt = 'Reintentar'; 'No se pudo' }); if ($q[0] -eq 'mal') { $col = '#B3341F' } }
   else { $q = AdEstado "baja-$id"; $e = ''; $bt = 'Abrir'; if ($q[0] -eq 'va') { $e = 'Bajando…'; $bt = '' } elseif ($q[0] -eq 'mal') { $col = '#B3341F'; if ($q[1] -like 'no*') { $e = 'Ya no está, pídelo otra vez'; $bt = '' } else { $e = 'No se pudo'; $bt = 'Reintentar' } } elseif (AdYaBajo $id) { $e = 'Está en Descargas' } }
   $t = New-Object Windows.Controls.TextBlock; $t.Text = $(if ($e) { "$k · $e" } else { $k }); $t.FontSize = 12.5; $t.Foreground = Pincel $col; $t.TextWrapping = 'Wrap'; $t.Margin = '0,2,0,0'; [void]$s.Children.Add($t)
   if ($bt) { $b = New-Object Windows.Controls.Button; $b.Style = $script:W.FindResource('Chico'); $b.Content = $bt; $b.Height = 32; $b.HorizontalAlignment = 'Left'; $b.Margin = '0,8,0,2'; $b.Tag = @($id, [string]$m.a.n, $bt, [bool]$m.s); [Windows.Automation.AutomationProperties]::SetName($b, "$bt $($m.a.n)")
