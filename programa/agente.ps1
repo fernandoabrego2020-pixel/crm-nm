@@ -222,6 +222,7 @@ function Aviso {
 }
 # ---------- oficinas y chat (Fer 26-dic: «agregas aqui oficinas»): las compus donde se eligio 0. Piden conectarse solas, Fer pica de quien es en Impresoras, y reciben mensajes de Ana ----------
 $OfF = Join-Path $D 'oficina.txt'; $OfP = Join-Path $D 'oficina-pide.txt'; $OfM = Join-Path $Prog 'chat.json'; $script:OfCh = [datetime]::MinValue; $script:OfAt = (Get-Date).AddSeconds(15); $script:OfV = [datetime]::MinValue; $script:OfE = ''
+function Burbu { $f = Join-Path $Prog 'chat-lugar.txt'; if (-not (Test-Path $f)) { return 'sin burbuja' }; return ([IO.File]::ReadAllText($f) + ' hace ' + [int]((Get-Date) - (Get-Item $f).LastWriteTime).TotalSeconds) }   # donde quedo el circulo de Ana y hace cuantos segundos se vio
 function Oficina {
   $ag = -not $cfg.prueba -and $cfg.tok -and -not $Vend; if ($env:GITHUB_ACTIONS -and -not $cfg.url) { return }   # las compus de gerente entran al mismo chat con la llave de su agencia
   if ($ag) { $h = (Get-Date).Hour; if ((($h -lt 8 -or $h -ge 21) -and -not $env:GITHUB_ACTIONS) -or (Test-Path $YaH) -or $script:PapE.Count) { return }; $oc = Join-Path $Prog 'ocupado.txt'; if ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2) { return } }   # la venta y sus hojas van primero
@@ -236,7 +237,7 @@ function Oficina {
       if ($id) { $r = Api @{ op = 'pnd_aprobado'; id = $id }; if ($r.tok) { [IO.File]::WriteAllText($OfF, [string]$r.tok); Remove-Item $OfP -Force -ErrorAction SilentlyContinue; $script:OfAt = Get-Date; Log 'oficina: ya la aprobaron'; return }; if (-not $r.err) { return } }
       $r = Api @{ op = 'pnd_pide'; suc = 'oficinas'; pc = $env:COMPUTERNAME; us = $env:USERNAME }; if ($r.ok) { [IO.File]::WriteAllText($OfP, [string]$r.id); Log 'oficina: pide conectarse' } else { $script:OfAt = (Get-Date).AddMinutes(30) }; return
     }
-    if (-not $ag -and (Get-Date) -ge $script:OfV) { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = [string]$script:V.version; uso = (UsoLee) }; if ($r.err -eq 'auth') { Remove-Item $OfF -Force; Log 'oficina: la llave ya no sirve, la pide otra vez'; return }; if ($r.ok) { $script:OfV = (Get-Date).AddMinutes(10); ActSwitch $r.act } }
+    if (-not $ag -and (Get-Date) -ge $script:OfV) { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = [string]$script:V.version; uso = (UsoLee); bu = (Burbu) }; if ($r.err -eq 'auth') { Remove-Item $OfF -Force; Log 'oficina: la llave ya no sirve, la pide otra vez'; return }; if ($r.ok) { $script:OfV = (Get-Date).AddMinutes(10); ActSwitch $r.act } }
     $r = Api @{ op = 'pnd_ofi_ve'; impr = $tk; chat = 1 }
     if ($ag -and -not $r.ok) { $script:OfAt = (Get-Date).AddMinutes(10) }
     if ($r.ok -and (-not $ag -or @($r.c | Where-Object { $_ }).Count -or (Test-Path $OfM))) { $c = $(if ($r.PSObject.Properties['c']) { @($r.c) } elseif ($r.m) { @(@{ id = [string]$r.m.id; x = [string]$r.m.x; t = 0 }) } else { @() })
