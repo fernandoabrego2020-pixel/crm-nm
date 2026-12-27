@@ -266,6 +266,9 @@ else (async () => {
   const enA = (v, de) => /^alm/.test(norm(v[de("fact")]).replace(/ /g, "")), C426 = /^1415mh125/;
   (REGLAS.almoloya = REGLAS.almoloya || []).push([V, 426, C426, "con iva", null, 0, 1, enA], [V, 426, C426, "costo", null, 0, 1, enA], [V, 426, C426, "tipo", null, "CANCELACION", 1, enA],
     [P, 426, C426, "cobrado", null, 0, 1, enA], [P, 426, C426, "tipo pago", null, "CANCELADO", 1, enA], [P, 426, C426, "concepto", null, "SE REFACTURO, ES EL T-427", 1, enA]);
+  // Servicios de diciembre en costo 0 también en Tenancingo y Aodes (Fer 26-dic), igual que en el Proyecto
+  const serv = (re) => (v, de) => re.test(norm(v[de("suc")])) && /^serv/.test(norm(v[de("tipo")])) && Number(v[de("fecha")]) >= 46357 && Number(v[de("costo")]) > 0;
+  for (const [s, re, L] of [["tenancingo", /tenancingo/, [1236, 1237, 1247, 1249]], ["aodes", /aodes/, [86, 92]]]) for (const fo of L) (REGLAS[s] = REGLAS[s] || []).push([V, fo, /^/, "costo", null, 0, 1, serv(re)]);
   const corrige = (reglas, tot) => (xml, et, ss) => {
     const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m; while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0], r: +at(m[0], "r") });
     let enc = null; for (const f of filas.slice(0, 25)) { const h = {}; for (const c of celdas(f.x)) h[col(c.a)] = norm(valor(c, ss)); const vs = Object.values(h); if (vs.includes("fact") && (vs.includes("folio") || vs.includes("cobrado"))) { enc = h; break; } }
