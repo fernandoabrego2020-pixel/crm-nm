@@ -66,6 +66,7 @@ function Ficha($fin, $texto, $url) {
     $x.tel = Tel ([regex]::Match($r, 'Tel[e\u00e9]fono\s*\n?\s*(\+?[\d ]{10,18})').Groups[1].Value); return $x
   }
   # Atrato: el numero es de 7 digitos y sale en la pagina o en la direccion (nunca el del comercio, la sucursal o el asesor)
+  if ([string]$url -match '^https?://comercios\.' -and @([regex]::Matches($t, '(?<![\d.,$])\d{7}(?![\d.,])') | ForEach-Object { $_.Value } | Select-Object -Unique).Count -gt 1) { return $x }   # lista con varios clientes: no se adivina
   foreach ($p in 'ID', 'Folio', 'Solicitud', 'N[uú]mero de (?:solicitud|cr[eé]dito|orden|pedido|folio)', 'Cr[eé]dito', 'Orden', 'Pedido') { $m = [regex]::Match($t, "(?im)(?:^|\s)(?:$p)[ \t]*(?:(?:#|No\.?|:)+\s*#?|\n[ \t]*#?)[ \t]*(\d{6,9})(?![\d.,\-])"); if ($m.Success) { $x.id = $m.Groups[1].Value; break } }
   if (-not $x.id) { $m = [regex]::Matches([string]$url, '(?i)(?:(?<=/)|[?&](?!(?:com|suc|adv|ase|tel|phone|cel|code|cod|otp|nip|cp|t|ts|time)\w*=)\w+=)(\d{6,9})(?=$|[/?#&])'); if ($m.Count) { $x.id = $m[$m.Count - 1].Groups[1].Value } }
   $n = LimpiaNombre (Campo $t 'Nombre del cliente|Nombre completo|Cliente|Titular'); if (-not $n) { $n = LimpiaNombre (Campo $t 'Nombre') }
@@ -184,7 +185,7 @@ function Enlaces($doc) {   # a donde llevan los enlaces de la pagina, sin datos:
 }
 function RutaT($url) {   # /mx/dealer/deals?dealId=99999999999
   try { $z = [Uri]$url } catch { return '' }
-  $p = @($z.AbsolutePath -split '/' | ForEach-Object { if ($_ -match '^\d+$') { '9' * $_.Length } elseif ($_ -match '\d|%|@' -or $_.Length -gt 40) { 'h' } else { $_ } }) -join '/'
+  $p = @($z.AbsolutePath -split '/' | ForEach-Object { if ($_ -match '^\d+$') { '9' * $_.Length } elseif ($_ -match '^v\d$') { $_ } elseif ($_ -match '\d|%|@' -or $_.Length -gt 40) { 'h' } else { $_ } }) -join '/'
   $q = @($z.Query.TrimStart('?') -split '&' | Where-Object { $_ } | ForEach-Object { $k, $v = $_ -split '=', 2; ($k -replace '\d', '9') + '=' + $(if ($v -match '^\d+$') { '9' * $v.Length } elseif ($v) { 'h' }) }) -join '&'
   return $p + $(if ($q) { "?$q" })
 }
@@ -192,7 +193,7 @@ function Muestra($fin, $pag, $t, $doc, $campos, $x) {   # una por tipo de pagina
   $rt = RutaT $pag; $ru = ($rt -replace '9+', '9') + $(if ($t -match 'Tus tareas|nformaci.n del cliente|\bId\b|\bFolio\b') { ' ficha' }); $k = "$fin $ru"; if ($script:Muestras[$k] -eq (Get-Date).Date -or $t.Length -lt 80) { return }; $script:Muestras[$k] = (Get-Date).Date
   $ta = Tapada $t; if ($ta.Length -gt 16000) { $ta = $ta.Substring(0, 6000) + "`n...`n" + $ta.Substring($ta.Length - 10000) }   # la ficha se dibuja al final de la pagina
   $en = @(); try { $en = @(Enlaces $doc) } catch {}
-  $j = @{ fin = $fin; ruta = $rt; titulo = (Tapada ([NmF]::T([NmF]::GetForegroundWindow()))); letras = $t.Length; vi = $(if ($x) { @('id', 'nombre', 'tel' | Where-Object { $x[$_] }) } else { @() }); cuadros = @($campos | Select-Object -First 40 | ForEach-Object { Tapada $_.n }); enlaces = $en; texto = $ta } | ConvertTo-Json -Compress -Depth 4
+  $j = @{ fin = $fin; ruta = $rt; titulo = (Tapada ([NmF]::T([NmF]::GetForegroundWindow()))); letras = $t.Length; vi = $(if ($x) { @('id', 'nombre', 'tel' | Where-Object { $x[$_] }) -join ' ' } else { '' }); cuadros = @($campos | Select-Object -First 40 | ForEach-Object { Tapada $_.n }); enlaces = $en; texto = $ta } | ConvertTo-Json -Compress -Depth 4
   if ($Cfg.prueba -or -not $Llave) { [IO.File]::WriteAllText((Join-Path $Aqui 'muestra-prueba.json'), $j, $Utf8); return }
   try {
     $no = (Get-Date).ToString('yyyy-MM-dd') + " muestra $($fin.ToLower()) " + [math]::Abs([long]$k.GetHashCode()) + '.json'; $b6 = [Convert]::ToBase64String($Utf8.GetBytes($j))
