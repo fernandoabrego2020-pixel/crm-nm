@@ -861,7 +861,7 @@ function ConsejoVe {
 # El agente deja chat.json (toda la platica). Burbuja igual que la de Pendientes: se pica para abrir y para cerrar, y se puede arrastrar. Un mensaje nuevo lo abre solo, sin quitarle el teclado a nadie; cerrado, la burbuja dice cuantos hay sin leer
 # En oficinas siempre esta; en agencias solo si hay mensajes de las ultimas 24 h. Con una venta en curso se quita y luego regresa
 $ChF = Join-Path $Aqui 'chat.json'; $ChM = Join-Path $Aqui 'chat-mini.txt'; $ChV = Join-Path $Aqui 'chat-vistos.txt'; $ChP = Join-Path $Aqui 'chat-burbuja.txt'; $script:Ch = $null; $script:ChB = $null; $script:ChAt = Get-Date; $script:ChH = ''; $script:ChMios = New-Object Collections.ArrayList; $script:ChUlt = ''
-$script:ChL = @(); $script:ChYa = @{}; if (Test-Path $ChV) { foreach ($x in [IO.File]::ReadAllLines($ChV)) { if ($x) { $script:ChYa[$x] = 1 } } }; $script:ChSal = @{}; $script:ChToco = $false; $script:ChDesde = [datetime]::MaxValue; $script:ChMov = $false; $script:ChArr = $false; $script:ChTira = $false; $script:ChMal = 0; $script:ChRevAt = [datetime]::MinValue; $script:ChOk = $false; $script:ChDg = ''
+$script:ChL = @(); $script:ChYa = @{}; if (Test-Path $ChV) { foreach ($x in [IO.File]::ReadAllLines($ChV)) { if ($x) { $script:ChYa[$x] = 1 } } }; $script:ChSal = @{}; $script:ChToco = $false; $script:ChDesde = [datetime]::MaxValue; $script:ChMov = $false; $script:ChArr = $false; $script:ChTira = $false; $script:ChMal = 0; $script:ChRevAt = [datetime]::MinValue; $script:ChOk = $false; $script:ChDg = ''; $script:ChBk = ''; $script:ChBt = [datetime]::MinValue; $script:ChTap = 0
 # Sergio (Fer 26-dic): el programa dijo «en pantalla» y el no vio nada. Ahora se le pregunta a Windows donde quedo: visible, dentro de un monitor, en este escritorio y sin algo encima
 if (-not ('NmC' -as [type])) { Add-Type -TypeDefinition @'
 using System;using System.Text;using System.Diagnostics;using System.Runtime.InteropServices;
@@ -930,6 +930,9 @@ function ChRevisa {   # cada 2 s se le pregunta a Windows si de verdad esta en l
   if ((Get-Date) -lt $script:ChRevAt) { return }; $script:ChRevAt = (Get-Date).AddSeconds(2); $ab = $script:Ch.IsVisible; $w = $(if ($ab) { $script:Ch } else { $script:ChB }); $h = ChHwnd $w; $v = [NmC]::Ve($h)
   if ($ab -and $script:ChB.IsVisible -and $v[1]) { $q = [NmC]::Ve((ChHwnd $script:ChB)); if (-not $q[1]) { $v = $q; $h = ChHwnd $script:ChB } }
   $script:ChOk = [bool]$v[0]; $script:ChDg = [string]$v[2]
+  # cerrado: la burbuja tiene que verse. Si algo la tapa se vuelve a subir, y se anota donde esta para poder saberlo a distancia
+  if (-not $ab) { $k = $script:ChDg -replace ' q\d+', ''; if ($k -ne $script:ChBk -or (Get-Date) -ge $script:ChBt) { $script:ChBk = $k; $script:ChBt = (Get-Date).AddMinutes(1); try { [IO.File]::WriteAllText((Join-Path $Aqui 'chat-lugar.txt'), $k) } catch {} }
+    if ($v[1] -and -not $v[0] -and $k -notmatch 'encima:powershell') { $script:ChTap++; if ($script:ChTap % 3 -eq 0) { [NmC]::Sube($h); if ($script:ChTap -eq 3) { Log "chat: algo tapaba la burbuja ($k)" } } } else { $script:ChTap = 0 } }
   if ($v[1] -and ($v[0] -or -not $ab)) { $script:ChMal = 0; if ($ab) { foreach ($m in (ChFaltan)) { if ($script:ChSal[[string]$m.id] -ne 1) { $script:ChSal[[string]$m.id] = 1; MsVa 'pnd_ofi_sale' ([string]$m.id) $script:ChDg; Log 'chat: en pantalla' } } }; return }
   $script:ChMal++; $n = $script:ChMal; if ($n -le 6 -or $n % 30 -eq 0) { Log "chat: no se ve ($($v[2]))" }
   if ($v[1]) { [NmC]::Sube($h) } elseif ($n -eq 3 -or $n % 60 -eq 0) { ChRehace } elseif ($n -eq 1) { $script:ChMov = $false; ChLugar; [NmC]::Sube($h) } else { $script:ChMov = $true; [NmC]::Trae($h) }
