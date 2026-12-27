@@ -2249,8 +2249,11 @@ function facturas(el, cfg) {
     S.sube = ""; await cargarLista();
   }
   async function quitar(id) { if (!confirm("¿Quitar este ticket?")) return; await cfg.api("tfac_borrar", { id }).catch(() => null); cargarLista(); }
-  async function reporte() {
-    let lista = S.t.filter((x) => !x.reporte && !abierto(x)), marca = true;
+  // v61 (Fer 27-dic: «ver reportes anteriores… al picar el reporte se descargue el reporte y las facturas»): cada reporte es el grupo de tickets que se marcaron juntos
+  const anteriores = () => { const g = new Map(); S.t.forEach((x) => { if (x.reporte) g.set(x.reporte, (g.get(x.reporte) || []).concat(x)); }); return [...g].sort((a, b) => b[0] - a[0]).map(([at, xs]) => ({ at, n: xs.length, tot: xs.reduce((s, x) => s + (Number(x.monto) || 0), 0), fac: xs.filter((x) => x.pdf || x.xml).length })); };
+  async function reporte(de) {
+    de = typeof de === "number" ? de : 0;
+    let lista = de ? S.t.filter((x) => x.reporte === de) : S.t.filter((x) => !x.reporte && !abierto(x)), marca = !de;
     if (!lista.length) { const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0)); lista = S.t.filter((x) => x.reporte && x.reporte === ult); marca = false; }
     if (!lista.length) return;
     S.err = ""; S.ocupado = "Armando reporte…"; pintar();
@@ -2286,7 +2289,7 @@ function facturas(el, cfg) {
       ws.getCell(r, 5).value = "DISPONIBLE"; ws.getCell(r, 6).value = { formula: `F${r - 1}-C${r}`, result: -tot }; ws.getCell(r, 6).numFmt = pesos;
       [[r - 1, 5], [r - 1, 6], [r, 5], [r, 6]].forEach(([y, x]) => { const c = ws.getCell(y, x); c.border = borde; c.font = f9; c.alignment = { horizontal: "center" }; });
       [1, 2, 3].forEach((i) => { ws.getCell(r, i).font = f9; });
-      const hoy = new Date(), buf = await wb.xlsx.writeBuffer(), fac = await facturasDe(con);
+      const hoy = marca ? new Date() : new Date(lista[0].reporte), buf = await wb.xlsx.writeBuffer(), fac = await facturasDe(con);
       entregar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fac.mas);
       if (fac.faltan.length) S.err = "Falta la factura de: " + fac.faltan.join(", ");
       if (marca) await cfg.api("tfac_reporte", { ids: lista.map((x) => x.id) }).catch(() => null);
@@ -2298,7 +2301,7 @@ function facturas(el, cfg) {
     const nuevos = S.t.filter((x) => !x.reporte), listos = nuevos.filter((x) => !abierto(x));
     const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0));
     const fi = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => repartir([...e.target.files]) });
-    const n = nuevos.length;
+    const n = nuevos.length, rep = anteriores();
     const dis = !!S.sube || !!S.ocupado;
     const caja = h("div", { class: "ar" },
       h("div", { class: "pl" + (n ? " ok" : " no") }, h("span", {}, S.sube || "Fotos de tickets"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.sube ? "…" : n ? "✓" : "+")),
@@ -2337,6 +2340,10 @@ function facturas(el, cfg) {
         h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;padding:0 28px", onclick: tomar }, "Descargar"),
         listos.length ? h("button", { class: "cb", type: "button", style: "min-height:40px", onclick: () => { S.salida = null; reporte(); } }, "Reporte") : null)
         : h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
+      rep.length ? h("button", { class: "lnk", type: "button", "aria-expanded": S.verRep ? "true" : "false", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:12px;cursor:pointer", onclick: () => { S.verRep = !S.verRep; pintar(); } }, S.verRep ? "Ocultar reportes anteriores" : "Reportes anteriores") : null,
+      rep.length && S.verRep ? h("div", { class: "ls" }, rep.map((x) => h("button", { class: "it", type: "button", style: "min-height:52px", disabled: dis, onclick: () => { S.salida = null; reporte(x.at); } },
+        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, fechaTxt(new Date(x.at - 6 * 3600e3).toISOString())), h("small", {}, `${x.n} ticket${x.n > 1 ? "s" : ""} · $${x.tot.toFixed(2)} · ${x.fac} factura${x.fac === 1 ? "" : "s"}`)),
+        h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "↓")))) : null,
       S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
   }
   pintar(); cargarLista();

@@ -2317,7 +2317,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v539';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v540';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -3024,7 +3024,7 @@ function trepView(){
 }
 function trepLoad(go){
   if(window.TREP){go();return}
-  const sc=document.createElement('script');sc.src='trep.js?v=60';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
+  const sc=document.createElement('script');sc.src='trep.js?v=61';sc.onload=go;sc.onerror=()=>{const el=document.getElementById('trpa');if(el)el.innerHTML='<p class="note" style="text-align:center">No cargó. Revisa tu conexión y vuelve a entrar.</p>'};document.head.appendChild(sc);
 }
 /* Juntar archivos: REPVENTAS de cada sucursal -> libro maestro. Pide contraseña una vez por aparato. */
 const JUNS={tenancingo:'Tenancingo',lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',almoloya:'Almoloya',valle:'Valle de Bravo',aodes:'Aodes'};
@@ -3052,16 +3052,17 @@ function tcForm(){
 }
 async function tcPedir(){
   const g=document.getElementById('tcGo'),er=document.getElementById('tcE'),dg=(document.getElementById('tc4').value||'').trim();er.innerHTML='';
-  if(ME!=='Fer'){er.innerHTML='<div class="sgerr">Por ahora solo Fer compra desde aquí.</div>';return}
+  if(!esGte(ME)||!(ACC[ME]||'')){er.innerHTML='<div class="sgerr">Solo los gerentes compran desde aquí.</div>';return}   // v540: los 7 gerentes, cada quien para su agencia; Fer, para la del perfil que está viendo (en el suyo, Lerma)
+  if(!/\d{4}/.test(dg)){er.innerHTML='<div class="sgerr">Escribe los últimos 4 dígitos.</div>';return}
   g.disabled=true;g.textContent='Avisando…';
   const p={id:'C'+Date.now(),at:Date.now(),digitos:dg,msgs:[]};
-  let r=null;try{const w=await api('doc',{op:'doc_set',path:tcP(),data:p});if(w&&w.ok!==false)r=await api('tvent_compra',{id:p.id,digitos:dg})}catch(e){}
+  let r=null;try{const w=await api('doc',{op:'doc_set',path:tcP(),data:p});if(w&&w.ok!==false)r=await api('tvent_compra',{id:p.id,digitos:dg,suc:ACC[pfl()]||'lerma'})}catch(e){}
   if(!document.getElementById('tcb'))return;
-  if(r&&r.ok&&Number(r.fire)>=200&&Number(r.fire)<300){TC.p=p;TC.r=null;tcChat();return}
+  if(r&&r.ok&&Number(r.fire)>=200&&Number(r.fire)<300){p.via=r.via||'';TC.p=p;TC.r=null;tcChat();return}
   try{p.fin=1;await api('doc',{op:'doc_set',path:tcP(),data:p})}catch(e){}
   const g2=document.getElementById('tcGo');if(g2){g2.disabled=false;g2.textContent='Comprar'}
-  if(r&&r.ok&&r.fire==='sin llave'){tcLlave();return}
-  const e2=document.getElementById('tcE');if(e2)e2.innerHTML='<div class="sgerr">'+(r&&r.ok?'No respondió la tarea de compras ('+esc(String(r.fire))+').':r&&r.err==='perm'?'Solo Fer compra desde aquí.':'Sin conexión. Intenta de nuevo.')+'</div>';
+  if(r&&r.ok&&ME==='Fer'&&r.fire==='sin llave'){tcLlave();return}
+  const e2=document.getElementById('tcE');if(e2)e2.innerHTML='<div class="sgerr">'+(r&&r.ok?(r.fire==='ocupada'?'Ya hay otra compra en curso en tu agencia. Espera a que termine.':'No respondió la tarea de compras ('+esc(String(r.fire))+').'):r&&r.err==='perm'?'Solo los gerentes compran desde aquí.':'Sin conexión. Intenta de nuevo.')+'</div>';
 }
 function tcLlave(){   // Fer: pegar una vez la llave de la tarea «Tramitar compra (SICAR)»
   const b=document.getElementById('tcb');if(!b||document.getElementById('tcLl'))return;
@@ -5351,7 +5352,7 @@ async function tvSicUsar(v){
 }
 /* v432: «Descargar factura» y «Descargar XML» de la venta de SICAR elegida (los sube la compu de la sucursal a Drive) */
 /* v456: el vigilante revisa a los :07 de cada hora de 9 a 7; se avisa a qué hora arranca la compra */
-function tcCuando(){const at=(TC&&TC.p&&TC.p.at)||Date.now(),mx=new Date(new Date(at).toLocaleString('en-US',{timeZone:'America\x2FMexico_City'}));
+function tcCuando(){if(TC&&TC.p&&TC.p.via==='compu')return 'Avisando a la compu de la agencia…';const at=(TC&&TC.p&&TC.p.at)||Date.now(),mx=new Date(new Date(at).toLocaleString('en-US',{timeZone:'America\x2FMexico_City'}));
   let d=new Date(mx),h=d.getHours()+(d.getMinutes()>=7?1:0),dia='hoy';if(h<9)h=9;if(h>19){h=9;dia='mañana'}
   return 'Tu compra empieza '+dia+' a las '+(h>12?h-12:h)+':07 '+(h>=12?'pm':'am')}
 function tvDlDraw(){
