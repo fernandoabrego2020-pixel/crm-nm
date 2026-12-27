@@ -17,6 +17,22 @@ if (-not $mio) {
   foreach ($x in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and ([string]$_.CommandLine).Contains((Join-Path $D 'agente.ps1')) })) { Stop-Process -Id $x.ProcessId -Force }   # se trabo: entra este en su lugar
   try { $mio = $mx.WaitOne(15000) } catch [Threading.AbandonedMutexException] { $mio = $true }; if (-not $mio) { exit }; $Trabado = $true
 }
+# si esta version del agente no se sostiene (4 arranques sin durar un minuto), regresa solo todo a la version anterior. Va aqui arriba y sin usar nada de abajo, para que sirva aunque lo de abajo este mal
+$AgB = Join-Path $D 'agente-bueno.txt'; $AgN = Join-Path $D 'agente-veces.txt'; $AgA = Join-Path $D 'agente.ps1.antes'; $AgV = 0; $AgH = ''
+try {
+  $h = [Security.Cryptography.SHA256]::Create(); $AgH = [BitConverter]::ToString($h.ComputeHash([IO.File]::ReadAllBytes((Join-Path $D 'agente.ps1')))); $x = ''; if ([IO.File]::Exists($AgB)) { $x = [IO.File]::ReadAllText($AgB) }
+  if ($x -ne $AgH -and [IO.File]::Exists($AgA)) {
+    $n = 1; if ([IO.File]::Exists($AgN)) { $q = [IO.File]::ReadAllText($AgN) -split '\|'; if ($q[0] -eq $AgH) { $n = 1 + [int]$q[1] } }; [IO.File]::WriteAllText($AgN, "$AgH|$n")
+    if ($n -gt 4) {
+      $an = Join-Path $D 'programa-anterior'; $vm = ''; try { $vm = [string]([IO.File]::ReadAllText((Join-Path $Prog 'version.json')) | ConvertFrom-Json).version } catch {}
+      [IO.File]::AppendAllText((Join-Path $D 'registro.txt'), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + " REGRESO: el agente de la $vm no se sostiene`r`n")
+      foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and ([string]$_.CommandLine).Contains($Prog + '\') })) { Stop-Process -Id $p.ProcessId -Force }
+      if (Test-Path (Join-Path $an 'version.json')) { if ($vm) { [IO.File]::WriteAllText((Join-Path $D 'version-mala.txt'), $vm) }; Get-ChildItem $an -Recurse -File | ForEach-Object { $z = Join-Path $Prog $_.FullName.Substring($an.Length + 1); New-Item -ItemType Directory -Force -Path (Split-Path $z) | Out-Null; Copy-Item $_.FullName $z -Force }; Remove-Item $an -Recurse -Force }
+      Copy-Item $AgA (Join-Path $D 'agente.ps1') -Force; Remove-Item $AgA, $AgN -Force; $mx.ReleaseMutex()
+      Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $D 'agente.ps1') + '"'), '-Relevo') -WindowStyle Hidden; exit
+    }
+  }
+} catch {}
 function Log($t) {
   $f = Join-Path $D 'registro.txt'; if ((Test-Path $f) -and (Get-Item $f).Length -gt 2MB) { Move-Item $f "$f.1" -Force }
   Add-Content -Path $f -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t)
@@ -106,12 +122,22 @@ function VentanasLista {   # los demas prenden de uno en uno, ya con los cuadros
   $oc = Join-Path $Prog 'ocupado.txt'; if ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2) { return $false }
   $e = $script:Mods['ventanas']; return (-not $e -or -not $e.p -or $e.p.HasExited -or ((Get-Date) - $e.p.StartTime).TotalSeconds -gt 25)
 }
+$BuenaF = Join-Path $D 'version-buena.txt'; $SaluS = $(if ($env:NM_SALUD) { [int]$env:NM_SALUD } else { 240 })
+function Trabada($e) {   # los cuadros avisan en cuadros.txt cuando ya estan listos y luego cada minuto. Si la version es nueva y no llega a estar lista, se regresa a la anterior; si ya habia servido, solo se vuelven a prender
+  $f = Join-Path $Prog 'cuadros.txt'; $u = $(if ([IO.File]::Exists($f)) { [IO.File]::GetLastWriteTime($f) } else { [datetime]::MinValue }); $v = [string]$script:V.version; $lista = $u -gt $e.p.StartTime
+  if ($lista -and $script:BuenaV -ne $v) { $script:BuenaV = $v; [IO.File]::WriteAllText($BuenaF, $v) }
+  $tope = $(if ($lista) { $SaluS * 4 } else { $SaluS }); $s = ((Get-Date) - $(if ($lista) { $u } else { $e.p.StartTime })).TotalSeconds
+  if ($s -lt $tope) { $e.mu = 0; return $false }; $e.mu = 1 + [int]$e.mu; if ($e.mu -lt [math]::Min(50, $SaluS / 5)) { return $false }   # contado en vueltas de este programa: si la compu estaba dormida no cuenta
+  $e.mu = 0; $ya = $(if ([IO.File]::Exists($BuenaF)) { ([IO.File]::ReadAllText($BuenaF)).Trim() } else { '' }); Log "modulo ventanas: no contesta, se apaga$(if ($ya -ne $v) { ' (nunca quedo lista)' })"
+  Stop-Process -Id $e.p.Id -Force; [void]$e.p.WaitForExit(5000); $e.p = $null; $e.ult = [datetime]::MinValue; if ($ya -ne $v) { [void](Revierte 'los cuadros no quedaron listos') }; return $true
+}
+$script:BuenaV = ''
 function Modulos {
   if (-not $script:V) { return }
   foreach ($m in @($script:V.modulos)) {
     if (-not $m.id) { continue }
     $aqui = (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$cfg.suc) -or ($cfg.prueba -and @($m.sucs) -contains 'prueba')
-    if ($Vend -and @('ventanas', 'financieras', 'asistente') -notcontains $m.id) { continue }
+    if ($Vend -and @('ventanas', 'financieras', 'asistente', 'cuenta') -notcontains $m.id) { continue }
     $e = $script:Mods[$m.id]; if (-not $e) { $e = @{ p = $null; ult = [datetime]::MinValue; caidas = @() }; $script:Mods[$m.id] = $e }
     if (-not $aqui) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; $e.p = $null }; continue }
     if ($m.id -eq 'asistente' -and (Test-Path (Join-Path $Prog 'asistente-apagado.txt'))) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force }; $e.p = $null; continue }   # lo apagaron en esta compu
@@ -120,14 +146,14 @@ function Modulos {
       if ($e.p -or (Get-Date) -lt $e.ult) { continue }
       $va = $false; foreach ($f in @($m.si)) { if ($f -and (Test-Path (Join-Path $Prog $f))) { $va = $true } }
       if (-not $va -and $m.titulo) { $va = [NmT]::Frente() -match $m.titulo }
-      if ($va) { $e.ult = (Get-Date).AddSeconds(15); $e.p = Lanza $m; Log "modulo $($m.id): se ocupa, prende" }
+      if ($va) { $e.ult = (Get-Date).AddSeconds(15); $e.p = Lanza $m; if ($m.id -ne 'cuenta') { Log "modulo $($m.id): se ocupa, prende" } }
       continue
     }
     if ($m.tipo -eq 'cada') {
       if (((Get-Date) - $e.ult).TotalMinutes -ge [double]$m.minutos -and (-not $e.p -or $e.p.HasExited)) { $e.ult = Get-Date; $e.p = Lanza $m }
       continue
     }
-    if ($e.p -and -not $e.p.HasExited) { continue }
+    if ($e.p -and -not $e.p.HasExited) { if ($m.id -eq 'ventanas' -and $script:V.salud -and (Trabada $e)) { return }; continue }
     if ($e.p) {
       $e.caidas = @($e.caidas | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 5 }) + (Get-Date)
       Log ("modulo $($m.id): se cerro (codigo $($e.p.ExitCode))"); $e.p = $null
@@ -221,7 +247,12 @@ function Aviso {
   try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; uso = $us; apa = $apa; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); [IO.File]::WriteAllText($UsF, $sg); $script:AcAt = (Get-Date).AddMinutes(15); ActSwitch $r.act; if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
 }
 # ---------- oficinas y chat (Fer 26-dic: «agregas aqui oficinas»): las compus donde se eligio 0. Piden conectarse solas, Fer pica de quien es en Impresoras, y reciben mensajes de Ana ----------
-$OfF = Join-Path $D 'oficina.txt'; $OfP = Join-Path $D 'oficina-pide.txt'; $OfM = Join-Path $Prog 'chat.json'; $script:OfCh = [datetime]::MinValue; $script:OfAt = (Get-Date).AddSeconds(15); $script:OfV = [datetime]::MinValue; $script:OfE = ''
+$OfF = Join-Path $D 'oficina.txt'; $OfP = Join-Path $D 'oficina-pide.txt'; $OfM = Join-Path $Prog 'chat.json'; $script:OfCh = [datetime]::MinValue; $script:OfAt = (Get-Date).AddSeconds(15); $script:OfV = [datetime]::MinValue; $script:OfE = ''; $script:OfPe = 0
+$CtF = Join-Path $Prog 'cuenta.json'; $CtP = Join-Path $Prog 'cuenta-pide.txt'; $script:CtAt = (Get-Date).AddSeconds($(if ($env:NM_SALUD) { 5 } else { 60 })); $script:CtPe = [datetime]::MinValue
+function Cuenta {   # @(cuenta del CRM que se vio en esta compu, hace cuantos segundos). Lo de otro dia ya no vale
+  try { if ([IO.File]::Exists($CtF)) { $s = ((Get-Date) - [IO.File]::GetLastWriteTime($CtF)).TotalSeconds; if ($s -lt 43200) { return @([string]([IO.File]::ReadAllText($CtF, $Utf8) | ConvertFrom-Json).c, $s) } } } catch {}; return @('', 1e9)
+}
+function CuentaPide($cada) { if (((Get-Date) - $script:CtPe).TotalSeconds -lt $cada) { return }; $script:CtPe = Get-Date; try { [IO.File]::WriteAllText($CtP, '') } catch {} }   # la mira cuenta.ps1, aparte
 function Burbu { $f = Join-Path $Prog 'chat-lugar.txt'; if (-not (Test-Path $f)) { return 'sin burbuja' }; return ([IO.File]::ReadAllText($f) + ' hace ' + [int]((Get-Date) - (Get-Item $f).LastWriteTime).TotalSeconds) }   # donde quedo el circulo de Ana y hace cuantos segundos se vio
 function Oficina {
   $ka = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); $ag = -not $cfg.prueba -and $ka; if ($env:GITHUB_ACTIONS -and -not $cfg.url) { return }   # las dos compus de la agencia entran al mismo chat, cada una con su llave (Fer 26-dic: «en las dos compus»)
@@ -230,7 +261,7 @@ function Oficina {
   $tk = $(if ($ag) { $ka } else { '' }); if (-not $ag -and (Test-Path $OfF)) { $tk = ([IO.File]::ReadAllText($OfF)).Trim() }
   try {
     if ($tk) { foreach ($f in @(Get-ChildItem $Prog -Filter 'mensaje-va-*.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {   # lo que vieron o contestaron: sale enseguida, y si no hay internet se intenta otra vez
-      $j = [IO.File]::ReadAllText($f.FullName, $Utf8) | ConvertFrom-Json; $r = Api @{ op = [string]$j.op; impr = $tk; id = [string]$j.id; x = [string]$j.x }; if ($r.ok -or @('datos', 'op', 'tel', 'perm') -contains $r.err) { Remove-Item $f.FullName -Force; if ($j.op -eq 'pnd_ofi_dice') { $script:OfAt = (Get-Date).AddSeconds(3); $script:OfCh = Get-Date } } else { break } } }
+      $j = [IO.File]::ReadAllText($f.FullName, $Utf8) | ConvertFrom-Json; $r = Api @{ op = [string]$j.op; impr = $tk; id = [string]$j.id; x = [string]$j.x; pc = $env:COMPUTERNAME; cta = $(if ($null -ne $j.PSObject.Properties['c']) { [string]$j.c } else { [string](Cuenta)[0] }) }; if ($r.ok -or @('datos', 'op', 'tel', 'perm') -contains $r.err) { Remove-Item $f.FullName -Force; if ($j.op -eq 'pnd_ofi_dice') { $script:OfAt = (Get-Date).AddSeconds(3); $script:OfCh = Get-Date } } else { break } } }
     if ((Get-Date) -lt $script:OfAt) { return }; $script:OfAt = (Get-Date).AddSeconds($(if (-not $tk) { 60 } elseif (((Get-Date) - $script:OfCh).TotalMinutes -lt 10) { 12 } elseif ($ag) { 60 } else { 30 }))   # platicando: cada 12 s
     if (-not $tk) {
       $id = ''; if (Test-Path $OfP) { $id = ([IO.File]::ReadAllText($OfP)).Trim() }
@@ -238,10 +269,14 @@ function Oficina {
       $r = Api @{ op = 'pnd_pide'; suc = 'oficinas'; pc = $env:COMPUTERNAME; us = $env:USERNAME }; if ($r.ok) { [IO.File]::WriteAllText($OfP, [string]$r.id); Log 'oficina: pide conectarse' } else { $script:OfAt = (Get-Date).AddMinutes(30) }; return
     }
     if (-not $ag -and (Get-Date) -ge $script:OfV) { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = [string]$script:V.version; uso = (UsoLee); bu = (Burbu) }; if ($r.err -eq 'auth') { Remove-Item $OfF -Force; Log 'oficina: la llave ya no sirve, la pide otra vez'; return }; if ($r.ok) { $script:OfV = (Get-Date).AddMinutes(10); ActSwitch $r.act } }
-    $r = Api @{ op = 'pnd_ofi_ve'; impr = $tk; chat = 1 }
+    if ($ag -and (Get-Date) -ge $script:CtAt) { $re = [IO.File]::Exists($OfM) -and ((Get-Date) - [IO.File]::GetLastWriteTime($OfM)).TotalHours -lt 24; $script:CtAt = (Get-Date).AddMinutes($(if ($script:OfPe) { 3 } elseif ($re) { 10 } else { 60 })); CuentaPide 0 }
+    $ct = Cuenta; $r = Api @{ op = 'pnd_ofi_ve'; impr = $tk; chat = 1; pc = $env:COMPUTERNAME; cta = [string]$ct[0] }
+    if ($ag -and $r.pn) { CuentaPide 180 }   # hay algo para una persona de esta agencia: a ver si es quien esta aqui
     if ($ag -and -not $r.ok) { $script:OfAt = (Get-Date).AddMinutes(10) }
     if ($r.ok -and (-not $ag -or @($r.c | Where-Object { $_ }).Count -or (Test-Path $OfM))) { $c = $(if ($r.PSObject.Properties['c']) { @($r.c) } elseif ($r.m) { @(@{ id = [string]$r.m.id; x = [string]$r.m.x; t = 0 }) } else { @() })
-      $t = ConvertTo-Json -InputObject ([ordered]@{ c = @($c) }) -Compress -Depth 4; $ya = ''; if (Test-Path $OfM) { $ya = [IO.File]::ReadAllText($OfM, $Utf8) }
+      $ya = ''; if (Test-Path $OfM) { $ya = [IO.File]::ReadAllText($OfM, $Utf8) }; $script:OfPe = @($c | Where-Object { $_.pe }).Count
+      if ($script:OfPe -and $ct[1] -gt 120) { $n0 = @($c).Count; $c = @($c | Where-Object { -not $_.pe -or $ya.Contains('"' + $_.id + '"') }); if ($c.Count -lt $n0) { CuentaPide 20; $script:OfAt = (Get-Date).AddSeconds(6) } }   # lo de una persona no se ensena hasta confirmar que es quien tiene abierto el CRM ahorita
+      $o = [ordered]@{ c = @($c) }; if ($r.ti) { $o.ti = [string]$r.ti; $o.cta = [string]$r.cta }; $t = ConvertTo-Json -InputObject $o -Compress -Depth 4
       if ($t -ne $ya) { [IO.File]::WriteAllText($OfM, $t, $Utf8); if ($ya) { $script:OfCh = Get-Date }; Log 'oficina: cambio el chat' } }
   } catch { $m = $_.Exception.Message; if ($m -ne $script:OfE) { $script:OfE = $m; Log "oficina: $m" } }
 }
@@ -268,12 +303,12 @@ $AdTrab = {
   try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     if ($a.baja) {
-      $r = Pide ([ordered]@{ op = 'pnd_ofi_baja'; impr = $a.tk; id = $a.id; prog = $a.prog }); if (-not $r.ok) { return @{ err = [string]$r.err } }
+      $r = Pide ([ordered]@{ op = 'pnd_ofi_baja'; impr = $a.tk; id = $a.id; pc = $a.pc; cta = $a.cta; prog = $a.prog }); if (-not $r.ok) { return @{ err = [string]$r.err } }
       $n = ([string]$r.n) -replace '[\\/:*?"<>|\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]', ' '; if ($n -notmatch $a.re) { return @{ err = 'tipo' } }; $b = [Convert]::FromBase64String([string]$r.b64); if (-not $b.Length) { return @{ err = 'vacio' } }
       $nb = [IO.Path]::GetFileNameWithoutExtension($n); $x = [IO.Path]::GetExtension($n); $p = Join-Path $a.de $n; for ($i = 2; [IO.File]::Exists($p) -and $i -lt 99; $i++) { $p = Join-Path $a.de "$nb ($i)$x" }; [IO.File]::WriteAllBytes($p, $b); return @{ ok = 1; p = $p }
     }
     $b = [IO.File]::ReadAllBytes($a.f); $n = $a.n; if ($n -match '\.(jpe?g|png)$') { try { $z = Achica $b $n; $b = $z.b; $n = $z.n } catch {} }; if ($b.Length -gt 10485760) { return @{ err = 'grande' } }
-    $r = Pide ([ordered]@{ op = 'pnd_ofi_sube'; impr = $a.tk; id = $a.id; n = $n; prog = $a.prog }) $b; if ($r.ok) { return @{ ok = 1 } }; return @{ err = [string]$r.err }
+    $r = Pide ([ordered]@{ op = 'pnd_ofi_sube'; impr = $a.tk; id = $a.id; n = $n; pc = $a.pc; cta = $a.cta; prog = $a.prog }) $b; if ($r.ok) { return @{ ok = 1 } }; return @{ err = [string]$r.err }
   } catch { return @{ err = 'red'; m = $_.Exception.GetBaseException().Message } }
 }
 function AdLim($m) { return ([string]$m -replace "[`"'][^`"']*\\[^`"']*[`"']", 'el archivo') }   # el registro sube al CRM: sin rutas ni nombres de archivos
@@ -293,7 +328,7 @@ function Adjuntos {
     foreach ($f in $fs) { $k = [IO.Path]::GetFileNameWithoutExtension($f); $m = Join-Path $AdD "$k.mal"
       if ([IO.File]::Exists($m)) { $x = [IO.File]::ReadAllText($m); $ho = ((Get-Date) - [IO.File]::GetLastWriteTime($m)).TotalSeconds; if ($x -like 'no*') { if ($ho -gt 172800) { if ($k -like 'baja-*') { AdBorra $k } else { AdMal $k $x } }; continue }; if ($ho -lt [math]::Min(300, 20 * [int]($x -replace '\D', ''))) { continue }; [IO.File]::Delete($m) }
       $j = $null; try { $j = [IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json } catch {}; $b = $k -like 'baja-*'; if (-not $j.id -or (-not $b -and -not [IO.File]::Exists((Join-Path $AdD ([string]$j.f))))) { AdMal $k 'no perdido'; continue }
-      $a = @{ url = $U; tk = $tk; prog = [string]$script:V.version; id = [string]$j.id; n = [string]$j.n; baja = $b; re = $AdRe; f = $(if ($b) { '' } else { Join-Path $AdD ([string]$j.f) }); de = $(if ($b) { Descargas } else { '' }) }; $sh = [hashtable]::Synchronized(@{})
+      $a = @{ url = $U; tk = $tk; pc = $env:COMPUTERNAME; cta = $(if ($null -ne $j.PSObject.Properties['c']) { [string]$j.c } else { [string](Cuenta)[0] }); prog = [string]$script:V.version; id = [string]$j.id; n = [string]$j.n; baja = $b; re = $AdRe; f = $(if ($b) { '' } else { Join-Path $AdD ([string]$j.f) }); de = $(if ($b) { Descargas } else { '' }) }; $sh = [hashtable]::Synchronized(@{})
       $ps = [PowerShell]::Create(); [void]$ps.AddScript($AdTrab.ToString()).AddArgument($a).AddArgument($sh); $script:AdP = @{ ps = $ps; k = $k; sh = $sh; h = $ps.BeginInvoke() }; return }
   } catch { $m = AdLim $_.Exception.Message; if ($m -ne $script:AdE) { $script:AdE = $m; Log "chat: archivos: $m" } }
 }
@@ -308,7 +343,7 @@ function AutoPrueba {   # revision silenciosa pedida a distancia (campo «autopr
 function Revierte($por) {
   if (-not (Test-Path (Join-Path $Ant 'version.json'))) { return $false }
   $mala = [string]$script:V.version; [IO.File]::WriteAllText($MalaF, $mala); ParaModulos; Pon $Ant $Prog; Remove-Item $Ant -Recurse -Force; $script:V = Ver
-  Log "REGRESO a $($script:V.version): $por (la $mala no sirvio)"; return $true
+  Log "REGRESO a $($script:V.version): $por (la $mala no sirvio)"; CambiaAgente; return $true   # tambien el agente regresa al de esa version
 }
 function CambiaAgente {   # el agente tambien se actualiza; si el nuevo no da senales en 60 s, se queda el de antes
   $n = Join-Path $Prog 'agente.ps1'; $y = Join-Path $D 'agente.ps1'
@@ -385,6 +420,7 @@ if ($Trabado) { Log 'el programa estaba trabado: se volvio a prender solo' }
 $GuF = Join-Path $Prog 'guardia.ps1'; $script:Gu = $false; if (-not $Vend -and -not $cfg.prueba -and $cfg.tok -and (Test-Path $GuF)) { try { . $GuF; $script:Gu = $true } catch { Log "guardia: $($_.Exception.Message)" } }   # antes de escribir vivo.txt: ahi esta la ultima vez que estuvo prendida
 $colaUlt = [datetime]::MinValue; $espera = 10; $YaH = Join-Path $Prog 'hojas-ya.txt'
 while ($true) {
+  if ($AgV -ge 0 -and ++$AgV -gt 15) { $AgV = -1; try { [IO.File]::WriteAllText($AgB, $AgH); [IO.File]::Delete($AgN) } catch {} }   # ya dio quince vueltas: este agente sirve
   [IO.File]::WriteAllText((Join-Path $D 'vivo.txt'), "$($script:V.version)|" + (Get-Date).ToString('s'))
   if ($script:Gu) { Guardia; ImpVe }
   $ya = Join-Path $D 'actualizar.txt'
