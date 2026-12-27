@@ -262,6 +262,10 @@ else (async () => {
     // en pagos: la nota de crédito es el total de SICAR menos la venta, y lo de la financiera es lo que falta
     Va.push([P, 470, /^1110mh250/, "cobrado", null, (T) => T.total - pv(470), 1, (v, de) => norm(v[de("tipo pago")]) === "nota de credito"], [P, 470, /^1110mh250/, "cobrado", null, (T) => pv(470) - T.efectivo, 1, (v, de) => norm(v[de("tipo pago")]) === "galgo"]); }
   for (const fo of [455, 456, 457, 468, 477, 478]) Va.push([V, fo, /^/, "costo", null, 0, 1, (v, de) => enV(v, de) && /^serv/.test(norm(v[de("tipo")])) && num(v, de("costo")) > 0]);
+  // Almoloya 426: la factura se canceló en SICAR y se volvió a hacer con otra unidad (es el 427); estaba contada dos veces
+  const enA = (v, de) => /^alm/.test(norm(v[de("fact")]).replace(/ /g, "")), C426 = /^1415mh125/;
+  (REGLAS.almoloya = REGLAS.almoloya || []).push([V, 426, C426, "con iva", null, 0, 1, enA], [V, 426, C426, "costo", null, 0, 1, enA], [V, 426, C426, "tipo", null, "CANCELACION", 1, enA],
+    [P, 426, C426, "cobrado", null, 0, 1, enA], [P, 426, C426, "tipo pago", null, "CANCELADO", 1, enA], [P, 426, C426, "concepto", null, "SE REFACTURO, ES EL T-427", 1, enA]);
   const corrige = (reglas, tot) => (xml, et, ss) => {
     const filas = []; const re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m; while ((m = re.exec(xml))) filas.push({ i: m.index, x: m[0], r: +at(m[0], "r") });
     let enc = null; for (const f of filas.slice(0, 25)) { const h = {}; for (const c of celdas(f.x)) h[col(c.a)] = norm(valor(c, ss)); const vs = Object.values(h); if (vs.includes("fact") && (vs.includes("folio") || vs.includes("cobrado"))) { enc = h; break; } }
