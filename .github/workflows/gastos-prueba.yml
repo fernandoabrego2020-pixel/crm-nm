@@ -1,0 +1,15 @@
+name: prueba gastos
+on:
+  push:
+    branches: [gastos-prueba]
+permissions: { contents: read }
+jobs:
+  prueba:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\gastos.ps1
+          exit $LASTEXITCODE
