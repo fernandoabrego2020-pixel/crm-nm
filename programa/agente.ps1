@@ -250,7 +250,7 @@ $AdD = Join-Path $D 'adjuntos'; $script:AdP = $null; $AdRe = '\.(jpe?g|png|webp|
 $AdTrab = {
   param($a, $sh)
   function Pide($req, $b) {   # el archivo va por pedazos para que el internet lento no lo corte
-    $h = '{"crm":1,"req":' + ($req | ConvertTo-Json -Compress); $h = $h.Substring(0, $h.Length - 1) + $(if ($b) { ',"b64":"' } else { '' }); $u = New-Object Text.UTF8Encoding $false; $h = $u.GetBytes($h); $f = $u.GetBytes($(if ($b) { '"}}' } else { '}}' })); $d = $(if ($b) { [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($b)) } else { New-Object byte[] 0 })
+    $h = '{"crm":1,"req":' + ($req | ConvertTo-Json -Compress); $h = $h.Substring(0, $h.Length - 1) + $(if ($b) { ',"b64":"' } else { '' }); $u = New-Object Text.UTF8Encoding $false; $h = $u.GetBytes($h); $f = $u.GetBytes($(if ($b) { '"}}' } else { '}}' })); [byte[]]$d = New-Object byte[] 0; if ($b) { $d = [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($b)) }   # sin $(): lo volvia una lista y cada pedazo tardaba un segundo
     $q = [Net.WebRequest]::Create($a.url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 240000; $q.ContentLength = $h.Length + $d.Length + $f.Length
     $w = $q.GetRequestStream(); $w.Write($h, 0, $h.Length); for ($i = 0; $i -lt $d.Length; $i += 65536) { if ($sh.para) { $q.Abort(); throw 'primero la venta' }; $w.Write($d, $i, [math]::Min(65536, $d.Length - $i)) }; $w.Write($f, 0, $f.Length); $w.Close()
     $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']; if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 240000; $p = $q.GetResponse() }
