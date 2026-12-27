@@ -75,6 +75,15 @@
    "sucs": [
     "*"
    ]
+  },
+  {
+   "id": "gastos",
+   "archivo": "gastos.ps1",
+   "tipo": "cada",
+   "minutos": 10,
+   "sucs": [
+    "prueba"
+   ]
   }
  ],
  "archivos": {
@@ -102,6 +111,7 @@
   "extension/puente.js": "91b25767d7f63b7156f832dd759a7da35924540d7a7bd654432c1f0461176e12",
   "letra/LICENCIA.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
   "letra/inter-400.ttf": "52bc953e9237c401cfb339b4cf3785aa5b5e920c771e4b750d9a01c2518ce37b",
-  "letra/inter-600.ttf": "c4b231536b52f456f86f8b4f869cc346b609de5785e6a315cf30542ccefaf9a4"
+  "letra/inter-600.ttf": "c4b231536b52f456f86f8b4f869cc346b609de5785e6a315cf30542ccefaf9a4",
+  "gastos.ps1": "664fbb6bb712ac6e3477fac9ba3f6e6eebfd68155aea1b561c50d5b617d0fba9"
  }
 }

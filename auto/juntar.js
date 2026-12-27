@@ -74,7 +74,12 @@ async function maestroSinPrecios(u8) {
   return new Uint8Array(await z.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
 }
 async function ejecutivo(maestro, extra) {
-  const g = await E.generar(JSZip, maestro, undefined, { vtd: extra && extra.vivo && extra.vivo.vtd });
+  const g = await E.generar(JSZip, maestro, undefined, { vtd: extra && extra.vivo && extra.vivo.vtd, vtk: extra && extra.vivo && extra.vivo.vtk });
+  try { const c = g.app.cqm; if (c && Object.keys(c).length) console.log("Motos registradas en otro mes que SICAR (se respeta el registrado): " + JSON.stringify(c)); } catch (e) {}
+  try {   // v24 (Fer 27-dic): gastos del Proyecto Novamotos de Sergio. Al log solo va si llegaron y hasta qué día, nunca importes
+    const gas = extra && extra.vivo && extra.vivo.gas, x = gas ? E.ponGastos(g.app, gas) : null; if (extra && extra.vivo) delete extra.vivo.gas;
+    console.log("Gastos de Sergio: " + (x ? "puestos, capturados hasta " + x.hasta + " (Excel guardado " + x.guardado + ")" : gas ? "llegaron, sin movimientos de este mes" : "todavía no llegan"));
+  } catch (e) { console.log("Gastos de Sergio: " + (e && e.message || e)); }
   try { const x = (extra && extra.vivo && extra.vivo.vtd) || {}; const m = {}; Object.keys(x).filter((d) => d >= "2026-12-01").sort().forEach((d) => { m[d] = x[d]; }); console.log("Revisión SICAR motos por día y agencia: " + JSON.stringify(m)); } catch (e) {}
   try { const m = {}; for (const v of g.app.ventas || []) { if (v[2] !== 11 || v[3] !== 0 || !(v[5] > 0)) continue; const d = "12-" + String(v[7]).padStart(2, "0"); (m[d] = m[d] || {})[v[0]] = (m[d][v[0]] || 0) + 1; } console.log("Revisión RepVentas motos por día y agencia: " + JSON.stringify(Object.keys(m).sort().reduce((o, k) => (o[k] = m[k], o), {}))); } catch (e) {}
   try { const l = extra && extra.vivo && extra.vivo.lnd; console.log("Revisión lnd del CRM: " + (l && typeof l === "object" ? Object.keys(l).length + " días, último " + Object.keys(l).sort().pop() : String(l))); } catch (e) {}
@@ -242,7 +247,7 @@ function cifrasDe(app) {
   const a = app.avance || {};
   return { generado: new Date().toISOString(), generado_mx: new Date().toLocaleString("es-MX", { timeZone: "America/Mexico_City" }), mes_abierto: M + 1,
     nota: "Números que usa el Ejecutivo (sin clientes). Utilidad y ventas por sucursal = estado de resultados del maestro con el mes abierto recalculado desde las hojas VTAS.",
-    repventas: app.arch || null, estado_resultados: er, ranking: E.ranking(app),
+    repventas: app.arch || null, gastos_banco: app.gas || null, motos_en_otro_mes: app.cqm || null, estado_resultados: er, ranking: E.ranking(app),
     avance: { fecha: a.fecha, habiles: a.habiles, transcurridos: a.trans, mes_total: a.mes_tot, acumulado_total: a.acu_tot },
     motos_repventas_por_dia: ult(app.vsd, 31), motos_sicar_por_dia_sin_traspasos: ult(v.vtd, 31),
     ventas_sin_tramitar_venta: sinTram, tramites_de_venta_por_dia: Array.isArray(tr) ? porDia(tr.map((t) => ({ d: t.d, s: t.s }))) : null,

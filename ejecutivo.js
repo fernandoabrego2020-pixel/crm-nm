@@ -130,7 +130,7 @@
 
   const SICARK = { ten: "tenancingo", ler: "lerma", atl: "atlacomulco", san: "santiago", alm: "almoloya", val: "valle", off: "aodes" };
   async function generar(JSZip, u8, hoy, opt) {
-    const vtd = opt && opt.vtd && typeof opt.vtd === "object" ? opt.vtd : null;
+    const vtd = opt && opt.vtd && typeof opt.vtd === "object" ? opt.vtd : null, vtk = opt && opt.vtk && typeof opt.vtk === "object" ? opt.vtk : null, motoRV = {};   // v24: ticket → mes en que la agencia registró la moto
     hoy = hoy || new Date(Date.now() - 6 * 36e5);   // v12: fecha de México (el runner está en UTC; de noche ya decía mañana)
     const L = await abrir(JSZip, u8);
     { const g = Object.keys(L.hojas || {}).map((n) => /^GRAFICA (\d{4})$/.exec(n)).filter(Boolean).map((m) => +m[1]); if (g.length) ANIO = Math.max(...g); }
@@ -159,7 +159,7 @@
         crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c), dia]);
         const kk = k === "san" && INSTITUCIONAL.test(txt(r[1])) ? "ins" : k;
         const a = ((real[kk] = real[kk] || {})[mes.m] = real[kk][mes.m] || { u: 0, v: 0, c: 0 });
-        a.v += v; a.c += c; if (tipo.startsWith("MOTO") && v > 0) a.u++;
+        a.v += v; a.c += c; if (tipo.startsWith("MOTO") && v > 0) { a.u++; const tk = txt(r[5]).replace(/\D/g, ""); if (tk) (motoRV[k] = motoRV[k] || {})[tk] = mes.m; }
       }
     }
     const M = Math.max(...crudo.filter((x) => x[5] || x[6]).map((x) => x[2]));   // mes abierto: el último con ventas
@@ -276,7 +276,18 @@
       if (n === "REPORTEVENTA") for (const fila of out) for (const c of fila) if (c && typeof c[0] === "string" && /^\s*venta\s+\d{1,2}\s+[a-z]{3}/i.test(c[0])) c[0] = "REAL UNIDADES";
       sheets[n] = out;
     }
-    return { app: { last, pl, avance, precios, ventas, pagos, tend }, sheets, mesAbierto: M, abiertos, sinFolio };
+    /* v24 (Fer 26-dic: «si una venta quedó registrada en el RepVentas en un mes y SICAR la trae en otro, se respeta el mes en que la registraron»): cuántas motos hay que sumar o quitar a SICAR
+       en el mes abierto para compararlo parejo con el RepVentas. Se busca ticket por ticket; nada se supone. */
+    let cqm = null;
+    if (vtk) {
+      const pm = ANIO + "-" + ("0" + (M + 1)).slice(-2); cqm = {};
+      for (const k of Object.keys(SICARK)) {
+        const sk = SICARK[k], RV0 = motoRV[k] || {}, mv = [];
+        for (const [d, t] of vtk[sk] || []) { const m = RV0[String(t).replace(/\D/g, "")]; if (m === undefined || String(d).slice(0, 4) !== String(ANIO)) continue; const ms = +String(d).slice(5, 7) - 1; if (ms === m) continue; if (String(d).slice(0, 7) === pm) mv.push([t, -1]); else if (m === M) mv.push([t, 1]); }
+        if (mv.length) cqm[sk] = { n: mv.reduce((s, x) => s + x[1], 0), t: mv.map((x) => x[0]) };
+      }
+    }
+    return { app: { last, pl, avance, precios, ventas, pagos, tend, cqm }, sheets, mesAbierto: M, abiertos, sinFolio };
   }
 
   /* v11 (Fer 15-dic): el Repventas de cada agencia como se ve en Excel (valor, formato, negrita, relleno), sin hojas de precios */
@@ -309,6 +320,44 @@
     return { sh, ex };
   }
 
+  /* ---------------- gastos (v24, Fer 27-dic: «que se jalen solos los gastos en la compu de Sergio para el ejecutivo») ----------------
+   * gas = lo que manda la compu de Sergio de las 7 hojas BAZ de su Proyecto Novamotos: por hoja, [mes, tipo, rubro, cuántos, importe].
+   * Regla de Fer (30-nov): manda la columna Mes, PROPIAS no cuenta y se clasifica por Rubro. Las compras de motos no son gasto (ya están en Costo) ni las devoluciones a clientes.
+   * Va solo en el Total: la cuenta de Tenancingo paga nómina, IMSS y compras de todas, así que por agencia no diría la verdad. */
+  const sinAc = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+  function rubroDe(rubro) {   // null = no es gasto
+    const r = sinAc(rubro);
+    if (/^(COMPRAS?|PROPIAS?|TRASPASOS?|VENTAS?|INGRESOS?|FONDEOS?|DEVOLUCION(ES)?|REEMBOLSO A? ?CLIENTES?|PRESTAMOS?)$/.test(r)) return null;
+    if (/NOMINA|SUELDO|SALARIO|AGUINALDO|FINIQUITO|IMSS|SEGURO SOCIAL|INFONAVIT|^BONOS?\b|COMISION(ES)? VENDEDOR/.test(r)) return ["personal", /IMSS|SEGURO SOCIAL|INFONAVIT/.test(r) ? "IMSS e Infonavit" : "Nómina"];
+    if (/FLETE|ENVIO|TRANSPORTE/.test(r)) return ["fletes", "Fletes"];
+    if (/^COMISION|^IVA\b|INTERES|CREDITO|XEPELIN|SANTANDER|FINANCIAM/.test(r)) return ["fin", /^COMISION|^IVA\b/.test(r) ? "Comisiones del banco" : "Créditos"];
+    if (/^RENTAS?\b/.test(r)) return ["renta", "Renta"];
+    if (/^SAG\b/.test(r)) return ["sag", "SAG"];
+    const n = { "": "Sin rubro", GASTO: "Gastos", GESTORIAS: "Gestoría", GESTORIA: "Gestoría", SERVICIOS: "Servicios", SERVICIO: "Servicios" }[r];
+    return ["serv", n || (r.length <= 4 ? r : r.charAt(0) + r.slice(1).toLowerCase())];
+  }
+  function gastosMes(gas, pref) {   // { total, n, g: { grupo: { nombre: importe } }, fuera: { rubro: importe } }
+    const o = { total: 0, n: 0, g: {}, fuera: {} };
+    for (const h of Object.keys((gas && gas.hojas) || {})) for (const [mes, tipo, rubro, n, imp] of gas.hojas[h].m || []) {
+      if (mes !== pref || !/^EGRESOS?$/.test(sinAc(tipo))) continue;
+      const c = rubroDe(rubro), v = -(+imp || 0); if (!c) { const f = sinAc(rubro); o.fuera[f] = r2((o.fuera[f] || 0) + v); continue; }
+      const g = (o.g[c[0]] = o.g[c[0]] || {}); g[c[1]] = r2((g[c[1]] || 0) + v); o.total = r2(o.total + v); o.n += +n || 0;
+    }
+    return o;
+  }
+  function gastosHasta(gas) { const f = Object.keys((gas && gas.hojas) || {}).map((h) => gas.hojas[h].hasta || "").filter(Boolean).sort(); return f[f.length - 1] || ""; }
+  function ponGastos(app, gas) {   // solo el mes abierto; los meses cerrados se quedan como los capturó Sergio en su estado de resultados
+    const M = app.last, T = app.pl && app.pl.total, x = gastosMes(gas, ANIO + "-" + ("0" + (M + 1)).slice(-2)); if (!T || !x.n) return null;
+    for (const gr of T.groups) {
+      const y = x.g[gr.k] || {}; let s = 0; gr.d.forEach((d) => { d.r[M] = 0; });
+      for (const n of Object.keys(y)) { s += y[n]; const ya = gr.d.find((d) => sinAc(d.n) === sinAc(n)); if (ya) { ya.r[M] = y[n]; continue; } const r = Array(12).fill(0); r[M] = y[n]; gr.d.push({ n, p: Array(12).fill(0), r }); }
+      gr.r[M] = r2(s);
+    }
+    T.g.r[M] = x.total; T.ua.r[M] = r2(T.ub.r[M] - x.total);
+    app.gas = { hasta: gastosHasta(gas), guardado: gas.guardado || "", total: x.total, g: x.g, fuera: x.fuera };
+    return app.gas;
+  }
+
   /* ---------------- armar y cifrar ---------------- */
   const json = (o) => JSON.stringify(o).replace(/<\//g, "<\\/");
   // v464: el Ejecutivo ya no lleva precios (lo ve Sergio): ni la lista ni la hoja «PRECIOS (3)»
@@ -335,6 +384,6 @@
       rows: a.mes.map((x) => ({ n: x.n, rm: R(x.rm), ant: R(x.ant), p: R(x.p), teo: R(x.teo), r: R(x.r), uant: R(x.uant), up: R(x.up), uteo: Math.round((Number(x.uteo) || 0) * 10) / 10, ur: R(x.ur) })) };
   }
 
-  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking, hojasDe };
+  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking, hojasDe, gastosMes, ponGastos };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.EJEC = api;
 })(typeof window !== "undefined" ? window : globalThis);

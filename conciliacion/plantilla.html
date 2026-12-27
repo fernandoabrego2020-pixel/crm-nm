@@ -716,7 +716,8 @@ button.p8h:hover { color: #0E7490; }
   }
 
   /* ---------- QUEJAS abiertas con más de X horas ---------- */
-  function quejas() { var hoy = dayKey(Date.now()); return (V.quejas || []).filter(function (q) { var t = ts(q.d); return !isFinite(t) || dayKey(t) < hoy; }).map(function (q) { q.h = hrs(q.d); return q; }); }
+  function quejas() { var hoy = dayKey(Date.now()); return (V.quejas || []).filter(function (q) { var t = ts(q.d); return !isFinite(t) || dayKey(t) < hoy; }).map(function (q) { q.h = hrs(q.d); return q; }).filter(function () { var v = {}; return function (q, i, L) {   // v24 (27-dic): un renglón por cliente; se queda el más nuevo, con la antigüedad del primero
+    if (!q.t) return true; if (!v[q.t]) { var m = L.filter(function (x) { return x.t === q.t; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); }); v[q.t] = m[0]; m.forEach(function (x) { if (isFinite(x.h) && !(m[0].h > x.h)) m[0].h = x.h; }); } return v[q.t] === q; }; }()); }
   function porSuc(l, sel, onPick) {   // v9: renglones por sucursal (picar = filtrar)
     var n = {}; l.forEach(function (x) { var k = ck(x.s) || "otra"; n[k] = (n[k] || 0) + 1; });
     var ks = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
@@ -791,7 +792,7 @@ button.p8h:hover { color: #0E7490; }
     if (!V.apc && !V.aprob) { $("ap-hero").hidden = true; $("ap-list").innerHTML = soon(); return; }
     var r = rango(S.p8p), lab = (P8P.filter(function (p) { return p[0] === S.p8p; })[0] || ["", ""])[1];
     var MA = aprobM(), rep = (MA && MA.__rep) || [];
-    var l = aprobLista().filter(function (x) { var t = ts(x.d); if (!isFinite(t)) return false; var k = dayKey(t); return k >= r.a && k <= r.b && rep.indexOf(k) < 0; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); });
+    var l = aprobLista().filter(function (x) { var t = ts(x.d); if (!isFinite(t) || deGolpe(x)) return false; var k = dayKey(t); return k >= r.a && k <= r.b && rep.indexOf(k) < 0; }).sort(function (a, b) { return (ts(b.d) || 0) - (ts(a.d) || 0); });
     var ps = MA ? suma(MA, r, 1) : {}, tot = 0; Object.keys(ps).forEach(function (k) { tot += ps[k]; });
     var ks = Object.keys(ps).filter(function (k) { return ps[k] > 0; }).sort(function (a, b) { return ps[b] - ps[a]; });
     $("ap-hero").innerHTML = '<div class="big good">' + tot + "</div>" + '<div class="l2"><span>Aprobados nuevos · ' + esc(lab) + "</span><span>" + (r.a === r.b ? fechaCorta(r.a) : fechaCorta(r.a) + " – " + fechaCorta(r.b)) + "</span></div>";
@@ -1164,6 +1165,7 @@ button.p8h:hover { color: #0E7490; }
     var pre = String(AV.fecha || ds[ds.length - 1]).slice(0, 4) + "-" + ("0" + (LAST + 1)).slice(-2), sic = {}, ej = {}, hay = false;
     ds.forEach(function (d) { if (d.slice(0, 7) !== pre) return; hay = true; var x = td[d] || {}; Object.keys(x).forEach(function (k) { sic[k] = (sic[k] || 0) + (+x[k] || 0); }); });
     if (!hay) return null;
+    if (A.cqm) Object.keys(A.cqm).forEach(function (k) { sic[k] = (sic[k] || 0) + (+A.cqm[k].n || 0); });   // v24 (Fer 26-dic): se respeta el mes en que la agencia registró la venta
     Object.keys(CQK).forEach(function (k) { var d = PL[k]; if (d && d.u && d.u.r) ej[CQK[k]] = (ej[CQK[k]] || 0) + (+d.u.r[LAST] || 0); });
     // v20 (Checklist 18-dic #3): si el ventas.json de una sucursal es viejo, no se compara (salía «Atlacomulco 6, SICAR 3» falso); se dice desde cuándo
     var al = V.vtdAl && typeof V.vtdAl === "object" ? V.vtdAl : {}, fs = Object.keys(al).map(function (k) { return String(al[k] || ""); }).filter(function (x) { return /^\d{4}-\d\d-\d\d$/.test(x); }).sort(), ref = fs[fs.length - 1] || "";
@@ -1200,8 +1202,16 @@ button.p8h:hover { color: #0E7490; }
     var by = {}; (V.aprob || []).forEach(function (x) { if (x.t) by[x.t] = x; });
     return V.apc.map(function (x) { var a = x.t && by[x.t]; return a ? Object.assign({}, a, x, { n: x.n || a.n, f: x.f || a.f, m: x.m || a.m }) : x; });
   }
+  /* v24 (Fer 27-dic: «29 aprobados nuevos ayer» traía 46 cargados de golpe): desde el 24-dic se suben de golpe los aprobados viejos de las financieras. 5 o más de la misma agencia en el mismo minuto
+     (y las tandas pegadas a esa, a menos de 30 min) son una carga, no aprobados de ese día: no cuentan como nuevos. Las cargas de antes siguen repartidas como pidió Fer el 15-dic. */
+  var GOLPE = null;
+  function deGolpe(x) {
+    if (!GOLPE) { GOLPE = {}; (V.apc || []).forEach(function (y) { var k = y.s + "|" + String(y.d).slice(0, 16); GOLPE[k] = (GOLPE[k] || 0) + 1; }); }
+    if (String(x.d) < "2026-12-24") return false; var n = GOLPE[x.s + "|" + String(x.d).slice(0, 16)] || 0; if (n >= 5) return true; if (n < 2) return false;
+    return Object.keys(GOLPE).some(function (k) { var p = k.split("|"); return GOLPE[k] >= 5 && p[0] === x.s && Math.abs(ts(p[1] + ":00Z") - ts(x.d)) < 30 * 6e4; });
+  }
   function aprobM() {   // v12 (Fer 15-dic): una carga de golpe se reparte parejo desde el día después de la carga anterior (el CRM no los iba anotando)
-    var M = porDia(aprobLista()); if (!M) return null; M = JSON.parse(JSON.stringify(M));
+    var M = porDia(aprobLista().filter(function (x) { return !deGolpe(x); })); if (!M) return null; M = JSON.parse(JSON.stringify(M));
     var ms = masivos(M).sort(), ks = Object.keys(M).sort(), prev = "";
     ms.forEach(function (m) {
       if (!prev) { prev = m; return; }   // la primera carga es el arranque del CRM: se deja
