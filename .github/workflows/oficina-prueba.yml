@@ -10,6 +10,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Archivos en el chat
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\adjuntos.ps1
+          exit $LASTEXITCODE
       - name: Archivos en una agencia
         if: always()
         shell: powershell

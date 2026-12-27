@@ -13,7 +13,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 x=s.rfile.read(min(65536,n-len(b)))
                 if not x: raise OSError('cortado')
                 b+=x
-                if e.get('lento') and n>300000: time.sleep(e['lento'])
+                if n>300000:
+                    try: v=json.load(open(E,encoding='utf-8')).get('lento')   # el internet puede mejorar a la mitad
+                    except Exception: v=0
+                    if v: time.sleep(v)
         except OSError: open(L,'a',encoding='utf-8').write('{"cortado": %d}\n'%len(b)); s.close_connection=True; return
         d=json.loads(b.decode('utf-8')); q=d.get('req',d); o=q.get('op'); b64=q.pop('b64',None); q['peso']=len(b64) if b64 else 0; open(L,'a',encoding='utf-8').write(json.dumps(q,ensure_ascii=False)+'\n')
         if e.get('sin') and o in('pnd_ofi_sube','pnd_ofi_baja'): s.close_connection=True; s.connection.close(); return
