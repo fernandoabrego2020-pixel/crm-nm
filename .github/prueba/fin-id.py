@@ -16,6 +16,7 @@ G='Solicitudes | Dealer | Galgo | Galgo'
 def pagina(p,q):
     if p=='/mx/dealer/deals':
         d=q.get('dealId','')
+        if d=='u0': return P(G,TAB+ficha('68900000100','CONTROL PRUEBA CERO',boton=False))      # control: letreros como texto normal
         if d=='u1': return P(G,TAB+ficha('68900000101','ANA PRUEBA UNO'))                       # ficha cerrada: el letrero y el nombre van en un boton
         if d=='u2': return P(G,TAB+ficha('68900000102','BETO PRUEBA DOS',True))                 # ficha desplegada
         if d=='u3': return P(G,TAB+ficha('68900000103','',trozos=['CARLA',' ','PRUEBA TRES'],boton=False))   # nombre en pedazos

@@ -28,7 +28,8 @@ function Campo($b, $et) {
   if (-not $v) { $r = $b.Substring($m.Index + $m.Length) -split "\r?\n" | Where-Object { $_.Trim() } | Select-Object -First 1; if ($r -and $r -notmatch "^\s*(?:$ETQ)\s*:") { $v = $r.Trim() } }   # el dato viene en el renglon de abajo
   return $v
 }
-function LimpiaNombre($n) { $n = (([string]$n) -replace '\s+', ' ').Trim(); if ($n -match '\d|@|:' -or ($n -split ' ').Count -lt 2 -or $n.Length -gt 70) { return '' }; return $n.ToUpper() }
+$FRASE = '\b(por|este|esta|conducto|autoriz\w*|acept\w*|expresamente|declar\w*|consult\w*|t[eé]rminos|privacidad|aviso|que|para|con|tu|tus|su|sus|c[oó]digo|solicitud|cr[eé]dito|contrato|informaci[oó]n|datos|continuar|selecciona)\b'   # Atrato: el texto legal «Por este conducto autorizo...» se tomaba como nombre
+function LimpiaNombre($n) { $n = (([string]$n) -replace '\s+', ' ').Trim(); if ($n -match '\d|@|:' -or $n -match $FRASE -or ($n -split ' ').Count -lt 2 -or $n.Length -gt 70) { return '' }; return $n.ToUpper() }
 function Tarjetas($fin, $texto, $url) {
   $L = @(); $t = ([string]$texto) -replace "`r", ''
   if ($fin -eq 'MAXIKASH') {
@@ -41,27 +42,40 @@ function Tarjetas($fin, $texto, $url) {
     }
     return , $L
   }
-  if ($fin -eq 'GALGO') {   # ficha abierta en el tablero: «Id: 68919697300 / Aprobado / Informacion del cliente / (Cliente) / NOMBRE / Telefono / +52...»
-    $m = [regex]::Match($t, '(?m)^\s*Id:\s*(\d{6,15})\s*$'); if (-not $m.Success) { $m = [regex]::Match($t, '\bId:\s*(\d{6,15})\b') }; if (-not $m.Success) { return , $L }
-    $r = $t.Substring($m.Index + $m.Length); $k = $r.IndexOf('Tus tareas'); if ($k -gt 0) { $r = $r.Substring(0, $k) }
-    $et = [string](($r -split "\n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 1)); if ($et -match 'nformaci' -or $et.Length -gt 30) { $et = '' }
-    $n = LimpiaNombre ([regex]::Match($r, 'nformaci[o\u00f3]n del cliente\s*\n(?:\s*Cliente\s*\n)?\s*([^\n]+)').Groups[1].Value); if (-not $n) { return , $L }
-    $mo = [regex]::Match($r, 'Moto (?:y oferta|seleccionada)\s*\n(?:\s*Moto seleccionada\s*\n)?\s*([^\n$]+)').Groups[1].Value -replace '\W*Precio.*$', '' -replace '\s*\u2022\s*', ' '
-    $pr = [regex]::Match($r, '(?:Precio\s*)?(\$\s*[\d.,]+)').Groups[1].Value
-    $L += @{ fin = $fin; id = $m.Groups[1].Value; nombre = $n; tel = (Tel ([regex]::Match($r, 'Tel[e\u00e9]fono\s*\n?\s*(\+?[\d ]{10,18})').Groups[1].Value)); precio = (Dinero $pr); enganche = (Dinero ([regex]::Match($r, 'Enganche:?\s*(\$?\s*[\d.,]+)').Groups[1].Value)); etapa = $et; moto = $mo.Trim() }
-    return , $L
-  }
-  # Atrato: una solicitud abierta (nombre + numero en la pagina o en la direccion)
-  $id = ''; foreach ($p in 'ID', 'Folio', 'Solicitud', 'N[uú]mero de (?:solicitud|cr[eé]dito|orden|pedido|folio)', 'Cr[eé]dito', 'Orden', 'Pedido') { $m = [regex]::Match($t, "(?im)(?:^|\s)(?:$p)\s*(?:#|No\.?|:)+\s*#?\s*(?<v>[A-Z0-9][A-Z0-9\-]{3,35})\b"); if ($m.Success -and $m.Groups['v'].Value -match '\d.*\d.*\d') { $id = $m.Groups['v'].Value; break } }
-  if (-not $id) { $m = [regex]::Matches([string]$url, '(?<=[/=])(\d{4,12}|[0-9a-f]{8}-[0-9a-f\-]{20,30}|[0-9a-f]{24})(?=$|[/?#&])'); if ($m.Count) { $id = $m[$m.Count - 1].Value } }
-  $n = LimpiaNombre (Campo $t 'Nombre del cliente|Nombre completo|Cliente|Titular'); if (-not $n) { $n = LimpiaNombre (Campo $t 'Nombre') }
-  if ($id -and $n) { $L += @{ fin = $fin; id = $id; nombre = $n; tel = (Tel (Campo $t 'Tel[eé]fono(?: celular)?|Celular')); precio = (Dinero (Campo $t 'Precio de la moto|Precio|Monto de compra')); enganche = (Dinero (Campo $t 'Enganche')); etapa = (Campo $t 'Etapa|Estatus|Estado de la solicitud') } }
+  $x = Ficha $fin $t $url; if ($x.id -and $x.nombre) { $L += $x }
   return , $L
+}
+# una sola solicitud abierta (Galgo o Atrato); lo que no se ve queda en ''
+$CORTA = '^(?:Cliente|Nombre|Tel|Cel|Correo|Email|Identificaci|CURP|RFC|Moto|Oferta|Gesti|Tus tareas|Direcci|Domicilio|Fecha|Estado|Estatus|Etapa|Ver\b|Editar|Copiar|Enviar|Descargar|Aprobad|Rechazad|Pendiente|Validaci|Precio|Enganche|Vendedor|Sucursal|Ocupaci|Ingres|Informaci)'
+function NombreTras($r, $et) {   # el nombre despues de su letrero, aunque venga en pedazos («PEDRO» / «SOLIS MEJIA»)
+  $m = [regex]::Match($r, "(?im)^[ \t]*(?:$et)[ \t]*:?[ \t]*(?=\n|$)"); if (-not $m.Success) { return '' }; $o = ''; $n = 0
+  foreach ($l in ($r.Substring($m.Index + $m.Length) -split "\n")) { $l = $l.Trim(); if (-not $l -or (-not $o -and $l -match '^(?:Cliente|Nombre(?: completo)?)\s*:?$')) { continue }; if ($l -match '[\d@:$]' -or $l -match $CORTA) { break }; $o = "$o $l".Trim(); $n++; if (($o -split ' ').Count -ge 3 -or $n -ge 5) { break } }
+  return (LimpiaNombre $o)
+}
+function Ficha($fin, $texto, $url) {
+  $t = ([string]$texto) -replace "`r", ''; $x = @{ fin = $fin; id = ''; nombre = ''; tel = ''; precio = ''; enganche = ''; etapa = ''; moto = '' }
+  if ($fin -eq 'GALGO') {   # ficha abierta en el tablero: «Id: 68919697300 / Aprobado / Informacion del cliente / (Cliente) / NOMBRE / Telefono / +52...»
+    $t = [regex]::Replace($t, '[ \t]*(Informaci[o\u00f3]n del cliente|Moto y oferta|Moto seleccionada|Oferta seleccionada|Gesti[o\u00f3]n de venta|Tus tareas)[ \t]*', "`n`$1`n")   # los letreros son botones: su nombre trae todo junto en un renglon
+    $m = [regex]::Match($t, '(?m)^\s*Id\s*[:#]?\s*(\d{9,15})\s*$'); if (-not $m.Success) { $m = [regex]::Match($t, '\bId:\s*(\d{6,15})\b') }
+    if ($m.Success) { $x.id = $m.Groups[1].Value; $r = $t.Substring($m.Index + $m.Length) } else { $q = [regex]::Match([string]$url, '(?i)[?&]deal_?id=(\d{9,15})(?=$|[&#])|/checkout-dealer/(\d{9,15})(?=$|[/?#])'); if (-not $q.Success) { return $x }; $x.id = $q.Groups[1].Value + $q.Groups[2].Value; $k = [regex]::Match($t, 'Informaci[o\u00f3]n del cliente'); if (-not $k.Success) { return $x }; $r = $t.Substring($k.Index) }
+    $k = $r.IndexOf('Tus tareas'); if ($k -gt 0) { $r = $r.Substring(0, $k) }
+    $et = [string](($r -split "\n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 1)); if ($et -notmatch 'nformaci' -and $et.Length -le 30) { $x.etapa = $et }
+    $x.nombre = NombreTras $r 'Informaci[o\u00f3]n del cliente'; if (-not $x.nombre) { $x.nombre = NombreTras $r 'Cliente|Nombre del cliente|Nombre completo' }
+    $mo = [regex]::Match($r, 'Moto (?:y oferta|seleccionada)\s*\n(?:\s*Moto seleccionada\s*\n)?\s*([^\n$]+)').Groups[1].Value -replace '\W*Precio.*$', '' -replace '\s*\u2022\s*', ' '; $x.moto = $mo.Trim()
+    $x.precio = Dinero ([regex]::Match($r, '(?:Precio\s*)?(\$\s*[\d.,]+)').Groups[1].Value); $x.enganche = Dinero ([regex]::Match($r, 'Enganche:?\s*(\$?\s*[\d.,]+)').Groups[1].Value)
+    $x.tel = Tel ([regex]::Match($r, 'Tel[e\u00e9]fono\s*\n?\s*(\+?[\d ]{10,18})').Groups[1].Value); return $x
+  }
+  # Atrato: el numero es de 7 digitos y sale en la pagina o en la direccion (nunca el del comercio, la sucursal o el asesor)
+  foreach ($p in 'ID', 'Folio', 'Solicitud', 'N[uú]mero de (?:solicitud|cr[eé]dito|orden|pedido|folio)', 'Cr[eé]dito', 'Orden', 'Pedido') { $m = [regex]::Match($t, "(?im)(?:^|\s)(?:$p)[ \t]*(?:(?:#|No\.?|:)+\s*#?|\n[ \t]*#?)[ \t]*(\d{6,9})(?![\d.,\-])"); if ($m.Success) { $x.id = $m.Groups[1].Value; break } }
+  if (-not $x.id) { $m = [regex]::Matches([string]$url, '(?i)(?:(?<=/)|[?&](?!(?:com|suc|adv|ase|tel|phone|cel|code|cod|otp|nip|cp|t|ts|time)\w*=)\w+=)(\d{6,9})(?=$|[/?#&])'); if ($m.Count) { $x.id = $m[$m.Count - 1].Groups[1].Value } }
+  $n = LimpiaNombre (Campo $t 'Nombre del cliente|Nombre completo|Cliente|Titular'); if (-not $n) { $n = LimpiaNombre (Campo $t 'Nombre') }
+  $x.nombre = $n; $x.tel = Tel (Campo $t 'Tel[eé]fono(?: celular)?|Celular'); $x.precio = Dinero (Campo $t 'Precio de la moto|Precio|Monto de compra'); $x.enganche = Dinero (Campo $t 'Enganche'); $x.etapa = Campo $t 'Etapa|Estatus|Estado de la solicitud'; if ($x.etapa.Length -gt 40) { $x.etapa = '' }
+  return $x
 }
 # ---------- lo que se escribe en el formulario: celular, nombre, moto, precio y enganche ----------
 $PROHIBIDO = '\b(nip|contrasena|password|pass|usuario|curp|rfc|clabe|cuenta|tarjeta|ingresos?|sueldo|salario|codigo|token|otp|cp|serie|vin|ocr|cic|clave)\b'
 $REFER = '\b(ref|referencias?|familiar(es)?|aval|conocidos?|amigos?|emergencias?|recados?|trabajo|empresa|laboral|empleo)\b'
-function Formulario($fin, $campos) {
+function Formulario($fin, $campos, [switch]$SinTel) {
   $d = @{ fin = $fin; id = ''; tel = ''; nombre = ''; moto = ''; precio = ''; enganche = ''; etapa = '' }; $p = @{}
   foreach ($c in $campos) {
     $e = ([regex]::Replace((Llano $c.n), '[^a-z0-9]+', ' ')).Trim(); $v = ([string]$c.v).Trim(); if (-not $e -or -not $v -or $v.Length -gt 80 -or $e -match $PROHIBIDO -or $e -match $REFER) { continue }
@@ -72,10 +86,27 @@ function Formulario($fin, $campos) {
     elseif ($e -match '\b(modelo|marca|moto|motocicleta)\b') { $d.moto = ("$($d.moto) $v").Trim() }
   }
   $n = (@('a', 'x', 'y', 'z') | ForEach-Object { $p[$_] } | Where-Object { $_ }) -join ' '; if ($n -notmatch '\d') { $d.nombre = $n.ToUpper() }
-  if ($d.tel) { return $d }; return $null
+  if ($d.tel -or ($SinTel -and ($d.nombre -or $d.precio))) { return $d }; return $null
+}
+# ---------- juntar lo de varias paginas de LA MISMA solicitud ----------
+# Atrato pide el celular en una pagina, el nombre en otra y el numero sale en otra; en Galgo cada captura trae su propia direccion. Se junta mientras sea el mismo cliente; si hay duda, se empieza de nuevo
+$script:Ses = @{}
+function Parecido($a, $b) { $p = @((Llano $a) -split ' ' | Where-Object { $_ }); $q = @((Llano $b) -split ' ' | Where-Object { $_ }); if ($p.Count -gt $q.Count) { $p, $q = $q, $p }; foreach ($w in $p) { if (-not @($q | Where-Object { $_.StartsWith($w) -or $w.StartsWith($_) }).Count) { return $false } }; return $true }   # el mismo a medio escribir; un solo apellido igual NO basta
+function Liga($fin, $url, $x, $f) {   # $x = lo que dice la pagina, $f = lo escrito en sus cuadros
+  $h = ''; $ru = ''; try { $z = [Uri]$url; $h = $z.Host.ToLower(); $ru = $z.AbsolutePath } catch {}
+  if ($fin -eq 'GALGO') { $m = [regex]::Match($ru, '/checkout-dealer/([^/]+)'); if ($m.Success) { $k = 'G|' + $m.Groups[1].Value } elseif ($x.id) { $k = 'G|' + $x.id } else { $k = '' } }
+  elseif ($h -match '^comercios\.') { $k = '' } else { $k = 'A' }   # en el portal del comercio salen muchos clientes: ahi no se junta nada
+  $o = @{}; foreach ($c in $x.Keys) { $o[$c] = $x[$c] }; if ($f) { foreach ($c in 'nombre', 'tel', 'precio', 'enganche', 'moto') { if (-not $o[$c] -and $f[$c]) { $o[$c] = $f[$c] } } }
+  if (-not $k) { return $o }
+  $s = $script:Ses[$k]; $ent = $k -eq 'A' -and $ru -match '(?i)/(register|login|sign-?in|registro)\b'   # en Atrato cada cliente entra con su cuenta: otra entrada = otro cliente
+  if ($s -and (((Get-Date) - $s.at).TotalMinutes -gt 45 -or ($ent -and -not $s.ent) -or ($s.id -and $o.nombre -and $s.nombre -and -not (Parecido $o.nombre $s.nombre)) -or ($s.id -and $o.tel -and $s.tel -and $o.tel -ne $s.tel))) { $s = $null }
+  if (-not $s) { $s = @{}; if ($script:Ses.Count -gt 60) { $script:Ses = @{} } }
+  if ($s.id -and $o.id -and $s.id -ne $o.id) { $s.precio = ''; $s.enganche = ''; $s.etapa = '' }
+  foreach ($c in 'id', 'nombre', 'tel', 'precio', 'enganche', 'moto', 'etapa') { if ($o[$c]) { $s[$c] = $o[$c] } else { $o[$c] = [string]$s[$c] } }; $s.at = Get-Date; $s.ent = $ent; $script:Ses[$k] = $s
+  return $o
 }
 # muestra SIN datos personales de una pagina que todavia no se sabe leer: solo quedan las palabras de esta lista, lo demas se tapa
-$SABIDAS = 'id folio solicitud solicitudes cliente clientes nombre completo titular telefono celular correo enganche precio monto compra plazo semanas meses estatus estado etapa fecha moto modelo marca credito orden pedido numero entregada entregado aprobada aprobado rechazada pendiente firmada activa cancelada venta ventas sucursal vendedor asesor pago semanal total de del la el y en a no detalle ver nueva lista buscar'.Split(' ')
+$SABIDAS = 'id folio solicitud solicitudes cliente clientes nombre completo titular telefono celular correo enganche precio monto compra plazo semanas meses estatus estado etapa fecha moto modelo marca credito orden pedido numero entregada entregado aprobada aprobado rechazada pendiente firmada activa cancelada venta ventas sucursal vendedor asesor pago semanal total de del la el y en a no detalle ver nueva lista buscar informacion oferta seleccionada gestion tareas validaciones propuesta comercial negocio negocios crear contrato contratos imprimir firma firmar firmado documentos felicidades autoriza codigo continuar enviar subir factura desembolso dispersado titulo'.Split(' ')
 function Tapada($t) { return [regex]::Replace([string]$t, '[\p{L}\p{N}]+', { param($m) $w = $m.Value; if ($SABIDAS -contains (Llano $w)) { $w } elseif ($w -match '^\d+$') { '9' * $w.Length } else { ([regex]::Replace(([regex]::Replace($w, '\d', '9')), '\p{L}', 'x')) } }) }
 
 # ---------- navegador ----------
@@ -93,6 +124,13 @@ function Junta($doc, $tipo, $conValor) {   # todos los textos o campos de una ve
   $cr = New-Object Windows.Automation.CacheRequest; $cr.Add($AE::NameProperty); if ($conValor) { $cr.Add($VP::ValueProperty); $cr.Add($AE::IsPasswordProperty) }
   $a = $cr.Activate(); try { $r = $doc.FindAll([Windows.Automation.TreeScope]::Descendants, (Con $tipo)) } finally { $a.Dispose() }
   return , $r
+}
+$TxBt = New-Object Windows.Automation.OrCondition ([Windows.Automation.Condition[]]@((Con $CT::Text), (Con $CT::Button), (Con $CT::Hyperlink)))
+function TextoB($doc) {   # Galgo y Atrato: los letreros que se despliegan son botones y el navegador NO da sus letras como texto (por eso nunca se leia una ficha de Galgo)
+  $cr = New-Object Windows.Automation.CacheRequest; $cr.Add($AE::NameProperty); $cr.Add($AE::ControlTypeProperty); $a = $cr.Activate(); try { $r = $doc.FindAll([Windows.Automation.TreeScope]::Descendants, $TxBt) } finally { $a.Dispose() }
+  $sb = New-Object Text.StringBuilder; $ub = ''
+  foreach ($e in $r) { $n = ([string]$e.Cached.Name).Trim(); if (-not $n) { continue }; if ($e.Cached.ControlType -eq $CT::Text) { if ($ub -and $ub.Contains($n)) { continue }; $ub = '' } else { $ub = $n }; [void]$sb.AppendLine($n); if ($sb.Length -gt 120000) { break } }
+  return $sb.ToString()
 }
 function Texto($doc) { $sb = New-Object Text.StringBuilder; foreach ($e in (Junta $doc $CT::Text $false)) { $n = $e.Cached.Name; if ($n) { [void]$sb.AppendLine($n.Trim()) }; if ($sb.Length -gt 120000) { break } }; return $sb.ToString() }
 $MixTx = New-Object Windows.Automation.OrCondition ([Windows.Automation.Condition[]]@((Con $CT::Text), (Con $CT::Edit), (Con $CT::ComboBox)))
@@ -116,16 +154,16 @@ function UneRenglones($t) {   # «Cliente:» y el nombre llegan como dos textos:
 # ---------- mandar ----------
 $Url = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'; if ($Cfg.url) { $Url = [string]$Cfg.url }
 $Llave = $(if ($Cfg.tok) { [string]$Cfg.tok } else { [string]$Cfg.tokp })   # la de gerentes o la de vendedores
-function Crm($req) {
+function Crm($req) {   # siempre $script:Url: con $Url a secas, llamado desde Muestra($url), se mandaba a la pagina de la financiera y no al CRM
   $req.impr = $Llave; $b = [Text.Encoding]::UTF8.GetBytes((@{ crm = 1; req = $req } | ConvertTo-Json -Compress -Depth 6))
-  $q = [Net.WebRequest]::Create($Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 60000; $q.ContentLength = $b.Length
+  $q = [Net.WebRequest]::Create($script:Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 60000; $q.ContentLength = $b.Length
   $w = $q.GetRequestStream(); $w.Write($b, 0, $b.Length); $w.Close(); $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']
   if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Timeout = 60000; $p = $q.GetResponse() }
   $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close(); return ($t | ConvertFrom-Json)
 }
 $script:Vistos = @{}; $script:Cola = New-Object Collections.ArrayList; $script:ColaAt = [datetime]::MinValue
 function Anota($x) {
-  $k = if ($x.id) { "$($x.fin)|$($x.id)" } else { "$($x.fin)|t$($x.tel)" }; $h = "$($x.nombre)|$($x.tel)|$($x.precio)|$($x.enganche)|$($x.etapa)|$($x.moto)"
+  if (-not $x.nombre -and -not $x.tel) { return }; $k = if ($x.id) { "$($x.fin)|$($x.id)" } else { "$($x.fin)|t$($x.tel)" }; $h = "$($x.nombre)|$($x.tel)|$($x.precio)|$($x.enganche)|$($x.etapa)|$($x.moto)"
   if ($script:Vistos[$k] -eq $h) { return }; $script:Vistos[$k] = $h
   foreach ($y in @($script:Cola)) { if ($y._k -eq $k) { $script:Cola.Remove($y) } }; $x._k = $k; [void]$script:Cola.Add($x)
 }
@@ -139,13 +177,35 @@ function Manda {
   } catch { Log ('no se mando: ' + $_.Exception.Message); $script:ColaAt = (Get-Date).AddMinutes(1) }
 }
 $script:Muestras = @{}
-function Muestra($fin, $url, $t) {   # una por pagina y por dia, tapada: con esto Claude aprende a leer las paginas nuevas
-  $ru = ''; try { $ru = ([Uri]$url).AbsolutePath -replace '[0-9a-f\-]{8,}|\d+', '9' } catch {}; $k = "$fin $ru"; if ($script:Muestras[$k] -eq (Get-Date).Date -or $t.Length -lt 80) { return }; $script:Muestras[$k] = (Get-Date).Date
-  $j = @{ fin = $fin; ruta = $ru; texto = (Tapada $t).Substring(0, [math]::Min(12000, (Tapada $t).Length)) } | ConvertTo-Json -Compress
-  if ($Cfg.prueba -or -not $Cfg.tok) { [IO.File]::WriteAllText((Join-Path $Aqui 'muestra-prueba.json'), $j, $Utf8); return }
-  try { [void](Crm @{ op = 'sic_subir'; tipo = 'archivo'; reemplazar = 1; nombre = ((Get-Date).ToString('yyyy-MM-dd') + " muestra $($fin.ToLower()) " + [math]::Abs($k.GetHashCode()) + '.json'); b64 = [Convert]::ToBase64String($Utf8.GetBytes($j)) }) } catch {}
+function Enlaces($doc) {   # a donde llevan los enlaces de la pagina, sin datos: numeros en 9 y claves en h
+  $cr = New-Object Windows.Automation.CacheRequest; $cr.Add($VP::ValueProperty); $a = $cr.Activate(); try { $r = $doc.FindAll([Windows.Automation.TreeScope]::Descendants, (Con $CT::Hyperlink)) } finally { $a.Dispose() }; $o = @{}
+  foreach ($e in $r) { $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; if (-not (Que $v)) { continue }; $o[(RutaT $v)] = 1; if ($o.Count -ge 40) { break } }
+  return @($o.Keys | Sort-Object)
 }
-$TITULO = 'galgo|maxi ?web|maxi ?kash|atrato'; $script:VistaAt = Get-Date
+function RutaT($url) {   # /mx/dealer/deals?dealId=99999999999
+  try { $z = [Uri]$url } catch { return '' }
+  $p = @($z.AbsolutePath -split '/' | ForEach-Object { if ($_ -match '^\d+$') { '9' * $_.Length } elseif ($_ -match '\d|%|@' -or $_.Length -gt 40) { 'h' } else { $_ } }) -join '/'
+  $q = @($z.Query.TrimStart('?') -split '&' | Where-Object { $_ } | ForEach-Object { $k, $v = $_ -split '=', 2; ($k -replace '\d', '9') + '=' + $(if ($v -match '^\d+$') { '9' * $v.Length } elseif ($v) { 'h' }) }) -join '&'
+  return $p + $(if ($q) { "?$q" })
+}
+function Muestra($fin, $pag, $t, $doc, $campos, $x) {   # una por tipo de pagina y por dia, tapada: con esto Claude aprende a leer las paginas nuevas
+  $rt = RutaT $pag; $ru = ($rt -replace '9+', '9') + $(if ($t -match 'Tus tareas|nformaci.n del cliente|\bId\b|\bFolio\b') { ' ficha' }); $k = "$fin $ru"; if ($script:Muestras[$k] -eq (Get-Date).Date -or $t.Length -lt 80) { return }; $script:Muestras[$k] = (Get-Date).Date
+  $ta = Tapada $t; if ($ta.Length -gt 16000) { $ta = $ta.Substring(0, 6000) + "`n...`n" + $ta.Substring($ta.Length - 10000) }   # la ficha se dibuja al final de la pagina
+  $en = @(); try { $en = @(Enlaces $doc) } catch {}
+  $j = @{ fin = $fin; ruta = $rt; titulo = (Tapada ([NmF]::T([NmF]::GetForegroundWindow()))); letras = $t.Length; vi = $(if ($x) { @('id', 'nombre', 'tel' | Where-Object { $x[$_] }) } else { @() }); cuadros = @($campos | Select-Object -First 40 | ForEach-Object { Tapada $_.n }); enlaces = $en; texto = $ta } | ConvertTo-Json -Compress -Depth 4
+  if ($Cfg.prueba -or -not $Llave) { [IO.File]::WriteAllText((Join-Path $Aqui 'muestra-prueba.json'), $j, $Utf8); return }
+  try {
+    $no = (Get-Date).ToString('yyyy-MM-dd') + " muestra $($fin.ToLower()) " + [math]::Abs([long]$k.GetHashCode()) + '.json'; $b6 = [Convert]::ToBase64String($Utf8.GetBytes($j))
+    $r = Crm $(if ($Cfg.tok) { @{ op = 'sic_subir'; tipo = 'archivo'; reemplazar = 1; nombre = $no; b64 = $b6 } } else { @{ op = 'vta_fin'; nombre = $no; mu = $b6; l = @() } })   # las compus de vendedores no suben archivos: va por la puerta de las financieras (servidor v245)
+    Log $(if ($r.ok) { "muestra tapada de $ru al CRM" } else { "la muestra no se acepto: $($r.err)" })
+  } catch { Log ('la muestra no se mando: ' + $_.Exception.Message) }
+}
+function Deta($fin, $pag, $x) {   # que vio en cada tipo de pagina, sin ningun dato: sube cada hora con el registro de la compu
+  $l = "|leefin|$fin|$((RutaT $pag) -replace '9+', '9')|" + (('id', 'nombre', 'tel' | ForEach-Object { "$_=" + $(if ($x -and $x[$_]) { 'si' } else { 'no' }) }) -join ' '); if ($script:Dije[$l]) { return }; $script:Dije[$l] = 1
+  try { $f = Join-Path $Aqui ('detalle-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); if ((Test-Path $f) -and [IO.File]::ReadAllText($f, $Utf8).Contains($l)) { return }; [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm:ss') + $l + "`r`n", $Utf8) } catch {}
+}
+$script:Dije = @{}
+$TITULO = '^seller\b|galgo|maxi ?web|maxi ?kash|atrato'; $script:VistaAt = Get-Date
 $script:Tit = ''; $script:TitAt = [datetime]::MinValue; $script:Es = ''; $script:Hue = ''
 function Mira {
   $h = [NmF]::GetForegroundWindow(); if ([NmF]::C($h) -ne 'Chrome_WidgetWin_1') { return }   # Chrome y Edge
@@ -153,10 +213,14 @@ function Mira {
   $t = "$h|" + [NmF]::T($h); if ($t -eq $script:Tit -and -not $script:Es -and (Get-Date) -lt $script:TitAt) { return }   # misma pestana que no es financiera: se vuelve a ver cada 12 s (pudo cambiar de pagina)
   $d = Documento $h; if (-not $d -or -not $d.url) { return }
   $fin = Que $d.url; $script:Tit = $t; $script:TitAt = (Get-Date).AddSeconds(12); $script:Es = $fin; if (-not $fin) { return }
-  $x = UneRenglones (Texto $d.d); $c = Campos $d.d $fin; $hu = "$fin|$($d.url)|$($x.GetHashCode())|" + (($c | ForEach-Object { $_.v }) -join '|').GetHashCode(); if ($hu -eq $script:Hue) { return }; $script:Hue = $hu
-  $L = Tarjetas $fin $x $d.url; foreach ($y in $L) { Anota $y }
-  $f = Formulario $fin $c; if ($f) { Anota $f }
-  if (-not $L.Count -and -not $f) { Muestra $fin $d.url $x }
+  $x = UneRenglones $(if ($fin -eq 'MAXIKASH') { Texto $d.d } else { TextoB $d.d }); $c = Campos $d.d $fin; $hu = "$fin|$($d.url)|$($x.GetHashCode())|" + (($c | ForEach-Object { $_.v }) -join '|').GetHashCode(); if ($hu -eq $script:Hue) { return }; $script:Hue = $hu
+  if ($fin -eq 'MAXIKASH') {
+    $L = Tarjetas $fin $x $d.url; foreach ($y in $L) { Anota $y }
+    $f = Formulario $fin $c; if ($f) { Anota $f }
+    if (-not $L.Count -and -not $f) { Muestra $fin $d.url $x $d.d $c $null }; return
+  }
+  $v = Ficha $fin $x $d.url; $y = Liga $fin $d.url $v (Formulario $fin $c -SinTel); if ($y.tel -or ($y.id -and $y.nombre)) { Anota $y }
+  Deta $fin $d.url $v; if (-not ($v.id -and $v.nombre)) { Muestra $fin $d.url $x $d.d $c $v }
 }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Financieras-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
