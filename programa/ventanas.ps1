@@ -820,6 +820,8 @@ function Burbuja {
 # Sale solo mientras esta ayudando en una pagina de financiera. Apagado se queda asi hasta que lo prendan, aqui o abajo en Pendientes
 $AsApaF = Join-Path $Aqui 'asistente-apagado.txt'; $AsActF = Join-Path $Aqui 'asistente-activo.txt'; $script:As = $null; $script:AsNo = ''; $script:AsHasta = [datetime]::MinValue
 $script:AsHay = $false; foreach ($m in @((LeeJson (Join-Path $Aqui 'version.json')).modulos)) { if ($m.id -eq 'asistente') { $script:AsHay = (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$Cfg.suc) -or ($Cfg.prueba -and @($m.sucs) -contains 'prueba') } }
+# (Fer 27-dic: «Préndelo… solo en la de almoloya que estaba apagada») una sola vez y solo en la compu del vendedor de Almoloya: quita el apagado de antes de las 12:45. Si alguien lo apaga después, se respeta
+try { if ($Suc -eq 'almoloya' -and $Vend -and [IO.File]::Exists($AsApaF) -and [IO.File]::GetLastWriteTime($AsApaF) -lt [datetime]'2026-12-27T12:45:00') { [IO.File]::Delete($AsApaF); Log 'asistente de financieras: prendido a distancia' } } catch {}
 function AsisOn { return -not [IO.File]::Exists($AsApaF) }
 function AsisPon([bool]$on) {
   try { if ($on) { Remove-Item $AsApaF -Force -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($AsApaF, (Get-Date).ToString('s')); Remove-Item $AsActF -Force -ErrorAction SilentlyContinue } } catch { Log "asistente: $($_.Exception.Message)" }
