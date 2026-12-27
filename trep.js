@@ -2143,22 +2143,35 @@ function facturas(el, cfg) {
   // v53: el reembolso sale junto con sus facturas (mas = un archivo por factura)
   const bajarTodo = async (o) => { const xs = [o].concat(o.mas || []); for (let i = 0; i < xs.length; i++) { if (i) await new Promise((r) => setTimeout(r, 500)); bajar(xs[i].nombre, xs[i].u8, xs[i].mime); } };
   const entregar = (nombre, u8, mime, mas) => { S.salida = { nombre, u8, mime, mas: mas || [] }; if (!IOS) bajarTodo(S.salida); };
-  async function tomar() {
+  // v62: en iPhone varias descargas seguidas se pierden; se comparten juntas y, si el teléfono no deja, cada archivo tiene su propio toque
+  async function tomar(uno) {
     const o = S.salida; if (!o) return;
-    if (IOS && navigator.canShare) {
-      try { const fs = [o].concat(o.mas || []).map((x) => new File([x.u8], x.nombre, { type: x.mime })); if (navigator.canShare({ files: fs })) { await navigator.share({ files: fs }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    const xs = uno && uno.u8 ? [uno] : [o].concat(o.mas || []);
+    if (IOS) {
+      if (navigator.canShare) {
+        try { const fs = xs.map((x) => new File([x.u8], x.nombre, { type: x.mime })); if (navigator.canShare({ files: fs })) { await navigator.share({ files: fs }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      }
+      if (xs.length > 1) { S.err = "Tócalos uno por uno."; pintar(); return; }
     }
-    bajarTodo(o);
+    if (xs.length > 1) bajarTodo(o); else bajar(xs[0].nombre, xs[0].u8, xs[0].mime);
   }
+  // v62: si el servidor no contesta en 40 s se intenta otra vez, en vez de quedarse esperando para siempre
+  const conTope = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(null), ms))]);
   // el archivo original de cada factura (PDF; si no hay, XML), tal cual llegó
   async function facturasDe(con) {
-    const mas = [], faltan = [], usados = {};
-    for (let i = 0; i < con.length; i++) {
-      const x = con[i], quien = x.emisor || "sin nombre";
-      if (!x.pdf && !x.xml) { faltan.push(quien); continue; }
-      S.ocupado = `Bajando factura ${i + 1} de ${con.length}`; pintar();
-      const tipo = x.pdf ? "pdf" : "xml";
-      let r = null; for (let n = 0; n < 2 && !(r && r.ok && r.b); n++) r = await cfg.api("tfac_cfdi", { id: x.id, tipo }).catch(() => null);
+    const mas = [], faltan = [], usados = {}, hay = con.filter((x) => x.pdf || x.xml), res = new Map(); let sig = 0, ya = 0;
+    const avisa = () => { S.ocupado = `Bajando facturas: ${ya} de ${hay.length}`; pintar(); };
+    if (hay.length) avisa();
+    // v62: de 4 en 4, en vez de una por una
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      while (sig < hay.length) {
+        const x = hay[sig++]; let r = null;
+        for (let n = 0; n < 2 && !(r && r.ok && r.b); n++) r = await conTope(cfg.api("tfac_cfdi", { id: x.id, tipo: x.pdf ? "pdf" : "xml" }).catch(() => null), 40000);
+        res.set(x, r); ya++; avisa();
+      }
+    }));
+    for (const x of con) {
+      const quien = x.emisor || "sin nombre", tipo = x.pdf ? "pdf" : "xml", r = res.get(x);
       if (!r || !r.ok || !r.b) { faltan.push(quien); continue; }
       const base = ["Factura", String(x.fecha || "").slice(0, 10), x.emisor || String(r.nombre || "").replace(/^[^_]*__/, "").replace(/\.[^.]+$/, ""), x.monto == null ? "" : Number(x.monto).toFixed(2)].join(" ").replace(/[^\p{L}\p{N} ._-]/gu, " ").replace(/\s+/g, " ").trim();
       usados[base] = (usados[base] || 0) + 1;
@@ -2293,7 +2306,9 @@ function facturas(el, cfg) {
       entregar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fac.mas);
       if (fac.faltan.length) S.err = "Falta la factura de: " + fac.faltan.join(", ");
       if (marca) await cfg.api("tfac_reporte", { ids: lista.map((x) => x.id) }).catch(() => null);
-      S.ocupado = false; await cargarLista();
+      S.ocupado = false; pintar();
+      const bt = el.querySelector("[data-baja]"); if (bt && bt.scrollIntoView) bt.scrollIntoView({ block: "center" });
+      if (marca) await cargarLista();
     } catch (e) { S.ocupado = false; S.err = "No se pudo armar el reporte."; pintar(); }
   }
   function pintar() {
@@ -2337,7 +2352,9 @@ function facturas(el, cfg) {
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.cargando ? h("p", { class: "msg", style: "font-size:13px" }, "Cargando facturas…") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
       S.salida && !S.ocupado ? h("div", { style: "display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:40px" },
         h("p", { class: "msg", style: "font-size:13px;overflow-wrap:anywhere;text-align:center;margin:0" }, S.salida.nombre + (S.salida.mas && S.salida.mas.length ? ` + ${S.salida.mas.length} factura${S.salida.mas.length > 1 ? "s" : ""}` : "")),
-        h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;padding:0 28px", onclick: tomar }, "Descargar"),
+        h("button", { class: "big", type: "button", "data-baja": "1", style: "width:auto;min-width:180px;padding:0 28px", onclick: () => tomar() }, "Descargar"),
+        IOS && S.salida.mas && S.salida.mas.length ? h("div", { class: "ls", style: "width:100%" }, [S.salida].concat(S.salida.mas).map((x) => h("button", { class: "it", type: "button", style: "min-height:48px", onclick: () => tomar(x) },
+          h("span", { class: "tx1" }, h("b", { style: "font-weight:500;font-size:14px;overflow-wrap:anywhere" }, x.nombre)), h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "↓")))) : null,
         listos.length ? h("button", { class: "cb", type: "button", style: "min-height:40px", onclick: () => { S.salida = null; reporte(); } }, "Reporte") : null)
         : h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
       rep.length ? h("button", { class: "lnk", type: "button", "aria-expanded": S.verRep ? "true" : "false", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:12px;cursor:pointer", onclick: () => { S.verRep = !S.verRep; pintar(); } }, S.verRep ? "Ocultar reportes anteriores" : "Reportes anteriores") : null,
