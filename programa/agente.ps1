@@ -224,10 +224,10 @@ function Aviso {
 $OfF = Join-Path $D 'oficina.txt'; $OfP = Join-Path $D 'oficina-pide.txt'; $OfM = Join-Path $Prog 'chat.json'; $script:OfCh = [datetime]::MinValue; $script:OfAt = (Get-Date).AddSeconds(15); $script:OfV = [datetime]::MinValue; $script:OfE = ''
 function Burbu { $f = Join-Path $Prog 'chat-lugar.txt'; if (-not (Test-Path $f)) { return 'sin burbuja' }; return ([IO.File]::ReadAllText($f) + ' hace ' + [int]((Get-Date) - (Get-Item $f).LastWriteTime).TotalSeconds) }   # donde quedo el circulo de Ana y hace cuantos segundos se vio
 function Oficina {
-  $ag = -not $cfg.prueba -and $cfg.tok -and -not $Vend; if ($env:GITHUB_ACTIONS -and -not $cfg.url) { return }   # las compus de gerente entran al mismo chat con la llave de su agencia
+  $ka = [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }); $ag = -not $cfg.prueba -and $ka; if ($env:GITHUB_ACTIONS -and -not $cfg.url) { return }   # las dos compus de la agencia entran al mismo chat, cada una con su llave (Fer 26-dic: «en las dos compus»)
   if ($ag) { $h = (Get-Date).Hour; if ((($h -lt 8 -or $h -ge 21) -and -not $env:GITHUB_ACTIONS) -or (Test-Path $YaH) -or $script:PapE.Count) { return }; $oc = Join-Path $Prog 'ocupado.txt'; if ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2) { return } }   # la venta y sus hojas van primero
   elseif (-not $cfg.prueba) { return }
-  $tk = $(if ($ag) { [string]$cfg.tok } else { '' }); if (-not $ag -and (Test-Path $OfF)) { $tk = ([IO.File]::ReadAllText($OfF)).Trim() }
+  $tk = $(if ($ag) { $ka } else { '' }); if (-not $ag -and (Test-Path $OfF)) { $tk = ([IO.File]::ReadAllText($OfF)).Trim() }
   try {
     if ($tk) { foreach ($f in @(Get-ChildItem $Prog -Filter 'mensaje-va-*.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {   # lo que vieron o contestaron: sale enseguida, y si no hay internet se intenta otra vez
       $j = [IO.File]::ReadAllText($f.FullName, $Utf8) | ConvertFrom-Json; $r = Api @{ op = [string]$j.op; impr = $tk; id = [string]$j.id; x = [string]$j.x }; if ($r.ok -or @('datos', 'op', 'tel', 'perm') -contains $r.err) { Remove-Item $f.FullName -Force; if ($j.op -eq 'pnd_ofi_dice') { $script:OfAt = (Get-Date).AddSeconds(3); $script:OfCh = Get-Date } } else { break } } }
@@ -280,7 +280,7 @@ function AdLim($m) { return ([string]$m -replace "[`"'][^`"']*\\[^`"']*[`"']", '
 function AdBorra($k) { foreach ($x in [IO.Directory]::GetFiles($AdD, "$k.*")) { if ($x -notlike '*.ok') { try { [IO.File]::Delete($x) } catch {} } } }
 function AdMal($k, $x) { [IO.File]::WriteAllText((Join-Path $AdD "$k.mal"), $x); foreach ($z in [IO.Directory]::GetFiles($AdD, "$k.*")) { if ($z -notlike '*.mal') { try { [IO.File]::Delete($z) } catch {} } } }   # ya no se va a mandar: se borra la copia, pero el cuadro nunca dice «Listo»
 function Adjuntos {
-  if (-not [IO.Directory]::Exists($AdD) -or $Vend) { return }; $oc = Join-Path $Prog 'ocupado.txt'; $ve = [IO.File]::Exists($oc) -and ((Get-Date) - [IO.File]::GetLastWriteTime($oc)).TotalMinutes -lt 2
+  if (-not [IO.Directory]::Exists($AdD)) { return }; $oc = Join-Path $Prog 'ocupado.txt'; $ve = [IO.File]::Exists($oc) -and ((Get-Date) - [IO.File]::GetLastWriteTime($oc)).TotalMinutes -lt 2
   try {
     if ($script:AdP) { $p = $script:AdP; $k = $p.k
       if (-not $p.h.IsCompleted) { if ($ve) { $p.sh.para = 1 }; return }   # llego una venta: el internet es para ella; el archivo se manda despues
@@ -289,7 +289,7 @@ function Adjuntos {
       elseif (-not $p.sh.para) { $no = @('tipo', 'grande', 'vacio', 'datos', 'falta') -contains $r.err; $script:AdN[$k] = 1 + $script:AdN[$k]; [IO.File]::WriteAllText((Join-Path $AdD "$k.mal"), $(if ($no) { "no $($r.err)" } else { "red $($script:AdN[$k])" })); Log "chat: un archivo no paso ($($r.err)$(if ($r.m) { ': ' + (AdLim $r.m) }))" } }
     if ($ve) { $script:AdOc = Get-Date }; if (((Get-Date) - $script:AdOc).TotalSeconds -lt 30 -or $script:PapE.Count) { return }   # al terminar la venta, primero salen sus hojas
     $fs = @([IO.Directory]::GetFiles($AdD, 'baja-m*.json')) + @([IO.Directory]::GetFiles($AdD, 's*.json') | Sort-Object); if (-not $fs.Count) { return }
-    $tk = $(if (-not $cfg.prueba) { [string]$cfg.tok } elseif ([IO.File]::Exists($OfF)) { ([IO.File]::ReadAllText($OfF)).Trim() } else { '' }); if (-not $tk) { return }
+    $tk = $(if (-not $cfg.prueba) { [string]$(if ($Vend) { $cfg.tokp } else { $cfg.tok }) } elseif ([IO.File]::Exists($OfF)) { ([IO.File]::ReadAllText($OfF)).Trim() } else { '' }); if (-not $tk) { return }
     foreach ($f in $fs) { $k = [IO.Path]::GetFileNameWithoutExtension($f); $m = Join-Path $AdD "$k.mal"
       if ([IO.File]::Exists($m)) { $x = [IO.File]::ReadAllText($m); $ho = ((Get-Date) - [IO.File]::GetLastWriteTime($m)).TotalSeconds; if ($x -like 'no*') { if ($ho -gt 172800) { if ($k -like 'baja-*') { AdBorra $k } else { AdMal $k $x } }; continue }; if ($ho -lt [math]::Min(300, 20 * [int]($x -replace '\D', ''))) { continue }; [IO.File]::Delete($m) }
       $j = $null; try { $j = [IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json } catch {}; $b = $k -like 'baja-*'; if (-not $j.id -or (-not $b -and -not [IO.File]::Exists((Join-Path $AdD ([string]$j.f))))) { AdMal $k 'no perdido'; continue }

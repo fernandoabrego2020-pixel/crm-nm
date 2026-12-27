@@ -981,18 +981,20 @@ function ChArma {
       if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { $script:ChToco = $true; if ($script:Ch.IsVisible) { ChCierra } else { Log 'chat: lo abrieron'; ChAbre; [void]$script:Ch.Activate(); [void]$script:Ch.FindName('X').Focus() } } else { $script:ChMov = $false; try { [IO.File]::WriteAllText($ChP, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {}; ChLugar } })
   $c.add_Closing({ param($s, $e) if (-not $script:Salir -and -not $script:ChTira) { $e.Cancel = $true } }); $script:ChB = $c
 }
+function ChSube($h) { [NmC]::Sube($h); if ($script:W -and $script:W.IsVisible) { [NmC]::Sube((ChHwnd $script:W)) } }   # si esta abierto Pendientes, el chat va atras: nunca lo tapa
 function ChRehace {   # Windows la dejo en otro escritorio o nunca la pinto: se tira y se hace otra
   $x = $script:Ch.FindName('X').Text; $ab = $script:Ch.IsVisible; $script:ChTira = $true; try { $script:Ch.Close(); $script:ChB.Close() } catch {}; $script:ChTira = $false
   ChArma; ChPinta; ChCuenta; ChMuestra $script:ChB; if ($ab) { ChAbre }; if ($x) { $script:Ch.FindName('X').Text = $x }; Log 'chat: se hizo otra vez la ventana'
 }
-function ChMuestra($w) { if (-not $w.IsVisible) { $w.Left = -20000; $w.Show(); $w.UpdateLayout(); ChLugar; [NmC]::Sube((ChHwnd $w)); $script:ChRevAt = [datetime]::MinValue } }
+function ChMuestra($w) { if (-not $w.IsVisible) { $w.Left = -20000; $w.Show(); $w.UpdateLayout(); ChLugar; ChSube (ChHwnd $w); $script:ChRevAt = [datetime]::MinValue } }
 function ChAbre { if (Test-Path $ChM) { Remove-Item $ChM -Force }; if (-not $script:Ch.IsVisible) { $script:ChDesde = Get-Date; $script:ChMov = $false; ChMuestra $script:Ch }; $script:Ch.FindName('S').ScrollToEnd() }
 function ChCierra { [IO.File]::WriteAllText($ChM, (Get-Date).ToString('s')); ChVistos; $script:Ch.Hide(); $script:ChDesde = [datetime]::MaxValue; ChCuenta; Log 'chat: cerrado' }
 function ChEsconde { if ($script:Ch.IsVisible) { $script:Ch.Hide(); $script:ChDesde = [datetime]::MaxValue }; if ($script:ChB.IsVisible) { $script:ChB.Hide() } }
+$ChSu = $(if ($Vend) { '1' } else { '' }); $ChQ = $(if ($Vend) { 'v' } else { 'g' })   # en la de vendedor el numero lleva un 1 mas: nunca es el mismo que el de la compu de gerente
 function ChEnvia {
-  $c = $script:Ch.FindName('X'); $x = $c.Text.Trim(); if (-not $script:Ch.FindName('E').IsEnabled) { return }; $script:ChToco = $true; ChVistos; $ms = [long]([DateTime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds; $id = 's' + $ms
+  $c = $script:Ch.FindName('X'); $x = $c.Text.Trim(); if (-not $script:Ch.FindName('E').IsEnabled) { return }; $script:ChToco = $true; ChVistos; $ms = [long]([DateTime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds; $id = 's' + $ms + $ChSu
   if ($x) { MsVa 'pnd_ofi_dice' $id $x; [void]$script:ChMios.Add(@{ id = $id; s = 1; x = $x; t = $ms }); $c.Text = ''; Log 'chat: escribieron' }
-  $n = 0; foreach ($q in @($script:ChAdj)) { try { $n++; $i = 's' + ($ms + $n); $d = $i + [IO.Path]::GetExtension($q.f); [IO.File]::Move($q.f, (Join-Path $AdD $d)); $p = Join-Path $AdD "$i.parte"; [IO.File]::WriteAllText($p, (@{ id = $i; n = $q.n; f = $d; z = $q.z; t = $ms + $n } | ConvertTo-Json -Compress), $Utf8); [IO.File]::Move($p, (Join-Path $AdD "$i.json")); [void]$script:ChMios.Add(@{ id = $i; s = 1; x = ''; t = $ms + $n; a = @{ n = $q.n; z = $q.z; s = 1 } }) } catch { Log "chat: archivo: $($_.Exception.Message)" } }
+  $n = 0; foreach ($q in @($script:ChAdj)) { try { $n++; $i = 's' + ($ms + $n) + $ChSu; $d = $i + [IO.Path]::GetExtension($q.f); [IO.File]::Move($q.f, (Join-Path $AdD $d)); $p = Join-Path $AdD "$i.parte"; [IO.File]::WriteAllText($p, (@{ id = $i; n = $q.n; f = $d; z = $q.z; t = $ms + $n } | ConvertTo-Json -Compress), $Utf8); [IO.File]::Move($p, (Join-Path $AdD "$i.json")); [void]$script:ChMios.Add(@{ id = $i; s = 1; x = ''; t = $ms + $n; a = @{ n = $q.n; z = $q.z; s = 1 } }) } catch { Log "chat: archivo: $($_.Exception.Message)" } }
   if ($n) { $script:ChAdj.Clear(); Log "chat: mandaron $n archivo$(if ($n -gt 1) { 's' })" }; AdDi ''; AdPinta; ChPinta
 }
 function ChLista { $h = @{}; $o = @($script:ChL); foreach ($m in $o) { $h[[string]$m.id] = 1 }; foreach ($m in @($script:ChMios)) { if ($h[[string]$m.id]) { $script:ChMios.Remove($m) } else { $o += $m } }; return $o }
@@ -1008,10 +1010,10 @@ function ChRevisa {   # cada 2 s se le pregunta a Windows si de verdad esta en l
   $script:ChOk = [bool]$v[0]; $script:ChDg = [string]$v[2]
   # cerrado: la burbuja tiene que verse. Si algo la tapa se vuelve a subir, y se anota donde esta para poder saberlo a distancia
   if (-not $ab) { $k = $script:ChDg -replace ' q\d+', ''; if ($k -ne $script:ChBk -or (Get-Date) -ge $script:ChBt) { $script:ChBk = $k; $script:ChBt = (Get-Date).AddMinutes(1); try { [IO.File]::WriteAllText((Join-Path $Aqui 'chat-lugar.txt'), $k) } catch {} }
-    if ($v[1] -and -not $v[0] -and $k -notmatch 'encima:powershell') { $script:ChTap++; if ($script:ChTap % 3 -eq 0) { [NmC]::Sube($h); if ($script:ChTap -eq 3) { Log "chat: algo tapaba la burbuja ($k)" } } } else { $script:ChTap = 0 } }
+    if ($v[1] -and -not $v[0] -and $k -notmatch 'encima:powershell') { $script:ChTap++; if ($script:ChTap % 3 -eq 0) { ChSube $h; if ($script:ChTap -eq 3) { Log "chat: algo tapaba la burbuja ($k)" } } } else { $script:ChTap = 0 } }
   if ($v[1] -and ($v[0] -or -not $ab)) { $script:ChMal = 0; if ($ab) { foreach ($m in (ChFaltan)) { if ($script:ChSal[[string]$m.id] -ne 1) { $script:ChSal[[string]$m.id] = 1; MsVa 'pnd_ofi_sale' ([string]$m.id) $script:ChDg; Log 'chat: en pantalla' } } }; return }
   $script:ChMal++; $n = $script:ChMal; if ($n -le 6 -or $n % 30 -eq 0) { Log "chat: no se ve ($($v[2]))" }
-  if ($v[1]) { [NmC]::Sube($h) } elseif ($n -eq 3 -or $n % 60 -eq 0) { ChRehace } elseif ($n -eq 1) { $script:ChMov = $false; ChLugar; [NmC]::Sube($h) } else { $script:ChMov = $true; [NmC]::Trae($h) }
+  if ($v[1]) { ChSube $h } elseif ($n -eq 3 -or $n % 60 -eq 0) { ChRehace } elseif ($n -eq 1) { $script:ChMov = $false; ChLugar; ChSube $h } else { $script:ChMov = $true; [NmC]::Trae($h) }
   if ($n -eq 5 -and $ab) { foreach ($m in (ChFaltan)) { if (-not $script:ChSal[[string]$m.id]) { $script:ChSal[[string]$m.id] = 2; MsVa 'pnd_ofi_sale' ([string]$m.id) ([string]$v[2]) } } }
 }
 function ChPinta($quieto) {
@@ -1022,12 +1024,12 @@ function ChPinta($quieto) {
     $b = New-Object Windows.Controls.Border; $b.CornerRadius = '12'; $b.Padding = '12,8,12,8'; $b.MaxWidth = 268; $b.Margin = '0,0,0,2'; $b.HorizontalAlignment = $(if ($m.s) { 'Right' } else { 'Left' }); $b.Background = Pincel $(if ($m.s) { '#D9EEF8' } else { '#F0F3F5' })
     $t = New-Object Windows.Controls.TextBlock; $t.Text = [string]$m.x; $t.TextWrapping = 'Wrap'; $t.FontSize = 14.5; $t.LineHeight = 20; $t.Foreground = Pincel '#17212B'; $b.Child = $t
     if ($m.a) { $z = AdTarjeta $m; if ($m.a.s) { $b.Child = $z } else { $b.Child = $null; $t.Margin = '0,0,0,8'; $z.Children.Insert(0, $t); $b.Child = $z } }; [void]$p.Children.Add($b)
-    $t = New-Object Windows.Controls.TextBlock; $t.Text = $(if ([double]$m.t -gt 0) { $f.ToString('h:mm') } else { '' }); $t.FontSize = 11; $t.Foreground = Pincel '#8A97A1'; $t.Margin = '6,0,6,8'; $t.HorizontalAlignment = $b.HorizontalAlignment; [void]$p.Children.Add($t)
+    $t = New-Object Windows.Controls.TextBlock; $t.Text = $(if ([double]$m.t -gt 0) { $f.ToString('h:mm') } else { '' }) + $(if ($m.s -and $m.q -and $m.q -ne $ChQ) { $(if ($m.q -eq 'v') { ' · Vendedor' } else { ' · Gerente' }) } else { '' }); $t.FontSize = 11; $t.Foreground = Pincel '#8A97A1'; $t.Margin = '6,0,6,8'; $t.HorizontalAlignment = $b.HorizontalAlignment; [void]$p.Children.Add($t)
   }
   $script:Ch.UpdateLayout(); if ($quieto) { $sv.ScrollToVerticalOffset($y) } else { $sv.ScrollToEnd() }
 }
 function MsVe {
-  if ((Get-Date) -lt $script:ChAt) { return }; $script:ChAt = (Get-Date).AddSeconds(1); if (-not [IO.File]::Exists($ChF)) { return }; $of = ChOfi; if (-not $of -and ($Vend -or $Cfg.prueba)) { return }
+  if ((Get-Date) -lt $script:ChAt) { return }; $script:ChAt = (Get-Date).AddSeconds(1); if (-not [IO.File]::Exists($ChF)) { return }; $of = ChOfi; if (-not $of -and $Cfg.prueba) { return }
   if (-not $script:Ch) { if (-not $of -and [IO.File]::GetLastWriteTime($ChF) -lt (Get-Date).AddHours(-24)) { return }; ChArma; Log 'chat: listo' }; if ($script:ChArr) { return }
   if ($script:Activa -and $script:Activa.paso -notlike 'pend*') { if ($script:ChDlg) { [void][NmC]::Quita((ChHwnd $script:Ch)) }; ChEsconde; return }   # primero la venta; al terminar regresa
   if ($script:ChDlg) { return }   # estan eligiendo un archivo

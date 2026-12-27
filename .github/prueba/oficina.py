@@ -21,15 +21,17 @@ class H(http.server.BaseHTTPRequestHandler):
         except OSError: open(L,'a',encoding='utf-8').write('{"cortado": %d}\n'%len(b)); s.close_connection=True; return
         d=json.loads(b.decode('utf-8')); q=d.get('req',d); o=q.get('op'); b64=q.pop('b64',None); q['peso']=len(b64) if b64 else 0; open(L,'a',encoding='utf-8').write(json.dumps(q,ensure_ascii=False)+'\n')
         if e.get('sin') and o in('pnd_ofi_sube','pnd_ofi_baja'): s.close_connection=True; s.connection.close(); return
+        cu={'a':'g','b':'v'}.get(str(q.get('impr',''))[:1]) if len(set(str(q.get('impr',''))))==1 else None; dq={'q':cu} if cu else {}   # de cual compu de la agencia
+        if e.get('perm') and cu=='v' and str(o).startswith('pnd_ofi_'): return s.out(b'{"err":"perm"}')   # el servidor de antes
         if o=='pnd_ofi_sube':
             if e.get('no'): return s.out(json.dumps({'err':e['no']}).encode())
             ya=any(x['id']==q['id'] for x in DICHO); f=base64.b64decode(b64)
-            if not ya: os.makedirs(E+'.d',exist_ok=True); open(os.path.join(E+'.d',q['id']+'_'+q['n']),'wb').write(f); DICHO.append({'id':q['id'],'s':1,'x':'Archivo: '+q['n'],'t':int(time.time()*1000),'a':{'n':q['n'],'z':len(f),'s':1}})
+            if not ya: os.makedirs(E+'.d',exist_ok=True); open(os.path.join(E+'.d',q['id']+'_'+q['n']),'wb').write(f); DICHO.append({'id':q['id'],'s':1,'x':'Archivo: '+q['n'],'t':int(time.time()*1000),'a':{'n':q['n'],'z':len(f),'s':1},**dq})
             if e.get('corta'): s.close_connection=True; s.connection.close(); return
             return s.out(json.dumps({'ok':True,'ya':1} if ya else {'ok':True}).encode())
         if o=='pnd_ofi_baja':
             f=e.get('arch',{}).get(q['id']); return s.out(json.dumps({'ok':True,'n':f[0],'b64':base64.b64encode(open(f[1],'rb').read()).decode()} if f else {'err':'falta'}).encode())
-        if o=='pnd_ofi_dice' and all(x['id']!=q['id'] for x in DICHO): DICHO.append({'id':q['id'],'s':1,'x':q['x'],'t':int(q['id'][1:])})
+        if o=='pnd_ofi_dice' and all(x['id']!=q['id'] for x in DICHO): DICHO.append({'id':q['id'],'s':1,'x':q['x'],'t':int(q['id'][1:14]),**dq})
         r={'pnd_pide':{'ok':True,'id':'id-1'},'pnd_aprobado':{'ok':True,'tok':'k'*40} if e['aprobada'] else {'ok':True,'espera':1},'pnd_aqui':{'ok':True,'act':1},'pnd_act':{'ok':True},'pnd_ofi_ve':{'ok':True,'c':e.get('c',[])+DICHO},'pnd_ofi_visto':{'ok':True},'pnd_ofi_sale':{'ok':True},'pnd_ofi_dice':{'ok':True}}.get(o,{'err':'op'})
         s.out(json.dumps(r).encode())
 http.server.ThreadingHTTPServer(('127.0.0.1',8126),H).serve_forever()

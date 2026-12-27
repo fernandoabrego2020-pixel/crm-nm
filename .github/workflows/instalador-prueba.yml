@@ -1,10 +1,11 @@
 name: instalador
 on:
   push:
-    branches: [ventanas-prueba]
+    branches: [adjuntos-prueba]
 permissions: { contents: read }
 jobs:
   prueba:
+    if: contains(github.event.head_commit.message, '[completa]') || contains(github.event.head_commit.message, '[otras]')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -21,7 +22,8 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Drawing
           function Saca($t, $n, $b) { $x = [Convert]::ToBase64String($b); for ($k = 0; $k -lt $x.Length; $k += 4000) { "$t|$n|" + $x.Substring($k, [math]::Min(4000, $x.Length - $k)) } }
-          "carpeta: " + (Get-ChildItem salida -Recurse | Measure-Object).Count
+          "carpeta: " + (Get-ChildItem salida -Recurse -ErrorAction SilentlyContinue | Measure-Object).Count
+          if (-not (Test-Path salida)) { exit 0 }
           Get-ChildItem salida -Filter *.png | ForEach-Object {
             $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
             Saca 'FOTO' $_.BaseName $m.ToArray() }
