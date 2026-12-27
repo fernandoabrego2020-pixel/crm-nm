@@ -36,5 +36,14 @@ Ve 'respuesta del CRM' {
   $fo = [string]$script:vt.factura.serie_folio; if (-not $fo) { $fo = 'NAD-1' }; $q = & $Pide @{ url = $Url; req = @{ op = 'vta_rep'; folio = $fo; i = 0; impr = [string]$Cfg.tok } }   # pregunta por un reporte ya hecho: no pide ni cambia nada
   @(($r.ok -and $r.vta -and $q.ok), "contesta en $([math]::Round($ms / 1000.0, 1)) s; ventas $(if ($r.vta) { 'si' } else { 'NO' }), reporte $(if ($q.ok) { 'si' } else { 'NO ' + $q.err })")
 }
+# (Fer 27-dic: que las 17 compus tengan la barra de tareas como la del gerente de Lerma, menos los iconos fijados) solo lee los ajustes de la barra, no cambia nada ni mira que hay abierto
+try {
+  $o = [ordered]@{}; $r0 = 'Software\Microsoft\Windows\CurrentVersion'
+  foreach ($k in @(@("HKCU:\$r0\Explorer\Advanced", 'TaskbarAl,TaskbarSi,TaskbarSmallIcons,TaskbarSizeMove,TaskbarGlomLevel,MMTaskbarEnabled,MMTaskbarMode,MMTaskbarGlomLevel,ShowTaskViewButton,TaskbarDa,TaskbarMn,ShowCopilotButton,ShowCortanaButton,TaskbarBadges,TaskbarFlashing,TaskbarSd,ShowSecondsInSystemClock,TaskbarAnimations,DontUsePowerShellOnWinX,DisablePreviewDesktop'), @("HKCU:\$r0\Search", 'SearchboxTaskbarMode,SearchboxTaskbarModeCache'), @("HKCU:\$r0\Feeds", 'ShellFeedsTaskbarViewMode,ShellFeedsTaskbarOpenOnHover'), @("HKCU:\$r0\Explorer", 'EnableAutoTray'), @('HKCU:\Software\Microsoft\TabletTip\1.7', 'TipbandDesiredVisibility'), @("HKCU:\$r0\PenWorkspace", 'PenWorkspaceButtonDesiredVisibility'), @("HKCU:\$r0\Explorer\Advanced\People", 'PeopleBand'), @("HKCU:\$r0\Policies\Explorer", 'HideSCAMeetNow,HideSCAVolume,HideSCANetwork,HideSCAPower,TaskbarNoPinnedList'), @("HKCU:\$r0\Themes\Personalize", 'SystemUsesLightTheme,ColorPrevalence,EnableTransparency'), @('HKLM:\SOFTWARE\Policies\Microsoft\Dsh', 'AllowNewsAndInterests'), @('HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuild,UBR'))) {
+    $x = Get-ItemProperty -LiteralPath $k[0] -ErrorAction SilentlyContinue; foreach ($n in $k[1] -split ',') { if ($x -and $null -ne $x.$n) { $o[$n] = $x.$n } }
+  }
+  $s = (Get-ItemProperty -LiteralPath "HKCU:\$r0\Explorer\StuckRects3" -ErrorAction SilentlyContinue).Settings; if ($s) { $o.stuck = ([BitConverter]::ToString($s) -replace '-', '') }   # lado de la pantalla y si se esconde sola
+  Nota "barra $($o | ConvertTo-Json -Compress)"
+} catch { Nota "barra: no se pudo leer ($($_.Exception.Message))" }
 Nota "RESULTADO $script:bien bien, $script:mal mal"
 $rm = Join-Path $Base 'sicar-trabajo\registro-subido.txt'; if (Test-Path $rm) { Remove-Item $rm -Force -ErrorAction SilentlyContinue }   # que el registro suba en la siguiente vuelta y no hasta la otra hora
