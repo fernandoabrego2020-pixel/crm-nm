@@ -875,7 +875,7 @@ public static class NmC{[StructLayout(LayoutKind.Sequential)]struct R{public int
   string en="";var w=WindowFromPoint(new P{x=(r.l+r.r)/2,y=(r.t+r.b)/2});var a=w==IntPtr.Zero?w:GetAncestor(w,2);if(a!=h){en="nada";if(a!=IntPtr.Zero){uint p;GetWindowThreadProcessId(a,out p);en="otro";try{en=Process.GetProcessById((int)p).ProcessName;}catch{}}}
   bool vi=v&&c==0&&den&&top;int se=0;try{se=Process.GetCurrentProcess().SessionId;}catch{}
   return new object[]{vi&&en=="",vi,string.Format("{0} v{1}c{2}t{3} r{4},{5},{6},{7} m{8}:{9},{10},{11},{12} s{13}/{14} q{15}{16}",vi&&en==""?1:0,v?1:0,c,top?1:0,r.l,r.t,r.r,r.b,GetSystemMetrics(80),i.m.l,i.m.t,i.m.r,i.m.b,se,(int)WTSGetActiveConsoleSessionId(),(int)Quieto(),en==""?"":" encima:"+en)};}
- [DllImport("user32.dll")]static extern IntPtr GetWindow(IntPtr h,uint c);[DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);public static bool Quita(IntPtr h){var d=GetWindow(h,6);if(d==IntPtr.Zero||d==h)return false;PostMessage(d,0x10,IntPtr.Zero,IntPtr.Zero);return true;}
+ [DllImport("user32.dll")]static extern IntPtr GetWindow(IntPtr h,uint c);[DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);public static bool Quita(IntPtr h){var d=GetWindow(h,6);if(d==IntPtr.Zero||d==h)return false;PostMessage(d,0x10,IntPtr.Zero,IntPtr.Zero);return true;}[DllImport("user32.dll")]static extern bool EnableWindow(IntPtr h,bool b);public static void Usable(IntPtr h){EnableWindow(h,true);}
  public static void Sube(IntPtr h){SetWindowPos(h,new IntPtr(-1),0,0,0,0,0x0053);}
  public static void Trae(IntPtr h){var i=new MI{s=Marshal.SizeOf(typeof(MI))};var z=new R{l=0,t=0,r=1,b=1};GetMonitorInfo(MonitorFromRect(ref z,1),ref i);R r;GetWindowRect(h,out r);SetWindowPos(h,new IntPtr(-1),i.w.r-(r.r-r.l)-16,i.w.b-(r.b-r.t)-90,0,0,0x0051);}
 }
@@ -913,7 +913,7 @@ function ChCaptura {   # Ctrl+V de una captura
 function ChPega { try { if ([Windows.Clipboard]::ContainsFileDropList()) { ChAgrega @([Windows.Clipboard]::GetFileDropList()); return $true }; if ([Windows.Clipboard]::ContainsImage() -and -not [Windows.Clipboard]::ContainsText()) { return (ChCaptura) } } catch { Log "chat: no se pudo pegar ($($_.Exception.Message))"; AdDi 'No se pudo pegar. Intenta otra vez.' }; return $false }
 function ChClip {
   if ($script:ChDlg) { return }; $script:ChToco = $true; ChVistos; $script:ChDlg = $true
-  try { $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Multiselect = $true; $d.Title = 'Adjuntar'; $d.Filter = 'Fotos y documentos|*.jpg;*.jpeg;*.png;*.webp;*.pdf;*.xlsx;*.xls;*.docx;*.csv;*.txt'; if ($d.ShowDialog($script:Ch)) { ChAgrega $d.FileNames } } catch { Log "chat: elegir archivo: $($_.Exception.Message)" } finally { $script:ChDlg = $false }
+  try { $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Multiselect = $true; $d.Title = 'Adjuntar'; $d.Filter = 'Fotos y documentos|*.jpg;*.jpeg;*.png;*.webp;*.pdf;*.xlsx;*.xls;*.docx;*.csv;*.txt'; if ($d.ShowDialog($script:Ch)) { ChAgrega $d.FileNames } } catch { Log "chat: elegir archivo: $($_.Exception.Message)" } finally { $script:ChDlg = $false; [NmC]::Usable((ChHwnd $script:Ch)) }
 }
 function ChBoton { $l = @($script:ChAdj); $script:Ch.FindName('E').IsEnabled = ([bool]$script:Ch.FindName('X').Text.Trim() -or $l.Count) -and -not @($l | Where-Object { -not $_.ok }).Count }
 function AdPinta {   # lo que se va a mandar, arriba de donde se escribe
