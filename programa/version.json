@@ -1,5 +1,5 @@
 {
- "version": "1.14.3",
+ "version": "1.14.4",
  "autoprueba": "27dic-a",
  "salud": 1,
  "modulos": [
@@ -97,8 +97,8 @@
   "datos.json": "ef493cc92e844ad759dd4b3d33ddedeb77355d09c2516272e591f5f3300b08b5",
   "equipo.ps1": "85112bade583a9b1d2d3805e6363212f4b33b12ae34b5cd3f37f77562425ec1b",
   "financieras.ps1": "e81cf0d8bb2bb90329596b1108848969a3c00bc43c9c165873b69bca7aa94ee3",
-  "guardia.ps1": "2d64cde95166bebf550deb2a4b9a45451239430a8dfbea26fffb0ef592909688",
-  "horario.ps1": "ff00a4df1d2683c7d0a6772d6d2ff77fdaef25c026ce8f0a406806799b167f1c",
+  "guardia.ps1": "c8c3cd838dd9b828b2ef00a100a063be4e5efee08fcb698478a5460462f5f91a",
+  "horario.ps1": "6c0fa9c213764846c823e4340683b388ee93f85fc51805c2c87b5d7699568780",
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
   "papeles.ps1": "e8c0ac451093abb2a56850a14783ab8fe6576caae04f5f7645ac587315904ad2",
