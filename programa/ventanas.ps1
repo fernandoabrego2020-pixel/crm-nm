@@ -809,7 +809,7 @@ function Burbuja {
   try { $p = [IO.File]::ReadAllText($BurF) -split '\|'; if ($p.Count -eq 2) { $b.Left = [double]::Parse($p[0], $Inv); $b.Top = [double]::Parse($p[1], $Inv) } } catch {}
   $b.Left = [math]::Max($a.Left, [math]::Min($a.Right - 64, $b.Left)); $b.Top = [math]::Max($a.Top, [math]::Min($a.Bottom - 64, $b.Top))
   $b.add_MouseEnter({ $script:Bur.FindName('C').Fill = Pincel '#107DB3' }); $b.add_MouseLeave({ $script:Bur.FindName('C').Fill = Pincel '#1590CC' })
-  $b.add_MouseLeftButtonDown({ $b = $script:Bur; $x = $b.Left; $y = $b.Top; try { $b.DragMove() } catch {}
+  $b.add_MouseLeftButtonDown({ $b = $script:Bur; $x = $b.Left; $y = $b.Top; $script:BurArr = $true; try { $b.DragMove() } catch {}; $script:BurArr = $false
       if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { $script:PendClic = $true; Vuelta } else { try { [IO.File]::WriteAllText($BurF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
   $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Bur = $b; Log 'burbuja lista'
 }
@@ -884,9 +884,13 @@ function MsVa($op, $id, $x) { [IO.File]::WriteAllText((Join-Path $Aqui ('mensaje
 # ---------- archivos en el chat (Fer 26-dic: «que en ese cuadro de chat puedan adjuntar imagenes y documentos para evitar que te lo tenga que mandar por wats») ----------
 # Aqui solo se copian a la carpeta «adjuntos» y se ensena como van; los sube y los baja agente.ps1 aparte, para no estorbar a las ventas. <id>.json = falta subirlo, .mal = no se pudo (se intenta otra vez solo), nada = ya esta
 # baja-<id>.json = falta bajar lo que mando Ana, baja-<id>.ok = donde quedo. Nunca se abre nada que no pidan con el boton
-$AdD = Join-Path $Base 'adjuntos'; New-Item -ItemType Directory -Force -Path $AdD | Out-Null; Remove-Item (Join-Path $AdD 'tmp-*') -Force -ErrorAction SilentlyContinue; $AdRe = '\.(jpe?g|png|webp|pdf|xlsx|xls|docx|csv|txt)$'; $AdMb = 10485760
-$script:ChAdj = New-Object Collections.ArrayList; $script:ChAdN = 0; $script:ChAdS = ''; $script:ChDlg = $false; $script:ChAbreId = ''; $script:ChAbreAt = [datetime]::MinValue
-foreach ($x in [IO.Directory]::GetFiles($AdD, 's*.json')) { $j = LeeJson $x; if ($j -and $j.id) { [void]$script:ChMios.Add(@{ id = [string]$j.id; s = 1; x = ''; t = [double]$j.t; a = @{ n = [string]$j.n; z = [double]$j.z; s = 1 } }) } }   # lo que faltaba por subir antes de apagar
+$AdD = Join-Path $Base 'adjuntos'; $AdRe = '\.(jpe?g|png|webp|pdf|xlsx|xls|docx|csv|txt)$'; $AdMb = 10485760
+$script:ChAdj = New-Object Collections.ArrayList; $script:ChAdN = 0; $script:ChAdS = ''; $script:ChDlg = $false; $script:ChErr = ''; $script:ChAbreId = ''; $script:ChAbreAt = [datetime]::MinValue
+try {   # si algo falla aqui, el programa de ventas prende igual
+  New-Item -ItemType Directory -Force -Path $AdD | Out-Null; Remove-Item (Join-Path $AdD 'tmp-*') -Force -ErrorAction SilentlyContinue
+  foreach ($x in [IO.Directory]::GetFiles($AdD, 's*')) { if ($x -notlike '*.json' -and -not [IO.File]::Exists([IO.Path]::ChangeExtension($x, '.json'))) { [IO.File]::Delete($x) } }   # se apago a la mitad: nada queda suelto
+  foreach ($x in [IO.Directory]::GetFiles($AdD, 's*.json')) { $j = LeeJson $x; if ($j -and $j.id) { [void]$script:ChMios.Add(@{ id = [string]$j.id; s = 1; x = ''; t = [double]$j.t; a = @{ n = [string]$j.n; z = [double]$j.z; s = 1 } }) } }   # lo que faltaba por subir antes de apagar
+} catch { Log "chat: archivos: $($_.Exception.GetType().Name)" }
 $AdCopia = {   # aparte, para que un archivo pesado o una memoria lenta no detengan nada. Se puede aunque este abierto en Excel
   param($a); $k = $a.k
   try {
@@ -901,7 +905,7 @@ function AdKb($z) { $z = [double]$z; if ($z -ge 1048576) { return ($z / 1048576)
 function AdDi($t) { $w = $script:Ch.FindName('W'); $w.Text = $t; $w.Visibility = $(if ($t) { 'Visible' } else { 'Collapsed' }) }
 function AdQuita($k) { foreach ($x in @($script:ChAdj)) { if ($x.k -eq $k) { $script:ChAdj.Remove($x); Remove-Item $x.f -Force -ErrorAction SilentlyContinue } }; AdPinta }
 function AdMete($n, $de) {   # $de = archivo que eligieron; vacio = ya esta puesto (captura)
-  if ($script:ChAdj.Count -ge 5) { AdDi 'Máximo 5 archivos por envío.'; return $null }; $script:ChAdN++; $k = "$($script:ChAdN)"; $f = Join-Path $AdD ('tmp-' + (Get-Date).Ticks + "-$k" + [IO.Path]::GetExtension($n).ToLower())
+  if ($script:ChAdj.Count -ge 5) { AdDi 'Máximo 5 archivos por envío.'; return $null }; $script:ChAdN++; $k = "$($script:ChAdN)"; [void][IO.Directory]::CreateDirectory($AdD); $f = Join-Path $AdD ('tmp-' + (Get-Date).Ticks + "-$k" + [IO.Path]::GetExtension($n).ToLower())
   $x = @{ k = $k; n = $n; f = $f; z = 0; ok = $false }; [void]$script:ChAdj.Add($x)
   if ($de) { Fondo $AdCopia @{ k = $k; de = $de; a = $f } { param($r, $e) if (-not $r) { $r = @{ er = 'No se pudo leer ese archivo.' } }; foreach ($q in @($script:ChAdj)) { if ($q.k -eq $r.k) { if ($r.er) { AdQuita $q.k; AdDi $r.er } else { $q.z = $r.z; $q.ok = $true; AdPinta } } } } }; return $x
 }
@@ -935,7 +939,7 @@ function AdAbre($id, $n) {   # se baja a Descargas y se abre con el programa de 
   $f = Join-Path $AdD "baja-$id"; [IO.File]::Delete("$f.ok"); [IO.File]::Delete("$f.mal"); [IO.File]::WriteAllText("$f.json", (@{ id = $id; n = $n } | ConvertTo-Json -Compress), $Utf8); $script:ChAbreId = $id; $script:ChAbreAt = Get-Date; ChPinta 1
 }
 function AdVe {   # cambio algo en la carpeta: se vuelve a pintar; y si acaban de picar Abrir, se abre al terminar de bajar
-  $s = ''; foreach ($x in (New-Object IO.DirectoryInfo $AdD).GetFiles()) { if ($x.Extension -ne '.parte' -and $x.Name -notlike 'tmp-*') { $s += "$($x.Name)$($x.LastWriteTimeUtc.Ticks)|" } }; if ($s -ne $script:ChAdS) { $pr = -not $script:ChAdS; $script:ChAdS = $s; if (-not $pr -or $s) { ChPinta 1 } }
+  if (-not [IO.Directory]::Exists($AdD)) { return }; $s = ''; foreach ($x in (New-Object IO.DirectoryInfo $AdD).GetFiles()) { if ($x.Extension -ne '.parte' -and $x.Name -notlike 'tmp-*') { $s += "$($x.Name)$($x.LastWriteTimeUtc.Ticks)|" } }; if ($s -ne $script:ChAdS) { $pr = -not $script:ChAdS; $script:ChAdS = $s; if (-not $pr -or $s) { ChPinta 1 } }
   if ($script:ChAbreId -and (AdYaBajo $script:ChAbreId)) { $id = $script:ChAbreId; $script:ChAbreId = ''; if (((Get-Date) - $script:ChAbreAt).TotalSeconds -lt 90) { AdAbre $id '' } }
 }
 function AdTarjeta($m) {   # nombre, tamano y como va
@@ -1098,8 +1102,17 @@ function ActMide([datetime]$a) {
   } else { $o.cur = '' }
   if ($o.toco -and ($a - $o.guarda).TotalSeconds -ge 60) { $o.guarda = $a; ActGuarda $o }
 }
+$script:BurAt = [datetime]::MinValue; $script:BurTap = 0; $script:BurArr = $false
+function BurSube {   # (Fer 26-dic: «en las agencias no se pierde? al igual que el circulo de pendientes») cada 3 s se le pregunta a Windows si se ve; si algo la tapa se vuelve a subir y si quedo fuera de la pantalla regresa a su esquina
+  if ((Get-Date) -lt $script:BurAt -or $script:BurArr) { return }; $script:BurAt = (Get-Date).AddSeconds(3); $h = ChHwnd $script:Bur; $v = [NmC]::Ve($h); if ($v[0]) { $script:BurTap = 0; return }
+  if ($v[1] -and [string]$v[2] -match 'encima:powershell') { return }   # la tapa otro cuadro del programa: ese va primero
+  $script:BurTap++; if ($script:BurTap % 2) { return }; $n = $script:BurTap
+  if (-not $v[1]) { $a = [Windows.SystemParameters]::WorkArea; $script:Bur.Left = $a.Right - 80; $script:Bur.Top = $a.Bottom - 84; $script:Bur.Topmost = $false; $script:Bur.Topmost = $true }
+  [NmC]::Sube($h); if ($n -eq 2 -or $n % 100 -eq 0) { Log "pendientes: el circulo no se veia, se vuelve a poner ($($v[2]))" }
+}
 function BurbujaVe {
   if (-not $script:Bur) { return }; if ([IO.File]::Exists((Join-Path $Base 'oficina.txt'))) { if ($script:Bur.IsVisible) { $script:Bur.Hide() }; return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
+  if ($script:Bur.IsVisible -and -not $ab) { BurSube }
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
 }
 # ---------- permiso para la energia (Fer 25-dic: «hay otro boton suspender que confunde seria mejor desactivarlo y que el boton fisico hiberne») ----------
@@ -1131,7 +1144,7 @@ function Vuelta {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
     if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta; try { EnergiaVe } catch { Log "energia: $($_.Exception.Message)" } }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
-    Turno; BurbujaVe; AsisVe; ConsejoVe; MsVe; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
+    Turno; BurbujaVe; AsisVe; ConsejoVe; try { MsVe } catch { $m = "$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; if ($m -ne $script:ChErr) { $script:ChErr = $m; Log "ERROR: chat: $m" } }; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if (@($script:Ventas | Where-Object { $_.paso -notlike 'pend*' }).Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }

@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   prueba:
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -21,6 +21,18 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\adjuntos-agencia.ps1
+          exit $LASTEXITCODE
+      - name: Lo de antes en oficina
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\oficina.ps1
+          exit $LASTEXITCODE
+      - name: Lo de antes en una agencia
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\chat-agencia.ps1
           exit $LASTEXITCODE
       - name: Fotos
         if: always()
