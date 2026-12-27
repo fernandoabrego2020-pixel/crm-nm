@@ -1666,7 +1666,8 @@ body.vxon{overflow:hidden}
 #avb div.zrow{cursor:default}#avb div.zrow:active{opacity:1}
 #avb .avst{margin:18px 0 -4px;font-size:14px;font-weight:500;color:var(--mu)}
 #avb .avsw.on{background:var(--za);border-color:var(--za)}
-#avb .mtc{margin:0 0 4px}#avb .chips button{min-height:40px;padding:0 14px;font-size:15px;font-weight:600;border-radius:12px;border:1.5px solid var(--ln)}
+/* v528: todas las agencias a la vista, sin deslizar (Fer 27-dic: no podía llegar a Almoloya) */
+#avb .mtc{margin:0 0 4px;flex-wrap:wrap;gap:8px;overflow:visible}#avb .chips button{flex:1 0 auto;min-height:44px;padding:0 12px;font-size:15px;font-weight:600;border-radius:12px;border:1.5px solid var(--ln)}
 #avb .chips button[aria-pressed=true]{background:var(--za);border-color:var(--za);color:#fff}
 #avb .avh{margin:0;gap:10px;font-size:15px}#avb .avh.hd{margin:0 0 -8px;font-size:13px}
 #avb input:not([type=checkbox]):not([type=file]){-webkit-appearance:none;appearance:none;height:46px;min-width:0;box-sizing:border-box;border:1.5px solid var(--ln);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;background:var(--sf2,#eff3f4);color:var(--tx)}
@@ -2301,7 +2302,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v527';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v528';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
