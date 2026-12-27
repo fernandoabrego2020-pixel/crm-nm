@@ -2276,7 +2276,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v525';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v526';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -6997,6 +6997,20 @@ function chkVer(){try{if(REG.on||document.body.classList.contains('mxon')||docum
   fetch('version.txt?c='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=String(t).match(/v(\d+)/);if(m&&+m[1]>+APPV.slice(1)&&!sessionStorage.getItem('crm-rlv'+m[1])){sessionStorage.setItem('crm-rlv'+m[1],'1');location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(()=>{CHKV=0})}catch(e){}}
 let CHKV=0;
 setTimeout(chkVer,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(chkVer,500)});
+/* v526 (Fer 26-dic): letrero «URGENTE, servidor caído», solo en el perfil Fer. Cada 5 min pregunta al servidor de los robots y de la puerta de WhatsApp (/puerta/salud).
+   Sale tras 2 fallas seguidas y solo si este aparato sí tiene internet; se quita solo cuando contesta. ok=false: el servidor vive, pero hay mensajes sin entregar a Ana. */
+const SRVU='https://143-244-177-51.sslip.io/puerta/salud';let SRVN=0,SRVB=0;
+function srvGet(u){const a=new AbortController(),t=setTimeout(()=>a.abort(),15e3);return fetch(u+'?c='+Date.now(),{cache:'no-store',signal:a.signal}).finally(()=>clearTimeout(t))}
+function srvPon(x){let d=document.getElementById('srvz');if(!x){if(d)d.remove();return}
+  if(!d){d=document.createElement('div');d.id='srvz';d.setAttribute('role','alert');d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99990;background:#c81e1e;color:#fff;text-align:center;padding:calc(env(safe-area-inset-top,0px) + 22px) 16px 22px;font-family:inherit;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+    d.innerHTML='<div style="font-size:16px;font-weight:700;letter-spacing:.12em">URGENTE</div><div id="srvt" style="font-size:34px;font-weight:800;line-height:1.1;margin-top:6px"></div>';document.body.appendChild(d)}
+  document.getElementById('srvt').textContent=x}
+async function srvRev(otra){if(!ready||ME!=='Fer'){srvPon('');return}if(document.hidden){if(otra)SRVB=0;return}if(SRVB&&!otra)return;SRVB=1;
+  try{const r=await srvGet(SRVU);if(!r.ok)throw 0;const j=await r.json();SRVN=0;SRVB=0;srvPon(j.ok===false?'Mensajes atorados':'')}
+  catch(e){let red=false;try{red=(await srvGet('version.txt')).ok}catch(x){}
+    if(!red){SRVB=0;return}
+    if(++SRVN>=2){SRVB=0;srvPon('Servidor caído')}else setTimeout(()=>srvRev(1),20e3)}}
+setTimeout(srvRev,8000);setInterval(srvRev,3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(srvRev,1500)});
 setTimeout(p2LabRun,6000);setInterval(p2LabRun,90e3);
 setInterval(()=>{if(sheet||!ready)return;const a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'))return;render()},60e3);
 setInterval(async()=>{if(!ready||document.hidden||pushing)return;const x=await pull();if(x===true)MAPM.refresh();if(x===true&&!sheet){const a=document.activeElement;if(!(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')))render()}},20e3);
