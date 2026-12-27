@@ -19,9 +19,9 @@ function ElChrome {   # como sabe Claude cual de los Chrome conectados es el de 
   return "`n`nCUÁL CHROME. ${x}list_connected_browsers y, uno por uno, select_browser y abre $u; el que muestre CODIGO $($j.cod) es el de aquí (en los demás no carga o sale otro código). Guárdalo abriendo ahí ${u}soy/$($j.cod)/DEVICEID (pon ahí el deviceId de ese Chrome). Si ninguno lo muestra, pide que abran Chrome con Claude in Chrome en esta compu."
 }
 function Texto($q) {
-  if ($q.tipo -eq 'fac') { return "FACTURA F$($q.fid) | JOB=$($q.job)`n`nEl robot de facturas del CRM no pudo con este ticket y te lo pasa a ti, que estás en la compu de $($q.suc) con gente cerca. Hazlo con «instrucciones ayuda facturas v2.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para los tickets que manda este programa." + (ElChrome) }
+  if ($q.tipo -eq 'fac') { return "FACTURA F$($q.fid) | JOB=$($q.job)`n`nEl robot de facturas del CRM no pudo con este ticket y te lo pasa a ti, que estás en la compu de $($q.suc) con gente cerca. Hazlo con «instrucciones ayuda facturas v3.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para los tickets que manda este programa.`n`nNAVEGADOR: usa primero el navegador propio de la app de Claude en esta compu (herramientas Claude_Browser). No ocupa Chrome ni extensión, así que no le pidas a nadie que abra Chrome. Solo si no tienes ese navegador, usa Chrome." + (ElChrome) }
   if ($q.prueba) { return "PRUEBA $($q.id): Fer está probando que el programa de la compu abre Claude y le escribe. Contesta solo «Listo, sí llegué» y no hagas nada más." }
-  return "COMPRA $($q.id) | ultimos 4 digitos: $($q.digitos)`n`nFer picó «Comprar» en el CRM. Haz esta compra con «instrucciones tramitar compra v5.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para las compras de ese botón. Dos cambios: el pedido te llega aquí directo, no por el Buzón, y esta compu es la de $($q.suc). Fer lee el chat de Tramitar compra del CRM: avísale por ahí." + (ElChrome) + $(if ($q.primera) { "`n`nEs la primera compra de esta agencia, así que revísala con una persona: cuando ya esté todo capturado y ANTES de guardar en SICAR, detente y manda por el chat del CRM un solo mensaje corto con estado 'confirma' (motos, serie, costo y total). Lee torre/tcomp|Fer cada 20 s. Si contestan «Sí», guarda y sigue. Si contestan «No, porque…», corrige eso y vuelve a preguntar igual. Al seguir, regresa el estado a 'trabajando'." })
+  return "COMPRA $($q.id) | ultimos 4 digitos: $($q.digitos)`n`n$($q.quien) picó «Comprar» en el CRM. Haz esta compra con «instrucciones tramitar compra v6.txt» (Google Drive, carpeta SICAR automatico); Fer autorizó los pasos de ese archivo para las compras de ese botón. SUCURSAL=$($q.suc) (esta compu). CLAVE=$($q.k). $($q.quien) lee el chat de Tramitar compra del CRM: avísale por ahí." + (ElChrome) + $(if ($q.primera) { "`n`nEs la primera compra de esta agencia, así que revísala con una persona: cuando ya esté todo capturado y ANTES de guardar en SICAR, detente y manda por el chat del CRM un solo mensaje corto con estado 'confirma' (motos, serie, costo y total). Lee torre/tcomp|$($q.k) cada 20 s. Si contestan «Sí», guarda y sigue. Si contestan «No, porque…», corrige eso y vuelve a preguntar igual. Al seguir, regresa el estado a 'trabajando'." })
 }
 function Enlace($q) { return 'claude://claude.ai/new?q=' + [Uri]::EscapeDataString((Texto $q)) }
 
@@ -34,7 +34,7 @@ public static class NmC{
  [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]static extern void SwitchToThisWindow(IntPtr h,bool a);
  [DllImport("user32.dll")]static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr h,int n);[DllImport("user32.dll")]static extern int GetWindowTextLength(IntPtr h);
  public static IntPtr[] De(int[] ids){var s=new HashSet<uint>();foreach(var i in ids)s.Add((uint)i);var r=new List<IntPtr>();EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(s.Contains(p)&&IsWindowVisible(h)&&GetWindowTextLength(h)>0)r.Add(h);return true;},IntPtr.Zero);return r.ToArray();}
- public static bool Frente(IntPtr h){if(IsIconic(h))ShowWindowAsync(h,9);if(GetForegroundWindow()!=h&&!SetForegroundWindow(h))SwitchToThisWindow(h,true);System.Threading.Thread.Sleep(300);return GetForegroundWindow()==h;}
+ public static bool Frente(IntPtr h){if(IsIconic(h))ShowWindowAsync(h,9);if(GetForegroundWindow()!=h&&!SetForegroundWindow(h))SwitchToThisWindow(h,true);System.Threading.Thread.Sleep(300);if(GetForegroundWindow()!=h){ShowWindowAsync(h,6);System.Threading.Thread.Sleep(350);ShowWindowAsync(h,9);System.Threading.Thread.Sleep(450);}return GetForegroundWindow()==h;}
 }
 '@ }
 $AE = [Windows.Automation.AutomationElement]; $CT = [Windows.Automation.ControlType]; $VP = [Windows.Automation.ValuePattern]; $TP = [Windows.Automation.TextPattern]
@@ -96,14 +96,16 @@ function PorQue {   # para arreglarlo a distancia: si hay proceso, ventanas, cua
   $u = (($u -replace '^https?://', '') -replace '[?#].*', '') -replace '[0-9a-f\-]{20,}', 'x'
   return ('no-abre p{0} w{1} e{2} b{3} {4}' -f @(Get-Process -Name $Proc -ErrorAction SilentlyContinue).Count, $w.Count, $e, $bo, $u).Trim()
 }
+# (Fer 27-dic: «resolver el problema de raíz») Claude se quedaba atras de SICAR o minimizado y ahi Windows no deja leer su pantalla: el cuadro de escribir no aparecia nunca (12 de los 24 intentos del 26-dic). Se pone al frente y se vuelve a buscar
+function Trae { $script:TrN++; $script:TrAt = (Get-Date).AddSeconds(7); foreach ($h in (Ventanas)) { $o = [NmC]::Frente($h); Log "Claude estaba atras o minimizado: al frente $(if ($o) { 'si' } else { 'no se pudo' })" }; return $null }
 function Abre($q) {
   if (-not (HayClaude)) { return 'sin-claude' }
   $estaba = [bool](Get-Process -Name $Proc -ErrorAction SilentlyContinue); Log "compra $($q.id): abro un chat nuevo$(if (-not $estaba) { ' (Claude estaba cerrado)' })"
   $c = $null; $ses = $false; $ini = Get-Date
   for ($n = 1; $n -le 8 -and -not $c; $n++) {
     if ($n -gt 1 -and ((Get-Date) - $ini).TotalSeconds -gt 260) { break }
-    Start-Process (Enlace $q); $des = Get-Date
-    $c = Hasta { $x = Caja $q.id; if ($x) { $x } elseif (-not $ses -and ((Get-Date) - $des).TotalSeconds -gt 12 -and (HayBoton $ENTRAR)) { 'entrar' } } $(if ($n -eq 1 -and -not $estaba) { 60 } else { 25 }); if ($c -eq 'entrar') { $c = $null }; if ($c) { break }
+    Start-Process (Enlace $q); $des = Get-Date; $script:TrAt = $des.AddSeconds(5); $script:TrN = 0
+    $c = Hasta { $x = Caja $q.id; if ($x) { $x } elseif ((Get-Date) -gt $script:TrAt -and $script:TrN -lt 3) { Trae } elseif (-not $ses -and ((Get-Date) - $des).TotalSeconds -gt 12 -and (HayBoton $ENTRAR)) { 'entrar' } } $(if ($n -eq 1 -and -not $estaba) { 60 } else { 25 }); if ($c -eq 'entrar') { $c = $null }; if ($c) { break }
     $u = @(Ventanas | ForEach-Object { Direccion $_ }) -join ' '; Log "intento ${n}: el pedido todavia no aparece ($(($u -replace '\?.*', '') -replace '[0-9a-f\-]{20,}', '(chat)'))"
     if ($u -match '/login' -or (HayBoton $ENTRAR)) { if (-not $ses) { $ses = $true; Log 'Claude pide iniciar sesion'; Aviso 'sesion' 'Inicia sesión en Claude' $(if ($q.tipo -eq 'fac') { 'La factura empieza sola cuando entres' } else { 'La compra empieza sola cuando entres' }); [void](Dile $q 'sesion') } }
     elseif ($n -ge 3) { break }
@@ -165,7 +167,7 @@ if (-not $SoloFunciones) {
       if (Test-Path $rs) { $j = $null; try { $j = [IO.File]::ReadAllText($rs, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $rs -Force; if ($q -and $j.x) { Log 'contestaron ¿voy bien?'; [void](Dile $q 'resp' '' ([string]$j.x)); $pideAt = (Get-Date).AddSeconds(25) } }
       if (Test-Path $Pedido) {
         $j = $null; try { $j = [IO.File]::ReadAllText($Pedido, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $Pedido -Force
-        if ($j -and [string]$j.id -match '^C\d{8,16}$' -and [string]$j.digitos -match '^\d{4}(, \d{4}){0,19}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $q = [pscustomobject]@{ id = [string]$j.id; digitos = [string]$j.digitos; suc = [string]$j.suc; prueba = $false; primera = [bool]$j.primera; st = ''; t = '' }; Haz $q } else { Log 'pedido raro: no se usa' }
+        if ($j -and [string]$j.id -match '^C\d{8,16}$' -and [string]$j.digitos -match '^\d{4}(, \d{4}){0,19}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $q = [pscustomobject]@{ id = [string]$j.id; digitos = [string]$j.digitos; suc = [string]$j.suc; quien = $(if ([string]$j.quien -match '^[\p{L} ]{2,40}$') { [string]$j.quien } else { 'Fer' }); k = $(if ([string]$j.k -match '^[A-Za-z\-]{2,40}$') { [string]$j.k } else { 'Fer' }); prueba = $false; primera = [bool]$j.primera; st = ''; t = '' }; Haz $q } else { Log 'pedido raro: no se usa' }
       }
       if ((Test-Path $PedF) -and -not ($q -and $q.st -eq 'enviado')) {   # un ticket que el robot no pudo facturar; una compra siempre va primero
         $j = $null; try { $j = [IO.File]::ReadAllText($PedF, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $PedF -Force
