@@ -1659,6 +1659,31 @@ body.vxon{overflow:hidden}
 .zz #agz{text-align:center;font-size:20px;font-weight:600;color:var(--mu)}.zz [hidden]{display:none!important}
 .zz .zmsg{color:var(--mu);font-size:14px;text-align:center;margin:0 0 4px}
 .tvdlw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.tvdlw:empty{display:none}.tvdl{height:44px;border-radius:12px;border:1.5px solid #1d9bd8;background:#e8f5fc;color:#0f6d9c;font:600 14px/1 inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}.tvdl.off{border-color:#d5dbe0;background:#eef1f3;color:#8a949c;cursor:default}
+/* v527: Ana por dentro con el estilo de los trámites (Seguros, Comprar, Facturar): sin tarjetas, recuadros blancos con la acción en azul a un lado y botón azul centrado (Fer 27-dic) */
+#avb.zz{padding:0 10px 28px;min-height:0;justify-content:flex-start}
+#avb .zrow{width:100%;padding:0;margin:0;border:0;background:none;font:inherit;text-align:left;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#avb .zrow:active{opacity:.7}
+#avb div.zrow{cursor:default}#avb div.zrow:active{opacity:1}
+#avb .avst{margin:18px 0 -4px;font-size:14px;font-weight:500;color:var(--mu)}
+#avb .avsw.on{background:var(--za);border-color:var(--za)}
+#avb .mtc{margin:0 0 4px}#avb .chips button{min-height:40px;padding:0 14px;font-size:15px;font-weight:600;border-radius:12px;border:1.5px solid var(--ln)}
+#avb .chips button[aria-pressed=true]{background:var(--za);border-color:var(--za);color:#fff}
+#avb .avh{margin:0;gap:10px;font-size:15px}#avb .avh.hd{margin:0 0 -8px;font-size:13px}
+#avb input:not([type=checkbox]):not([type=file]){-webkit-appearance:none;appearance:none;height:46px;min-width:0;box-sizing:border-box;border:1.5px solid var(--ln);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;background:var(--sf2,#eff3f4);color:var(--tx)}
+#avb input::-webkit-date-and-time-value{text-align:center;margin:0}
+#avb input:disabled{opacity:.6}
+#avb .avr{margin:0;gap:10px;align-items:center}
+#avb .avr button{flex:none;width:78px;height:46px;padding:0;border:0;background:none;text-align:right;font:inherit;font-size:16px;font-weight:600;color:var(--za)}
+#avb details>summary{list-style:none;text-align:center;font-size:13px;color:var(--mu);padding:8px}#avb details>summary::-webkit-details-marker{display:none}
+#avb .avbl{display:grid;grid-template-columns:1fr 1fr;gap:8px}#avb .avbl span{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 4px 0 12px;border:1.5px solid var(--ln);border-radius:12px;background:var(--card);font-size:14px}
+#avb .avx{width:36px;height:36px;padding:0;font-size:18px}
+#avb .avb{display:block;width:auto;min-width:180px;min-height:54px;margin:16px auto 8px;padding:0 28px;border:0;border-radius:12px;background:var(--za);color:#fff;font-size:17px;font-weight:700}
+#avb .avb.sec{background:none;color:var(--za);min-height:40px;margin:0 auto}
+#avb .mtw{margin:8px 0 0}#avb #avq{padding-left:36px;width:100%}
+#avb #avs:empty{display:none}#avb #avs{position:sticky;top:0;z-index:2}#avb #avs .avb{margin:4px auto}
+#avb .avc{gap:10px;padding:7px 0}#avb .avc span{font-size:15px}#avb .avc input{width:112px;text-align:right}#avb .avc.ch input{border-color:var(--za);background:var(--card)}
+#avb .avd{gap:12px;padding:10px 0;font-size:15px}#avb .avd input{width:22px;height:22px;flex:none;accent-color:var(--za)}#avb .avd b{color:var(--za)}
+#avb .soonp,#avb>.note{text-align:center}
 </style>
 <style id="p2v452">/* v452/v453: diseño de Prospectos de Fer, medidas y colores exactos de su HTML (390 px) */
 .p2h{padding:4px 0 0}
@@ -2276,7 +2301,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v526';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v527';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5114,19 +5139,20 @@ function avSet(k,f,v){
     if(r&&r.ok){const i=AV.d.ags.findIndex(x=>x.k===k);if(i>=0)Object.assign(AV.d.ags[i],r.a);toast('Guardado. Ana lo toma en máximo 15 min',1);avDraw()}
     else if(r&&r.err==='needpin')needFull(go);else avErr(r)};
   if(f==='bl')go();else needFull(go)}
+const avRow=(a,t,x)=>'<button type="button" class="zrow" data-av="'+a+'"><span class="zp">'+t+'</span><span class="zc">'+x+'</span></button>';
 function avMain(){const a=avAg();if(!a)return '<div class="soonp">No hay Ana para tu cuenta.</div>';
   const w=!!a.w,chips=AV.d.ags.length>1?`<div class="chips mtc">${AV.d.ags.map(x=>`<button data-avk="${x.k}" aria-pressed="${AV.k===x.k}">${esc(x.n)}</button>`).join('')}</div>`:'';
   const rows=a.d.map((x,i)=>{return `<div class="avh"><span>${AVD[i]}</span><input type="time" value="${esc(x[0])}" data-d="${i}" data-t="0"${w?'':' disabled'}><input type="time" value="${esc(x[1])}" data-d="${i}" data-t="1"${w?'':' disabled'}></div>`}).join('');
-  const bl=a.bl.length?`<details style="margin-top:8px"${AV.dop?' open':''} ontoggle="AV.dop=this.open"><summary class="note" style="cursor:pointer">Ver lista</summary><div style="margin-top:6px">${a.bl.map(n=>`<span class="mps">${esc(n)}${w?`<button class="avx" data-avb="${esc(n)}" aria-label="Quitar">×</button>`:''}</span>`).join('')}</div></details>`:'';
-  return chips+`<div class="sg"><div class="avs"><b>Prender Ana ahorita</b><button class="avsw${a.on?' on':''}" data-av="tog"${w?'':' disabled'} aria-label="Prender o apagar Ana"></button></div></div>
-  <div class="sg"><b>Horario</b><div class="avh hd"><span></span><span>Prende</span><span>Apaga</span></div>${rows}${w?'<button class="avb" data-av="sch">Guardar horario</button>':''}</div>
-  <div class="sg"><b>Bloqueados · ${a.bl.length}</b>${w?'<div class="avr"><input id="avn" type="tel" inputmode="numeric" maxlength="14" placeholder="10 dígitos" autocomplete="off"><button data-av="add">Agregar</button></div>':''}${bl}</div>
-  <div class="sg"><b>Precios</b><button class="avb" data-av="cat" style="margin-top:8px">${canPrice()?'Cambiar precios':'Ver precios'}</button>${w&&canPrice()?'<button class="avb ft" style="margin-top:8px" data-av="foto">Actualizar con foto</button>':''}</div>
-  ${ME==='Fer'?`<a class="mtl" target="_blank" rel="noopener" href="${GS(SH_PANEL)}">Abrir en Google Sheets</a>`:''}${w?'<input type="file" id="avf" accept="image/\x2A" hidden>':''}`}
-function avSaveBtn(){const n=Object.keys(AV.ed).length;return n?`<button class="avb" data-av="save" style="margin:0 0 8px">Guardar ${n} ${n===1?'precio':'precios'}</button>`:''}
+  const bl=a.bl.length?`<details${AV.dop?' open':''} ontoggle="AV.dop=this.open"><summary style="cursor:pointer">Ver lista</summary><div class="avbl">${a.bl.map(n=>`<span>${esc(n)}${w?`<button class="avx" data-avb="${esc(n)}" aria-label="Quitar">×</button>`:''}</span>`).join('')}</div></details>`:'';
+  return chips+`<div class="zrow"><span class="zp">Prender Ana ahorita</span><span class="zc"><button class="avsw${a.on?' on':''}" data-av="tog"${w?'':' disabled'} aria-label="Prender o apagar Ana"></button></span></div>
+  <p class="avst">Horario</p><div class="avh hd"><span></span><span>Prende</span><span>Apaga</span></div>${rows}${w?'<button class="avb" data-av="sch">Guardar horario</button>':''}
+  <p class="avst">Bloqueados · ${a.bl.length}</p>${w?'<div class="avr"><input id="avn" type="tel" inputmode="numeric" maxlength="14" placeholder="10 dígitos" autocomplete="off"><button data-av="add">Agregar</button></div>':''}${bl}
+  <div style="height:6px"></div>${avRow('cat','Precios',canPrice()?'Cambiar':'Ver')}${w&&canPrice()?avRow('foto','Foto de precios','Subir'):''}
+  ${ME==='Fer'?`<a class="mtl" style="margin:14px auto 0" target="_blank" rel="noopener" href="${GS(SH_PANEL)}">Abrir en Google Sheets</a>`:''}${w?'<input type="file" id="avf" accept="image/\x2A" hidden>':''}`}
+function avSaveBtn(){const n=Object.keys(AV.ed).length;return n?`<button class="avb" data-av="save">Guardar ${n} ${n===1?'precio':'precios'}</button>`:''}
 function avCatDraw(){const b=document.getElementById('avb');if(!b)return;
   if(AV.ft){const f=AV.ft;const n=f.ch.filter(x=>x.on).length;
-    b.innerHTML=`<button class="mback" data-av="cback" style="margin-bottom:10px">← Catálogo</button><div class="sg"><b>Esto leí en la foto</b><div class="note" style="margin-top:2px">Revisa y toca Aplicar.</div></div>`+
+    b.innerHTML=`<p class="avst">Esto leí en la foto</p>`+
     (f.ch.length?f.ch.map((x,i)=>`<label class="avd"><input type="checkbox" data-fi="${i}"${x.on?' checked':''}><span>${esc(x.n)}<br><i>${mxn(x.old)}</i> → <b>${mxn(x.p)}</b></span></label>`).join(''):'<div class="soonp">No encontré precios distintos a los del catálogo.</div>')+
     (f.same?`<div class="note" style="margin-top:8px">${f.same} ${f.same===1?'precio ya estaba igual':'precios ya estaban iguales'}.</div>`:'')+
     (f.nf.length?`<div class="note" style="margin-top:8px">No supe a qué moto del catálogo corresponden: ${esc(f.nf.join(', '))}</div>`:'')+
@@ -5135,7 +5161,7 @@ function avCatDraw(){const b=document.getElementById('avb');if(!b)return;
   const qs=AV.q.toLowerCase().split(/\s+/).filter(Boolean).map(mnorm);
   const L=c.m.filter(m=>!qs.length||qs.every(w=>mnorm(m.n).indexOf(w)>=0)).sort((a,b)=>(b.p>0?0:1)-(a.p>0?0:1));
   const nch=Object.keys(AV.ed).length,w=!c.ro&&canPrice();
-  b.innerHTML=`${AV.from?'<button class="mback" data-nv="moto" style="margin-bottom:10px">← Motos</button>':'<button class="mback" data-av="back" style="margin-bottom:10px">← Ana</button>'}${w?'<button class="avb ft" data-av="foto">Actualizar con foto</button>':''}<div class="sg"><b>Inventario</b><a class="avb sec" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="${pisoUrl()}">Abrir inventario</a></div>
+  b.innerHTML=`${w?avRow('foto','Foto de precios','Subir'):''}<a class="zrow" target="_blank" rel="noopener" href="${pisoUrl()}"><span class="zp">Inventario</span><span class="zc">Abrir</span></a>
   <div class="mtw"><svg viewBox="0 0 24 24">${IC.search}</svg><input id="avq" type="search" placeholder="Buscar moto" value="${esc(AV.q)}" autocomplete="off"></div>
   <div id="avs">${avSaveBtn()}</div>
   <div id="avl">${L.map(m=>{const e=AV.ed[m.r];return `<div class="avc${e!==undefined?' ch':''}"><span>${esc(m.n)}</span><input type="text" inputmode="numeric" data-r="${m.r}" value="${e!==undefined?e:(m.p||'')}" placeholder="Sin precio"${w?'':' disabled'}></div>`}).join('')||'<div class="soonp">Sin resultados</div>'}</div><input type="file" id="avf" accept="image/\x2A" hidden>`}
@@ -5171,7 +5197,12 @@ function avClick(e){const t=e.target,bt=t.closest&&t.closest('button,input');if(
   else if(a==='apply'){const items=AV.ft.ch.filter(x=>x.on).map(x=>({r:x.r,n:x.n,p:x.p}));if(items.length)avCatSave(items)}}
 async function anaView(){
   const m=document.getElementById('menu'),role=ROLE||roleOf(ME);
-  m.innerHTML=`<div class="in" id="avi">${AV.from?'':'<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>'}${RO?'<div class="note" style="margin-bottom:8px">Solo lectura</div>':''}<div id="avb"><div class="soonp">Cargando…</div></div></div>`;m.style.display='block';
+  m.innerHTML=`<div class="in" id="avi"><div class="mh2" style="justify-content:flex-start;margin-bottom:0"><button class="bk" id="avbk" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>${RO?'<div class="note" style="margin-bottom:8px">Solo lectura</div>':''}<div id="avb" class="zz"><div class="soonp">Cargando…</div></div></div>`;m.style.display='block';
+  document.getElementById('avbk').onclick=()=>{   // una sola flecha: foto → precios → Ana → Más (o Info, si se entró desde ahí)
+    if(AV.ft){AV.ft=null;avCatDraw()}
+    else if(AV.from)navGo('moto');
+    else if(AV.sub==='cat'&&AV.d){AV.sub='';avDraw();m.scrollTop=0}
+    else navGo('mas')};
   const b=document.getElementById('avb');AV.sub='';AV.ft=null;AV.ed={};
   b.onclick=avClick;
   b.onchange=e=>{const t=e.target;
