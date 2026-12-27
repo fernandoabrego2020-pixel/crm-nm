@@ -1277,22 +1277,23 @@ async function juntar(JSZip, XLSX, maestroBuf, archivos, avisar) {
         const v = f.v, motivos = [];
         const clave = JSON.stringify(Object.fromEntries(Object.entries(v).map(([c, x]) => [c, typeof x === "number" ? Math.round(x * 100) / 100 : x])));
         if (tipo === "ventas") {
-          if (hueco(v[cM.folio])) motivos.push("sin folio");
-          if (/moto/i.test(String(v[cM.tipo] ?? "")) && !(Number(v[cM.venta]) > 0)) motivos.push("moto sin venta");
+          if (hueco(v[cM.folio])) motivos.push("FALTA FOLIO");
+          if (/moto/i.test(String(v[cM.tipo] ?? "")) && !(Number(v[cM.venta]) > 0)) motivos.push("MOTO SIN VENTA");
+          if (/^moto/i.test(String(v[cM.tipo] ?? "").trim()) && hueco(v[cM.asesor ?? 1])) motivos.push("FALTA VENDEDOR");
         } else {
-          if (hueco(v[cM.opventa])) motivos.push("sin folio");
-          if (hueco(v[cM.cobrado])) motivos.push("sin monto");
+          if (hueco(v[cM.opventa])) motivos.push("FALTA FOLIO");
+          if (hueco(v[cM.cobrado])) motivos.push("FALTA MONTO");
         }
-        if (clave === previo) motivos.push("repetido");
+        if (clave === previo) motivos.push("REPETIDO");
         previo = clave;
-        // todo lo que se suma en esta vuelta va marcado para revisar; si además tiene algo raro, se dice qué
-        marcar.push(ult.n + 1 + i); if (libreA) v[0] = motivos.length ? "REVISAR: " + motivos.join(", ") : "REVISAR";
+        // lo que se suma en esta vuelta va en amarillo. v57 (Fer 26-dic: «¿por qué dice revisar? ¿es un error?»): junto al vendedor solo se escribe algo si de verdad falta, y se dice qué
+        marcar.push(ult.n + 1 + i); f.mal = motivos.length; if (libreA && motivos.length) v[0] = motivos.join(", ");
       });
       xml = insertarFilas(xml, ult.n, filas, iM.hdr - 1);
       if (marcar.length && est) xml = pintarFilas(xml, marcar, est);
       if (a.inc) wbOut = provPoner(wbOut, nm, hM.nombre, ult.n + 1); else if (hayProv) wbOut = provPoner(wbOut, nm, null, 0);
       if (a.inc) r0.prov += filas.length;
-      zip.file(p, xml); r0[tipo] = filas.length - nProv; r0.raros = (r0.raros || 0) + filas.filter((f) => String(f.v[0] || "").includes(":")).length;
+      zip.file(p, xml); r0[tipo] = filas.length - nProv; r0.raros = (r0.raros || 0) + filas.filter((f) => f.mal).length;
     }
   }
   if (est) est.cerrar();

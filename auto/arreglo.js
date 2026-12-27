@@ -295,6 +295,10 @@ else (async () => {
         cambios.set(f, x); tot.n++;
       }
     }
+    if (/^maestro/.test(et)) {   // v57: el «REVISAR» suelto junto al vendedor no decía nada; solo se quita ese texto exacto de la columna A
+      let q = 0; for (const f of filas) { const x0 = cambios.get(f) || f.x, a = celdas(x0).find((c) => col(c.a) === "A"); if (a && String(valor(a, ss) ?? "").trim() === "REVISAR") { cambios.set(f, poner(x0, "A", { v: true })); q++; } }
+      if (q) { console.log(`${et}: ${q} «REVISAR» sin motivo por quitar`); tot.n += q; }
+    }
     if (!cambios.size) return null;
     let out = xml; for (const [f, x] of [...cambios].sort((p, q) => q[0].i - p[0].i)) out = out.slice(0, f.i) + x + out.slice(f.i + f.x.length);
     return out;
