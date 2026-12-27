@@ -1,0 +1,13 @@
+name: prueba-asistente
+on:
+  push:
+    branches: [prueba-asistente-almoloya]
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github/prueba/asis.ps1
