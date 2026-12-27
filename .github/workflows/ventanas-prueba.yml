@@ -1,7 +1,7 @@
 name: ventanas-prueba
 on:
   push:
-    branches: [adjuntos-prueba]
+    branches: [control-1143]
 permissions: { contents: read }
 jobs:
   prueba:
