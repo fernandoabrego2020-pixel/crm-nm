@@ -1423,7 +1423,7 @@ const LIBS = {
 const PARTE = 1500000;                                   // tamaño de cada envío al servidor (caracteres base64)
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const CSS = `
-.trp{--trp-tx:var(--tx,#111);--trp-mu:var(--mu,#6e6e73);--trp-ln:var(--ln,#dce0e1);--trp-card:var(--card,#fff);--trp-ac:var(--accent,#1b9dda);--trp-soft:var(--sf2,#eff3f4);
+.trp{--trp-tx:var(--tx,#111);--trp-mu:var(--mu,#6e6e73);--trp-ln:var(--ln,#dce0e1);--trp-card:var(--card,#fff);--trp-ac:var(--accent,var(--azul,#2e6f8e));--trp-soft:var(--sf2,#eff3f4);
   max-width:460px;margin:0 auto;padding:14px 32px 28px;display:flex;flex-direction:column;gap:12px;color:var(--trp-tx);font-size:16px}
 .trp h2{font-size:22px;margin:4px 0 2px}
 .trp .tb{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;border:1.5px solid var(--trp-ln);border-radius:14px;background:var(--trp-card);font:inherit;color:inherit;text-align:left;cursor:pointer}
