@@ -2270,7 +2270,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v521';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v522';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -4006,7 +4006,7 @@ async function geoAsisTxt(who){
   return est+'<br><span style="opacity:.75;font-size:12px">Último punto: hace '+(min<90?min+' min':Math.round(min/60)+' h')+(min>30&&e1?' ⚠️':'')+'</span>'+(hu.length?'<br><span style="color:#e77919;font-size:12px">Sin señal: '+hu.map(h=>hm(h[0])+' a '+hm(h[1])).join(', ')+'</span>':'');
 }
 /* v520: Asistencia abre su propia pantalla con el texto adentro, igual que INE. La instalación (bgRuta) sigue escondida: 5 toques seguidos al texto. */
-const ASINH='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p class="inet" id="asint" style="-webkit-user-select:none;user-select:none;touch-action:manipulation">Puedes checar tu asistencia sin abrir la aplicaci\u00f3n de asistencia. Usa GPS para detectar cu\u00e1ndo llegaste a la agencia y cu\u00e1ndo saliste. La asistencia se registra en ventuara.com.mx, en el mismo sistema que lee Vero. Pide a Fer que te lo instale.</p></div>';
+const ASINH='<button class="bk" data-nv="mas" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="zz"><p class="inet" id="asint" style="-webkit-user-select:none;user-select:none;touch-action:manipulation">Puedes checar tu asistencia sin abrir la aplicaci\u00f3n de asistencia. Usa GPS para detectar cu\u00e1ndo llegaste a la agencia y cu\u00e1ndo saliste. La asistencia se registra en ventuara.com.mx, en el mismo sistema que lee Vero. Pide a Fer que te lo instale.</p><a class="inew" target="_blank" rel="noopener" aria-label="Instalar: abrir WhatsApp de Fer" href="https:\x2F\x2Fwa.me/527226129286?text='+encodeURIComponent('Hola Fer, ¿me puedes ayudar a instalar el GPS para que se registre sola la asistencia?')+'"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2A9.7 9.7 0 0 0 3.7 17L2.3 21.8l4.9-1.3A9.7 9.7 0 1 0 12 2.2zm0 1.8a7.9 7.9 0 1 1-4 14.700l-.4-.2-2.700.7.700-2.600-.2-.4A7.9 7.9 0 0 1 12 4zM8.700 7.400c-.2 0-.5.1-.7.3-.3.3-.9.9-.9 2.100s.9 2.400 1 2.600c.1.2 1.800 2.800 4.400 3.800 2.100.8 2.600.7 3 .6.500 0 1.500-.6 1.700-1.200.2-.6.2-1.100.1-1.200l-.4-.2-1.700-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.500 6.500 0 0 1-3.300-2.900c-.1-.2 0-.4.1-.5l.5-.6.2-.4v-.4L9.700 7.900c-.2-.5-.4-.5-.6-.5z"/></svg></i><b>Instalar</b></a></div>';
 let ASIN=0,ASIT=0;
 document.addEventListener('click',e=>{if(!e.target||e.target.id!=='asint')return;const k=Date.now();ASIN=k-ASIT<900?ASIN+1:1;ASIT=k;if(ASIN>=5){ASIN=0;bgRuta()}});
 function bgRuta(){
