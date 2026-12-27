@@ -1,12 +1,12 @@
 name: oficina
 on:
   push:
-    branches: [ventanas-prueba]
+    branches: [adjuntos-prueba]
 permissions: { contents: read }
 jobs:
   prueba:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Probar en Windows real
@@ -19,6 +19,18 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\chat-agencia.ps1
+          exit $LASTEXITCODE
+      - name: Archivos en el chat
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\adjuntos.ps1
+          exit $LASTEXITCODE
+      - name: Archivos en una agencia
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\adjuntos-agencia.ps1
           exit $LASTEXITCODE
       - name: Fotos
         if: always()

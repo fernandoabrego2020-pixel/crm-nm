@@ -244,6 +244,56 @@ function Oficina {
       if ($t -ne $ya) { [IO.File]::WriteAllText($OfM, $t, $Utf8); if ($ya) { $script:OfCh = Get-Date }; Log 'oficina: cambio el chat' } }
   } catch { $m = $_.Exception.Message; if ($m -ne $script:OfE) { $script:OfE = $m; Log "oficina: $m" } }
 }
+# ---------- archivos del chat (Fer 26-dic): se suben y se bajan aparte, uno por uno. Si no hay internet se quedan guardados y se intenta otra vez; el numero lo pone la compu, asi nunca quedan dos ----------
+$AdD = Join-Path $D 'adjuntos'; $script:AdP = $null; $AdRe = '\.(jpe?g|png|webp|pdf|xlsx|xls|docx|csv|txt)$'
+$AdTrab = {
+  param($a, $sh)
+  function Pide($req, $b) {   # el archivo va por pedazos para que el internet lento no lo corte
+    $h = '{"crm":1,"req":' + ($req | ConvertTo-Json -Compress); $h = $h.Substring(0, $h.Length - 1) + $(if ($b) { ',"b64":"' } else { '' }); $u = New-Object Text.UTF8Encoding $false; $h = $u.GetBytes($h); $f = $u.GetBytes($(if ($b) { '"}}' } else { '}}' })); $d = $(if ($b) { [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($b)) } else { New-Object byte[] 0 })
+    $q = [Net.WebRequest]::Create($a.url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 240000; $q.ContentLength = $h.Length + $d.Length + $f.Length; $sh.q = $q
+    $w = $q.GetRequestStream(); $w.Write($h, 0, $h.Length); for ($i = 0; $i -lt $d.Length; $i += 65536) { $w.Write($d, $i, [math]::Min(65536, $d.Length - $i)) }; $w.Write($f, 0, $f.Length); $w.Close()
+    $p = $q.GetResponse(); $c = [int]$p.StatusCode; $loc = $p.Headers['Location']; if ($c -ge 300 -and $c -lt 400 -and $loc) { $p.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 240000; $sh.q = $q; $p = $q.GetResponse() }
+    $rd = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $p.Close(); Add-Type -AssemblyName System.Web.Extensions; $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue; return $js.DeserializeObject($t)
+  }
+  function Achica($b, $n) {   # fotos grandes: 2600 puntos por lado (una hoja se sigue leyendo) y derechas. Si no queda mas ligera, se manda la original
+    Add-Type -AssemblyName System.Drawing; $im = [Drawing.Image]::FromStream((New-Object IO.MemoryStream (, $b)), $false, $false)
+    try { $m = [math]::Max($im.Width, $im.Height); if ($m -le 2600 -and $b.Length -le 2097152) { return @{ b = $b; n = $n } }; $e = [math]::Min(1.0, 2600 / $m); $w = [int]($im.Width * $e); $h = [int]($im.Height * $e)
+      $g0 = New-Object Drawing.Bitmap $w, $h, ([Drawing.Imaging.PixelFormat]::Format24bppRgb); $g = [Drawing.Graphics]::FromImage($g0); $g.Clear([Drawing.Color]::White); $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'; $g.DrawImage($im, 0, 0, $w, $h); $g.Dispose()
+      if (@($im.PropertyIdList) -contains 274) { $g0.RotateFlip([Drawing.RotateFlipType](@(0, 0, 4, 2, 6, 5, 1, 7, 3)[[math]::Min(8, [int]$im.GetPropertyItem(274).Value[0])])) }
+      $o = New-Object IO.MemoryStream; $ep = New-Object Drawing.Imaging.EncoderParameters 1; $ep.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]87); $g0.Save($o, ([Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }), $ep); $g0.Dispose(); $r = $o.ToArray()
+      if ($r.Length -ge $b.Length) { return @{ b = $b; n = $n } }; return @{ b = $r; n = ($n -replace '\.\w+$', '.jpg') }
+    } finally { $im.Dispose() }
+  }
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    if ($a.baja) {
+      $r = Pide ([ordered]@{ op = 'pnd_ofi_baja'; impr = $a.tk; id = $a.id; prog = $a.prog }); if (-not $r.ok) { return @{ err = [string]$r.err } }
+      $n = ([string]$r.n) -replace '[\\/:*?"<>|\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]', ' '; if ($n -notmatch $a.re) { return @{ err = 'tipo' } }; $b = [Convert]::FromBase64String([string]$r.b64); if (-not $b.Length) { return @{ err = 'vacio' } }
+      $nb = [IO.Path]::GetFileNameWithoutExtension($n); $x = [IO.Path]::GetExtension($n); $p = Join-Path $a.de $n; for ($i = 2; [IO.File]::Exists($p) -and $i -lt 99; $i++) { $p = Join-Path $a.de "$nb ($i)$x" }; [IO.File]::WriteAllBytes($p, $b); return @{ ok = 1; p = $p }
+    }
+    $b = [IO.File]::ReadAllBytes($a.f); $n = $a.n; if ($n -match '\.(jpe?g|png)$') { try { $z = Achica $b $n; $b = $z.b; $n = $z.n } catch {} }; if ($b.Length -gt 10485760) { return @{ err = 'grande' } }
+    $r = Pide ([ordered]@{ op = 'pnd_ofi_sube'; impr = $a.tk; id = $a.id; n = $n; prog = $a.prog }) $b; if ($r.ok) { return @{ ok = 1 } }; return @{ err = [string]$r.err }
+  } catch { return @{ err = 'red'; m = $_.Exception.GetBaseException().Message } }
+}
+function AdBorra($k) { foreach ($x in [IO.Directory]::GetFiles($AdD, "$k.*")) { if ($x -notlike '*.ok') { try { [IO.File]::Delete($x) } catch {} } } }
+function Adjuntos {
+  if (-not [IO.Directory]::Exists($AdD) -or $Vend) { return }; $oc = Join-Path $Prog 'ocupado.txt'; $ve = [IO.File]::Exists($oc) -and ((Get-Date) - [IO.File]::GetLastWriteTime($oc)).TotalMinutes -lt 2
+  try {
+    if ($script:AdP) { $p = $script:AdP; $k = $p.k
+      if (-not $p.h.IsCompleted) { if (-not $p.corta -and ($ve -or ((Get-Date) - $p.at).TotalMinutes -gt 15) -and $p.sh.q) { $p.corta = 1; $p.sh.q.Abort() }; return }   # llego una venta: el internet es para ella; el archivo se manda despues
+      $script:AdP = $null; $r = $null; try { $r = $p.ps.EndInvoke($p.h) | Select-Object -Last 1 } catch {}; $p.ps.Dispose(); if (-not $r) { $r = @{ err = 'red' } }
+      if ($r.ok) { if ($r.p) { [IO.File]::WriteAllText((Join-Path $AdD "$k.ok"), [string]$r.p, $Utf8) }; AdBorra $k; $script:OfAt = Get-Date; $script:OfCh = Get-Date; Log "chat: archivo $(if ($r.p) { 'en Descargas' } else { 'arriba' })" }
+      elseif (-not ($p.corta -and $ve)) { $no = @('tipo', 'grande', 'vacio', 'datos', 'falta') -contains $r.err; $script:AdN[$k] = 1 + $script:AdN[$k]; [IO.File]::WriteAllText((Join-Path $AdD "$k.mal"), $(if ($no) { "no $($r.err)" } else { "red $($script:AdN[$k])" })); Log "chat: un archivo no paso ($($r.err)$(if ($r.m) { ': ' + $r.m }))" } }
+    if ($ve) { return }; $fs = @([IO.Directory]::GetFiles($AdD, 'baja-m*.json')) + @([IO.Directory]::GetFiles($AdD, 's*.json') | Sort-Object); if (-not $fs.Count) { return }
+    $tk = $(if (-not $cfg.prueba) { [string]$cfg.tok } elseif ([IO.File]::Exists($OfF)) { ([IO.File]::ReadAllText($OfF)).Trim() } else { '' }); if (-not $tk) { return }
+    foreach ($f in $fs) { $k = [IO.Path]::GetFileNameWithoutExtension($f); $m = Join-Path $AdD "$k.mal"
+      if ([IO.File]::Exists($m)) { $x = [IO.File]::ReadAllText($m); $ho = ((Get-Date) - [IO.File]::GetLastWriteTime($m)).TotalSeconds; if ($x -like 'no*') { if ($ho -gt 172800) { AdBorra $k }; continue }; if ($ho -lt [math]::Min(300, 20 * [int]($x -replace '\D', ''))) { continue }; [IO.File]::Delete($m) }
+      $j = $null; try { $j = [IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json } catch {}; $b = $k -like 'baja-*'; if (-not $j.id -or (-not $b -and -not [IO.File]::Exists((Join-Path $AdD ([string]$j.f))))) { AdBorra $k; continue }
+      $a = @{ url = $U; tk = $tk; prog = [string]$script:V.version; id = [string]$j.id; n = [string]$j.n; baja = $b; re = $AdRe; f = $(if ($b) { '' } else { Join-Path $AdD ([string]$j.f) }); de = $(if ($b) { Descargas } else { '' }) }; $sh = [hashtable]::Synchronized(@{})
+      $ps = [PowerShell]::Create(); [void]$ps.AddScript($AdTrab.ToString()).AddArgument($a).AddArgument($sh); $script:AdP = @{ ps = $ps; k = $k; sh = $sh; at = Get-Date; corta = 0; h = $ps.BeginInvoke() }; return }
+  } catch { Log "chat: archivos: $($_.Exception.Message)" }
+}
+$script:AdN = @{}
 $script:ApAt = (Get-Date).AddMinutes(3)   # primero que terminen de prender los cuadros
 function AutoPrueba {   # revision silenciosa pedida a distancia (campo «autoprueba» de version.json): una vez por clave
   $k = [string]$script:V.autoprueba; $f = Join-Path $D 'autoprueba.txt'; $s = Join-Path $Prog 'autoprueba.ps1'
@@ -341,7 +391,7 @@ while ($true) {
   Aviso
   ActManda
   AutoPrueba
-  Oficina
+  Oficina; Adjuntos
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
   if (-not $cfg.prueba -and $cfg.tok -and -not $Vend) {
