@@ -1,5 +1,5 @@
 {
- "version": "1.14.1",
+ "version": "1.14.2",
  "autoprueba": "27dic-a",
  "salud": 1,
  "modulos": [
@@ -33,20 +33,9 @@
    ],
    "sucs": [
     "prueba",
-    "lerma"
-   ]
-  },
-  {
-   "id": "facturas",
-   "archivo": "compra.ps1",
-   "tipo": "pedido",
-   "si": [
-    "factura-pedida.json",
-    "factura-estado.json"
-   ],
-   "sucs": [
-    "atlacomulco",
+    "lerma",
     "santiago",
+    "atlacomulco",
     "tenancingo",
     "valle",
     "aodes",
@@ -92,7 +81,7 @@
   "agente.ps1": "b2154f717ae3992347465fba3f4778d2d3e252e5e87c8d471f39f0de1973de71",
   "asistente.ps1": "ab1a7b1c2fc0b40cd21f2679ad92e4eb57bc3fab815302a4ffbf5e716dca8698",
   "autoprueba.ps1": "28c34a78a7091f0e64ec41d72dea552bec03b0b5f0db8d0a9cf8b276c5d8d476",
-  "compra.ps1": "d006a9ba0107bcb30d88e7315f50a75d888a2ce14d278ce112ccf0b0c27d8adf",
+  "compra.ps1": "023f830dcf57eeabfa54506db2c8419ec317e0494b2fa6e9a1eafb96ee2054f9",
   "cuenta.ps1": "b79cad2faa1597cacdd2089fe7d3f6959b4865102e238137b1ee5005c4e946c2",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
