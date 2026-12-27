@@ -5,6 +5,7 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms
 $AE=[Windows.Automation.AutomationElement]; $R=$env:GITHUB_WORKSPACE; $T=$env:RUNNER_TEMP; $B=Join-Path $T 'adj'; $P=Join-Path $B 'programa'; New-Item -ItemType Directory -Force $P|Out-Null; Copy-Item (Join-Path $R 'programa\*') $P -Recurse -Force; Copy-Item (Join-Path $P 'agente.ps1') (Join-Path $B 'agente.ps1')
 $Sal=Join-Path $R 'salida'; New-Item -ItemType Directory -Force $Sal|Out-Null
 $L=Join-Path $T 'adj.log'; $E=Join-Path $T 'adj-estado.json'; [IO.File]::WriteAllText($E,'{"aprobada":1,"c":[]}')
+Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and (($_.Name -eq 'powershell.exe' -and $_.CommandLine -match '_temp\\(ofi|agen|adj|agadj)\\') -or ($_.Name -like 'python*' -and $_.CommandLine -match 'oficina\.py')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue }; Start-Sleep 2
 $py=Start-Process python -ArgumentList @((Join-Path $R '.github\prueba\oficina.py'),$L,$E,$R) -WindowStyle Hidden -PassThru; Start-Sleep 2
 [IO.File]::WriteAllText((Join-Path $B 'cfg.json'),'{"prueba":true,"suc":"lerma","rol":"gerente","puerto":47397,"url":"http://127.0.0.1:8126/","pagina":"http://127.0.0.1:8126/crm-nm/"}'); [IO.File]::WriteAllText((Join-Path $P 'consejos-vistos.txt'),(Get-Date).ToString('yyyy-MM-dd')+"|x`r`n")
 function Lg { if(Test-Path $L){[IO.File]::ReadAllText($L)}else{''} }
