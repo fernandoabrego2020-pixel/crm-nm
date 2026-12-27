@@ -7,12 +7,13 @@ class H(http.server.BaseHTTPRequestHandler):
         p=os.path.join(R,*s.path.split('?')[0].replace('/crm-nm/','').split('/'))
         s.out(open(p,'rb').read()) if os.path.isfile(p) else s.out(b'',404)
     def do_POST(s):
-        e=json.load(open(E,encoding='utf-8')); n=int(s.headers['Content-Length']); b=b''
+        e=json.load(open(E,encoding='utf-8')); n=int(s.headers['Content-Length']); b=b''; pr=lambda x:n>300000 and open(L,'a',encoding='utf-8').write('{"paso": "%s %s %d"}\n'%(time.strftime('%H:%M:%S'),x,len(b))); pr('empieza')
         try:
             while len(b)<n:
                 x=s.rfile.read(min(65536,n-len(b)))
                 if not x: raise OSError('cortado')
                 b+=x
+                if len(b)//1000000!=(len(b)-len(x))//1000000: pr('va')
                 if n>300000:
                     try: v=json.load(open(E,encoding='utf-8')).get('lento')   # el internet puede mejorar a la mitad
                     except Exception: v=0
