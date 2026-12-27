@@ -809,7 +809,7 @@ function Burbuja {
   try { $p = [IO.File]::ReadAllText($BurF) -split '\|'; if ($p.Count -eq 2) { $b.Left = [double]::Parse($p[0], $Inv); $b.Top = [double]::Parse($p[1], $Inv) } } catch {}
   $b.Left = [math]::Max($a.Left, [math]::Min($a.Right - 64, $b.Left)); $b.Top = [math]::Max($a.Top, [math]::Min($a.Bottom - 64, $b.Top))
   $b.add_MouseEnter({ $script:Bur.FindName('C').Fill = Pincel '#107DB3' }); $b.add_MouseLeave({ $script:Bur.FindName('C').Fill = Pincel '#1590CC' })
-  $b.add_MouseLeftButtonDown({ $b = $script:Bur; $x = $b.Left; $y = $b.Top; try { $b.DragMove() } catch {}
+  $b.add_MouseLeftButtonDown({ $b = $script:Bur; $x = $b.Left; $y = $b.Top; $script:BurArr = $true; try { $b.DragMove() } catch {}; $script:BurArr = $false
       if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { $script:PendClic = $true; Vuelta } else { try { [IO.File]::WriteAllText($BurF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
   $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Bur = $b; Log 'burbuja lista'
 }
@@ -1024,8 +1024,17 @@ function ActMide([datetime]$a) {
   } else { $o.cur = '' }
   if ($o.toco -and ($a - $o.guarda).TotalSeconds -ge 60) { $o.guarda = $a; ActGuarda $o }
 }
+$script:BurAt = [datetime]::MinValue; $script:BurTap = 0; $script:BurArr = $false
+function BurSube {   # (Fer 26-dic: «en las agencias no se pierde? al igual que el circulo de pendientes») cada 3 s se le pregunta a Windows si se ve; si algo la tapa se vuelve a subir y si quedo fuera de la pantalla regresa a su esquina
+  if ((Get-Date) -lt $script:BurAt -or $script:BurArr) { return }; $script:BurAt = (Get-Date).AddSeconds(3); $h = ChHwnd $script:Bur; $v = [NmC]::Ve($h); if ($v[0]) { $script:BurTap = 0; return }
+  if ($v[1] -and [string]$v[2] -match 'encima:powershell') { return }   # la tapa otro cuadro del programa: ese va primero
+  $script:BurTap++; if ($script:BurTap % 2) { return }; $n = $script:BurTap
+  if (-not $v[1]) { $a = [Windows.SystemParameters]::WorkArea; $script:Bur.Left = $a.Right - 80; $script:Bur.Top = $a.Bottom - 84; $script:Bur.Topmost = $false; $script:Bur.Topmost = $true }
+  [NmC]::Sube($h); if ($n -eq 2 -or $n % 100 -eq 0) { Log "pendientes: el circulo no se veia, se vuelve a poner ($($v[2]))" }
+}
 function BurbujaVe {
   if (-not $script:Bur) { return }; if ([IO.File]::Exists((Join-Path $Base 'oficina.txt'))) { if ($script:Bur.IsVisible) { $script:Bur.Hide() }; return }; $ab = @($script:Ventas | Where-Object { $_.paso -like 'pend*' }).Count -gt 0
+  if ($script:Bur.IsVisible -and -not $ab) { BurSube }
   if ($ab -and $script:Bur.IsVisible) { $script:Bur.Hide() } elseif (-not $ab -and -not $script:Bur.IsVisible) { $script:Bur.Show(); $z = $script:Bur.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 2.2 1 220)) } }
 }
 # ---------- permiso para la energia (Fer 25-dic: «hay otro boton suspender que confunde seria mejor desactivarlo y que el boton fisico hiberne») ----------
