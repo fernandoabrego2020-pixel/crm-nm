@@ -2270,7 +2270,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v523';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v524';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5902,8 +5902,8 @@ function qjDraw(){
   const w=document.getElementById('qjl');if(!w)return;const r=QJ.d;
   if(!r){w.innerHTML='<div class="pfem">Cargando quejas…</div>';return}
   if(!r.ok){w.innerHTML='<div class="pfem">No se pudieron cargar. Intenta de nuevo.</div>';return}
-  const H=r.head||[],R=(r.rows||[]).map((x,i)=>[x,(r.from||2)+i-1]).filter(x=>x[0].some(c=>String(c||'').trim())).reverse(),seen=QJ.seen0;
-  const sg=r.seg||{},kf=x=>(r.tab||'')+'|'+(x[1]+1)+'|'+String(x[0][0]||'').trim();
+  const H=r.head||[],R=(r.rows||[]).map((x,i)=>[x,(r.from||2)+i-1]).concat((r.ia||[]).map(x=>[x,0,x.find(c=>/^etq\|/.test(c))])).filter(x=>x[0].some(c=>String(c||'').trim())).sort((a,b)=>String(b[0][0])<String(a[0][0])?-1:String(b[0][0])>String(a[0][0])?1:b[1]-a[1]),seen=QJ.seen0;   // v524: también las que marca la IA de las etiquetas, y se quedan aunque estén resueltas
+  const sg=r.seg||{},kf=x=>x[2]||(r.tab||'')+'|'+(x[1]+1)+'|'+String(x[0][0]||'').trim();
   w.innerHTML=R.length?R.map(x=>qjCard(H,x[0],x[1]>seen,kf(x),sg[kf(x)])).join(''):'<div class="pfem">Sin quejas.</div>'
 }
 async function quejasView(){
@@ -5920,7 +5920,7 @@ async function quejasView(){
     else{c.querySelectorAll('[data-qa]').forEach(y=>y.disabled=false);toast('No se pudo guardar. Intenta de nuevo.',1)}};
   const sv=lget(qjSeenK());QJ.seen0=sv===''?1e9:(+sv||0);
   qjDraw();
-  let r=null;try{r=await api('quejas_get',{n:80})}catch(e){}
+  let r=null;try{r=await api('quejas_get',{n:5000})}catch(e){}
   QJ.d=r&&r.ok?r:{ok:false};QJ.t=Date.now();
   if(r&&r.ok){QJ.total=Number(r.total)||0;lset(qjSeenK(),String(QJ.total));QJ.nw=0;qjBadge()}
   if(CUR==='quejas')qjDraw()
