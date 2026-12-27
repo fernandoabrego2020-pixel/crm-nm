@@ -961,15 +961,28 @@ function MsVe {
   ChLugar; ChRevisa; ChVistos
 }
 # ---------- que programas se usan (Fer 24-dic: «un programa que rastree que hacen en las compus para ver que mas podemos automatizar») ----------
-# Solo mide mientras Fer lo tenga prendido en su CRM (actividad-on.txt). Anota tiempo por programa, brincos entre programas y de donde a donde copian.
+# Solo mide mientras este prendido (actividad-on.txt). Anota tiempo y clics por programa, brincos entre programas, de donde a donde copian y cuanto estuvo prendida sin que nadie la usara.
 # NUNCA guarda lo que se teclea, lo que se copia, titulos de ventanas, direcciones, fotos de pantalla ni nombres: el titulo solo se usa en el momento para saber que programa es.
 $ActOn = Join-Path $Aqui 'actividad-on.txt'; $script:Ac = $null
-if (-not ('NmU' -as [type])) { Add-Type -TypeDefinition @'
-using System;using System.Text;using System.IO;using System.Runtime.InteropServices;
+# cuantos clics (solo el numero: ni donde ni en que). Windows avisa a una ventana invisible aparte; no se mete en el camino del raton, asi que no lo hace lento
+if (-not ('NmU' -as [type])) { Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+using System;using System.Text;using System.IO;using System.Threading;using System.Windows.Forms;using System.Runtime.InteropServices;
+public class NmClic:NativeWindow{[StructLayout(LayoutKind.Sequential)]struct D{public ushort p,u;public uint f;public IntPtr h;}
+ [DllImport("user32.dll",SetLastError=true)]static extern bool RegisterRawInputDevices(D[] d,uint n,uint s);[DllImport("user32.dll")]static extern uint GetRawInputData(IntPtr h,uint c,IntPtr b,ref uint n,uint e);[DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,int m,IntPtr w,IntPtr l);
+ static int n;static NmClic yo;static Thread th;static readonly object cd=new object();public static string Falla="";IntPtr b=Marshal.AllocHGlobal(256);
+ public static int N{get{return Volatile.Read(ref n);}}
+ public static void Prende(){lock(cd){if(th!=null)return;th=new Thread(Corre);th.IsBackground=true;th.SetApartmentState(ApartmentState.STA);th.Start();}}
+ public static void Apaga(){lock(cd){if(th==null)return;var y=yo;if(y!=null)PostMessage(y.Handle,0x8001,IntPtr.Zero,IntPtr.Zero);th=null;yo=null;}}
+ static void Corre(){try{var w=new NmClic();var c=new CreateParams();c.Caption="";c.Parent=(IntPtr)(-3);w.CreateHandle(c);if(!RegisterRawInputDevices(new D[]{new D{p=1,u=2,f=0x100,h=w.Handle}},1,(uint)Marshal.SizeOf(typeof(D))))Falla="registro "+Marshal.GetLastWin32Error();yo=w;Application.Run();}catch(Exception e){Falla=e.Message;}}
+ protected override void WndProc(ref Message m){
+  if(m.Msg==0x00FF){uint z=256,e=(uint)(8+2*IntPtr.Size);uint r=GetRawInputData(m.LParam,0x10000003,b,ref z,e);if(r!=0xFFFFFFFF&&r>=e+8&&Marshal.ReadInt32(b)==0){int f=(ushort)Marshal.ReadInt16(b,(int)e+4);if((f&1)!=0)Interlocked.Increment(ref n);if((f&4)!=0)Interlocked.Increment(ref n);if((f&16)!=0)Interlocked.Increment(ref n);}}
+  else if(m.Msg==0x8001){RegisterRawInputDevices(new D[]{new D{p=1,u=2,f=1,h=IntPtr.Zero}},1,(uint)Marshal.SizeOf(typeof(D)));DestroyHandle();Application.ExitThread();return;}
+  base.WndProc(ref m);}}
 public static class NmU{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
  [DllImport("user32.dll")]static extern uint GetClipboardSequenceNumber();[DllImport("kernel32.dll")]static extern IntPtr OpenProcess(uint a,bool i,uint p);[DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr h);[DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(IntPtr h,uint f,StringBuilder s,ref int n);
  static uint up;static string un="";public static object[] Ve(){var l=new L{s=8};GetLastInputInfo(ref l);double q=unchecked((uint)Environment.TickCount-l.t)/1000.0;var h=GetForegroundWindow();var s=new StringBuilder(300);GetWindowText(h,s,300);uint p;GetWindowThreadProcessId(h,out p);if(p!=up){up=p;un="";var o=OpenProcess(0x1000,false,p);if(o!=IntPtr.Zero){var b=new StringBuilder(600);int n=600;if(QueryFullProcessImageName(o,0,b,ref n))un=Path.GetFileNameWithoutExtension(b.ToString());CloseHandle(o);}}return new object[]{un,s.ToString(),q,GetClipboardSequenceNumber()};}}
 '@ }
+function ActCl { return [NmClic]::N }
 function ActVe { return [NmU]::Ve() }
 function ActQue($p, $t) {   # clave de 3 letras del programa; '' = nada que contar
   $p = ([string]$p).ToLower(); $t = [string]$t
@@ -985,14 +998,15 @@ function ActQue($p, $t) {   # clave de 3 letras del programa; '' = nada que cont
   if ($p -eq 'powershell') { return 'NOV' }; if (-not $p) { return '' }; return 'OTR'
 }
 function ActNuevo($dia) {
-  $o = @{ dia = $dia; f = (Join-Path $Aqui "act-$dia.json"); s = @{}; v = @{}; p = @{}; t = @{}; c = @{}; cur = ''; dado = $false; curAt = [datetime]::MinValue; ya = ''; ya2 = ''; yaAt = [datetime]::MinValue; seq = $null; cop = ''; copAt = [datetime]::MinValue; mu = ''; ult = [datetime]::MinValue; guarda = [datetime]::MinValue; toco = $false }
-  $j = LeeJson $o.f; if ($j) { foreach ($k in 's', 'v', 'p', 't', 'c') { if ($j.$k) { foreach ($x in $j.$k.PSObject.Properties) { $o[$k][$x.Name] = [double]$x.Value } } } }; return $o
+  $o = @{ dia = $dia; f = (Join-Path $Aqui "act-$dia.json"); s = @{}; v = @{}; p = @{}; t = @{}; c = @{}; k = @{}; q = @{}; cl = $null; cur = ''; dado = $false; curAt = [datetime]::MinValue; ya = ''; ya2 = ''; yaAt = [datetime]::MinValue; seq = $null; cop = ''; copAt = [datetime]::MinValue; mu = ''; ult = [datetime]::MinValue; guarda = [datetime]::MinValue; toco = $false }
+  $j = LeeJson $o.f; if ($j) { foreach ($k in 's', 'v', 'p', 't', 'c', 'k', 'q') { if ($j.$k) { foreach ($x in $j.$k.PSObject.Properties) { $o[$k][$x.Name] = [double]$x.Value } } } }; return $o
 }
-function ActGuarda($o) { $j = @{}; foreach ($k in 's', 'v', 'p', 't', 'c') { $m = [ordered]@{}; foreach ($x in ($o[$k].GetEnumerator() | Sort-Object -Property @{ E = 'Value'; Descending = $true }, Name | Select-Object -First $(if ($k -eq 't') { 20 } else { 40 }))) { $m[$x.Name] = [math]::Round($x.Value) }; $j[$k] = $m }; [IO.File]::WriteAllText($o.f, ($j | ConvertTo-Json -Compress -Depth 4), $Utf8); $o.toco = $false }
+function ActGuarda($o) { $j = @{}; foreach ($k in 's', 'v', 'p', 't', 'c', 'k', 'q') { $m = [ordered]@{}; foreach ($x in ($o[$k].GetEnumerator() | Sort-Object -Property @{ E = 'Value'; Descending = $true }, Name | Select-Object -First $(if ($k -eq 't') { 20 } else { 40 }))) { $m[$x.Name] = [math]::Round($x.Value) }; $j[$k] = $m }; [IO.File]::WriteAllText($o.f, ($j | ConvertTo-Json -Compress -Depth 4), $Utf8); $o.toco = $false }
 function ActMide([datetime]$a) {
-  if (-not [IO.File]::Exists($ActOn)) { if ($script:Ac) { if ($script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = $null }; return }
-  $dia = $a.ToString('yyyy-MM-dd'); if (-not $script:Ac -or $script:Ac.dia -ne $dia) { if ($script:Ac -and $script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = ActNuevo $dia }
-  $o = $script:Ac; $dt = [math]::Min(5.0, [math]::Max(0.0, [double]($a - $o.ult).TotalSeconds)); $o.ult = $a; $x = ActVe; $k = ''; if ($x[2] -le 90) { $k = ActQue $x[0] $x[1] }   # 90 s sin mover nada: no cuenta
+  if (-not [IO.File]::Exists($ActOn)) { if ($script:Ac) { if ($script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = $null; [NmClic]::Apaga() }; return }
+  $dia = $a.ToString('yyyy-MM-dd'); if (-not $script:Ac -or $script:Ac.dia -ne $dia) { if ($script:Ac -and $script:Ac.toco) { ActGuarda $script:Ac }; $script:Ac = ActNuevo $dia; [NmClic]::Prende() }
+  $o = $script:Ac; $dt = [math]::Min(5.0, [math]::Max(0.0, [double]($a - $o.ult).TotalSeconds)); $o.ult = $a; $x = ActVe; $k = ''; if ($x[2] -le 90) { $k = ActQue $x[0] $x[1] } elseif ($dt -gt 0) { $o.q['SIN'] = $dt + [double]$o.q['SIN']; $o.toco = $true }   # 90 s sin mover nada: no cuenta como uso, se anota aparte
+  $n = ActCl; if ($null -ne $o.cl -and $n -gt $o.cl) { $z = $(if ($k) { $k } else { 'ESC' }); $o.k[$z] = ($n - $o.cl) + [double]$o.k[$z]; $o.toco = $true }; $o.cl = $n   # ESC: en el escritorio
   if ($null -ne $o.seq -and $o.seq -ne $x[3]) { $o.cop = $(if ($o.mu) { $o.mu } else { $k }); $o.copAt = $a }; $o.seq = $x[3]; $o.mu = $k   # solo sabe QUE copiaron, no que cosa
   if ($k) {
     $o.s[$k] = $dt + [double]$o.s[$k]; $o.toco = $true
