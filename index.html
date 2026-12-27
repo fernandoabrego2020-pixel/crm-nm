@@ -1681,7 +1681,7 @@ body.vxon{overflow:hidden}
 #avb details>summary{list-style:none}#avb details[open]>summary{margin-bottom:10px}
 #avb .avhr{display:grid;gap:10px}#avb .avhr .avh,#avb .avhr input{color:var(--mu)!important}#avb .avhr input{font-size:15px!important}#avb .avhr input::-webkit-calendar-picker-indicator{opacity:.4}#avb .avbl span{color:var(--mu)}
 #avb .avgs .zp{color:var(--mu);font-weight:500}#avb details>summary::-webkit-details-marker{display:none}
-#avb .avbl{display:grid;grid-template-columns:1fr 1fr;gap:8px}#avb .avbl span{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 4px 0 12px;border:1.5px solid var(--ln);border-radius:12px;background:var(--card);font-size:14px}
+#avb .avbl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#avb .avbl span{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 4px 0 12px;border:1.5px solid var(--ln);border-radius:12px;background:var(--card);font-size:14px}
 #avb .avx{width:36px;height:36px;padding:0;font-size:18px}
 #avb .avb{display:block;width:auto;min-width:180px;min-height:54px;margin:16px auto 8px;padding:0 28px;border:0;border-radius:12px;background:var(--za);color:#fff;font-size:17px;font-weight:700}
 #avb .avb.sec{background:none;color:var(--za);min-height:40px;margin:0 auto}
@@ -1690,6 +1690,16 @@ body.vxon{overflow:hidden}
 #avb .avc{gap:10px;padding:7px 0}#avb .avc span{font-size:15px}#avb .avc input{width:112px;text-align:right}#avb .avc.ch input{border-color:var(--za);background:var(--card)}
 #avb .avd{gap:12px;padding:10px 0;font-size:15px}#avb .avd input{width:22px;height:22px;flex:none;accent-color:var(--za)}#avb .avd b{color:var(--za)}
 #avb .soonp,#avb>.note{text-align:center}
+#avb.zz{padding:0 0 28px;gap:16px}
+#avb .avca{background:var(--card);border:1.5px solid var(--ln);border-radius:16px;overflow:hidden}
+#avb .avli{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:62px;margin:0!important;padding:0 16px 0 18px;box-sizing:border-box;border:0;background:none;color:var(--tx);font:inherit;font-size:17px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#avb .avli b{flex:1;font-weight:600}#avb .avli>span{color:var(--mu);font-size:17px}#avb .avli>.avva{color:var(--za);font-weight:600}
+#avb .avli.g b{color:var(--mu);font-weight:500}
+#avb div.avli{cursor:default}#avb button.avli:active,#avb summary.avli:active,#avb label.avli:active{background:var(--soft)}
+#avb .avca>*+*{border-top:1px solid var(--ln)}
+#avb .avli select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+#avb .avch{flex:none;width:18px;height:18px;fill:none;stroke:#b3bcc3;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}#avb details[open]>summary .avch,#avb label .avch{transform:rotate(90deg)}
+#avb .avin{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:4px 16px 18px}
 </style>
 <style id="p2v452">/* v452/v453: diseño de Prospectos de Fer, medidas y colores exactos de su HTML (390 px) */
 .p2h{padding:4px 0 0}
@@ -2307,7 +2317,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v536';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v537';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -5146,15 +5156,16 @@ function avSet(k,f,v){
     else if(r&&r.err==='needpin')needFull(go);else avErr(r)};
   if(f==='bl')go();else needFull(go)}
 const avRow=(a,t,x)=>'<button type="button" class="zrow" data-av="'+a+'"><span class="zp">'+t+'</span><span class="zc">'+x+'</span></button>';
+/* v537: pantalla de Ana como lista de ajustes: agencia, prender, y Precios / Bloqueados / Horario en un solo recuadro; bloquear un numero va dentro de Bloqueados y la foto de precios dentro de Precios (Fer 27-dic: que se entienda en un segundo) */
 function avMain(){const a=avAg();if(!a)return '<div class="soonp">No hay Ana para tu cuenta.</div>';
-  const w=!!a.w,chips=AV.d.ags.length>1?`<div class="chips mtc">${AV.d.ags.map(x=>`<button data-avk="${x.k}" aria-pressed="${AV.k===x.k}">${esc(x.n)}</button>`).join('')}</div>`:'';
+  const w=!!a.w,ch='<svg class="avch" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
   const rows=a.d.map((x,i)=>{return `<div class="avh"><span>${AVD[i]}</span><input type="time" value="${esc(x[0])}" data-d="${i}" data-t="0"${w?'':' disabled'}><input type="time" value="${esc(x[1])}" data-d="${i}" data-t="1"${w?'':' disabled'}></div>`}).join('');
-  const bl=a.bl.length?`<details${AV.dop?' open':''} ontoggle="AV.dop=this.open"><summary class="zrow"><span class="zp">Bloqueados · ${a.bl.length}</span><span class="zc">Ver</span></summary><div class="avbl">${a.bl.map(n=>`<span>${esc(n)}${w?`<button class="avx" data-avb="${esc(n)}" aria-label="Quitar">×</button>`:''}</span>`).join('')}</div></details>`:'<div class="zrow"><span class="zp">Bloqueados · 0</span></div>';
-  return chips+`<div class="zrow"><span class="zp">Prender Ana ahorita</span><span class="zc"><button class="avsw${a.on?' on':''}" data-av="tog"${w?'':' disabled'} aria-label="Prender o apagar Ana"></button></span></div>
-  ${avRow('cat','Precios',canPrice()?'Cambiar':'Ver')}${w&&canPrice()?avRow('foto','Foto de precios','Subir'):''}
-  ${bl}${w?'<div class="avr"><input id="avn" type="tel" inputmode="numeric" maxlength="14" placeholder="Bloquear número" autocomplete="off"><button data-av="add">Agregar</button></div>':''}
-  <details class="avgs"${AV.hop?' open':''} ontoggle="AV.hop=this.open"><summary class="zrow"><span class="zp">Horario</span><span class="zc">${w?'Cambiar':'Ver'}</span></summary><div class="avhr"><div class="avh hd"><span></span><span>Prende</span><span>Apaga</span></div>${rows}</div>${w?'<button class="avb" data-av="sch">Guardar horario</button>':''}</details>
-  ${ME==='Fer'?`<a class="mtl" style="margin:14px auto 0" target="_blank" rel="noopener" href="${GS(SH_PANEL)}">Abrir en Google Sheets</a>`:''}${w?'<input type="file" id="avf" accept="image/\x2A" hidden>':''}`}
+  const sel=AV.d.ags.length>1?`<label class="avli"><b>Agencia</b><span class="avva">${esc(a.n)}</span>${ch}<select id="avag" aria-label="Agencia">${AV.d.ags.map(x=>`<option value="${esc(x.k)}"${x.k===AV.k?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>`:'';
+  return `<div class="avca">${sel}<div class="avli"><b>Prender Ana ahorita</b><button class="avsw${a.on?' on':''}" data-av="tog"${w?'':' disabled'} aria-label="Prender o apagar Ana"></button></div></div>
+  <div class="avca"><button type="button" class="avli" data-av="cat"><b>Precios</b>${ch}</button>
+  <details${AV.dop?' open':''} ontoggle="AV.dop=this.open"><summary class="avli"><b>Bloqueados</b><span>${a.bl.length}</span>${ch}</summary><div class="avin">${w?'<div class="avr"><input id="avn" type="tel" inputmode="numeric" maxlength="14" placeholder="Bloquear número" autocomplete="off"><button data-av="add">Agregar</button></div>':''}${a.bl.length?`<div class="avbl">${a.bl.map(n=>`<span>${esc(n)}${w?`<button class="avx" data-avb="${esc(n)}" aria-label="Quitar">×</button>`:''}</span>`).join('')}</div>`:''}</div></details>
+  <details${AV.hop?' open':''} class="avgs" ontoggle="AV.hop=this.open"><summary class="avli g"><b>Horario</b>${ch}</summary><div class="avin avhr"><div class="avh hd"><span></span><span>Prende</span><span>Apaga</span></div>${rows}${w?'<button class="avb" data-av="sch">Guardar horario</button>':''}</div></details></div>
+  ${ME==='Fer'?`<a class="mtl" style="margin:6px auto 0" target="_blank" rel="noopener" href="${GS(SH_PANEL)}">Abrir en Google Sheets</a>`:''}`}
 function avSaveBtn(){const n=Object.keys(AV.ed).length;return n?`<button class="avb" data-av="save">Guardar ${n} ${n===1?'precio':'precios'}</button>`:''}
 function avCatDraw(){const b=document.getElementById('avb');if(!b)return;
   if(AV.ft){const f=AV.ft;const n=f.ch.filter(x=>x.on).length;
@@ -5212,6 +5223,7 @@ async function anaView(){
   const b=document.getElementById('avb');AV.sub='';AV.ft=null;AV.ed={};
   b.onclick=avClick;
   b.onchange=e=>{const t=e.target;
+    if(t.id==='avag'){AV.k=t.value;avDraw();return}
     if(t.id==='avf'){if(t.files&&t.files[0])avFoto(t.files[0]);return}
     if(t.dataset&&t.dataset.fi!==undefined){AV.ft.ch[+t.dataset.fi].on=t.checked;avCatDraw();return}
     if(t.dataset&&t.dataset.r){const r=t.dataset.r,c=AV.cat.m.find(x=>String(x.r)===r),v=Math.round(Number(String(t.value).replace(/[^\d.]/g,'')));
