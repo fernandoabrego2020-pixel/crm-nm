@@ -915,7 +915,7 @@ function renglones(base, o, r) {
   const v = Object.assign({}, base.V.fijas || {}); const pon = (m, c, x) => { if (c !== undefined) m[c] = x; };
   pon(v, V.asesor, r.asesor); pon(v, V.mes, serial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)))); pon(v, V.sem, semana(base, d)); pon(v, V.fecha, serial(d));
   pon(v, V.folio, o.folio); pon(v, V.tipo, tipo); pon(v, V.cod, r.cat === "CANCELADO" ? "CANCELADO" : r.cod); pon(v, V.art, r.art); pon(v, V.cli, cli);
-  pon(v, V.suc, base.suc); pon(v, V.forma, base.forma); pon(v, V.fact, fact); pon(v, V.venta, venta); const costoV = r.cat === "TRASPASO" && !base.traspasoIgual ? 0 : o.costo;   // v481 (Checklist 21-dic, Lerma t997/t998): el traspaso no lleva costo en VTAS cuando la agencia lo anota en 0 (Lerma y Santiago, todo su histórico)
+  pon(v, V.suc, base.suc); pon(v, V.forma, base.forma); pon(v, V.fact, fact); pon(v, V.venta, venta); const costoV = r.cat === "SERVICIO" || (r.cat === "TRASPASO" && !base.traspasoIgual) ? 0 : o.costo;   // v56 (Fer 26-dic): la mano de obra del servicio va en costo 0, como en el Proyecto; las refacciones del ticket sí llevan el suyo   // v481 (Checklist 21-dic, Lerma t997/t998): el traspaso no lleva costo en VTAS cuando la agencia lo anota en 0 (Lerma y Santiago, todo su histórico)
   pon(v, V.costo, costoV); pon(v, V.ventaSI, venta / 1.16); pon(v, V.costoSI, costoV / 1.16); pon(v, V.origen, r.origen);
   if (r.cat === "CANCELADO") return { v, p: [] };
   const fila = (cobrado, tp, concepto, oper, valor) => { const m = Object.assign({}, base.P.fijas || {}); pon(m, P.fecha, serial(d)); pon(m, P.cobrado, cobrado); pon(m, P.tipo, tp); pon(m, P.concepto, concepto); pon(m, P.operacion, oper);
