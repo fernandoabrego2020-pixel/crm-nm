@@ -1,5 +1,5 @@
 import http.server,json,sys,os,time,base64
-L,E,R=sys.argv[1:4]; DICHO=[]
+L,E,R=sys.argv[1:4]; DICHO=[]; HECHO=[]
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a):pass
     def out(s,b,c=200):s.send_response(c);s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
@@ -32,6 +32,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if o=='pnd_ofi_baja':
             f=e.get('arch',{}).get(q['id']); return s.out(json.dumps({'ok':True,'n':f[0],'b64':base64.b64encode(open(f[1],'rb').read()).decode()} if f else {'err':'falta'}).encode())
         if o=='pnd_ofi_dice' and all(x['id']!=q['id'] for x in DICHO): DICHO.append({'id':q['id'],'s':1,'x':q['x'],'t':int(q['id'][1:14]),**dq})
+        if o=='imp_hecho': HECHO.append(q.get('j')); return s.out(b'{"ok":true}')
+        if o=='imp_cola' and e.get('hoja') and e['hoja'] not in HECHO: return s.out(json.dumps({'ok':True,'j':e['hoja'],'n':1,'b64':base64.b64encode(b'%PDF-1.4 hoja de ejemplo').decode()}).encode())
         cta=str(q.get('cta') or ''); corto=lambda c:c[6:] if str(c or '').startswith('Valle ') else ''   # aqui la agencia siempre es Valle
         c0=e.get('c',[])+DICHO if cu else [z for z in e.get('c',[])+DICHO if not z.get('cp')]
         ve=[]

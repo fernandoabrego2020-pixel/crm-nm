@@ -132,6 +132,9 @@ function Trabada($e) {   # los cuadros avisan en cuadros.txt cuando ya estan lis
   Stop-Process -Id $e.p.Id -Force; [void]$e.p.WaitForExit(5000); $e.p = $null; $e.ult = [datetime]::MinValue; if ($ya -ne $v) { [void](Revierte 'los cuadros no quedaron listos') }; return $true
 }
 $script:BuenaV = ''
+function Adopta($m) {   # si el agente se apago y los cuadros siguieron prendidos, son los mismos: se cuidan esos y no se prende otro. Antes prendia otro, que se cerraba solo por estar repetido, y a las tres veces creia que la version no servia
+  $f = '"' + (Join-Path $Prog $m.archivo) + '"'; foreach ($x in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and ([string]$_.CommandLine).Contains($f) })) { $p = Get-Process -Id $x.ProcessId; if ($p) { [void]$p.Handle; return $p } }; return $null
+}
 function Modulos {
   if (-not $script:V) { return }
   foreach ($m in @($script:V.modulos)) {
@@ -153,6 +156,7 @@ function Modulos {
       if (((Get-Date) - $e.ult).TotalMinutes -ge [double]$m.minutos -and (-not $e.p -or $e.p.HasExited)) { $e.ult = Get-Date; $e.p = Lanza $m }
       continue
     }
+    if (-not $e.p -and -not $e.ad) { $e.ad = 1; $e.p = Adopta $m; if ($e.p) { Log "modulo $($m.id): ya estaba prendido" } }
     if ($e.p -and -not $e.p.HasExited) { if ($m.id -eq 'ventanas' -and $script:V.salud -and (Trabada $e)) { return }; continue }
     if ($e.p) {
       $e.caidas = @($e.caidas | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 5 }) + (Get-Date)
