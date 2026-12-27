@@ -323,7 +323,7 @@
   /* ---------------- gastos (v24, Fer 27-dic: «que se jalen solos los gastos en la compu de Sergio para el ejecutivo») ----------------
    * gas = lo que manda la compu de Sergio de las 7 hojas BAZ de su Proyecto Novamotos: por hoja, [mes, tipo, rubro, cuántos, importe].
    * Regla de Fer (30-nov): manda la columna Mes, PROPIAS no cuenta y se clasifica por Rubro. Las compras de motos no son gasto (ya están en Costo) ni las devoluciones a clientes.
-   * Va solo en el Total: la cuenta de Tenancingo paga nómina, IMSS y compras de todas, así que por agencia no diría la verdad. */
+   * Va solo en el Total: por agencia no se reparte. */
   const sinAc = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
   function rubroDe(rubro) {   // null = no es gasto
     const r = sinAc(rubro);
