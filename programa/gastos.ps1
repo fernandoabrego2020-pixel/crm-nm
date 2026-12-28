@@ -7,10 +7,23 @@ $ErrorActionPreference = 'Stop'
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui; $Utf8 = New-Object Text.UTF8Encoding $false
 $Carpeta = $(if ($env:NM_GASTOS) { $env:NM_GASTOS } else { 'C:\MimosaSergio' })
 function Anota($t) { try { [IO.File]::AppendAllText((Join-Path $Base 'registro.txt'), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + " gastos: $t`r`n", $Utf8) } catch {} }
-function Libro {   # el Proyecto Novamotos que se guardo al ultimo
-  if (-not (Test-Path -LiteralPath $Carpeta)) { return $null }
-  return Get-ChildItem -LiteralPath $Carpeta -Filter '*.xlsx' -File | Where-Object { $_.Name -match '^PROYECTO NOVAMOTOS \d{4}' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$RuF = Join-Path $Aqui 'gastos-ruta.txt'
+function Mejor($d, $hondo) {   # el que se guardo al ultimo en esa carpeta
+  if (-not $d -or -not (Test-Path -LiteralPath $d)) { return $null }
+  return Get-ChildItem -LiteralPath $d -File -Recurse -Depth $hondo -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\s*PROYECTO NOVAMOTOS \d{4}.*\.xls[xm]$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
+function Libro {   # (Fer 27-dic: «no veo el cuadro en la pc de Sergio») si no estaba en C:\MimosaSergio se quedaba callado. Ahora: su carpeta, la que ya se eligio, y si no, escritorio, documentos, descargas y lo que abrio hace poco. Solo se ven nombres
+  $f = Mejor $Carpeta 2; if ($f) { return $f }
+  if (Test-Path $RuF) { $r = ([IO.File]::ReadAllText($RuF, $Utf8)).Trim(); if ($r) { $f = Mejor (Split-Path -Parent $r) 0; if ($f) { return $f }; if (Test-Path -LiteralPath $r) { return Get-Item -LiteralPath $r } } }
+  $l = @(); if ($env:NM_LUGARES) { $l = @($env:NM_LUGARES -split ';') } else {
+    try { $l += @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object { Join-Path $_.Name 'MimosaSergio' }) } catch {}
+    $l += [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $env:USERPROFILE 'Downloads'), $env:OneDrive
+    try { $w = New-Object -ComObject WScript.Shell; $l += @(Get-ChildItem (Join-Path $env:APPDATA 'Microsoft\Windows\Recent') -Filter 'PROYECTO NOVAMOTOS*.lnk' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object { Split-Path -Parent ($w.CreateShortcut($_.FullName).TargetPath) }) } catch {}
+  }
+  return @($l | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { Mejor $_ 3 }) | Where-Object { $_ } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+$script:NoLee = ''
+try {
 Add-Type -ReferencedAssemblies System.Xml, System.IO.Compression, System.IO.Compression.FileSystem -TypeDefinition @'
 using System;using System.Collections.Generic;using System.Globalization;using System.IO;using System.IO.Compression;using System.Text;using System.Xml;
 public static class NmGas{
@@ -68,11 +81,12 @@ public static class NmGas{
   }}
 }
 '@
+} catch { $script:NoLee = $_.Exception.Message }
 function LeeLibro($f) {   # sobre una copia: funciona aunque lo tenga abierto en Excel (se lee lo ultimo que guardo)
   $t = Join-Path $env:TEMP ('nm-gastos-' + [guid]::NewGuid().ToString('N') + '.tmp')
   try {
     $e = [IO.File]::Open($f.FullName, 'Open', 'Read', [IO.FileShare]'ReadWrite, Delete'); try { $s = [IO.File]::Create($t); try { $e.CopyTo($s) } finally { $s.Close() } } finally { $e.Close() }
-    return [NmGas]::Lee($t, [int][regex]::Match($f.Name, '\d{4}').Value, $f.Name, $f.LastWriteTime.ToString('s'))
+    return [NmGas]::Lee($t, $(if ($f.Name -match '20\d\d') { [int]$Matches[0] } else { (Get-Date).Year }), $f.Name, $f.LastWriteTime.ToString('s'))
   } finally { Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue }
 }
 if ($SoloFunciones) { return }
@@ -80,11 +94,14 @@ $si = Join-Path $Aqui 'gastos-si.txt'; $no = Join-Path $Aqui 'gastos-no.txt'; $y
 try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
 try {
   if (Test-Path $no) { exit 0 }; $k = Join-Path $Base 'oficina.txt'; if (-not (Test-Path $k)) { exit 0 }; $tk = [IO.File]::ReadAllText($k).Trim(); if (-not $tk) { exit 0 }
-  # (Fer 27-dic 18:09: «lo activas ahora el cuadro») una sola vez: si nadie contesto el cuadro, no espera la hora y lo saca ya. Si Sergio pico «Ahora no» (espera de un dia), se respeta
-  $ot = Join-Path $Aqui 'gastos-otra.txt'; if (-not (Test-Path $ot)) { [IO.File]::WriteAllText($ot, '27dic'); if (-not (Test-Path $si) -and (Test-Path $es) -and ([datetime][IO.File]::ReadAllText($es) - (Get-Item $es).LastWriteTime).TotalHours -lt 2) { Remove-Item $es -Force } }
-  $f = Libro; if (-not $f) { exit 0 }; if ((Test-Path $es) -and (Get-Date) -lt [datetime]([IO.File]::ReadAllText($es))) { exit 0 }
-  $fi = "$($f.Name)|$($f.LastWriteTimeUtc.Ticks)|$($f.Length)"; if ((Test-Path $ya) -and [IO.File]::ReadAllText($ya) -eq $fi) { exit 0 }   # nada nuevo
-  if (((Get-Date) - $f.LastWriteTime).TotalSeconds -lt 20) { exit 0 }   # lo esta guardando: a la siguiente vuelta
+  # «lo activas ahora el cuadro» (Fer 27-dic): una sola vez por version, si nadie lo contesto no espera la hora. Si Sergio pico «Ahora no» (espera de un dia), se respeta
+  $ot = Join-Path $Aqui 'gastos-otra.txt'; if (-not (Test-Path $ot) -or [IO.File]::ReadAllText($ot) -ne '27dic-b') { [IO.File]::WriteAllText($ot, '27dic-b'); if (-not (Test-Path $si) -and (Test-Path $es) -and ([datetime][IO.File]::ReadAllText($es) - (Get-Item $es).LastWriteTime).TotalHours -lt 2) { Remove-Item $es -Force } }
+  if ((Test-Path $es) -and (Get-Date) -lt [datetime]([IO.File]::ReadAllText($es))) { exit 0 }
+  $f = Libro
+  if ($f) {
+    $fi = "$($f.Name)|$($f.LastWriteTimeUtc.Ticks)|$($f.Length)"; if ((Test-Path $ya) -and [IO.File]::ReadAllText($ya) -eq $fi) { exit 0 }   # nada nuevo
+    if (((Get-Date) - $f.LastWriteTime).TotalSeconds -lt 20) { exit 0 }   # lo esta guardando: a la siguiente vuelta
+  }
   $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'; try { $c = [IO.File]::ReadAllText((Join-Path $Base 'cfg.json'), $Utf8) | ConvertFrom-Json; if ($c.url) { $U = [string]$c.url } } catch {}
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   function Pide($o) {
@@ -94,8 +111,7 @@ try {
     $r = New-Object IO.StreamReader($p.GetResponseStream(), [Text.Encoding]::UTF8); $t = $r.ReadToEnd(); $r.Close(); $p.Close(); return ($t | ConvertFrom-Json)
   }
   function Espera($h) { [IO.File]::WriteAllText($es, (Get-Date).AddHours($h).ToString('s')) }
-  if (-not (Test-Path $si)) {
-    $r = Pide @{ hola = 1 }; if (-not $r.ok) { Espera $(if ($r.err -eq 'perm') { 24 } else { 1 }); exit 0 }   # no es la compu de Sergio (o el CRM todavia no lo conoce)
+  function Cuadro($texto, $bs, $bn) {   # 'si', 'no' o '' si nadie contesto en 20 min
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     [xml]$x = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Gastos al Ejecutivo" Width="420" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowActivated="False" ShowInTaskbar="True" FontFamily="Segoe UI">
@@ -111,15 +127,32 @@ try {
  </Border>
 </Window>
 "@
-    $v = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $x)); $script:R = ''
-    $v.FindName('tx').Text = "Soy Ana. Fer pidi$([char]243) que los gastos de su Proyecto Novamotos salgan solos en el Ejecutivo.`n`nSolo leo las hojas BAZ y mando los totales por rubro. No cambio su Excel ni entro al banco.`n`n$([char]191)Lo conecto?"
+    $v = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $x)); $script:R = ''; $v.FindName('tx').Text = $texto; $v.FindName('s').Content = $bs
+    if ($bn) { $v.FindName('n').Content = $bn } else { $v.FindName('n').Visibility = 'Hidden' }
     $v.FindName('s').Add_Click({ $script:R = 'si'; $v.Close() }); $v.FindName('n').Add_Click({ $script:R = 'no'; $v.Close() })
     $v.Add_Loaded({ $a = [Windows.SystemParameters]::WorkArea; $v.Left = $a.Left + ($a.Width - $v.ActualWidth) / 2; $v.Top = $a.Top + ($a.Height - $v.ActualHeight) / 3 })
-    $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMinutes(20); $tm.Add_Tick({ $tm.Stop(); $v.Close() }); $tm.Start(); [void]$v.ShowDialog()
-    if ($script:R -ne 'si') { Espera $(if ($script:R -eq 'no') { 24 } else { 1 }); Anota $(if ($script:R -eq 'no') { 'dijo que ahora no; se le pregunta manana' } else { 'nadie contesto el cuadro' }); exit 0 }
-    [IO.File]::WriteAllText($si, (Get-Date).ToString('s')); Anota 'Sergio dijo que si'
+    $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMinutes(20); $tm.Add_Tick({ $tm.Stop(); $v.Close() }); $tm.Start(); [void]$v.ShowDialog(); $tm.Stop(); return $script:R
   }
-  $j = LeeLibro $f; $o = $j | ConvertFrom-Json; $h = @($o.hojas.PSObject.Properties); if (-not $h.Count) { Anota "$($f.Name): no encontre hojas BAZ"; Espera 6; exit 0 }
+  $o1 = [char]243; $i1 = [char]237; $script:Hab = $false
+  if (-not $f -or -not (Test-Path $si)) {
+    $r = Pide @{ hola = 1 }; if (-not $r.ok) { Espera $(if ($r.err -eq 'perm') { 24 } else { 1 }); exit 0 }   # no es la compu de Sergio (o el CRM todavia no lo conoce)
+    if ($f) {
+      $d = $(if ($f.DirectoryName -ne $Carpeta) { "`n`nEs $($f.Name), en $($f.DirectoryName)." } else { '' })
+      $z = Cuadro "Soy Ana. Fer pidi$o1 que los gastos de su Proyecto Novamotos salgan solos en el Ejecutivo.`n`nSolo leo las hojas BAZ y mando los totales por rubro. No cambio su Excel ni entro al banco.$d`n`n$([char]191)Lo conecto?" 'Conectar' 'Ahora no'
+    } else {
+      Anota 'no encontre el Proyecto Novamotos; se le pide que lo elija'
+      $z = Cuadro "Soy Ana. Fer pidi$o1 que los gastos de su Proyecto Novamotos salgan solos en el Ejecutivo.`n`nNo encontr$([char]233) ese Excel en esta compu. Si me dice cu$([char]225)l es, solo leo las hojas BAZ y mando los totales por rubro. No lo cambio." 'Elegir Excel' 'Ahora no'
+      if ($z -eq 'si') {
+        $g = New-Object Microsoft.Win32.OpenFileDialog; $g.Title = 'Elija su Proyecto Novamotos'; $g.Filter = 'Excel|*.xlsx;*.xlsm'
+        if ($g.ShowDialog()) { [IO.File]::WriteAllText($RuF, $g.FileName, $Utf8); $f = Get-Item -LiteralPath $g.FileName; $fi = "$($f.Name)|$($f.LastWriteTimeUtc.Ticks)|$($f.Length)" } else { $z = '' }
+      }
+    }
+    if ($z -ne 'si') { Espera $(if ($z -eq 'no') { 24 } else { 1 }); Anota $(if ($z -eq 'no') { 'dijo que ahora no; se le pregunta manana' } else { 'nadie contesto el cuadro' }); exit 0 }
+    [IO.File]::WriteAllText($si, (Get-Date).ToString('s')); Anota 'Sergio dijo que si'; $script:Hab = $true
+  }
+  if ($script:NoLee) { throw $script:NoLee }
+  $j = LeeLibro $f; $o = $j | ConvertFrom-Json; $h = @($o.hojas.PSObject.Properties); if (-not $h.Count) { Anota "$($f.Name): no encontre hojas BAZ"; Espera 6; if ($script:Hab) { Remove-Item $si, $RuF -Force -ErrorAction SilentlyContinue; [void](Cuadro "Ese Excel no tiene hojas BAZ. En la siguiente vuelta le pregunto otra vez." 'Entendido' ''); Espera 1 }; exit 0 }
   $r = Pide @{ j = $j }; if ($r.ok) { [IO.File]::WriteAllText($ya, $fi); Anota "enviado $($f.Name), $($h.Count) hojas: $(@($h | ForEach-Object { "$($_.Name) $($_.Value.n) al $($_.Value.hasta) col $($_.Value.col) cuadra $($_.Value.cuadra)%" }) -join ', ')" } else { Anota "el CRM no lo recibio: $($r.err)"; Espera 1 }
-} catch { Anota "ERROR $($_.Exception.Message)"; try { [IO.File]::WriteAllText($es, (Get-Date).AddHours(1).ToString('s')) } catch {}; exit 0 }
+  if ($script:Hab) { [void](Cuadro $(if ($r.ok) { "Listo, ya mand$([char]233) los totales. De aqu$i1 en adelante van solos cada vez que guarde su Excel." } else { 'El CRM no los recibi' + $o1 + '. Lo intento otra vez en una hora.' }) 'Entendido' '') }
+} catch { $m = $_.Exception.Message; Anota "ERROR $m"; if ($script:Hab) { try { [void](Cuadro "No pude leer su Excel: $m`n`nLo intento otra vez en una hora." 'Entendido' '') } catch {} }; try { [IO.File]::WriteAllText($es, (Get-Date).AddHours(1).ToString('s')) } catch {}; exit 0 }
 exit 0
