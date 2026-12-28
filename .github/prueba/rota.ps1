@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference='Stop'; $script:mal=0; $R=$env:GITHUB_WORKSPACE; $T=$env:RUNNER_TEMP; $B=Join-Path $T 'rota'; $P=Join-Path $B 'programa'; $L=Join-Path $T 'r.log'; $M=Join-Path $T 'r.modo'
+﻿tzutil /s 'Central Standard Time (Mexico)'; [TimeZoneInfo]::ClearCachedData()
+$ErrorActionPreference='Stop'; $script:mal=0; $R=$env:GITHUB_WORKSPACE; $T=$env:RUNNER_TEMP; $B=Join-Path $T 'rota'; $P=Join-Path $B 'programa'; $L=Join-Path $T 'r.log'; $M=Join-Path $T 'r.modo'
 function Rg { $f=Join-Path $B 'registro.txt'; if(Test-Path $f){[IO.File]::ReadAllText($f)}else{''} }; function Lg { if(Test-Path $L){@([IO.File]::ReadAllLines($L)|ForEach-Object{$_|ConvertFrom-Json})}else{@()} }
 function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++;(Rg) -split "`n"|Select-Object -Last 12|ForEach-Object{Write-Host "      $_"}} }
 function Hasta([scriptblock]$cond,$s=60){ $t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt $s){ try{ if(& $cond){return $true} }catch{}; Start-Sleep -Milliseconds 500 }; return $false }
