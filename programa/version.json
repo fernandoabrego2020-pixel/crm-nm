@@ -78,10 +78,10 @@
   }
  ],
  "archivos": {
-  "agente.ps1": "e5e1689e2c5f390437514ea158e0128e8b376fd4c2bbbcdbd796c721cae88551",
-  "asistente.ps1": "ab1a7b1c2fc0b40cd21f2679ad92e4eb57bc3fab815302a4ffbf5e716dca8698",
+  "agente.ps1": "874aebec5a4ecd2d50b8026b166f3aee0444740ff64b2f7c62ddfe549f51d313",
+  "asistente.ps1": "cc237ab9ee6a40335d49d2a1424d476a808969e6c5a17c8379e6eb0168b0136c",
   "autoprueba.ps1": "28c34a78a7091f0e64ec41d72dea552bec03b0b5f0db8d0a9cf8b276c5d8d476",
-  "compra.ps1": "34b9cb98142cff25fb06d71fb1ca7200ce4bb3918b6b1d5ec55b528a39fa61d6",
+  "compra.ps1": "fa792a3b47b5792ad6d39cbbbaa84e74bc6a9ebe80f338d5aca9d9e7f9387644",
   "cuenta.ps1": "b79cad2faa1597cacdd2089fe7d3f6959b4865102e238137b1ee5005c4e946c2",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
@@ -93,7 +93,8 @@
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
   "papeles.ps1": "e8c0ac451093abb2a56850a14783ab8fe6576caae04f5f7645ac587315904ad2",
-  "ventanas.ps1": "86aeae8a83d1f57b1f946f2e93bda677fcdda7ee89949ae72de3ba8b32cec2f8",
+  "sicar-nivel.ps1": "31385bc4d1ee17192944282457bad1837eeef114107276c9d515856237f869ca",
+  "ventanas.ps1": "228800663be441280fb23c883734c1e65f983c83ac981a6f279ecff5b5762f3c",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
   "extension/manifest.json": "d91ad32a94afd9e02ff0113780356e1e9ff8dee997427b2abec94608de77abb6",
