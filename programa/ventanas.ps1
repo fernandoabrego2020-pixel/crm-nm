@@ -308,13 +308,13 @@ $Trae = { param($h) Add-Type -Namespace NM -Name Tr -MemberDefinition '[DllImpor
 $DirA = Join-Path $Aqui 'avisos'; $script:AvAt = [datetime]::MinValue
 function BuscaAvisos {
   if ((Get-Date) -lt $script:AvAt) { return }; $script:AvAt = (Get-Date).AddMilliseconds(900)
-  foreach ($v in @($script:Ventas)) { if ($v.avA -and @('aviso', 'voy') -contains $v.paso -and -not (Test-Path $v.avA)) { $script:Ventas.Remove($v) } elseif ($v.avA -and $v.paso -eq 'fin') { if (Test-Path $v.avA) { Remove-Item $v.avA -Force }; $script:Ventas.Remove($v) } }
+  foreach ($v in @($script:Ventas)) { if ($v.avA -and @('aviso', 'voy', 'guia') -contains $v.paso -and -not (Test-Path $v.avA)) { $script:Ventas.Remove($v) } elseif ($v.avA -and $v.paso -eq 'fin') { if (Test-Path $v.avA) { Remove-Item $v.avA -Force }; $script:Ventas.Remove($v) } }
   if (-not (Test-Path $DirA)) { return }
   foreach ($f in (Get-ChildItem $DirA -Filter '*.json')) {
     if (((Get-Date) - $f.LastWriteTime).TotalHours -gt 2) { Remove-Item $f.FullName -Force; continue }
     if (@($script:Ventas | Where-Object { $_.avA -eq $f.FullName }).Count) { continue }
     $j = LeeJson $f.FullName; if (-not $j -or -not $j.t) { continue }
-    $v = [ordered]@{ fol = '_aviso'; paso = $(if ($j.voy) { 'voy' } else { 'aviso' }); avT = [string]$j.t; avX = [string]$j.x; avA = $f.FullName; frente = [string]$j.frente; avR = [string]$j.resp; avS = [string]$j.solo; prueba = $true; paquete = 'si'; verde = 'no'; quien = 'aviso'; precio = 0.0; enganche = 0.0; creada = (Get-Date).ToString('s') }
+    $v = [ordered]@{ fol = '_aviso'; paso = $(if ($j.voy) { 'voy' } elseif ($j.g) { 'guia' } else { 'aviso' }); g = $j.g; gAb = $false; avT = [string]$j.t; avX = [string]$j.x; avA = $f.FullName; frente = [string]$j.frente; avR = [string]$j.resp; avS = [string]$j.solo; prueba = $true; paquete = 'si'; verde = 'no'; quien = 'aviso'; precio = 0.0; enganche = 0.0; creada = (Get-Date).ToString('s') }
     [void]$script:Ventas.Add($v); Log "aviso: $($j.t)"
   }
 }
@@ -485,6 +485,7 @@ $Vistas_ = @{
   verde   = "<StackPanel $NS>$Impresora<TextBlock $Tit HorizontalAlignment=`"Center`">Pon 1 hoja <Run Foreground=`"#1F7F4C`" FontWeight=`"Bold`">VERDE</Run></TextBlock><Button x:Name=`"Si`" Content=`"Listo`" IsDefault=`"True`" Margin=`"0,22,0,0`"/></StackPanel>"
   datos   = "<StackPanel $NS><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"14`"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel><TextBlock Text=`"Precio de venta real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Precio`"/></StackPanel><StackPanel Grid.Column=`"2`"><TextBlock x:Name=`"EngT`" Text=`"Enganche real`" FontSize=`"13`" Foreground=`"#55626D`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Enganche`"/></StackPanel></Grid><StackPanel x:Name=`"TelP`" Visibility=`"Collapsed`" Margin=`"0,16,0,0`"><TextBlock x:Name=`"TelT`" Text=`"Falta el teléfono del cliente`" FontSize=`"13`" FontWeight=`"SemiBold`" Foreground=`"#B4321F`" Margin=`"0,0,0,7`"/><TextBox x:Name=`"Tel`" MaxLength=`"16`" AutomationProperties.Name=`"Teléfono del cliente`"/></StackPanel><Grid Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition Width=`"Auto`"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid x:Name=`"Reloj`" Width=`"46`" Height=`"46`" Margin=`"0,0,14,0`"><Ellipse Stroke=`"#E3E9ED`" StrokeThickness=`"4`"/><Ellipse x:Name=`"Aro`" Stroke=`"#1590CC`" StrokeThickness=`"4`" RenderTransformOrigin=`"0.5,0.5`"><Ellipse.RenderTransform><RotateTransform Angle=`"-90`"/></Ellipse.RenderTransform></Ellipse><TextBlock x:Name=`"Segundos`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#17212B`" HorizontalAlignment=`"Center`" VerticalAlignment=`"Center`"/></Grid><Button x:Name=`"Si`" Grid.Column=`"1`" Content=`"Sí, datos correctos`" IsDefault=`"True`"/></Grid></StackPanel>"
   aviso   = "<StackPanel $NS><TextBlock x:Name=`"AvT`" Text=`"El reporte sigue en camino`" $Tit HorizontalAlignment=`"Center`"/><TextBlock x:Name=`"AvX`" Text=`"Búscalo en el CRM, Tramitar reporte`" FontSize=`"15`" Foreground=`"#55626D`" HorizontalAlignment=`"Center`" Margin=`"0,8,0,0`"/><Button x:Name=`"Si`" Content=`"OK`" IsDefault=`"True`" Margin=`"0,22,0,0`"/><Button x:Name=`"NoP`" Content=`"No puedo`" Visibility=`"Collapsed`" Margin=`"0,10,0,0`"/></StackPanel>"
+  guia    = "<StackPanel $NS><TextBlock x:Name=`"AvT`" $Tit TextWrapping=`"Wrap`" HorizontalAlignment=`"Center`" TextAlignment=`"Center`"/><TextBlock x:Name=`"AvX`" FontSize=`"15`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" HorizontalAlignment=`"Center`" TextAlignment=`"Center`" Margin=`"0,8,0,0`"/><UniformGrid x:Name=`"Filas`" Columns=`"3`" Visibility=`"Collapsed`" Margin=`"-4,16,-4,-4`"/><Button x:Name=`"Si`" Margin=`"0,22,0,0`"/><Grid Margin=`"0,10,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"Auto`"/></Grid.ColumnDefinitions><Button x:Name=`"NoP`" Content=`"No puedo`"/><Button x:Name=`"Otra`" Grid.Column=`"1`" Content=`"Abrir página`" Visibility=`"Collapsed`"/></Grid></StackPanel>"
   pend    = "<StackPanel $NS><Grid><TextBlock Text=`"Pendientes`" $Tit VerticalAlignment=`"Center`"/><Button x:Name=`"Cierra`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`" Margin=`"0,-6,-10,-6`"/></Grid><StackPanel x:Name=`"T1`" Margin=`"0,16,0,-10`"/><TextBlock x:Name=`"AvX`" FontSize=`"13`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" Visibility=`"Collapsed`" Margin=`"0,20,0,0`"/></StackPanel>"
   pendl   = "<StackPanel $NS><Grid Margin=`"0,0,0,12`"><StackPanel Orientation=`"Horizontal`"><Button x:Name=`"Atras`" AutomationProperties.Name=`"Regresar`" Margin=`"-10,0,4,0`"/><TextBlock x:Name=`"Titulo`" $Tit VerticalAlignment=`"Center`"/></StackPanel><Button x:Name=`"Cierra`" AutomationProperties.Name=`"Cerrar`" HorizontalAlignment=`"Right`" VerticalAlignment=`"Center`" Margin=`"0,-6,-10,-6`"/></Grid><ScrollViewer x:Name=`"Rollo`" MaxHeight=`"400`" VerticalScrollBarVisibility=`"Auto`" Focusable=`"False`"><StackPanel x:Name=`"Filas`"/></ScrollViewer><TextBlock x:Name=`"AvX`" FontSize=`"15`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" Visibility=`"Collapsed`" Margin=`"0,4,0,4`"/></StackPanel>"
   voy     = "<StackPanel $NS><TextBlock Text=`"¿Voy bien?`" $Tit/><TextBlock x:Name=`"AvX`" FontSize=`"16`" Foreground=`"#17212B`" TextWrapping=`"Wrap`" MaxHeight=`"230`" Margin=`"0,10,0,0`"/><Grid x:Name=`"Dos`" Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"NoB`" Content=`"No, porque…`"/><Button x:Name=`"Si`" Grid.Column=`"2`" Content=`"Sí`"/></Grid><Grid x:Name=`"Otro`" Visibility=`"Collapsed`" Margin=`"0,22,0,0`"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"Auto`"/></Grid.ColumnDefinitions><TextBox x:Name=`"Texto`" MaxLength=`"250`" AutomationProperties.Name=`"Porque`"/><Button x:Name=`"Manda`" Grid.Column=`"1`" Content=`"Listo`" IsDefault=`"True`" IsEnabled=`"False`" Height=`"48`" Margin=`"10,0,0,0`"/></Grid></StackPanel>"
@@ -522,6 +523,26 @@ function Pinta {
         $np.add_Click({ $v = $script:Activa; Responde ([string]$v.avR) 'nopuedo'; $v.reporte = 'no'; Pasa 'fin' })
       }
       $si.add_Click({ $v = $script:Activa; if ($v.avR) { Responde ([string]$v.avR) 'listo' }; $v.reporte = 'no'; $fr = [string]$v.frente; Pasa 'fin'; if ($fr) { $pf = Get-Process -Name $fr -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1; if ($pf) { Fondo $Trae $pf.MainWindowHandle { param($r, $e) } } } })
+    }
+    'guia' {   # (Fer 28-dic) la factura la hace una persona: 1) abrir la pagina 2) picar donde va cada dato y luego picar el dato: se pega solo
+      (N 'AvT').Text = [string]$v.avT; $np = N 'NoP'; $np.Style = $script:W.FindResource('Opcion'); $np.Height = $si.Height; $np.Margin = New-Object Windows.Thickness 0
+      $np.add_Click({ $v = $script:Activa; Responde ([string]$v.avR) 'nopuedo'; $v.reporte = 'no'; Pasa 'fin' })
+      if (-not $v.gAb) {
+        (N 'AvX').Text = 'Falta facturar este ticket'; $si.Content = 'Abrir página'
+        $si.add_Click({ $v = $script:Activa; GuiaAbre $v; Responde ([string]$v.avR) 'abrio'; $v.gAb = $true; Pinta; GuiaOrilla })
+      } else {
+        (N 'AvX').Text = "Pica en la página dónde va y luego pica el dato.`n" + [string]$v.avX; $si.Content = 'Ya quedó'; $fi = N 'Filas'; $fi.Visibility = 'Visible'
+        foreach ($d in @(@($v.g.d) + @($v.g.f))) {
+          if (@($d).Count -lt 2) { continue }
+          $b = New-Object Windows.Controls.Button; $b.Style = $script:W.FindResource('Fila'); $b.Tag = [string]$d[1]; $b.Margin = New-Object Windows.Thickness 4; $b.Focusable = $false
+          $s = New-Object Windows.Controls.StackPanel; $t1 = New-Object Windows.Controls.TextBlock; $t2 = New-Object Windows.Controls.TextBlock
+          $t1.Text = [string]$d[0]; $t1.FontSize = 12; $t1.Foreground = '#55626D'; $t2.Text = [string]$d[1]; $t2.FontSize = 15; $t2.FontWeight = 'SemiBold'; $t2.TextTrimming = 'CharacterEllipsis'
+          [void]$s.Children.Add($t1); [void]$s.Children.Add($t2); $b.Content = $s; [Windows.Automation.AutomationProperties]::SetName($b, [string]$d[0]); $b.ToolTip = [string]$d[1]
+          $b.add_Click({ param($s, $e) GuiaPega ([string]$s.Tag); $s.Opacity = 0.55 }); [void]$fi.Children.Add($b)
+        }
+        $ot = N 'Otra'; $ot.Style = $script:W.FindResource('Opcion'); $ot.Height = $si.Height; $ot.Width = 130; $ot.Margin = New-Object Windows.Thickness 10, 0, 0, 0; $ot.Visibility = 'Visible'; $ot.add_Click({ GuiaAbre $script:Activa })
+        $si.add_Click({ $v = $script:Activa; Responde ([string]$v.avR) 'listo'; $v.reporte = 'no'; Pasa 'fin' })
+      }
     }
     'pend' {
       foreach ($q in $PendQ[$(if ($v.rol) { $v.rol } else { 'g' })]) {
@@ -626,6 +647,28 @@ function Queja($f) {
   $cab.Tag = @{ d = $d; q = $q }; $cab.add_Click({ param($s, $e) $v = PendToca; $a = $s.Tag.d.Visibility -ne 'Visible'; $s.Tag.d.Visibility = $(if ($a) { 'Visible' } else { 'Collapsed' }); $v.op[$s.Tag.q] = $a; if ($a) { $s.Tag.d.UpdateLayout(); $s.Tag.d.BringIntoView() } })
   return $c
 }
+# ---------- factura a mano: la pagina se abre en el navegador de siempre; el dato que piquen se pega donde este el cursor de esa pagina ----------
+if (-not ('NmG' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.Runtime.InteropServices;
+public static class NmG{
+ [DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]static extern bool AttachThreadInput(uint a,uint b,bool f);[DllImport("kernel32.dll")]static extern uint GetCurrentThreadId();[DllImport("user32.dll")]static extern bool IsWindow(IntPtr h);
+ [DllImport("user32.dll")]static extern void keybd_event(byte k,byte s,uint f,UIntPtr x);
+ public static IntPtr Pag=IntPtr.Zero;
+ static bool Nav(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);try{var n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName.ToLower();return Array.IndexOf(new[]{"chrome","msedge","firefox","brave","opera"},n)>=0;}catch{return false;}}
+ public static void Ve(){var h=GetForegroundWindow();if(h!=IntPtr.Zero&&h!=Pag&&Nav(h))Pag=h;}
+ public static bool Va(){if(Pag==IntPtr.Zero||!IsWindow(Pag))return false;uint x;var f=GetForegroundWindow();if(f==Pag)return true;var a=GetWindowThreadProcessId(f,out x);var y=GetCurrentThreadId();AttachThreadInput(y,a,true);SetForegroundWindow(Pag);AttachThreadInput(y,a,false);for(int i=0;i<15&&GetForegroundWindow()!=Pag;i++)System.Threading.Thread.Sleep(20);return GetForegroundWindow()==Pag;}
+ static void T(byte k,bool b){keybd_event(k,0,b?0u:2u,UIntPtr.Zero);}
+ public static void Pega(){T(17,true);T(65,true);T(65,false);T(86,true);T(86,false);T(17,false);}
+}
+'@ }
+function GuiaAbre($v) { $u = [string]$v.g.u; if ($u -notmatch '^https?://[^\s"''<>|^`]{4,300}$') { return }; foreach ($n in '', 'chrome.exe', 'msedge.exe') { try { if ($n) { Start-Process $n $u } else { Start-Process $u }; Log 'factura: se abrio la pagina'; return } catch { Log "factura: no se abrio la pagina ($($_.Exception.Message))" } } }
+function GuiaPega($x) {
+  $ok = $false; for ($i = 0; $i -lt 6 -and -not $ok; $i++) { try { [Windows.Clipboard]::SetText($x); $ok = $true } catch { Start-Sleep -Milliseconds 90 } }; if (-not $ok) { return }
+  if ([NmG]::Va()) { Start-Sleep -Milliseconds 90; [NmG]::Pega(); Log 'factura: dato pegado' } else { Log 'factura: dato copiado (no se vio la pagina)' }
+}
+$script:GuH = 0.0
+function GuiaOrilla { $a = [Windows.SystemParameters]::WorkArea; if (-not $script:GuH) { $script:GuH = $script:W.Height }; $script:W.Height = $a.Height; $script:W.Left = $a.Right - $script:W.Width; $script:W.Top = $a.Top + ($a.Height - $script:W.Height) / 2 }   # deja ver la pagina
+function GuiaCentra { if (-not $script:GuH) { return }; $a = [Windows.SystemParameters]::WorkArea; $script:W.Height = $script:GuH; $script:GuH = 0.0; $script:W.Left = $a.Left + ($a.Width - $script:W.Width) / 2; $script:W.Top = $a.Top + ($a.Height - $script:W.Height) / 2 }
 function Responde($a, $x) { if ($a -notmatch '^[a-z\-]{3,30}\.json$') { return }; if ($a -eq 'energia-resp.json') { EnergiaPide $x; return }; [IO.File]::WriteAllText((Join-Path $Aqui $a), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "factura: $x" }
 function Contesta($x) { [IO.File]::WriteAllText((Join-Path $Aqui 'compra-resp.json'), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "compra: contestaron $($x.Substring(0, 2))"; Pasa 'fin' }
 function Curva($de, $a, $ms) { $n = New-Object Windows.Media.Animation.DoubleAnimation $de, $a, (New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))); $n.FillBehavior = 'Stop'; $n.EasingFunction = $script:Suave; return $n }
@@ -674,16 +717,16 @@ function Confirma($v) {
 }
 # una venta a la vez: la mas vieja que tenga algo que preguntar
 function Turno {
-  $a = $null; foreach ($g in @('verde', 'datos', 'donde', 'quien'), @('aviso', 'voy'), @('pend', 'pendl')) { foreach ($v in $script:Ventas) { if ($g -contains $v.paso) { $a = $v; break } }; if ($a) { break } }   # una venta siempre va primero
+  $a = $null; foreach ($g in @('verde', 'datos', 'donde', 'quien'), @('aviso', 'voy', 'guia'), @('pend', 'pendl')) { foreach ($v in $script:Ventas) { if ($g -contains $v.paso) { $a = $v; break } }; if ($a) { break } }   # una venta siempre va primero
   foreach ($v in @($script:Ventas)) { if ($v.paso -eq 'fin' -and $v.paquete -eq 'si' -and $v.verde -ne 'pedida' -and @('si', 'no') -contains $v.quien) { $script:Ventas.Remove($v) } }
   if (-not $a) { $script:Activa = $null; $script:PasoV = ''; if ($script:W.IsVisible) { $script:W.Hide() }; return }
   if ($script:Activa -ne $a -or $script:PasoV -ne $a.paso) { $script:Activa = $a; Pinta }
-  if (-not $script:W.IsVisible) { $script:W.Topmost = $true; $script:W.FindName('Placa').Opacity = 1; $script:W.Show(); Mueve 0; [void]$script:W.Activate(); Log "cuadro abierto ($($a.paso))" }
+  if (-not $script:W.IsVisible) { GuiaCentra; $script:W.Topmost = $true; $script:W.FindName('Placa').Opacity = 1; $script:W.Show(); Mueve 0; [void]$script:W.Activate(); Log "cuadro abierto ($($a.paso))" }
 }
 # late 10 veces por segundo: mueve los segundos y anota si el cuadro se llego a trabar
 $script:Late = $null
 function Latido {
-  $a = Get-Date
+  $a = Get-Date; if ($script:PasoV -eq 'guia') { [NmG]::Ve() }
   if ($script:W.IsVisible) { if ($script:Late) { $ms = [int]($a - $script:Late).TotalMilliseconds; if ($ms -gt 350) { Log "se trabo $ms ms ($($script:PasoV))" } }; Reloj; $script:Late = $a } else { $script:Late = $null }
 }
 function Respira($ms) {   # deja que Windows dibuje durante un momento
