@@ -40,6 +40,9 @@ function LuzAtras($n) {   # la primera vez: lo que paso en los ultimos 3 dias, p
 }
 function NetBien { if ($script:NetA) { $n = Get-Date; if (($n - $script:NetA).TotalMinutes -ge 8) { LuzPon 'internet' '' $script:NetA $n }; $script:NetA = $null } }
 function NetMal { if (-not $script:NetA) { $script:NetA = Get-Date } }
+# (Fer 27-dic: «no se supone que las compus se prenden solas a las 10?») prendian, pero Almoloya se volvio a dormir a los 5 min y Valle a los 40: el aviso suelto (1) no detiene el sueno de una compu que desperto sola.
+# 2147483649 = peticion fija de «no te duermas» mientras viva el programa; 2147483648 = la suelta. La pantalla si se puede apagar, y el boton y las 11 de la noche si la hibernan
+function Despierta([int]$h) { [void][NmG]::SetThreadExecutionState([uint32]$(if ($h -ge 9 -and $h -lt 21) { 2147483649 } else { 2147483648 })) }
 function Guardia {
   $n = Get-Date
   if (-not $script:ViYa) { $script:ViYa = $true; Vigia }
@@ -49,7 +52,7 @@ function Guardia {
     try { $bo = $null; try { $bo = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime } catch {}; $k = LuzDice $a (LuzLee $a.AddMinutes(-3) $n) $bo; LuzPon $k[0] $k[1] $a $n } catch { Log "luz: $($_.Exception.Message)" }
   }
   $script:GuUlt = $n
-  if ($n.Hour -ge 9 -and $n.Hour -lt 21) { [void][NmG]::SetThreadExecutionState(1) }   # «hay alguien usandola»: Windows no la duerme; la pantalla si se puede apagar
+  Despierta $n.Hour
   if ($n -ge $script:LzAt -and (Test-Path $LzP)) {
     $script:LzAt = $n.AddMinutes(10); $l = @(LuzCola); if (-not $l.Count) { return }
     try { $r = Api @{ op = 'pnd_luz'; pc = $env:COMPUTERNAME; ev = $l }; if ($r.ok) { Remove-Item $LzP -Force } elseif ($r.err -eq 'op') { $script:LzAt = $n.AddHours(1) } } catch {}
