@@ -1,11 +1,11 @@
 ﻿# compra.ps1 - Novamotos: Fer pica «Comprar» en el CRM y aqui se abre Claude con el pedido ya escrito y mandado
 # Abre un CHAT nuevo (aunque Claude este cerrado o en Code), comprueba que el texto llego y lo manda. Si Claude pide un permiso, avisa: el permiso siempre lo da una persona.
 # Solo escribe el texto fijo de abajo con los 4 digitos del pedido. No lee otras conversaciones ni contesta nada.
-param([switch]$SoloFunciones)
+param([switch]$SoloFunciones, [string]$En = '')   # -En: la carpeta del programa, cuando corre como administrador desde alto.ps1
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 [Net.ServicePointManager]::DefaultConnectionLimit = 24   # una respuesta con error deja la conexion tomada un rato; con el limite normal (2) lo demas se quedaba esperando
-$Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui
+$Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $SnP = Join-Path $Aqui 'sicar-nivel.ps1'; if ($En) { $SnP = Join-Path $Aqui 'compra-sicar-nivel.ps1'; $Aqui = $En }; $Base = Split-Path -Parent $Aqui
 $Utf8 = New-Object Text.UTF8Encoding $false
 function Log($t) { try { $f = Join-Path $Aqui 'compra.log'; if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }; [IO.File]::AppendAllText($f, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t + "`r`n", $Utf8) } catch {} }
 $Cfg = New-Object psobject; $fc = Join-Path $Base 'cfg.json'; if (Test-Path $fc) { try { $Cfg = [IO.File]::ReadAllText($fc, $Utf8) | ConvertFrom-Json } catch {} }
@@ -140,19 +140,20 @@ function Permisos($q) {
 function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
 # (Fer 26-dic: «que cuente uso como que se activo y que internamente registren como se uso, si mandaron el codigo o que paso»): hora, sistema y que paso; nada del cliente. Sube con el registro de cada hora
 function Deta($k, $x) { $f = Join-Path $Aqui ('detalle-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm:ss') + "|$k|$x`r`n", $Utf8); return } catch { Start-Sleep -Milliseconds 40 } } }
-# SICAR abierto como administrador: Claude no lo puede tocar. Se pide cerrarlo y se abre aqui al mismo nivel (Fer 28-dic: «que siempre Claude pueda usar sicar»)
-$SnP = Join-Path $Aqui 'sicar-nivel.ps1'; $script:Sn = $false; if (Test-Path $SnP) { try { . $SnP; $script:Sn = $true } catch { Log "sicar nivel: $($_.Exception.Message)" } }
-function SicarBaja($q) {
-  if (-not $script:Sn -or $q.tipo -eq 'fac' -or $q.prueba) { return }; try { $j = SnLee; if (-not $j -or -not $j.puesto -or -not (SnAlto)) { return } } catch { return }
-  Log 'SICAR esta como administrador: pide cerrarlo'; Deta 'com' "$($q.id)|SICAR estaba como administrador"; $f = Join-Path $Avisos 'sicar.json'; $rs = Join-Path $Aqui 'sicar-resp.json'; Remove-Item $rs -Force -ErrorAction SilentlyContinue
-  New-Item -ItemType Directory -Force $Avisos | Out-Null; [IO.File]::WriteAllText($f, (@{ t = 'Cierra SICAR un momento'; x = 'Se abre solo para que Claude te ayude'; frente = ''; resp = 'sicar-resp.json'; solo = '1' } | ConvertTo-Json -Compress), $Utf8)
-  $fin = (Get-Date).AddMinutes(10); while ((Get-Date) -lt $fin -and @(SnProcs).Count) { Start-Sleep -Seconds 2; if (Test-Path $rs) { Remove-Item $rs -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 6; if (@(SnProcs).Count) { [IO.File]::WriteAllText($f, (@{ t = 'SICAR sigue abierto'; x = 'Ciérralo y se abre solo'; frente = ''; resp = 'sicar-resp.json'; solo = '1' } | ConvertTo-Json -Compress), $Utf8) } } }
-  Remove-Item $f -Force -ErrorAction SilentlyContinue; if (@(SnProcs).Count) { Log 'no cerraron SICAR'; Deta 'com' "$($q.id)|no cerraron SICAR"; return }
-  $e = @(SnDirs | ForEach-Object { Join-Path $_ 'sicarlauch.exe' })[0]; $env:__COMPAT_LAYER = 'RunAsInvoker'; try { Start-Process -FilePath $e -WorkingDirectory (Split-Path $e) } finally { $env:__COMPAT_LAYER = $null }
-  $ok = Hasta { @(SnProcs | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count } 90; Log "SICAR abierto normal: $(if ($ok) { 'si' } else { 'no se ve su ventana' })"; Deta 'com' "$($q.id)|SICAR se abrio normal"
+# SICAR siempre abre como administrador: para que Claude lo pueda usar tiene que estar igual (Fer 28-dic: «que siempre Claude pueda usar sicar»)
+$script:Sn = $false; if (Test-Path $SnP) { try { . $SnP; $script:Sn = $true } catch { Log "sicar nivel: $($_.Exception.Message)" } }
+function ClaudeSube($q) {
+  if (-not $script:Sn -or $q.tipo -eq 'fac' -or $q.prueba) { return }
+  try {
+    if ([NmN]::Alto($PID) -eq 1) { $x = SnSube; Log "Claude como administrador: $x"; if ($x -ne 'ya estaba') { Deta 'com' "$($q.id)|Claude como administrador: $x"; Start-Sleep -Seconds 6 }; return }
+    if ($q.med -or -not (SnAlto)) { return }
+    if (-not (SnListo)) { Log 'falta el permiso para usar SICAR: se pide'; Deta 'com' "$($q.id)|falta el permiso para usar SICAR"; [IO.File]::WriteAllText((Join-Path $Aqui 'alto-urge.txt'), 'x'); [void](Hasta { SnListo } 240); Remove-Item (Join-Path $Aqui 'alto-urge.txt') -Force -ErrorAction SilentlyContinue }
+    if (SnListo) { [IO.File]::WriteAllText($Pedido, (@{ id = $q.id; digitos = $q.digitos; suc = $q.suc; quien = $q.quien; k = $q.k; primera = [bool]$q.primera; med = 1 } | ConvertTo-Json -Compress), $Utf8); Remove-Item $Est -Force -ErrorAction SilentlyContinue; Log 'ya hay permiso: sigue como administrador'; exit 0 }
+    Log 'no dieron el permiso: Claude no va a poder usar SICAR'
+  } catch { Log "sicar nivel: $($_.Exception.Message)" }
 }
 function Haz($q) {
-  SicarBaja $q
+  ClaudeSube $q
   Pon $q 'abriendo'; $r = Abre $q; Log "compra $($q.id): $r"
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   if ($r -eq 'enviado') { $ti = $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }); if (-not $q.prueba) { Uso $ti; Deta $ti "$($q.id)|se le paso a Claude" }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { if (-not $q.prueba) { Deta $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }) "$($q.id)|no se pudo: $r" }; Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
@@ -201,7 +202,7 @@ if (-not $SoloFunciones) {
       if (Test-Path $rs) { $j = $null; try { $j = [IO.File]::ReadAllText($rs, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $rs -Force; if ($q -and $j.x) { Log 'contestaron ¿voy bien?'; [void](Dile $q 'resp' '' ([string]$j.x)); $pideAt = (Get-Date).AddSeconds(25) } }
       if (Test-Path $Pedido) {
         $j = $null; try { $j = [IO.File]::ReadAllText($Pedido, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $Pedido -Force
-        if ($j -and [string]$j.id -match '^C\d{8,16}$' -and [string]$j.digitos -match '^\d{4}(, \d{4}){0,19}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $q = [pscustomobject]@{ id = [string]$j.id; digitos = [string]$j.digitos; suc = [string]$j.suc; quien = $(if ([string]$j.quien -match '^[\p{L} ]{2,40}$') { [string]$j.quien } else { 'Fer' }); k = $(if ([string]$j.k -match '^[A-Za-z\-]{2,40}$') { [string]$j.k } else { 'Fer' }); prueba = $false; primera = [bool]$j.primera; st = ''; t = '' }; Haz $q } else { Log 'pedido raro: no se usa' }
+        if ($j -and [string]$j.id -match '^C\d{8,16}$' -and [string]$j.digitos -match '^\d{4}(, \d{4}){0,19}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $q = [pscustomobject]@{ id = [string]$j.id; digitos = [string]$j.digitos; suc = [string]$j.suc; quien = $(if ([string]$j.quien -match '^[\p{L} ]{2,40}$') { [string]$j.quien } else { 'Fer' }); k = $(if ([string]$j.k -match '^[A-Za-z\-]{2,40}$') { [string]$j.k } else { 'Fer' }); prueba = $false; primera = [bool]$j.primera; med = [bool]$j.med; st = ''; t = '' }; Haz $q } else { Log 'pedido raro: no se usa' }
       }
       if ((Test-Path $PedF) -and -not ($q -and $q.st -eq 'enviado')) {   # un ticket que el robot no pudo facturar; una compra siempre va primero
         $j = $null; try { $j = [IO.File]::ReadAllText($PedF, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $PedF -Force
@@ -223,7 +224,7 @@ if (-not $SoloFunciones) {
       }
       if ($q -and $q.st -eq 'enviado') {
         if (((Get-Date) - [datetime]$q.t).TotalMinutes -gt $(if ($q.prueba) { 5 } else { 90 })) { Pon $q 'fin' }
-        else { if (-not $q.sn) { $q | Add-Member sn 1 -Force; SicarBaja $q }; Permisos $q; if ((Get-Date) -ge $pideAt) { $pideAt = (Get-Date).AddSeconds($(if ($q.primera) { 25 } else { 120 })); $r = Dile $q 'vigila'; if ($r.voy) { Voy $r.voy } elseif ($r) { Remove-Item (Join-Path $Avisos 'voy.json') -Force -ErrorAction SilentlyContinue }; if ($r.fin) { Log "compra $($q.id): terminada"; if (-not $q.prueba) { Deta 'com' "$($q.id)|terminada" }; Pon $q 'fin' } } }
+        else { Permisos $q; if ((Get-Date) -ge $pideAt) { $pideAt = (Get-Date).AddSeconds($(if ($q.primera) { 25 } else { 120 })); $r = Dile $q 'vigila'; if ($r.voy) { Voy $r.voy } elseif ($r) { Remove-Item (Join-Path $Avisos 'voy.json') -Force -ErrorAction SilentlyContinue }; if ($r.fin) { Log "compra $($q.id): terminada"; if (-not $q.prueba) { Deta 'com' "$($q.id)|terminada" }; Pon $q 'fin' } } }
         Start-Sleep -Seconds 4
       }
     } catch { $m = $_.Exception.Message; if ($m -ne $err) { $err = $m; Log "ERROR: $m (linea $($_.InvocationInfo.ScriptLineNumber))" }; Start-Sleep -Seconds 5 }

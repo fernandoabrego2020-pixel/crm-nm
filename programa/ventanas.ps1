@@ -675,7 +675,7 @@ function GuiaPega($x) {
 $script:GuH = 0.0
 function GuiaOrilla { $a = [Windows.SystemParameters]::WorkArea; if (-not $script:GuH) { $script:GuH = $script:W.Height }; $script:W.Height = $a.Height; $script:W.Left = $a.Right - $script:W.Width; $script:W.Top = $a.Top + ($a.Height - $script:W.Height) / 2 }   # deja ver la pagina
 function GuiaCentra { if (-not $script:GuH) { return }; $a = [Windows.SystemParameters]::WorkArea; $script:W.Height = $script:GuH; $script:GuH = 0.0; $script:W.Left = $a.Left + ($a.Width - $script:W.Width) / 2; $script:W.Top = $a.Top + ($a.Height - $script:W.Height) / 2 }
-function Responde($a, $x) { if ($a -notmatch '^[a-z\-]{3,30}\.json$') { return }; if ($a -eq 'energia-resp.json') { EnergiaPide $x; return }; [IO.File]::WriteAllText((Join-Path $Aqui $a), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "$($a -replace '(-resp)?\.json$', ''): $x" }
+function Responde($a, $x) { if ($a -notmatch '^[a-z\-]{3,30}\.json$') { return }; if ($a -eq 'energia-resp.json') { EnergiaPide $x; return }; if ($a -eq 'alto-resp.json') { AltoPide $x; return }; [IO.File]::WriteAllText((Join-Path $Aqui $a), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "$($a -replace '(-resp)?\.json$', ''): $x" }
 function Contesta($x) { [IO.File]::WriteAllText((Join-Path $Aqui 'compra-resp.json'), (@{ x = $x } | ConvertTo-Json -Compress), $Utf8); Log "compra: contestaron $($x.Substring(0, 2))"; Pasa 'fin' }
 function Curva($de, $a, $ms) { $n = New-Object Windows.Media.Animation.DoubleAnimation $de, $a, (New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))); $n.FillBehavior = 'Stop'; $n.EasingFunction = $script:Suave; return $n }
 $script:Suave = New-Object Windows.Media.Animation.CubicEase; $script:Suave.EasingMode = 'EaseOut'
@@ -1195,11 +1195,32 @@ function EnergiaPide($x) {
   $a = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Aqui 'equipo.ps1') + '" -Admin' + $(if (-not $falta) { ' -Energia' }) + ' -Rol gerente -Sid ' + $yo.User.Value + ' -Usuario "' + $yo.Name + '"'; Log "energia: se pide el permiso$(if ($falta) { ' (con barra y horario)' })"
   Fondo { param($a) try { [void](Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList $a); 'dieron el permiso' } catch { 'no dieron el permiso' } } $a { param($r, $e) $script:EnUac = $false; if ($r -eq 'dieron el permiso') { $script:EnSi++ }; Log "energia: $r $e"; [IO.File]::WriteAllText($EnV, "$((Get-Date).ToString('s'))|1") }
 }
+# ---------- permiso para que Claude abra como administrador, igual que SICAR (Fer 28-dic: «que siempre Claude pueda usar sicar») ----------
+$AlU = Join-Path $Aqui 'alto-urge.txt'; $AlV = Join-Path $Aqui 'alto-visto.txt'; $script:AlAt = (Get-Date).AddMinutes($(if ($env:NM_ALTO) { 0 } else { 3 }))
+function AltoVe {   # sale con alguien enfrente y sin ventas; si estan pidiendo una compra, sale luego luego
+  $h = Get-Date; $ur = [IO.File]::Exists($AlU); if ($h -lt $script:AlAt -and -not $ur) { return }; if ($ur -and $h -lt $script:AlUr) { return }; $script:AlAt = $h.AddSeconds(20); $script:AlUr = $h.AddSeconds(3)
+  if ($Vend -or ($Cfg.prueba -and -not $env:NM_ALTO) -or [IO.File]::Exists((Join-Path $Base 'oficina.txt'))) { $script:AlAt = $h.AddHours(6); return }
+  if (Test-Path (Join-Path $env:ProgramFiles 'Novamotos\alto.ps1')) { $script:AlAt = $h.AddHours(1); if ($ur) { Remove-Item $AlU -Force }; return }
+  $sc = @(foreach ($d in ${env:ProgramFiles(x86)}, $env:ProgramFiles, 'C:\') { Get-ChildItem $d -Directory -Filter 'SICAR*' -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'sicarlauch.exe') } }).Count; if (-not $sc) { $script:AlAt = $h.AddHours(6); return }
+  $mo = ''; try { $mo = [string](([IO.File]::ReadAllText((Join-Path $Aqui 'datos.json')) | ConvertFrom-Json).claude_alto.([string]$Cfg.suc)) } catch {}; if ($mo -eq 'no') { $script:AlAt = $h.AddHours(1); return }
+  if (-not [bool](@([Security.Principal.WindowsIdentity]::GetCurrent().Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count)) { if (-not $script:AlNo) { $script:AlNo = 1; Log 'alto: esta cuenta de Windows no es de administrador, no se puede pedir' }; $script:AlAt = $h.AddHours(6); return }
+  if ($script:EnUac -or $script:Ventas.Count) { return }; if (-not $ur -and -not $env:NM_ALTO -and ($h.Hour -lt 10 -or $h.Hour -ge 18 -or [NmE]::Quieto() -gt 45)) { return }   # a la hora del corte no
+  if (-not $ur -and @('compra-estado.json', 'factura-estado.json', 'compra-pedida.json', 'factura-pedida.json' | Where-Object { [IO.File]::Exists((Join-Path $Aqui $_)) }).Count) { return }   # Claude se cierra y se abre: nunca a media compra
+  $n = 0; $u = [datetime]::MinValue; if (Test-Path $AlV) { $x = [IO.File]::ReadAllText($AlV).Split('|'); [void][datetime]::TryParse($x[0], [ref]$u); if ($x.Count -gt 1) { $n = [int]$x[1] } }
+  if (($h - $u).TotalSeconds -lt $(if ($ur) { 15 } elseif ($n -lt 3) { 1200 } else { 7200 })) { return }
+  Log "alto: vez $($n + 1) que se pide$(if ($ur) { ' (hay una compra)' })"; [IO.File]::WriteAllText($AlV, "$($h.ToString('s'))|$($n + 1)"); New-Item -ItemType Directory -Force $DirA | Out-Null
+  [IO.File]::WriteAllText((Join-Path $DirA 'alto.json'), (@{ t = 'Claude necesita un permiso'; x = 'Pica Listo y luego «Sí»'; frente = ''; resp = 'alto-resp.json'; solo = 1 } | ConvertTo-Json -Compress), $Utf8)
+}
+function AltoPide($x) {
+  if ($x -ne 'listo') { return }; $script:EnUac = $true; $yo = [Security.Principal.WindowsIdentity]::GetCurrent(); Log 'alto: se pide el permiso'
+  $a = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Aqui 'equipo.ps1') + '" -Admin -Alto -Sid ' + $yo.User.Value + ' -Usuario "' + $yo.Name + '"'
+  Fondo { param($a) try { [void](Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList $a); 'dieron el permiso' } catch { 'no dieron el permiso' } } $a { param($r, $e) $script:EnUac = $false; Log "alto: $r $e"; $script:AlAt = (Get-Date).AddMinutes(2) }
+}
 function Vuelta {
   if (((Get-Date) - $script:PintaAt).TotalMilliseconds -lt 350) { return }   # no estorbar mientras se mueve
   try {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
-    if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta; try { EnergiaVe } catch { Log "energia: $($_.Exception.Message)" } }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
+    if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta; try { EnergiaVe } catch { Log "energia: $($_.Exception.Message)" }; try { AltoVe } catch { Log "alto: $($_.Exception.Message)"; $script:AlAt = (Get-Date).AddMinutes(10) } }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
     Turno; BurbujaVe; AsisVe; ConsejoVe; try { MsVe } catch { $m = "$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; if ($m -ne $script:ChErr) { $script:ChErr = $m; Log "ERROR: chat: $m" } }; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso

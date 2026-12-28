@@ -112,7 +112,7 @@ $FirmaPide = -not $cfg.prueba -or $cfg.firma   # la compu de prueba baja version
 $FirmaOk = Firmada ($Utf8.GetBytes('novamotos')) $FirmaT; $script:FirmaDicho = ''
 function ConFirma($b, $de, $que) {   # $de = donde esta su firma
   if (-not $FirmaPide) { return $true }; $f = ''; try { $f = (New-Object Net.WebClient).DownloadString($de + '?t=' + (Get-Date).Ticks) } catch {}
-  if (Firmada $b $f) { return $true }; if ($script:FirmaDicho -ne $que) { $script:FirmaDicho = $que; Log "SIN FIRMA: $que no trae nuestra firma, no se instala" }; return $false
+  $script:FirmaUlt = $f; if (Firmada $b $f) { return $true }; if ($script:FirmaDicho -ne $que) { $script:FirmaDicho = $que; Log "SIN FIRMA: $que no trae nuestra firma, no se instala" }; return $false
 }
 function SicActualiza {
   try {
@@ -128,6 +128,9 @@ function SicActualiza {
 $script:Mods = @{}
 function Lanza($m) {
   $f = Join-Path $Prog $m.archivo; if (-not (Test-Path $f)) { return $null }
+  if ($m.id -eq 'compra' -and $script:Sn -and $script:SnMo -ne 'no' -and (SnListo)) {   # con el permiso dado, las compras y facturas corren como administrador: si no, no podrian escribirle a Claude
+    try { if ([string](Get-ScheduledTask -TaskName $SnTc).State -eq 'Running') { $script:CoN = 0; return $null }; if ([int]$script:CoN -lt 3) { $script:CoN = 1 + [int]$script:CoN; Start-ScheduledTask -TaskName $SnTc; return $null } } catch { Log "compra: la tarea no prende ($($_.Exception.Message))" }; $script:CoN = 0
+  }
   return (Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $f + '"')) -WindowStyle Hidden -PassThru)
 }
 $script:LanzaAt = [datetime]::MinValue
@@ -163,7 +166,7 @@ function Modulos {
       if ($e.p -or (Get-Date) -lt $e.ult) { continue }
       $va = $false; foreach ($f in @($m.si)) { if ($f -and (Test-Path (Join-Path $Prog $f))) { $va = $true } }
       if (-not $va -and $m.titulo) { $va = [NmT]::Frente() -match $m.titulo }
-      if ($va) { $e.ult = (Get-Date).AddSeconds(15); $e.p = Lanza $m; if ($m.id -ne 'cuenta') { Log "modulo $($m.id): se ocupa, prende" } }
+      if ($va) { $e.ult = (Get-Date).AddSeconds(15); $e.p = Lanza $m; if ($m.id -ne 'cuenta' -and ($e.p -or $script:CoN -eq 1)) { Log "modulo $($m.id): se ocupa, prende" } }
       continue
     }
     if ($m.tipo -eq 'cada') {
@@ -210,7 +213,7 @@ function Actualiza {
       $f = Join-Path $Nue ($a.Name -replace '/', '\'); New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllBytes($f, $x)
       if ($f -like '*.ps1') { $er = $null; [void][Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$er); if ($er.Count) { throw "$($a.Name) tiene un error: $($er[0].Message)" } }
     }
-    [IO.File]::WriteAllBytes((Join-Path $Nue 'version.json'), $b)
+    [IO.File]::WriteAllBytes((Join-Path $Nue 'version.json'), $b); if ($script:FirmaUlt) { [IO.File]::WriteAllText((Join-Path $Nue 'version.firma'), $script:FirmaUlt) }
   } catch { Log ('actualizar: ' + $_.Exception.Message); if (Test-Path $Nue) { Remove-Item $Nue -Recurse -Force } }
 }
 function Aplica {
@@ -464,6 +467,12 @@ function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.js
 if ($Trabado) { Log 'el programa estaba trabado: se volvio a prender solo' }
 $GuF = Join-Path $Prog 'guardia.ps1'; $script:Gu = $false; if (-not $Vend -and -not $cfg.prueba -and $cfg.tok -and (Test-Path $GuF)) { try { . $GuF; $script:Gu = $true } catch { Log "guardia: $($_.Exception.Message)" } }   # antes de escribir vivo.txt: ahi esta la ultima vez que estuvo prendida
 $SnP = Join-Path $Prog 'sicar-nivel.ps1'; $script:Sn = $false; if (-not $Vend -and -not (Test-Path $OfF) -and (Test-Path $SnP)) { try { . $SnP; $script:Sn = $true } catch { Log "sicar nivel: $($_.Exception.Message)" } }
+$script:FlAt = [datetime]::MinValue
+function FirmaAqui {   # alto.ps1 solo corre lo que trae firma: se guarda junto al programa
+  if ($script:FlYa -or (Get-Date) -lt $script:FlAt) { return }; $script:FlAt = (Get-Date).AddMinutes(10); $b = [IO.File]::ReadAllBytes((Join-Path $Prog 'version.json')); $fl = Join-Path $Prog 'version.firma'
+  if ((Test-Path $fl) -and (Firmada $b ([IO.File]::ReadAllText($fl)))) { $script:FlYa = 1; return }
+  $f = (New-Object Net.WebClient).DownloadString($Pag + 'programa/version.firma?t=' + (Get-Date).Ticks); if (Firmada $b $f) { [IO.File]::WriteAllText($fl, $f); $script:FlYa = 1 }
+}
 $colaUlt = [datetime]::MinValue; $espera = 10; $YaH = Join-Path $Prog 'hojas-ya.txt'
 while ($true) {
   if ($AgV -ge 0 -and ++$AgV -gt 15) { $AgV = -1; try { [IO.File]::WriteAllText($AgB, $AgH); [IO.File]::Delete($AgN) } catch {} }   # ya dio quince vueltas: este agente sirve
@@ -478,7 +487,7 @@ while ($true) {
   ActManda
   AutoPrueba
   Oficina; Adjuntos
-  if ($script:Sn) { try { SnVuelta } catch { if ($script:SnErr -ne $_.Exception.Message) { $script:SnErr = $_.Exception.Message; Log "sicar nivel: $($_.Exception.Message)" } } }
+  if ($script:Sn) { try { FirmaAqui } catch {}; try { SnVuelta } catch { if ($script:SnErr -ne $_.Exception.Message) { $script:SnErr = $_.Exception.Message; Log "sicar nivel: $($_.Exception.Message)" } } }
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
   if (-not $cfg.prueba -and $cfg.tok -and -not $Vend) {
