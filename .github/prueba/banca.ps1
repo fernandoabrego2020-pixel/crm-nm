@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference='Stop'; $script:mal=0; $R=$env:GITHUB_WORKSPACE; $T=$env:RUNNER_TEMP; $B=Join-Path $T 'ban'; $P=Join-Path $B 'programa'; $L=Join-Path $T 'b.log'; $E=Join-Path $T 'b.json'; $U8=New-Object Text.UTF8Encoding $false
-function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++} }
+function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++;try{Dg}catch{}} }
 function Hasta([scriptblock]$c,$s=40){ $t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt $s){ try{ if(& $c){return $true} }catch{}; Start-Sleep -Milliseconds 400 }; return $false }
 function Lg { if(Test-Path $L){@([IO.File]::ReadAllLines($L)|ForEach-Object{$_|ConvertFrom-Json}|Where-Object{$_.op -eq 'pnd_gastos'})}else{@()} }
 function Mu { @(Lg|Where-Object{$_.mu}) }
@@ -28,12 +28,13 @@ function Frente { $w=Get-Process chrome -EA SilentlyContinue|Where-Object{$_.Mai
 function Abre($u){ Get-Process chrome -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 1; Start-Process $exe -ArgumentList @("--user-data-dir=$(Join-Path $T ('pf'+(Get-Random)))",'--no-first-run','--no-default-browser-check','--new-window',$u); Start-Sleep 8; Frente; Start-Sleep 1 }
 function Corre { return Start-Process powershell.exe -ArgumentList @('-NoProfile','-Sta','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',(Join-Path $P 'banca.ps1')) -WindowStyle Hidden -PassThru }
 function Foto($n){ $v=Ven $n; if(-not $v){return}; $z=$v.Current.BoundingRectangle; $i=New-Object Drawing.Bitmap ([int]$z.Width),([int]$z.Height); $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen([int]$z.X,[int]$z.Y,0,0,$i.Size); $m=New-Object IO.MemoryStream; $i.Save($m,'Png'); $s=[Convert]::ToBase64String($m.ToArray()); Write-Host "FOTO-INI"; for($k=0;$k -lt $s.Length;$k+=4000){ Write-Host ('FOTO|'+$s.Substring($k,[math]::Min(4000,$s.Length-$k))) } }
+function Dg { $f=$AE::FocusedElement; $h=$AE::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)|ForEach-Object{$_.Current.Name}; Write-Host "  ventanas: $($h -join ' | ')"; if(Test-Path (Join-Path $B 'registro.txt')){Get-Content (Join-Path $B 'registro.txt')|Select-Object -Last 4|ForEach-Object{Write-Host "  $_"}} }
 $PE='Permiso para leer la banca'; $CO='Conectado a banca en linea'
 Abre 'http://otro-sitio.com:8181/mov.html'; $q=Corre; [void]$q.WaitForExit(40000); Ok ($q.HasExited -and @(Lg).Count -eq 0) 'otra pagina con el mismo titulo: no hace nada'
 Abre 'http://bea.bancoazteca.com.mx:8181/mov.html'; $q=Corre; [void]$q.WaitForExit(40000); Ok ($q.HasExited -and @(Lg).Count -eq 1 -and -not (Ven $PE)) 'si no es la compu de Sergio: ni pregunta'
-[IO.File]::WriteAllText($E,'{}'); Remove-Item (Join-Path $P 'banca-espera.txt'); Frente; $q=Corre; Ok (Hasta { [bool](Ven $PE) }) 'pide permiso'; Start-Sleep 1; Foto $PE; Write-Host "  $(Dice $PE)"; Start-Sleep 6; Ok ((Mu).Count -eq 0 -and -not (Ven $CO)) 'sin permiso no lee'
+[IO.File]::WriteAllText($E,'{}'); Remove-Item (Join-Path $P 'banca-espera.txt') -EA SilentlyContinue; Frente; $q=Corre; Ok (Hasta { [bool](Ven $PE) }) 'pide permiso'; Start-Sleep 1; Foto $PE; Write-Host "  $(Dice $PE)"; Start-Sleep 6; Ok ((Mu).Count -eq 0 -and -not (Ven $CO)) 'sin permiso no lee'
 Pica (Ven $PE) 'Ahora no'; [void]$q.WaitForExit(20000); Frente; $q=Corre; [void]$q.WaitForExit(20000); Ok ($q.HasExited -and -not (Ven $PE) -and (Mu).Count -eq 0) 'ahora no: no lee y no insiste hoy'
-Remove-Item (Join-Path $P 'banca-espera.txt'); Frente; $q=Corre; [void](Hasta { [bool](Ven $PE) }); Pica (Ven $PE) 'Permitir lectura'; Ok (Hasta { [bool](Ven $CO) }) 'con permiso sale el cuadro'; Frente
+Remove-Item (Join-Path $P 'banca-espera.txt') -EA SilentlyContinue; Frente; $q=Corre; [void](Hasta { [bool](Ven $PE) }); Pica (Ven $PE) 'Permitir lectura'; Ok (Hasta { [bool](Ven $CO) }) 'con permiso sale el cuadro'; Frente
 Ok (Hasta { (Dice $CO) -match 'Veo 25 movimientos' }) "ve los 25: $(Dice $CO)"; Foto $CO; Ok (Hasta { (Mu).Count -eq 1 }) 'manda una muestra'; $m=[string](Mu)[0].mu; Ok ($m -and $m -notmatch 'PRIVADO|PEDRO|321|\.77|\.55|0123|2026') "la muestra va tapada: $($m.Substring(0,[math]::Min(260,$m.Length)))"
 Start-Sleep 12; Ok ((Mu).Count -eq 1) 'la misma pagina no se manda dos veces'
 Abre 'http://bea.bancoazteca.com.mx:8181/entrar.html'; Ok (Hasta { (Dice $CO) -match 'En pausa' }) 'con contrasena en pantalla se pausa'; Ok ((Mu).Count -eq 1) 'y no lee'

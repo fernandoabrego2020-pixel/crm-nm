@@ -42,7 +42,7 @@ $mx = New-Object Threading.Mutex($false, ('Local\Banca-' + (Split-Path -Leaf $Ba
 $si = Join-Path $Aqui 'banca-si.txt'; $no = Join-Path $Aqui 'banca-no.txt'; $es = Join-Path $Aqui 'banca-espera.txt'; $ya = Join-Path $Aqui 'banca-muestra.txt'
 if (Test-Path $no) { exit 0 }; $k = Join-Path $Base 'oficina.txt'; if (-not (Test-Path $k)) { exit 0 }; $tk = [IO.File]::ReadAllText($k).Trim(); if (-not $tk) { exit 0 }
 if ((Test-Path $es) -and (Get-Date) -lt [datetime]([IO.File]::ReadAllText($es))) { exit 0 }
-if (-not (Pagina)) { exit 0 }
+$hay = $null; for ($i = 0; $i -lt 8 -and -not $hay; $i++) { if ($i) { Start-Sleep -Milliseconds 1200 }; try { $hay = Pagina } catch {} }; if (-not $hay) { exit 0 }   # Chrome tarda unos segundos en dar la pagina la primera vez
 $U = 'https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec'; try { $c = [IO.File]::ReadAllText((Join-Path $Base 'cfg.json'), $Utf8) | ConvertFrom-Json; if ($c.url) { $U = [string]$c.url } } catch {}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 function Pide($o) {
