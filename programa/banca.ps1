@@ -55,22 +55,33 @@ function Espera($h) { [IO.File]::WriteAllText($es, (Get-Date).AddHours($h).ToStr
 function Ventana($xaml) { return [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader ([xml]$xaml))) }
 $Cab = 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowActivated="False" FontFamily="Segoe UI"'
 $ia = [char]0xED; $oa = [char]0xF3; $aa = [char]0xE1; $abre = [char]0xBF; $nt = [char]0xF1
-function Permiso {   # 'si', 'no' o '' si nadie contesto en 20 min. Texto completo de lo que hace y lo que no
-  $v = Ventana "<Window $Cab Title=`"Permiso para leer la banca`" Width=`"440`" ShowInTaskbar=`"True`"><Border Background=`"White`" CornerRadius=`"16`" BorderBrush=`"#D9DEE3`" BorderThickness=`"1`" Margin=`"8`" Padding=`"22,20`"><StackPanel><TextBlock Text=`"Permiso para leer la banca`" FontSize=`"19`" FontWeight=`"SemiBold`" Foreground=`"#1F2A33`"/><TextBlock x:Name=`"tx`" TextWrapping=`"Wrap`" FontSize=`"15`" Foreground=`"#3E4C59`" Margin=`"0,10,0,16`" LineHeight=`"22`"/><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"n`" Height=`"42`" FontSize=`"15`" Background=`"#EEF2F5`" BorderThickness=`"0`" Foreground=`"#1F2A33`" Content=`"Ahora no`"/><Button x:Name=`"s`" Grid.Column=`"2`" Height=`"42`" FontSize=`"15`" FontWeight=`"SemiBold`" Background=`"#1B9DDA`" BorderThickness=`"0`" Foreground=`"White`" Content=`"Permitir lectura`"/></Grid></StackPanel></Border></Window>"
-  $v.FindName('tx').Text = "Soy Ana, la IA de Novamotos. Con esto los gastos llegan solos desde la banca, sin que nadie los capture.`n`nS$ia`: leo la lista de movimientos cuando usted ya entr$oa y la tiene abierta.`n`nNo: no veo su contrase$($nt)a ni su token, no pico nada y no muevo dinero.`n`nPor ahora solo aprendo c$($oa)mo viene la tabla, con letras y n$([char]0xFA)meros tapados. Mientras lea ver$aa un cuadro, y ah$ia lo puede desconectar.`n`n$($abre)Me da permiso?"
+$TextoAut = @"
+Deseo que el programa de Novamotos lea los movimientos de esta banca para registrar los gastos de la empresa, y lo autorizo.
+
+- Tengo permiso para consultar esta cuenta.
+- Lee fecha, concepto e importe, y solo cuando yo ya entr$([char]0xE9) y abro Movimientos.
+- Al Ejecutivo llegan los totales por rubro. Al principio solo manda c$($oa)mo viene la tabla, con letras y n$([char]0xFA)meros tapados.
+- No lee mi contrase$($nt)a ni mi token, no pica nada y no mueve dinero.
+- Puedo quitar este permiso cuando quiera, con el bot$($oa)n Desconectar.
+"@ -replace "`r", ''
+function Permiso {   # una sola vez (Fer 27-dic: «que pueda autorizar una vez... que el declare que el desea y autoriza»). 'si', 'no' o '' si nadie contesto en 20 min
+  $v = Ventana "<Window $Cab Title=`"Autorizar lectura de la banca`" Width=`"480`" ShowInTaskbar=`"True`"><Border Background=`"White`" CornerRadius=`"16`" BorderBrush=`"#D9DEE3`" BorderThickness=`"1`" Margin=`"8`" Padding=`"22,20`"><StackPanel><TextBlock Text=`"Autorizar lectura de la banca`" FontSize=`"19`" FontWeight=`"SemiBold`" Foreground=`"#1F2A33`"/><TextBlock x:Name=`"in`" TextWrapping=`"Wrap`" FontSize=`"14`" Foreground=`"#3E4C59`" Margin=`"0,8,0,12`"/><Border Background=`"#F5F7F9`" CornerRadius=`"10`" Padding=`"14,12`"><TextBlock x:Name=`"tx`" TextWrapping=`"Wrap`" FontSize=`"14`" Foreground=`"#1F2A33`" LineHeight=`"21`"/></Border><CheckBox x:Name=`"ck`" FontSize=`"14`" Foreground=`"#1F2A33`" Margin=`"2,14,0,14`" VerticalContentAlignment=`"Center`"/><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width=`"10`"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name=`"n`" Height=`"42`" FontSize=`"15`" Background=`"#EEF2F5`" BorderThickness=`"0`" Foreground=`"#1F2A33`" Content=`"Ahora no`"/><Button x:Name=`"s`" Grid.Column=`"2`" Height=`"42`" FontSize=`"15`" FontWeight=`"SemiBold`" Background=`"#1B9DDA`" BorderThickness=`"0`" Foreground=`"White`" Content=`"Autorizo`" IsEnabled=`"False`"/></Grid></StackPanel></Border></Window>"
+  $v.FindName('in').Text = "Soy Ana, la IA de Novamotos. Solo se lo pregunto esta vez; despu$([char]0xE9)s se conecta solo cuando abra su banca."; $v.FindName('tx').Text = $TextoAut; $v.FindName('ck').Content = "Lo le$ia y estoy de acuerdo"
+  $v.FindName('ck').Add_Click({ $v.FindName('s').IsEnabled = [bool]$v.FindName('ck').IsChecked })
   $script:R = ''; $v.FindName('s').Add_Click({ $script:R = 'si'; $v.Close() }); $v.FindName('n').Add_Click({ $script:R = 'no'; $v.Close() })
-  $v.Add_Loaded({ $a = [Windows.SystemParameters]::WorkArea; $v.Left = $a.Left + ($a.Width - $v.ActualWidth) / 2; $v.Top = $a.Top + ($a.Height - $v.ActualHeight) / 3 })
+  $v.Add_Loaded({ $a = [Windows.SystemParameters]::WorkArea; $v.Left = $a.Left + ($a.Width - $v.ActualWidth) / 2; $v.Top = $a.Top + [math]::Max(0, ($a.Height - $v.ActualHeight) / 3) })
   $tm = New-Object Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMinutes(20); $tm.Add_Tick({ $tm.Stop(); $v.Close() }); $tm.Start(); [void]$v.ShowDialog(); $tm.Stop(); return $script:R
 }
 try {
+  if ((Test-Path $si) -and -not [IO.File]::ReadAllText($si, $Utf8).StartsWith('autorizacion 2')) { Remove-Item $si -Force }   # el permiso de la 1.14.7 decia menos cosas: se pide otra vez, ya con la declaracion completa
   if (-not (Test-Path $si)) {
     $r = Pide @{ hola = 1 }; if (-not $r.ok) { Espera $(if ($r.err -eq 'perm') { 24 } else { 1 }); exit 0 }
     $z = Permiso; if ($z -ne 'si') { Espera $(if ($z -eq 'no') { 24 } else { 1 }); Anota $(if ($z -eq 'no') { 'dijo que ahora no' } else { 'nadie contesto el permiso' }); exit 0 }
-    [IO.File]::WriteAllText($si, (Get-Date).ToString('s')); Anota 'Sergio dio permiso de lectura'
+    [IO.File]::WriteAllText($si, "autorizacion 2`r`n$((Get-Date).ToString('s')) $env:COMPUTERNAME\$env:USERNAME`r`n`r`n$TextoAut", $Utf8); Anota 'autorizaron la lectura en pantalla (autorizacion 2)'
   }
   $script:V = Ventana "<Window $Cab Title=`"Conectado a banca en linea`" Width=`"300`" ShowInTaskbar=`"False`"><Border Background=`"White`" CornerRadius=`"14`" BorderBrush=`"#D9DEE3`" BorderThickness=`"1`" Margin=`"6`" Padding=`"16,13`"><StackPanel><StackPanel Orientation=`"Horizontal`"><Ellipse x:Name=`"p`" Width=`"10`" Height=`"10`" Fill=`"#2E9E5B`" Margin=`"0,2,8,0`"/><TextBlock Text=`"Conectado a banca en l$($ia)nea`" FontSize=`"15`" FontWeight=`"SemiBold`" Foreground=`"#1F2A33`"/></StackPanel><TextBlock x:Name=`"e`" TextWrapping=`"Wrap`" FontSize=`"13`" Foreground=`"#3E4C59`" Margin=`"18,4,0,10`"/><Button x:Name=`"q`" Height=`"32`" FontSize=`"13`" Background=`"#EEF2F5`" BorderThickness=`"0`" Foreground=`"#1F2A33`" Content=`"Desconectar`"/></StackPanel></Border></Window>"
   $script:Est = $V.FindName('e'); $script:Est.Text = 'Solo lectura. Abra Movimientos para leerlos.'
-  $V.FindName('q').Add_Click({ [IO.File]::WriteAllText($no, (Get-Date).ToString('s')); Remove-Item $si -Force -ErrorAction SilentlyContinue; Anota 'Sergio lo desconecto'; $script:V.Close() })
+  $V.FindName('q').Add_Click({ [IO.File]::WriteAllText($no, (Get-Date).ToString('s')); Remove-Item $si -Force -ErrorAction SilentlyContinue; Anota 'lo desconectaron en pantalla'; $script:V.Close() })
   $V.Add_Loaded({ $a = [Windows.SystemParameters]::WorkArea; $script:V.Left = $a.Right - $script:V.ActualWidth - 8; $script:V.Top = $a.Top + 90 })
   $script:Vi = Get-Date; $script:Hu = ''; $script:Man = [datetime]::MinValue; $script:Er = ''
   function Vuelta {

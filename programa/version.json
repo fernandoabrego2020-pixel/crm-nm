@@ -1,5 +1,5 @@
 {
- "version": "1.14.7",
+ "version": "1.14.8",
  "autoprueba": "27dic-a",
  "salud": 1,
  "modulos": [
@@ -121,7 +121,7 @@
   "letra/LICENCIA.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
   "letra/inter-400.ttf": "52bc953e9237c401cfb339b4cf3785aa5b5e920c771e4b750d9a01c2518ce37b",
   "letra/inter-600.ttf": "c4b231536b52f456f86f8b4f869cc346b609de5785e6a315cf30542ccefaf9a4",
-  "banca.ps1": "9dbb347074331589763073ba22005a241deebe3ce73692a199191dc000a797c9",
+  "banca.ps1": "f925f40c3ab375fe1554b34005a38714538f9db0b07772e4b978a7796ff5a9b2",
   "gastos.ps1": "c078238784bea21bc5d2ecd03e4b7c5c84ad0d040a23cf49e04cafe80e294048"
  }
 }
