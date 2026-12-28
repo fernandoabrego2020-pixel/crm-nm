@@ -531,7 +531,7 @@ function Pinta {
         (N 'AvX').Text = 'Falta facturar este ticket'; $si.Content = 'Abrir página'
         $si.add_Click({ $v = $script:Activa; GuiaAbre $v; Responde ([string]$v.avR) 'abrio'; $v.gAb = $true; Pinta; GuiaOrilla })
       } else {
-        (N 'AvX').Text = "Pica en la página dónde va y luego pica el dato.`n" + [string]$v.avX; $si.Content = 'Ya quedó'; $fi = N 'Filas'; $fi.Visibility = 'Visible'
+        (N 'AvX').Text = "Pica el campo en la página y luego el dato.`n" + [string]$v.avX; $si.Content = 'Ya quedó'; $fi = N 'Filas'; $fi.Visibility = 'Visible'
         foreach ($d in @(@($v.g.d) + @($v.g.f))) {
           if (@($d).Count -lt 2) { continue }
           $b = New-Object Windows.Controls.Button; $b.Style = $script:W.FindResource('Fila'); $b.Tag = [string]$d[1]; $b.Margin = New-Object Windows.Thickness 4; $b.Focusable = $false
