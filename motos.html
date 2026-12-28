@@ -135,7 +135,7 @@ function open(k,push){
   var pmq=MC[k]?Promise.resolve(MC[k]):(PRE[k]||post({op:"pub_moto",k:k}));delete PRE[k];
   pmq.then(function(r){if(r&&r.ok)MC[k]=r;if(CUR!==m)return;if(!r||!r.ok)return wend();
     var ph=(r.ph||[]).slice().sort(function(a,b){return (b.s-a.s)||(a.t-b.t)}).map(function(p){return {t:"p",id:p.id,u:p.u}}),vd=(r.vd||[]).filter(function(v){return vid(v.l)}).sort(function(a,b){return b.s-a.s}).map(function(v){return {t:"v",u:vid(v.l),dr:vdr(v.l)}});
-    V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(vd);V.i=0;vDraw();
+    /* v545: sin fotos subidas, la foto con fondo del catálogo en vez del recorte */if(!ph.length&&!vd.length&&/\/crm-nm\/img\/[\w-]+\.jpg$/.test(m.i||""))ph=[{t:"p",id:"cat",u:m.i}];V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(vd);V.i=0;vDraw();
     ph.forEach(function(p,i){if(p.u||(V.ph[p.id]&&V.ph[p.id]!=="x"))return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){(PHC[k]||{})[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(CUR!==m)return;if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
   post({op:"pub_ficha",n:m.n}).then(function(f){if(CUR!==m)return;ficha(f)}).catch(function(){ficha(null)})}
 /* videos ligeros (hasta 20 MB) se bajan y se ven con reproductor propio; los pesados siguen con el de Drive, que no hace esperar la descarga */
