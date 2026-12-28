@@ -463,6 +463,7 @@ function HayAlguien { return ([NmF]::Quieto() -lt 300) -and ((Test-Path 'Registr
 function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.json', 'factura-pedida.json') { $x = Join-Path $Prog $f; if (-not (Test-Path $x)) { continue }; if ($f -eq 'factura-pedida.json') { return $true }; try { $j = [IO.File]::ReadAllText($x) | ConvertFrom-Json; if (@('abriendo', 'mandando', 'enviado', 'guia') -contains $j.st -and ((Get-Date) - [datetime]$j.t).TotalMinutes -lt 95) { return $true } } catch {} }; return $false }   # un Claude a la vez usando esta compu
 if ($Trabado) { Log 'el programa estaba trabado: se volvio a prender solo' }
 $GuF = Join-Path $Prog 'guardia.ps1'; $script:Gu = $false; if (-not $Vend -and -not $cfg.prueba -and $cfg.tok -and (Test-Path $GuF)) { try { . $GuF; $script:Gu = $true } catch { Log "guardia: $($_.Exception.Message)" } }   # antes de escribir vivo.txt: ahi esta la ultima vez que estuvo prendida
+$SnP = Join-Path $Prog 'sicar-nivel.ps1'; $script:Sn = $false; if (-not $Vend -and -not (Test-Path $OfF) -and (Test-Path $SnP)) { try { . $SnP; $script:Sn = $true } catch { Log "sicar nivel: $($_.Exception.Message)" } }
 $colaUlt = [datetime]::MinValue; $espera = 10; $YaH = Join-Path $Prog 'hojas-ya.txt'
 while ($true) {
   if ($AgV -ge 0 -and ++$AgV -gt 15) { $AgV = -1; try { [IO.File]::WriteAllText($AgB, $AgH); [IO.File]::Delete($AgN) } catch {} }   # ya dio quince vueltas: este agente sirve
@@ -477,6 +478,7 @@ while ($true) {
   ActManda
   AutoPrueba
   Oficina; Adjuntos
+  if ($script:Sn) { try { SnVuelta } catch { if ($script:SnErr -ne $_.Exception.Message) { $script:SnErr = $_.Exception.Message; Log "sicar nivel: $($_.Exception.Message)" } } }
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
   if (-not $cfg.prueba -and $cfg.tok -and -not $Vend) {
