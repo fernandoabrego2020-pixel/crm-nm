@@ -187,9 +187,9 @@ function Pon($p, $c, $v) {
 
 # ---------- la consulta en curso ----------
 $TITULO = '^seller\b|galgo|maxi ?web|maxi ?kash|atrato'
-$TITS = @{ MAXIKASH = 'maxi ?(web|kash)'; GALGO = 'galgo|^seller\b'; ATRATO = 'atrato' }; $AbriF = Join-Path $Aqui 'asistente-abri.json'
+$TITS = @{ MAXIKASH = 'maxi ?(web|kash)'; GALGO = 'galgo|^seller\b'; ATRATO = 'atrato' }
 $script:S = $null; $script:Abri = @(); $script:Vistas = @(); $script:AbreT = @(); $script:LlegaId = ''; $script:VistaAt = Get-Date
-function Termina { $script:S = $null }
+function Termina { $script:S = $null; OfreceQuita }
 function Nuevo { return @{ puse = @{}; mal = @{}; pico = @{}; antes = @{}; aviso = ''; paso = '' } }
 function Pestanas($h) { try { return @($AE::FromHandle($h).FindAll($DE, (Con $CT::TabItem))) } catch { return @() } }
 function Actual($h) {   # la pestana que se esta viendo
@@ -198,42 +198,33 @@ function Actual($h) {   # la pestana que se esta viendo
   return $o
 }
 function Nombre($e) { try { return ($e.GetRuntimeId() -join '.') } catch { return '' } }
-# tapa: mientras se abren las pestanas se deja encima una foto de la misma ventana, para que no se vea el brinco (Fer 24-dic: «que solo abra discretamente»)
-function Tapa($h) { try { return [NmF]::Pon($h) } catch { Log "tapa: $($_.Exception.Message)"; return $null } }
-function Destapa($t) { if ($t) { try { $t.Close(); $t.Dispose() } catch {} } }
-function Guarda-Abri { try { [IO.File]::WriteAllText($AbriF, (@{ abri = @($script:Abri); vistas = @($script:Vistas | Select-Object -Last 40) } | ConvertTo-Json -Depth 4 -Compress), $Utf8) } catch {} }
-function Lee-Abri { try { if ([IO.File]::Exists($AbriF)) { $j = [IO.File]::ReadAllText($AbriF, $Utf8) | ConvertFrom-Json; $script:Abri = @($j.abri | Where-Object { $_ } | ForEach-Object { @{ fin = [string]$_.fin; id = [string]$_.id; vista = [bool]$_.vista } }); $script:Vistas = @($j.vistas | ForEach-Object { [string]$_ }) } } catch {} }
-function Abre($h, $fins) {   # abre esas financieras juntas, atras, y deja al frente la que se estaba usando
-  $fins = @($fins); if (-not $fins.Count -or (Apagado)) { return $true }; $ya = @($script:AbreT | Where-Object { ((Get-Date) - $_).TotalSeconds -lt 60 })
-  if ($ya.Count -ge 3) { Log 'ya abrio varias en este minuto: no abre mas'; return $false }; $script:AbreT = $ya + (Get-Date)   # candado: nunca se quedan abriendose solas
+# (Fer 28-dic: «que ya no abra pestanas de financieras por su cuenta, primero pida permiso en un cuadro… y que solo abra esa») ya con datos del cliente pregunta cual; se abre solo la que piquen
+$OfA = Join-Path $Aqui 'avisos\fin-otra.json'; $OfR = Join-Path $Aqui 'fin-otra-resp.json'; $LINDO = @{ MAXIKASH = 'Maxikash'; GALGO = 'Galgo'; ATRATO = 'Atrato' }
+function OfreceQuita { foreach ($x in $OfA, $OfR) { try { if ([IO.File]::Exists($x)) { [IO.File]::Delete($x) } } catch {} } }
+function AbreUna($h, $k) {
+  $ya = @($script:AbreT | Where-Object { ((Get-Date) - $_).TotalSeconds -lt 60 }); if ($ya.Count -ge 3) { Log 'ya abrio varias en este minuto: no abre mas'; return $false }; $script:AbreT = $ya + (Get-Date)
   $exe = ''; try { $exe = (Get-Process -Id ([NmA]::Pid($h))).Path } catch {}; if (-not $exe) { Log 'no se cual navegador es'; return $false }
-  $mia = Actual $h; if (-not $mia) { Log 'no encontre las pestanas: no abre nada'; return $false }
-  $casa = Nombre $mia; $an = @(Pestanas $h | ForEach-Object { Nombre $_ }); $t = Get-Date; $tapa = Tapa $h; $tp = [bool]$tapa; $nu = @(); $bien = $false
-  try {
-    Start-Process $exe -ArgumentList @($fins | ForEach-Object { $ABRE[$_] })
-    while (((Get-Date) - $t).TotalSeconds -lt 9) {
-      if ($tapa -and ((Get-Date) - $t).TotalSeconds -gt 4) { Destapa $tapa; $tapa = $null }   # nunca se queda congelada
-      Start-Sleep -Milliseconds 40; $nu = @(Pestanas $h | Where-Object { $q = Nombre $_; $q -and $an -notcontains $q })
-      if ($nu.Count) { if ((Nombre (Actual $h)) -ne $casa) { Regresa $mia } elseif ($nu.Count -ge $fins.Count) { $bien = $true; break } }
-    }
-    if ($bien) { Start-Sleep -Milliseconds 150; if ((Nombre (Actual $h)) -ne $casa) { Regresa $mia; Start-Sleep -Milliseconds 120 } } else { Regresa $mia }
-  } finally { Destapa $tapa }
-  for ($i = 0; $i -lt [math]::Min($nu.Count, $fins.Count); $i++) { $script:Abri += @{ fin = $fins[$i]; id = (Nombre $nu[$i]); vista = $false }; $script:Vistas += (Nombre $nu[$i]) }
-  Guarda-Abri; Log ("abri {0} atras y regrese ({1:N1} s{2}): {3}" -f $nu.Count, ((Get-Date) - $t).TotalSeconds, $(if ($tp) { ', tapado' }), ((Nombre (Actual $h)) -eq $casa)); return $true
+  Start-Process $exe -ArgumentList @($ABRE[$k]); Log "abri $k porque la eligieron"; return $true
 }
-function Regresa($e) { try { $e.GetCurrentPattern($SI::Pattern).Select() } catch { try { [void](Pica $e) } catch {} } }
-function Llega($h, $fin) {   # apenas entran a una financiera quedan listas las que falten, una sola vez por pestana: si cierran una, no vuelve
-  $e = Actual $h; $id = Nombre $e; if (-not $id -or $script:Vistas -contains $id) { return }
-  if ($script:LlegaId -ne $id) { $script:LlegaId = $id; $script:LlegaAt = Get-Date }; if ([NmA]::Quieto() -lt 0.7 -and ((Get-Date) - $script:LlegaAt).TotalSeconds -lt 8) { return }   # no a media tecleada
-  $L = @(Pestanas $h); $fal = @(); foreach ($k in $SITIOS.Keys) { if ($k -ne $fin -and -not @($L | Where-Object { try { [string]$_.Current.Name -match $TITS[$k] } catch { $false } }).Count) { $fal += $k } }
-  if (Abre $h $fal) { $script:Vistas += $id; if (-not @($script:Abri | Where-Object { $_.id -eq $id }).Count) { $script:Abri += @{ fin = $fin; id = $id; vista = $false } }; Guarda-Abri }
+function Ofrece($h) {   # una pregunta por cliente; si la que eligieron ya paso el codigo, pregunta por la que falta
+  $s = $script:S; $o = $s.of; $qn = $s.id.Substring(11, 5)
+  if ($o.st -eq 'pregunta') {
+    if ([IO.File]::Exists($OfR)) {
+      $x = ''; try { $x = [string]([IO.File]::ReadAllText($OfR, $Utf8) | ConvertFrom-Json).x } catch {}; OfreceQuita
+      if ($SITIOS.Contains($x) -and $o.ops -contains $x) { $o.con += $x; $o.ult = $x; $o.st = 'eligio'; $s.at = Get-Date; Deta 'fin' "$qn|$x|la eligieron en el cuadro"; if ($o.h) { [void](AbreUna $o.h $x) } } else { $o.st = 'no'; Deta 'fin' "$qn|$($s.fin)|no quisieron otra financiera" }
+    } elseif (((Get-Date) - $o.at).TotalSeconds -gt 120 -or -not [IO.File]::Exists($OfA)) { if (((Get-Date) - $o.at).TotalSeconds -gt 3) { OfreceQuita; $o.st = 'no'; Deta 'fin' "$qn|$($s.fin)|nadie contesto si quieren otra" } }
+    return
+  }
+  if ($o.st -eq 'eligio' -and $s.V[$o.ult].paso2) { $o.st = '' }
+  if ($o.st -or -not $h -or [NmA]::Quieto() -lt 3 -or -not ($s.D.curp -or ($s.D.tel -and $s.D.correo))) { return }
+  $L = @(Pestanas $h); $o.ops = @($SITIOS.Keys | Where-Object { $k = $_; $k -ne $s.fin -and $o.con -notcontains $k -and -not $s.V[$k].lug -and -not @($L | Where-Object { try { [string]$_.Current.Name -match $TITS[$k] } catch { $false } }).Count })
+  if (-not $o.ops.Count) { $o.st = 'no'; return }
+  OfreceQuita; [void][IO.Directory]::CreateDirectory((Split-Path $OfA)); $o.h = $h; $o.at = Get-Date; $o.st = 'pregunta'
+  $q = New-Object Collections.ArrayList; foreach ($k in $o.ops) { [void]$q.Add([string[]]@($k, $LINDO[$k])) }
+  [IO.File]::WriteAllText($OfA, (@{ t = '¿Te ayudo con otra financiera?'; x = 'Lleno los datos que ya pusiste'; resp = 'fin-otra-resp.json'; ops = $q.ToArray() } | ConvertTo-Json -Compress -Depth 4), $Utf8); Log "pregunta si quieren otra: $($o.ops -join ', ')"
 }
 function Empieza($p) {
-  $script:S = @{ id = (Get-Date).ToString('s'); at = (Get-Date); fin = $p.fin; D = @{}; V = @{} }; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|empieza aqui"; Vivo
-  $mi = Nombre (Actual $p.h); $hay = @(Pestanas $p.h | ForEach-Object { Nombre $_ }); $script:Vistas += $mi
-  $script:Abri = @($script:Abri | Where-Object { -not $_.vista -and $_.id -ne $mi -and $_.fin -ne $p.fin -and $hay -contains $_.id })   # las que nadie ha usado con otro cliente se aprovechan
-  $fal = @($SITIOS.Keys | Where-Object { $k = $_; $k -ne $p.fin -and -not @($script:Abri | Where-Object { $_.fin -eq $k }).Count })
-  if ($fal.Count) { [void](Abre $p.h $fal) } else { Log 'ya estaban abiertas las otras dos' }; Guarda-Abri; $script:S.at = Get-Date
+  $script:S = @{ id = (Get-Date).ToString('s'); at = (Get-Date); fin = $p.fin; D = @{}; V = @{}; of = @{ st = ''; con = @(); ops = @(); ult = ''; h = [IntPtr]::Zero; at = (Get-Date) } }; OfreceQuita; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|empieza aqui"; Vivo
 }
 function Junta($p, $w) {   # aprende lo que alguien escribio en la ventana que se esta usando
   $D = $script:S.D
@@ -276,16 +267,16 @@ function Cuenta($p, $w, $ps, $antes) {   # cada cosa se anota una vez por consul
   foreach ($x in $que) { if ($w.vio -notcontains $x) { $w.vio += $x; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|$x" } }
 }
 function Vuelta {
+  if ($script:S -and $script:S.of.st -eq 'pregunta') { Ofrece ([IntPtr]::Zero) }   # tambien mientras estan viendo el cuadro
   $f = [NmA]::GetForegroundWindow(); if ($script:S -and ((Get-Date) - $script:S.at).TotalMinutes -gt 45) { Log 'se acabo el tiempo de la consulta: olvido los datos'; Termina }
   if (-not [NmA]::Es($f) -or (-not $script:S -and [NmA]::T($f) -notmatch $TITULO)) { return }   # las demas paginas ni se tocan (con una consulta en curso solo se ve la direccion: Galgo les pone titulos que no dicen Galgo)
-  $script:VistaAt = Get-Date; $p = Mira $f; if (-not $p) { if (-not $script:S) { $k = Barra-Dice $f; if ($k) { if (-not $script:DijeBarra) { $script:DijeBarra = 1; Log 'la pagina no se deja leer; por la direccion si se cual es' }; Llega $f $k } }; return }; $ps = $p.paso
+  $script:VistaAt = Get-Date; $p = Mira $f; if (-not $p) { if (-not $script:S) { $k = Barra-Dice $f; if ($k) { if (-not $script:DijeBarra) { $script:DijeBarra = 1; Log 'la pagina no se deja leer; por la direccion si se cual es' } } }; return }; $ps = $p.paso
   if ($ps.inicio) { if (-not $script:S -or ($p.fin -eq $script:S.fin -and $script:S.V[$p.fin].paso -eq 'otra-vez')) { Empieza $p; return } }
   elseif ($script:S -and $p.fin -eq $script:S.fin -and $ps.id -eq 'tablero') { $script:S.V[$p.fin].paso = 'otra-vez' }   # regreso al tablero: lo que empiece despues es otro cliente
-  if (-not $script:S) { Llega $f $p.fin; return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
-  if (-not $mia) { foreach ($a in $script:Abri) { if ($a.fin -eq $p.fin -and -not $a.vista) { $a.vista = $true; Guarda-Abri } } }
+  if (-not $script:S) { return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
   Cuenta $p $w $ps ([string]$w.lug -replace '^.*\|', ''); Junta $p $w
   $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { if ($w.lug -match '\|tablero$' -and [int]$w.pico.n) { $w.arranco = $true }; $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
-  $n = 0; if ($ps.llena) { $n = [int](Llena $p $w); if ($n -and -not $mia -and -not $script:S.uso) { $script:S.uso = $true; Uso 'fin'; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|la lleno el asistente" } }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
+  $n = 0; if ($ps.llena) { $n = [int](Llena $p $w); if ($n -and -not $mia -and -not $script:S.uso) { $script:S.uso = $true; Uso 'fin'; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|la lleno el asistente" } }; if (-not $n) { Ofrece $f }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
   $toca = $ps.espera; if ($ps.id -eq 'tablero' -and $w.arranco) { $toca = 'ya empezo una con este cliente' }   # si regresan al tablero a ver otra cosa, no crea otro negocio
   if ($ps.avanza -and -not $toca) {
     $falta = $ps.pideAntes -and -not $script:S.D[$ps.pideAntes]
@@ -300,7 +291,7 @@ function Vuelta {
 }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Asistente-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
-  if (Apagado) { exit 0 }; [NmF]::Dpi(); Lee-Abri; Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+  if (Apagado) { exit 0 }; [NmF]::Dpi(); OfreceQuita; Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
   while ($true) {
     if (Apagado) { Log 'lo apagaron desde el cuadro'; Deta 'fin' 'apagaron el asistente'; exit 0 }
     if (-not $script:S -and ((Get-Date) - $script:VistaAt).TotalMinutes -gt 3) { Log 'ya no hay financieras a la vista: se apaga'; exit 0 }

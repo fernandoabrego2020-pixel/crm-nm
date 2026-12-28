@@ -140,7 +140,19 @@ function Permisos($q) {
 function Uso($k) { $f = Join-Path $Aqui ('uso-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm') + "|$k`r`n"); return } catch { Start-Sleep -Milliseconds 40 } } }
 # (Fer 26-dic: «que cuente uso como que se activo y que internamente registren como se uso, si mandaron el codigo o que paso»): hora, sistema y que paso; nada del cliente. Sube con el registro de cada hora
 function Deta($k, $x) { $f = Join-Path $Aqui ('detalle-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt'); for ($i = 0; $i -lt 4; $i++) { try { [IO.File]::AppendAllText($f, (Get-Date).ToString('HH:mm:ss') + "|$k|$x`r`n", $Utf8); return } catch { Start-Sleep -Milliseconds 40 } } }
+# SICAR abierto como administrador: Claude no lo puede tocar. Se pide cerrarlo y se abre aqui al mismo nivel (Fer 28-dic: «que siempre Claude pueda usar sicar»)
+$SnP = Join-Path $Aqui 'sicar-nivel.ps1'; $script:Sn = $false; if (Test-Path $SnP) { try { . $SnP; $script:Sn = $true } catch { Log "sicar nivel: $($_.Exception.Message)" } }
+function SicarBaja($q) {
+  if (-not $script:Sn -or $q.tipo -eq 'fac' -or $q.prueba) { return }; try { $j = SnLee; if (-not $j -or -not $j.puesto -or -not (SnAlto)) { return } } catch { return }
+  Log 'SICAR esta como administrador: pide cerrarlo'; Deta 'com' "$($q.id)|SICAR estaba como administrador"; $f = Join-Path $Avisos 'sicar.json'; $rs = Join-Path $Aqui 'sicar-resp.json'; Remove-Item $rs -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $Avisos | Out-Null; [IO.File]::WriteAllText($f, (@{ t = 'Cierra SICAR un momento'; x = 'Se abre solo para que Claude te ayude'; frente = ''; resp = 'sicar-resp.json'; solo = '1' } | ConvertTo-Json -Compress), $Utf8)
+  $fin = (Get-Date).AddMinutes(10); while ((Get-Date) -lt $fin -and @(SnProcs).Count) { Start-Sleep -Seconds 2; if (Test-Path $rs) { Remove-Item $rs -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 6; if (@(SnProcs).Count) { [IO.File]::WriteAllText($f, (@{ t = 'SICAR sigue abierto'; x = 'Ciérralo y se abre solo'; frente = ''; resp = 'sicar-resp.json'; solo = '1' } | ConvertTo-Json -Compress), $Utf8) } } }
+  Remove-Item $f -Force -ErrorAction SilentlyContinue; if (@(SnProcs).Count) { Log 'no cerraron SICAR'; Deta 'com' "$($q.id)|no cerraron SICAR"; return }
+  $e = @(SnDirs | ForEach-Object { Join-Path $_ 'sicarlauch.exe' })[0]; $env:__COMPAT_LAYER = 'RunAsInvoker'; try { Start-Process -FilePath $e -WorkingDirectory (Split-Path $e) } finally { $env:__COMPAT_LAYER = $null }
+  $ok = Hasta { @(SnProcs | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count } 90; Log "SICAR abierto normal: $(if ($ok) { 'si' } else { 'no se ve su ventana' })"; Deta 'com' "$($q.id)|SICAR se abrio normal"
+}
 function Haz($q) {
+  SicarBaja $q
   Pon $q 'abriendo'; $r = Abre $q; Log "compra $($q.id): $r"
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   if ($r -eq 'enviado') { $ti = $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }); if (-not $q.prueba) { Uso $ti; Deta $ti "$($q.id)|se le paso a Claude" }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { if (-not $q.prueba) { Deta $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }) "$($q.id)|no se pudo: $r" }; Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
@@ -211,7 +223,7 @@ if (-not $SoloFunciones) {
       }
       if ($q -and $q.st -eq 'enviado') {
         if (((Get-Date) - [datetime]$q.t).TotalMinutes -gt $(if ($q.prueba) { 5 } else { 90 })) { Pon $q 'fin' }
-        else { Permisos $q; if ((Get-Date) -ge $pideAt) { $pideAt = (Get-Date).AddSeconds($(if ($q.primera) { 25 } else { 120 })); $r = Dile $q 'vigila'; if ($r.voy) { Voy $r.voy } elseif ($r) { Remove-Item (Join-Path $Avisos 'voy.json') -Force -ErrorAction SilentlyContinue }; if ($r.fin) { Log "compra $($q.id): terminada"; if (-not $q.prueba) { Deta 'com' "$($q.id)|terminada" }; Pon $q 'fin' } } }
+        else { if (-not $q.sn) { $q | Add-Member sn 1 -Force; SicarBaja $q }; Permisos $q; if ((Get-Date) -ge $pideAt) { $pideAt = (Get-Date).AddSeconds($(if ($q.primera) { 25 } else { 120 })); $r = Dile $q 'vigila'; if ($r.voy) { Voy $r.voy } elseif ($r) { Remove-Item (Join-Path $Avisos 'voy.json') -Force -ErrorAction SilentlyContinue }; if ($r.fin) { Log "compra $($q.id): terminada"; if (-not $q.prueba) { Deta 'com' "$($q.id)|terminada" }; Pon $q 'fin' } } }
         Start-Sleep -Seconds 4
       }
     } catch { $m = $_.Exception.Message; if ($m -ne $err) { $err = $m; Log "ERROR: $m (linea $($_.InvocationInfo.ScriptLineNumber))" }; Start-Sleep -Seconds 5 }
