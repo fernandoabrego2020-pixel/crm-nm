@@ -40,7 +40,10 @@ Ok (Hasta { (Cl) -match 'arranca' } 40) 'la compra prende desde la tarea'; Ok (H
 Stop-ScheduledTask 'Novamotos - Comprar'; Remove-Item "$N\programa\compra-estado.json","$N\programa\compra-pedida.json" -Force -EA SilentlyContinue
 '== si alguien cambia un archivo'
 [IO.File]::AppendAllText("$N\programa\compra.ps1","`r`n# metido"); $l0=(Cl).Length; Normal "Start-ScheduledTask -TaskName 'Novamotos - Comprar'" -Esp; Ok (Hasta { (Rg) -match 'compra.ps1 no es el firmado' } 40) 'no lo corre'; Ok ((Cl).Length -eq $l0) 'y no hizo nada'
-'== si a la primera no se deja'
-Copy-Item programa\compra.ps1 "$N\programa\compra.ps1" -Force; Get-Process claude -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 2; Normal ('$t0=Get-Date; '+$AbreC+'; $q=0; while(((Get-Date)-$t0).TotalSeconds -lt 60 -and $q -lt 1){ Start-Sleep -Milliseconds 150; if((Get-Process claude -EA SilentlyContinue|Measure-Object).Count -and [IO.File]::ReadAllText("'+$rg+'") -match "se cambia[^~]*se cambia"){ Start-Sleep 5; schtasks.exe /query /tn "Novamotos - Claude" | Out-Null; $q=1 } }'); Ok (Hasta { Alto } 160) 'termina como administrador'
+'== llevaba rato abierto normal'
+Copy-Item programa\compra.ps1 "$N\programa\compra.ps1" -Force; [IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 6; Get-Process claude -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 2; Normal $AbreC; Ok (Hasta { @(Get-Process claude -EA SilentlyContinue).Count -ge 3 } 40) 'Claude normal, sin nadie que lo cambie'; Start-Sleep 245; Ok (-not (Alto)) 'lleva 4 minutos asi'
+Remove-Item 'C:\lab\fin.txt'; $nm='Add-Type -TypeDefinition "using System;using System.Runtime.InteropServices;public static class NmF{struct L{public uint s,t;}[DllImport(`"user32.dll`")]static extern bool GetLastInputInfo(ref L l);public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}}"; '
+Normal ('$env:NM_QUIETO="99999"; '+$nm+$com); Start-Sleep 25; Ok (-not (Alto)) 'con alguien usando la compu no se toca'; [IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 5; Remove-Item 'C:\lab\fin.txt'
+Normal ('$env:NM_QUIETO="5"; '+$nm+$com); Ok (Hasta { Alto } 120) 'si nadie la usa, se cambia'; Ok ((Rg) -match 'nadie usa la compu') 'y queda anotado'; Get-Process claude|Stop-Process -Force
 [IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 5; Rg; if(Test-Path $vl){ Get-Content $vl -Encoding UTF8|Select-Object -Last 15 }; Ok ((Rg) -notmatch 'ERROR') 'sin errores'
 "FALLAS: $mal"; exit $mal

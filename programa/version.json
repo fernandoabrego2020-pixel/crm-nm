@@ -1,5 +1,5 @@
 {
- "version": "1.17.3",
+ "version": "1.17.4",
  "autoprueba": "27dic-a",
  "salud": 1,
  "modulos": [
@@ -78,7 +78,7 @@
   }
  ],
  "archivos": {
-  "agente.ps1": "95fd3891bb2d8f1a870350e50aa456fce3798814d0c9924bf63632f07cdc8883",
+  "agente.ps1": "a35c36bccd3c656062526c029097d7cd4e55dd3164afcde67db91692d0b5bf3d",
   "alto.ps1": "530ee2548f4069252ac58f379d39d329c464acb982f8912668f6b8fa70bfb532",
   "asistente.ps1": "cc237ab9ee6a40335d49d2a1424d476a808969e6c5a17c8379e6eb0168b0136c",
   "autoprueba.ps1": "28c34a78a7091f0e64ec41d72dea552bec03b0b5f0db8d0a9cf8b276c5d8d476",
@@ -94,7 +94,7 @@
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
   "papeles.ps1": "e8c0ac451093abb2a56850a14783ab8fe6576caae04f5f7645ac587315904ad2",
-  "sicar-nivel.ps1": "b2be52ef8771aef4334ad97361c56b845f520dee406ee2721fb2193aa2029dd5",
+  "sicar-nivel.ps1": "e4374a7f9091193f7d71a4276fd28e1d37df065cd2976ab3e55617a72aedbf25",
   "ventanas.ps1": "a44a7e656b2b9a709b5b6aabf465f91154f57f3ca79a7b7acb6c5e51e3e491be",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",

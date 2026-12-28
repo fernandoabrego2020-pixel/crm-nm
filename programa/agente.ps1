@@ -370,7 +370,7 @@ function Revierte($por) {
 }
 function CambiaAgente {   # el agente tambien se actualiza; si el nuevo no da senales en 60 s, se queda el de antes
   $n = Join-Path $Prog 'agente.ps1'; $y = Join-Path $D 'agente.ps1'
-  if (-not (Test-Path $n) -or (Sha ([IO.File]::ReadAllBytes($n))) -eq (Sha ([IO.File]::ReadAllBytes($y)))) { return }
+  $otro = $script:Sn -and $SnHu -and (Test-Path $SnP) -and (Sha ([IO.File]::ReadAllBytes($SnP))) -ne $SnHu; if (-not (Test-Path $n) -or (-not $otro -and (Sha ([IO.File]::ReadAllBytes($n))) -eq (Sha ([IO.File]::ReadAllBytes($y))))) { return }
   Copy-Item $y "$y.antes" -Force; Copy-Item $n $y -Force; $vivo = Join-Path $D 'vivo.txt'; if (Test-Path $vivo) { Remove-Item $vivo -Force }
   $mx.ReleaseMutex(); if ($script:Oye) { try { $script:Oye.Stop() } catch {}; $script:Oye = $null }
   $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $y + '"'), '-Relevo') -WindowStyle Hidden -PassThru
@@ -466,7 +466,8 @@ function HayAlguien { return ([NmF]::Quieto() -lt 300) -and ((Test-Path 'Registr
 function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.json', 'factura-pedida.json') { $x = Join-Path $Prog $f; if (-not (Test-Path $x)) { continue }; if ($f -eq 'factura-pedida.json') { return $true }; try { $j = [IO.File]::ReadAllText($x) | ConvertFrom-Json; if (@('abriendo', 'mandando', 'enviado', 'guia') -contains $j.st -and ((Get-Date) - [datetime]$j.t).TotalMinutes -lt 95) { return $true } } catch {} }; return $false }   # un Claude a la vez usando esta compu
 if ($Trabado) { Log 'el programa estaba trabado: se volvio a prender solo' }
 $GuF = Join-Path $Prog 'guardia.ps1'; $script:Gu = $false; if (-not $Vend -and -not $cfg.prueba -and $cfg.tok -and (Test-Path $GuF)) { try { . $GuF; $script:Gu = $true } catch { Log "guardia: $($_.Exception.Message)" } }   # antes de escribir vivo.txt: ahi esta la ultima vez que estuvo prendida
-$SnP = Join-Path $Prog 'sicar-nivel.ps1'; $script:Sn = $false; if (-not $Vend -and -not (Test-Path $OfF) -and (Test-Path $SnP)) { try { . $SnP; $script:Sn = $true } catch { Log "sicar nivel: $($_.Exception.Message)" } }
+$SnP = Join-Path $Prog 'sicar-nivel.ps1'; $script:Sn = $false; $SnHu = ''; try { $SnHu = Sha ([IO.File]::ReadAllBytes($SnP)) } catch {}   # si cambia al actualizarse, el agente se vuelve a prender para usar el nuevo (28-dic)
+ if (-not $Vend -and -not (Test-Path $OfF) -and (Test-Path $SnP)) { try { . $SnP; $script:Sn = $true } catch { Log "sicar nivel: $($_.Exception.Message)" } }
 $script:FlAt = [datetime]::MinValue
 function FirmaAqui {   # alto.ps1 solo corre lo que trae firma: se guarda junto al programa
   if ($script:FlYa -or (Get-Date) -lt $script:FlAt) { return }; $script:FlAt = (Get-Date).AddMinutes(10); $b = [IO.File]::ReadAllBytes((Join-Path $Prog 'version.json')); $fl = Join-Path $Prog 'version.firma'
