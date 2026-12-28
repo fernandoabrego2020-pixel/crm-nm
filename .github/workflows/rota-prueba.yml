@@ -22,7 +22,7 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Drawing
           function Saca($t, $n, $b) { $x = [Convert]::ToBase64String($b); for ($k = 0; $k -lt $x.Length; $k += 4000) { "$t|$n|" + $x.Substring($k, [math]::Min(4000, $x.Length - $k)) } }
-          "carpeta: " + (Get-ChildItem salida -Recurse | Measure-Object).Count
+          [void](New-Item salida -ItemType Directory -Force); "carpeta: " + (Get-ChildItem salida -Recurse | Measure-Object).Count
           Get-ChildItem salida -Filter *.png | ForEach-Object {
             $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
             Saca 'FOTO' $_.BaseName $m.ToArray() }
