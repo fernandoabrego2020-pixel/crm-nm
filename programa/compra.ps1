@@ -145,6 +145,28 @@ function Haz($q) {
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   if ($r -eq 'enviado') { $ti = $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }); if (-not $q.prueba) { Uso $ti; Deta $ti "$($q.id)|se le paso a Claude" }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { if (-not $q.prueba) { Deta $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }) "$($q.id)|no se pudo: $r" }; Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }
 }
+# (Fer 28-dic: «no esta facturando… con ayuda de humanos») si el robot ya dejo la pagina y los datos, no hace falta Claude: sale un cuadro que abre la pagina y pega cada dato donde este el cursor
+function GuiaBien($g) {   # solo paginas web y texto corto
+  if (-not $g -or [string]$g.u -notmatch '^https?://[^\s"''<>|^`]{4,300}$') { return $null }
+  $o = @{ u = [string]$g.u; p = [string]$g.p; t = [string]$g.t }
+  foreach ($k in 'd', 'f') { $l = New-Object Collections.ArrayList; foreach ($x in $g.$k) { if ($x -and $x.Count -ge 2 -and [string]$x[1] -and $l.Count -lt 9) { [void]$l.Add([string[]]@([string]$x[0], [string]$x[1])) } }; $o[$k] = $l.ToArray() }
+  return $o
+}
+function Guia($q, $g) {
+  Pon $q 'guia'; New-Item -ItemType Directory -Force $Avisos | Out-Null
+  [IO.File]::WriteAllText((Join-Path $Avisos 'factura.json'), (@{ t = $g.t; x = $g.p; frente = ''; resp = 'factura-resp.json'; g = $g } | ConvertTo-Json -Compress -Depth 6), $Utf8)
+  Uso 'fac'; Deta 'fac' "$($q.id)|cuadro para hacerla a mano"; Log "factura $($q.fid): cuadro para hacerla a mano"
+}
+function VeGuia($q) {
+  $fr = Join-Path $Aqui 'factura-resp.json'; $rx = ''
+  if (Test-Path $fr) { try { $rx = [string]([IO.File]::ReadAllText($fr, $Utf8) | ConvertFrom-Json).x } catch {}; Remove-Item $fr -Force -ErrorAction SilentlyContinue }
+  if ($rx -eq 'nopuedo') { [void](Dile $q 'nopuedo'); FinF $q 'aqui no pueden: pasa a otra agencia'; return }
+  if ($rx -eq 'abrio') { Deta 'fac' "$($q.id)|abrieron la pagina"; Log 'abrieron la pagina'; [void](Dile $q 'abrio') }
+  if ($rx -eq 'listo') { Deta 'fac' "$($q.id)|dicen que ya quedo"; Log 'dicen que ya quedo: se busca en el correo'; [void](Dile $q 'listo'); $script:pideF = (Get-Date).AddSeconds(20) }
+  if (((Get-Date) - [datetime]$q.t).TotalMinutes -gt 60) { [void](Dile $q 'tiempo'); FinF $q 'se acabo el tiempo'; return }
+  if ((Get-Date) -lt $script:pideF) { return }; $script:pideF = (Get-Date).AddSeconds(30); $r = Dile $q 'vigila'
+  if ($r.paso) { FinF $q 'nadie la hizo: pasa a otra agencia' } elseif ($r.fin) { FinF $q $(if ($r.ya) { 'ya llego la factura' } else { 'terminada' }) }
+}
 function FinF($q, $x) { Log "factura $($q.fid): $x"; Deta 'fac' "$($q.id)|$x"; Pon $q 'fin'; Remove-Item (Join-Path $Avisos 'factura.json'), (Join-Path $Avisos 'permiso.json'), (Join-Path $Aqui 'factura-resp.json') -Force -ErrorAction SilentlyContinue }
 if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Compra-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
@@ -158,7 +180,7 @@ if (-not $SoloFunciones) {
   if (Test-Path $EstF) { try { $qf = [IO.File]::ReadAllText($EstF, $Utf8) | ConvertFrom-Json } catch {}; if ($qf -and @('abriendo', 'mandando') -contains $qf.st) { [void](Dile $qf 'fallo' 'apagada'); Pon $qf 'fallo' } }
   $ocio = Get-Date
   while ($true) {
-    if (($q -and $q.st -eq 'enviado') -or ($qf -and $qf.st -eq 'enviado') -or (Test-Path $Pedido) -or (Test-Path $PedF)) { $ocio = Get-Date }
+    if (($q -and $q.st -eq 'enviado') -or ($qf -and @('enviado', 'guia') -contains $qf.st) -or (Test-Path $Pedido) -or (Test-Path $PedF)) { $ocio = Get-Date }
     elseif (((Get-Date) - $ocio).TotalSeconds -gt 45) { Remove-Item $Est, $EstF -Force -ErrorAction SilentlyContinue; Log 'ya no hay nada que hacer: se apaga'; exit 0 }
     try {
       $pr = Join-Path $Aqui 'probar-compra.txt'
@@ -171,8 +193,9 @@ if (-not $SoloFunciones) {
       }
       if ((Test-Path $PedF) -and -not ($q -and $q.st -eq 'enviado')) {   # un ticket que el robot no pudo facturar; una compra siempre va primero
         $j = $null; try { $j = [IO.File]::ReadAllText($PedF, $Utf8) | ConvertFrom-Json } catch {}; Remove-Item $PedF -Force
-        if ($j -and [string]$j.id -match '^[0-9a-f]{8}$' -and [string]$j.job -match '^[0-9a-f\-]{30,60}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $qf = [pscustomobject]@{ tipo = 'fac'; id = 'F' + [string]$j.id; fid = [string]$j.id; job = [string]$j.job; suc = [string]$j.suc; prueba = $false; primera = $false; st = ''; t = '' }; Log "factura $($qf.fid)"; Haz $qf; $pideF = [datetime]::MinValue } else { Log 'factura rara: no se usa' }
+        if ($j -and [string]$j.id -match '^[0-9a-f]{8}$' -and [string]$j.job -match '^[0-9a-f\-]{30,60}$' -and [string]$j.suc -match '^[A-Za-z]{3,15}$') { $qf = [pscustomobject]@{ tipo = 'fac'; id = 'F' + [string]$j.id; fid = [string]$j.id; job = [string]$j.job; suc = [string]$j.suc; prueba = $false; primera = $false; st = ''; t = '' }; Log "factura $($qf.fid)"; $pideF = [datetime]::MinValue; $gu = GuiaBien $j.g; if ($gu) { Guia $qf $gu } else { Haz $qf } } else { Log 'factura rara: no se usa' }
       }
+      if ($qf -and $qf.st -eq 'guia') { VeGuia $qf }
       if ($qf -and $qf.st -eq 'enviado') {
         $fr = Join-Path $Aqui 'factura-resp.json'; $rx = ''   # lo que picaron en el cuadro
         if (Test-Path $fr) { try { $rx = [string]([IO.File]::ReadAllText($fr, $Utf8) | ConvertFrom-Json).x } catch {}; Remove-Item $fr -Force -ErrorAction SilentlyContinue }
