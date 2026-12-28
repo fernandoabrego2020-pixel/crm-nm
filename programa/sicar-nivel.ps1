@@ -37,11 +37,16 @@ function SnListo { return (Test-Path $SnPF) }   # ya dieron el «Si»
 function SnSube {   # cierra a Claude normal y lo abre como administrador, con su misma sesion. Solo sirve si quien la llama ya es administrador: aqui nunca sale una pregunta de Windows
   if ([NmN]::Alto($PID) -ne 1) { return 'sin permiso' }; if (SnClaude) { return 'ya estaba' }
   $n = $(if ($Proc) { $Proc } else { 'claude' }); $se = (Get-Process -Id $PID).SessionId; $de = { @(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $se }) }
-  $ab = @(& $de).Count; for ($i = 0; $i -lt 10 -and @(& $de).Count; $i++) { & $de | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1 }
-  $c = @(Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' })[0]; $x = Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'
-  if ($env:NM_CLAUDE) { Start-Process $env:NM_CLAUDE } elseif ($c) { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' -Verb RunAs } elseif (Test-Path $x) { Start-Process $x } else { return 'no esta instalado' }
-  for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Seconds 1; if (SnClaude) { return "listo ($(if ($ab) { 'estaba abierto normal' } else { 'estaba cerrado' }))" } }
-  if (-not @(& $de).Count -and $c) { Start-Process explorer.exe 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' }; return 'no se pudo: quedo normal'
+  $ab = @(& $de).Count; $c = @(Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' })[0]; $x = Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'; $d = @()
+  if (-not $env:NM_CLAUDE -and -not $c -and -not (Test-Path $x)) { return 'no esta instalado' }
+  # (28-dic, Lerma y Aodes) a la primera no siempre sube: se intenta aqui mismo por dos caminos, en vez de cerrarlo y abrirlo cada minuto
+  foreach ($via in 'app', 'ruta', 'app') {
+    for ($i = 0; $i -lt 12 -and @(& $de).Count; $i++) { & $de | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 900 }; Start-Sleep -Seconds 2
+    try { if ($env:NM_CLAUDE) { Start-Process $env:NM_CLAUDE } elseif ($c -and $via -eq 'app') { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' -Verb RunAs } elseif ($c) { Start-Process (Join-Path $c.InstallLocation 'app\Claude.exe') } else { Start-Process $x } } catch { $d += "${via}: $($_.Exception.Message)"; continue }
+    for ($i = 0; $i -lt 35; $i++) { Start-Sleep -Seconds 1; if (SnClaude) { return "listo ($(if ($ab) { 'estaba abierto normal' } else { 'estaba cerrado' })$(if ($d.Count) { '; antes ' + ($d -join ', ') }))" } }
+    $d += "${via}: $(@(& $de).Count) abiertos, nivel $((@(& $de) | ForEach-Object { [NmN]::Alto($_.Id) } | Select-Object -Unique) -join '/')"
+  }
+  if (-not @(& $de).Count -and $c) { Start-Process explorer.exe 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' }; return "no se pudo ($($d -join ', ')): quedo normal"
 }
 function SnDiag { $r = @(); foreach ($d in (SnDirs)) { $e = Join-Path $d 'sicarlauch.exe'; $ps = @(SnProcs); $r += "$(Split-Path -Leaf $d): marca cuenta '$(SnMarca $SnK $e)', compu '$(SnMarca $SnKM $e)', iconos admin $(@(SnIconos @($d)).Count), escribe $([int][NmN]::Escribe($d)), base '$(SnBase $d)', abierto $($ps.Count) nivel $(($ps | ForEach-Object { [NmN]::Alto($_.Id) }) -join '/'), Claude $(SnClaude)" }; return $r }
 function SnPide($f) { try { $m = [regex]::Match([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f)), 'requestedExecutionLevel[^>]{0,80}?level\s*=\s*["''](\w+)'); if ($m.Success) { return $m.Groups[1].Value }; return 'nada' } catch { return '?' } }   # que nivel pide el programa por su cuenta
@@ -70,6 +75,6 @@ function SnVuelta {   # la llama el agente. Si alguien acaba de abrir a Claude n
   if ($script:SnMo -eq 'no' -or -not (SnListo) -or (Get-Date) -lt $script:SnNo) { return }
   $se = (Get-Process -Id $PID).SessionId; $ps = @(Get-Process -Name $(if ($cfg.claude_proc) { [string]$cfg.claude_proc } else { 'claude' }) -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $se }); if (-not $ps.Count) { return }
   if (@($ps | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count) { return }; $ed = ((Get-Date) - ($ps | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalSeconds; if ($ed -lt 3 -or $ed -gt 240 -or (CompraOcupada)) { return }
-  $script:SnVez = @($script:SnVez | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 30 }) + (Get-Date); if ($script:SnVez.Count -gt 3) { $script:SnVez = @(); $script:SnNo = (Get-Date).AddHours(6); Log 'sicar nivel: Claude no se queda como administrador, se deja normal por hoy'; return }
-  Log 'sicar nivel: Claude abrio normal, se cambia'; Start-ScheduledTask -TaskName $SnTa; $script:SnAt = (Get-Date).AddSeconds(60)
+  $script:SnVez = @($script:SnVez | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 30 }) + (Get-Date); if ($script:SnVez.Count -gt 2) { $script:SnVez = @(); $script:SnNo = (Get-Date).AddHours(6); Log 'sicar nivel: Claude no se queda como administrador, se deja normal por hoy'; return }
+  Log 'sicar nivel: Claude abrio normal, se cambia'; Start-ScheduledTask -TaskName $SnTa; $script:SnAt = (Get-Date).AddSeconds(170)
 }
