@@ -1,0 +1,110 @@
+{
+ "version": "1.17.1",
+ "autoprueba": "27dic-a",
+ "salud": 1,
+ "modulos": [
+  {
+   "id": "ventanas",
+   "archivo": "ventanas.ps1",
+   "tipo": "siempre",
+   "sucs": [
+    "*"
+   ]
+  },
+  {
+   "id": "financieras",
+   "archivo": "financieras.ps1",
+   "tipo": "pedido",
+   "titulo": "^seller\\b|galgo|maxi ?web|maxi ?kash|atrato",
+   "sucs": [
+    "*"
+   ]
+  },
+  {
+   "id": "compra",
+   "archivo": "compra.ps1",
+   "tipo": "pedido",
+   "si": [
+    "compra-pedida.json",
+    "factura-pedida.json",
+    "probar-compra.txt",
+    "compra-estado.json",
+    "factura-estado.json"
+   ],
+   "sucs": [
+    "prueba",
+    "lerma",
+    "santiago",
+    "atlacomulco",
+    "tenancingo",
+    "valle",
+    "aodes",
+    "almoloya"
+   ]
+  },
+  {
+   "id": "asistente",
+   "archivo": "asistente.ps1",
+   "tipo": "pedido",
+   "titulo": "^seller\\b|galgo|maxi ?web|maxi ?kash|atrato",
+   "sucs": [
+    "*"
+   ]
+  },
+  {
+   "id": "papeles",
+   "archivo": "papeles.ps1",
+   "tipo": "siempre",
+   "sucs": [
+    "lerma",
+    "santiago",
+    "atlacomulco",
+    "tenancingo",
+    "valle",
+    "aodes",
+    "almoloya"
+   ]
+  },
+  {
+   "id": "cuenta",
+   "archivo": "cuenta.ps1",
+   "tipo": "pedido",
+   "si": [
+    "cuenta-pide.txt"
+   ],
+   "sucs": [
+    "*"
+   ]
+  }
+ ],
+ "archivos": {
+  "agente.ps1": "95fd3891bb2d8f1a870350e50aa456fce3798814d0c9924bf63632f07cdc8883",
+  "alto.ps1": "530ee2548f4069252ac58f379d39d329c464acb982f8912668f6b8fa70bfb532",
+  "asistente.ps1": "cc237ab9ee6a40335d49d2a1424d476a808969e6c5a17c8379e6eb0168b0136c",
+  "autoprueba.ps1": "28c34a78a7091f0e64ec41d72dea552bec03b0b5f0db8d0a9cf8b276c5d8d476",
+  "compra.ps1": "078310cabce13c5871f9b03b702623c0a6fa03d24d426e8d3e57495350c7ce59",
+  "cuenta.ps1": "b79cad2faa1597cacdd2089fe7d3f6959b4865102e238137b1ee5005c4e946c2",
+  "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
+  "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
+  "datos.json": "ef493cc92e844ad759dd4b3d33ddedeb77355d09c2516272e591f5f3300b08b5",
+  "equipo.ps1": "96f267b8e6682a6821a4487b3dd89c41ab1181a1cfc61c0b3fdc3ec201aeefdb",
+  "financieras.ps1": "e81cf0d8bb2bb90329596b1108848969a3c00bc43c9c165873b69bca7aa94ee3",
+  "guardia.ps1": "c8c3cd838dd9b828b2ef00a100a063be4e5efee08fcb698478a5460462f5f91a",
+  "horario.ps1": "6c0fa9c213764846c823e4340683b388ee93f85fc51805c2c87b5d7699568780",
+  "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
+  "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
+  "papeles.ps1": "e8c0ac451093abb2a56850a14783ab8fe6576caae04f5f7645ac587315904ad2",
+  "sicar-nivel.ps1": "847722fc577ed291134315ea2996037bc6c6a5aff6d27b3297d1a6c7a5d86696",
+  "ventanas.ps1": "f061e21014f2e5260225620c925523d0f2cfbaa165f8f99d136c4a9cde3c029c",
+  "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
+  "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
+  "extension/manifest.json": "d91ad32a94afd9e02ff0113780356e1e9ff8dee997427b2abec94608de77abb6",
+  "extension/panel.html": "9e61d7cb25423e8022aa7099053d2b3d2be5572fa179ef817d8069665367fda5",
+  "extension/panel.js": "41abb611c26e268ca8ff0e0f778e4e950e5e11e8603169de4792b0ffb68937a6",
+  "extension/puente.js": "91b25767d7f63b7156f832dd759a7da35924540d7a7bd654432c1f0461176e12",
+  "letra/LICENCIA.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
+  "letra/inter-400.ttf": "52bc953e9237c401cfb339b4cf3785aa5b5e920c771e4b750d9a01c2518ce37b",
+  "letra/inter-600.ttf": "c4b231536b52f456f86f8b4f869cc346b609de5785e6a315cf30542ccefaf9a4",
+  "gastos.ps1": "c078238784bea21bc5d2ecd03e4b7c5c84ad0d040a23cf49e04cafe80e294048"
+ }
+}
