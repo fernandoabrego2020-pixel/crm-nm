@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   prueba:
-    if: contains(github.event.head_commit.message, '[rota]')
+    if: contains(github.event.head_commit.message, '[rota]') || contains(github.event.head_commit.message, '[completa]')
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
