@@ -435,6 +435,30 @@ function FacturasADescargas {
 }
 $script:SueltaAt = (Get-Date).AddMinutes(1)
 Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmF{struct L{public uint s,t;}[DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);public static double Quieto(){var l=new L{s=8};GetLastInputInfo(ref l);return unchecked((uint)Environment.TickCount-l.t)/1000.0;}}'
+# ---------- cambio de llave a distancia (Fer 26-dic: «Okey»): la llave nueva nace en esta compu y nunca pasa por el chat, el repo ni una pagina. Solo cuando Fer abre el cambio para esta sucursal y esta compu ----------
+$NuF = Join-Path $D 'cfg-nueva.json'; $CfF = Join-Path $D 'cfg.json'; $script:VieK = ''; $script:VieAt = [datetime]::MinValue
+function EnVenta {
+  foreach ($q in 'sicar-trabajo\cobro-moto.txt', 'sicar-trabajo\motos-locales.json') { $qf = Join-Path $D $q; if ((Test-Path $qf) -and ((Get-Date) - (Get-Item $qf).LastWriteTime).TotalMinutes -lt 10) { return $true } }
+  $oc = Join-Path $Prog 'ocupado.txt'; return ((Test-Path $oc) -and ((Get-Date) - (Get-Item $oc).LastWriteTime).TotalMinutes -lt 2)
+}
+function RotaUsa {   # el CRM ya tiene la nueva: se guarda aqui y todo se vuelve a prender con ella
+  $x = [IO.File]::ReadAllText($NuF, $Utf8) | ConvertFrom-Json; if ([string]$x.tok -notmatch '^[0-9a-f]{64}$') { return }
+  $vk = [string]$script:cfg.tok; $ba = Join-Path $D 'cfg-antes.json'; [IO.File]::Replace($NuF, $CfF, $ba); [IO.File]::Delete($ba)
+  $script:cfg = $x; ParaModulos; $script:VieK = $vk; $script:VieAt = (Get-Date).AddSeconds(45); Log 'llave cambiada: ya se usa la nueva'
+}
+function Rota($n) {
+  if ($Vend -or [string]$n -notmatch '^[0-9a-f\-]{36}$' -or (EnVenta) -or (CompraOcupada) -or $script:PapE.Count) { return }   # a media venta no: el CRM lo vuelve a pedir
+  $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $t = ([BitConverter]::ToString($b) -replace '-', '').ToLower()
+  $x = [ordered]@{}; foreach ($p in $cfg.PSObject.Properties) { $x[$p.Name] = $p.Value }; $x.tok = $t; [IO.File]::WriteAllText($NuF, ($x | ConvertTo-Json -Compress -Depth 5), $Utf8)
+  Log 'cambio de llave: pedido desde el CRM'; $r = Api @{ op = 'imp_rota'; n = [string]$n; nuevo = $t; pc = $env:COMPUTERNAME }   # si aqui se va el internet, la nueva queda en cfg-nueva.json y RotaVe la prueba
+  if ($r.ok) { RotaUsa } elseif ($r.err) { [IO.File]::Delete($NuF); Log "cambio de llave: no se hizo ($($r.err))" }
+}
+function RotaVe($r) {
+  if ($r.err -eq 'auth' -and (Test-Path $NuF)) { $x = [IO.File]::ReadAllText($NuF, $Utf8) | ConvertFrom-Json; $y = Api @{ op = 'imp_hecho'; impr = [string]$x.tok; j = 'x' }; if ($y.ok) { RotaUsa; return $true } }
+  if ($r.ok -and (Test-Path $NuF)) { [IO.File]::Delete($NuF) }   # la de siempre sigue sirviendo: esa nueva no llego
+  if ($script:VieK -and (Get-Date) -ge $script:VieAt) { $y = Api @{ op = 'imp_hecho'; impr = $script:VieK; j = 'x' }; $m = [string]$y.err -eq 'auth'; if ($m -or $y.ok) { Log "la llave vieja ya no entra: $(if ($m) { 'si' } else { 'NO, todavia entra' })"; [void](Api @{ op = 'imp_rota_di'; v = [int]$m }); if ($m) { $script:VieK = '' } else { $script:VieAt = (Get-Date).AddMinutes(2) } } }
+  return $false
+}
 function HayAlguien { return ([NmF]::Quieto() -lt 300) -and ((Test-Path 'Registry::HKEY_CLASSES_ROOT\claude') -or [bool](Get-Process claude -ErrorAction SilentlyContinue)) }   # movieron el raton o el teclado en los ultimos 5 min, y la app de Claude esta instalada
 function CompraOcupada { foreach ($f in 'compra-estado.json', 'factura-estado.json', 'factura-pedida.json') { $x = Join-Path $Prog $f; if (-not (Test-Path $x)) { continue }; if ($f -eq 'factura-pedida.json') { return $true }; try { $j = [IO.File]::ReadAllText($x) | ConvertFrom-Json; if (@('abriendo', 'mandando', 'enviado', 'guia') -contains $j.st -and ((Get-Date) - [datetime]$j.t).TotalMinutes -lt 95) { return $true } } catch {} }; return $false }   # un Claude a la vez usando esta compu
 if ($Trabado) { Log 'el programa estaba trabado: se volvio a prender solo' }
@@ -462,8 +486,9 @@ while ($true) {
       if (Test-Path $YaH) { Remove-Item $YaH -Force -ErrorAction SilentlyContinue }   # acaban de confirmar una venta: las hojas ya estan listas en el CRM
       $colaUlt = Get-Date; $espera = 10
       try {
-        $pc = @{ op = 'imp_cola' }; if (Aqui 'compra') { $pc.cmp = 1 }; if (((Aqui 'compra') -or (Aqui 'facturas')) -and (HayAlguien) -and -not (CompraOcupada)) { $pc.fac = 2 }   # este programa ya sabe abrir Claude para las compras; un ticket solo se pide si hay a quien preguntarle
+        $pc = @{ op = 'imp_cola'; rot = 1 }; if (Aqui 'compra') { $pc.cmp = 1 }; if (((Aqui 'compra') -or (Aqui 'facturas')) -and (HayAlguien) -and -not (CompraOcupada)) { $pc.fac = 2 }   # este programa ya sabe abrir Claude para las compras; un ticket solo se pide si hay a quien preguntarle
         $r = Api $pc; if ($script:Gu) { NetBien }
+        if (RotaVe $r) { $espera = 0; continue }; if ($r.rota) { Rota $r.rota; continue }
         if ($r.cmp) { Log "compra $($r.cmp.id): pedida desde el CRM"; [IO.File]::WriteAllText((Join-Path $Prog 'compra-pedida.json'), ($r.cmp | ConvertTo-Json -Compress)) }
         if ($r.fac) { Log "factura $($r.fac.id): el robot no pudo, $(if ($r.fac.g) { 'la hace una persona con el cuadro' } else { 'la ve Claude aqui' })"; [IO.File]::WriteAllText((Join-Path $Prog 'factura-pedida.json'), ($r.fac | ConvertTo-Json -Compress -Depth 6)) }
         if ($r.sic -and ($r.corte -or ((Get-Date) - $script:sicUlt).TotalSeconds -ge 45)) { Log 'sicar: pedido desde el CRM'; if ($r.corte) { SicCorre -Corte } else { SicCorre } }
