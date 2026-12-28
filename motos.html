@@ -135,7 +135,7 @@ function open(k,push){
   var pmq=MC[k]?Promise.resolve(MC[k]):(PRE[k]||post({op:"pub_moto",k:k}));delete PRE[k];
   pmq.then(function(r){if(r&&r.ok)MC[k]=r;if(CUR!==m)return;if(!r||!r.ok)return wend();
     var ph=(r.ph||[]).slice().sort(function(a,b){return (b.s-a.s)||(a.t-b.t)}).map(function(p){return {t:"p",id:p.id,u:p.u}}),vd=(r.vd||[]).filter(function(v){return vid(v.l)}).sort(function(a,b){return b.s-a.s}).map(function(v){return {t:"v",u:vid(v.l),dr:vdr(v.l)}});
-    V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(vd);V.i=0;vDraw();
+    /* v545: sin fotos subidas, la foto con fondo del catálogo en vez del recorte */if(!ph.length&&!vd.length&&/\/crm-nm\/img\/[\w-]+\.jpg$/.test(m.i||""))ph=[{t:"p",id:"cat",u:m.i}];V.wait=0;if(!ph.length&&!vd.length)return vDraw();var was=V.L[V.i];V.L=ph.concat(vd);V.i=0;vDraw();
     ph.forEach(function(p,i){if(p.u||(V.ph[p.id]&&V.ph[p.id]!=="x"))return;setTimeout(function(){post({op:"pub_ph",k:m.k,id:p.id}).then(function(x){(PHC[k]||{})[p.id]=x&&x.ok?(x.d||x.u||"x"):"x";if(CUR!==m)return;if(V.L[V.i]===p)vDraw()}).catch(function(){})},i<2?0:250*i)})}).catch(function(){wend()});
   post({op:"pub_ficha",n:m.n}).then(function(f){if(CUR!==m)return;ficha(f)}).catch(function(){ficha(null)})}
 /* videos ligeros (hasta 20 MB) se bajan y se ven con reproductor propio; los pesados siguen con el de Drive, que no hace esperar la descarga */
@@ -193,8 +193,7 @@ $("sn").textContent=SN;document.title="Novamotos "+SN;
 try{var m0=new URLSearchParams(location.search).get("m");if(m0&&/^[\w-]+$/.test(m0)){PRE[m0]=post({op:"pub_moto",k:m0});PRE[m0].catch(function(){})}}catch(e){}
 post({op:"pub_cat"}).then(function(r){
   if(!r||!r.ok){$("list").innerHTML='<div class="pfem">No se pudo cargar el catálogo. Intenta de nuevo en un momento.</div>';return}
-  var d=r.d||{};
-  M=(r.m||[]).filter(function(m){return m.n&&slug(m.n)!=="lifan-kpr-roja-250"}).map(function(m){m.k=slug(m.n);if(m.e)m.e=m.e.slice();SUC.forEach(function(x,i){var o=d[x[0]]&&d[x[0]][m.k];if(o){if(!m.e)m.e=SUC.map(function(){return 0});m.e[i]=o.v?1:0}});m.tr=tier(m);return m});
+  M=(r.m||[]).filter(function(m){return m.n&&slug(m.n)!=="lifan-kpr-roja-250"}).map(function(m){m.k=slug(m.n);if(m.e)m.e=m.e.slice();/* v544: las existencias salen solo de SICAR (como Info); las marcas viejas a mano ya no lo tapan */m.tr=tier(m);return m});
   draw();var k=q.get("m");if(k)open(k,0);
   js("pf1.js").then(function(){draw();if(!CUR&&M.length)tip();return Promise.all(["pf2.js","pf3.js","pf4.js","pf5.js","pf6.js","pf7.js"].map(js))}).then(function(){draw();if(CUR&&V.L.length===1&&V.L[0].t==="c"&&pic(CUR)!==V.L[0].u){V.L[0].u=pic(CUR);vDraw()}})
 }).catch(function(){$("list").innerHTML='<div class="pfem">Sin conexión. Revisa tu internet e intenta de nuevo.</div>'});
