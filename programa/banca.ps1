@@ -34,8 +34,8 @@ function Pagina {   # la pagina del banco que esta al frente, o nada
   return @{ d = $d; url = $u }
 }
 function Clave($d) { return [bool]$d.FindFirst($Ab, (Con $AE::IsPasswordProperty $true)) }
-function Textos($d) {
-  $cr = New-Object Windows.Automation.CacheRequest; $cr.Add($AE::NameProperty); $a = $cr.Activate(); try { $r = $d.FindAll($Ab, (Con $AE::ControlTypeProperty $CT::Text)) } finally { $a.Dispose() }
+function Textos($d) {   # en vista completa: en una tabla Chrome da las celdas como datos y su letra solo sale asi
+  $cr = New-Object Windows.Automation.CacheRequest; $cr.Add($AE::NameProperty); $cr.TreeFilter = [Windows.Automation.Automation]::RawViewCondition; $a = $cr.Activate(); try { $r = $d.FindAll($Ab, (Con $AE::ControlTypeProperty $CT::Text)) } finally { $a.Dispose() }
   $o = New-Object Collections.Generic.List[string]; foreach ($e in $r) { $n = ([string]$e.Cached.Name).Trim(); if ($n) { $o.Add($n) }; if ($o.Count -ge 4000) { break } }; return , $o
 }
 $mx = New-Object Threading.Mutex($false, ('Local\Banca-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] {}
