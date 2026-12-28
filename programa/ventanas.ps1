@@ -827,15 +827,17 @@ function Barra {
   $b.Show(); $script:BarraV = $b; Log 'boton del CRM en la barra'
 }
 # si cierran la app del CRM se vuelve a abrir sola (Fer 24-dic: «si detecta que se cerró la app del crm la reabra por default»)
-$CrmF = Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt'; $script:CrmV = [IntPtr]::Zero; $script:CrmNo = $null; $script:CrmL = @(); $CrmX = Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'   # con este archivo no la abre
+# Fer 28-dic: «esta abre y abre el crm». En las compus de oficina ya nunca se abre sola; en las agencias, si la cierran otra vez despues de reabrirla 2 veces, se respeta y no vuelve a abrirse ese dia (queda en crm-abri.txt, aunque el programa se reinicie)
+$CrmD = Join-Path $Aqui 'crm-abri.txt'
+$CrmF = Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt'; $script:CrmV = [IntPtr]::Zero; $script:CrmNo = $null; $CrmX = Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'   # con este archivo no la abre
 function CrmVive {
-  if ([IO.File]::Exists($CrmX)) { $script:CrmNo = $null; return }
+  if ([IO.File]::Exists($CrmX) -or [IO.File]::Exists((Join-Path $Base 'oficina.txt'))) { $script:CrmNo = $null; return }
   $h = [NmB]::Busca('CRM Novamotos', $true); if ($h -eq [IntPtr]::Zero) { $h = [NmB]::Busca('fernandoabrego2020-pixel.github.io', $true) }; if ($h -ne [IntPtr]::Zero) { $script:CrmV = $h }   # mientras carga, el titulo es la direccion
   if ($script:CrmV -ne [IntPtr]::Zero -and [NmB]::Hay($script:CrmV)) { $script:CrmNo = $null; return }
   $a = Get-Date; if (-not $script:CrmNo) { $script:CrmNo = $a; return }; if (($a - $script:CrmNo).TotalSeconds -lt 5 -or ($script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible) -or [NmB]::Apaga() -or [Environment]::HasShutdownStarted) { return }   # con un cuadro de venta abierto no estorba
-  $x = ExeCrm; if (-not $x) { return }; $script:CrmL = @($script:CrmL | Where-Object { ($a - $_).TotalMinutes -lt 10 }); if ($script:CrmL.Count -ge 5) { return }   # si algo no la deja abrir, no se queda insistiendo
+  $x = ExeCrm; if (-not $x) { return }; $ho = $a.ToString('yyyy-MM-dd'); $ve = 0; if ([IO.File]::Exists($CrmD)) { $z = [IO.File]::ReadAllText($CrmD).Split('|'); if ($z[0] -eq $ho -and $z.Count -gt 1) { $ve = [int]$z[1] } }; if ($ve -ge 2) { return }   # ya la cerraron o algo no la deja abrir: no se insiste
   if ([IO.File]::Exists($CrmF) -and [math]::Abs(($a - [IO.File]::GetLastWriteTime($CrmF)).TotalSeconds) -lt 40) { return }; [IO.File]::WriteAllText($CrmF, $a.ToString('s'))   # si hay dos programas en la misma compu, solo uno la abre
-  $script:CrmL += $a; $script:CrmNo = $a; Start-Process $x -ArgumentList @("--app=$UrlCrm"); Log 'CRM: estaba cerrado, lo abri otra vez'
+  [IO.File]::WriteAllText($CrmD, "$ho|$($ve + 1)"); $script:CrmNo = $a; Start-Process $x -ArgumentList @("--app=$UrlCrm"); Log 'CRM: estaba cerrado, lo abri otra vez'
 }
 # videos y fotos del CRM a WhatsApp (Fer 24-dic: «sería bueno que se copie en el portapapeles y me permita enviarlo por wats»)
 # una pagina no puede copiar un video: el CRM lo baja como «wats-<grupo>-<1>de<n>-<moto>.mp4», aqui se guarda aparte, se copia como archivo y se pone WhatsApp al frente
