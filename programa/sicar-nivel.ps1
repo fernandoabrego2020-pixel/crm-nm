@@ -50,6 +50,21 @@ function SnQuita($por) {   # deja todo como estaba
   [IO.File]::WriteAllText($SnF, (@{ puesto = 0; por = $por; at = (Get-Date).ToString('s') } | ConvertTo-Json -Compress)); return $true
 }
 function SnDiag { $r = @(); foreach ($d in (SnDirs)) { $e = Join-Path $d 'sicarlauch.exe'; $ps = @(SnProcs); $r += "$(Split-Path -Leaf $d): marca cuenta '$(SnMarca $SnK $e)', compu '$(SnMarca $SnKM $e)', iconos admin $(@(SnIconos @($d)).Count), escribe $([int][NmN]::Escribe($d)), base '$(SnBase $d)', abierto $($ps.Count) nivel $(($ps | ForEach-Object { [NmN]::Alto($_.Id) }) -join '/'), Claude $(SnClaude)" }; return $r }
+function SnPide($f) { try { $m = [regex]::Match([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f)), 'requestedExecutionLevel[^>]{0,80}?level\s*=\s*["''](\w+)'); if ($m.Success) { return $m.Groups[1].Value }; return 'nada' } catch { return '?' } }   # que nivel pide el programa por su cuenta
+function SnFicha {   # solo para saber que falta en cada compu: ajustes y carpetas, nunca nombres de archivos ni datos
+  $r = @(); $p = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue; $adm = [int][bool]@([Security.Principal.WindowsIdentity]::GetCurrent().Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count
+  $r += "windows: permisos $($p.EnableLUA)/$($p.ConsentPromptBehaviorAdmin)/$($p.PromptOnSecureDesktop), cuenta de administrador $adm, $([Environment]::OSVersion.Version)"
+  $c = @(Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue)[0]; $n = @(Get-Process -Name 'claude' -ErrorAction SilentlyContinue)
+  if ($c) { $m = ''; try { $m = [IO.File]::ReadAllText((Join-Path $c.InstallLocation 'AppxManifest.xml')) } catch {}; $r += "claude: tienda $($c.Version), puede subir $([int]($m -match 'allowElevation')), completa $([int]($m -match 'runFullTrust')), alias $([int](Test-Path (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\claude.exe')))" } else { $r += "claude: suelta $([int](Test-Path (Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe')))" }
+  $r[-1] += ", abiertos $($n.Count) nivel $(if ($n.Count) { ($n | ForEach-Object { [NmN]::Alto($_.Id) } | Select-Object -Unique) -join '/' })"
+  $t = @(Get-ScheduledTask -TaskName 'Novamotos*' -ErrorAction SilentlyContinue); $r += "tareas: $(($t | ForEach-Object { ($_.TaskName -replace '^Novamotos - ', '') + ':' + $_.Principal.RunLevel }) -join ', ')"
+  foreach ($d in (SnDirs)) {
+    $e = Join-Path $d 'sicarlauch.exe'; $h = (Get-Date).AddDays(-20); $w = @{}
+    foreach ($s in @(Get-ChildItem $d -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'db' })) { $k = $(if ($s.PSIsContainer) { @(Get-ChildItem $s.FullName -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $h }) } else { @($s | Where-Object { $_.LastWriteTime -gt $h }) }); if ($k.Count) { $w[$(if ($s.PSIsContainer) { $s.Name } else { '(suelto)' + $s.Extension })] += $k.Count } }
+    $r += "$(Split-Path -Leaf $d): pide $(SnPide $e), java $(SnPide (Join-Path $d 'jre8\bin\javaw.exe')), $([int]((Get-Item $e).Length / 1KB)) KB, escribe en: $(($w.Keys | Sort-Object | Select-Object -First 12 | ForEach-Object { "$_=$($w[$_])$(if (Test-Path (Join-Path $d $_)) { '/' + [int][NmN]::Escribe((Join-Path $d $_)) })" }) -join ', ')"
+  }
+  return $r
+}
 $script:SnAt = [datetime]::MinValue; $script:SnDij = ''; $script:SnVis = @{}; $script:SnCae = @()
 function SnVuelta {   # la llama el agente
   if ((Get-Date) -lt $script:SnAt) { return }; $script:SnAt = (Get-Date).AddSeconds(15); $j = SnLee
@@ -61,6 +76,7 @@ function SnVuelta {   # la llama el agente
   if ((Get-Date) -lt $script:SnRev) { return }; $script:SnRev = (Get-Date).AddMinutes(20)
   $mo = ''; try { $mo = [string](([IO.File]::ReadAllText((Join-Path $Prog 'datos.json')) | ConvertFrom-Json).sicar_normal.([string]$cfg.suc)) } catch {}
   $x = $(if ($mo -eq 'no') { if (SnQuita 'desde el CRM') { 'se regreso a como estaba' } else { 'apagado' } } elseif ($j -and -not $j.puesto -and $mo -ne 'otra') { "se quito antes ($($j.por))" } else { SnPon })
+  if (-not $script:SnFi) { $script:SnFi = 1; foreach ($z in (SnFicha)) { Log "sicar ficha: $z" } }
   $t = ($x + ' | ' + (@(SnDiag) -join ' || ')); if ($t -ne $script:SnDij) { $script:SnDij = $t; Log "sicar nivel: $t" }
 }
 $script:SnRev = [datetime]::MinValue
