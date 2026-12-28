@@ -945,11 +945,12 @@ button.p8h:hover { color: #0E7490; }
     seg($("rs-seg"), S.rs, function (x) { S.rs = x; renderResultados(); });
     var el = $("rs-list"), HD = '<div class="hd"><span></span><span>REAL</span><span>PPTO</span></div>', GRAY = "#9aa39d";
     if (S.rs === "res") {
-      var sc = Math.max(v.p, v.r, 1), tp = sum(T[tk()].pi, per), old = tp && v.p && Math.abs(tp / v.p - 1) > 0.05;
+      var sc = Math.max(v.p, v.r, 1), tp = sum(T[tk()].pi, per), old = tp && v.p && Math.abs(tp / v.p - 1) > 0.05,
+        pa = (d.pa || []).some(function (m) { return per === "acu" ? m <= LAST : m === per; }) ? ' <span class="pill gray">Ppto anterior</span>' : "";   // v31: la venta ya trae el presupuesto vigente; costo y utilidad no tienen uno nuevo
       el.innerHTML = HD +
         cs("Venta" + (old ? ' <span class="pill gray">Ppto anterior</span>' : ""), v, sc, { cls: "key" }) +
-        cs("Costo", c, sc, { color: GRAY }) +
-        cs("Utilidad bruta · " + (v.r ? pct(ub.r / v.r) : "—"), ub, sc, { cls: "key" }) +
+        cs("Costo" + pa, c, sc, { color: GRAY }) +
+        cs("Utilidad bruta · " + (v.r ? pct(ub.r / v.r) : "—") + pa, ub, sc, { cls: "key" }) +
         cs("Gastos", g, sc, { color: GRAY }) +
         cs("Utilidad", ua, sc, { cls: "key hi" });
       el.onclick = null;

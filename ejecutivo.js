@@ -129,6 +129,18 @@
   function habiles(y, m, hasta) { let n = 0; const fin = hasta || new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); for (let d = 1; d <= fin; d++) { const w = new Date(Date.UTC(y, m, d)).getUTCDay(); if (w !== 0 && !FESTIVOS.has(m + "-" + d)) n++; } return n; }
 
   const SICARK = { ten: "tenancingo", ler: "lerma", atl: "atlacomulco", san: "santiago", alm: "almoloya", val: "valle", off: "aodes" };
+  // Pone en pl el presupuesto de venta (y unidades) vigente donde el de la hoja quedó viejo; pa = meses que cambiaron. El total es la suma de las sucursales.
+  function pptoVigente(pl, vig, ks) {
+    const cam = new Set();
+    for (const k of ks) {
+      const d = pl[k], nv = d && vig(k, "v"), nu = d && vig(k, "u"); if (!nv) continue;
+      for (let m = 0; m < 12; m++) { if (!(nv[m] > 0) || Math.abs(nv[m] - d.v.p[m]) < 1) continue; d.v.p[m] = nv[m]; if (nu && nu[m] > 0) d.u.p[m] = nu[m]; (d.pa = d.pa || []).push(m); cam.add(m); }
+    }
+    const T = pl.total; if (!T || !cam.size) return pl;
+    cam.forEach((m) => { for (const f of ["v", "u"]) T[f].p[m] = r2(ks.reduce((s, k) => s + ((pl[k] && pl[k][f].p[m]) || 0), 0)); });
+    T.pa = [...cam].sort((a, b) => a - b); return pl;
+  }
+
   async function generar(JSZip, u8, hoy, opt) {
     const vtd = opt && opt.vtd && typeof opt.vtd === "object" ? opt.vtd : null, vtk = opt && opt.vtk && typeof opt.vtk === "object" ? opt.vtk : null, motoRV = {};   // v24: ticket → mes en que la agencia registró la moto
     hoy = hoy || new Date(Date.now() - 6 * 36e5);   // v12: fecha de México (el runner está en UTC; de noche ya decía mañana)
@@ -246,6 +258,10 @@
     const realU = (k) => pl[k].u.r.map(Math.round), realI = (k) => pl[k].v.r.map(Math.round);
     const tend = { total: { pu: ser(15), ru: realU("total"), au: ser(67), pi: ser(29), ri: realI("total"), ai: ser(77) } };
     keys.forEach((k, i) => { tend[k] = { pu: ser(7 + i), pi: ser(21 + i), ru: realU(k), ri: realI(k), au: r25u[k] ? ser(r25u[k]) : Array(12).fill(0), ai: r25i[k] ? ser(r25i[k]) : Array(12).fill(0) }; });
+
+    /* v31 (Fer 28-dic): un solo presupuesto de venta en todo el Ejecutivo. La hoja de cada sucursal trae el de enero; el vigente está en GRAFICA (el mismo de REPORTEVENTA).
+       Tenancingo dic: 814,868 de la agencia + 444,468 de cambaceo = 1,259,336. Costo, utilidad y gastos no tienen presupuesto nuevo en el maestro: se quedan como están y la pantalla lo dice (pa). */
+    pptoVigente(pl, (k, c) => { const i = keys.indexOf(k); return i < 0 ? null : c === "v" ? rango(2, 14).map((j) => r2(num((g[20 + i] || [])[j]))) : ser(7 + i); }, ks);
 
     /* --- precios (PRECIOS (3)) --- */
     const pr = await L.hoja("PRECIOS (3)", 120, 20), precios = [];
@@ -384,6 +400,6 @@
       rows: a.mes.map((x) => ({ n: x.n, rm: R(x.rm), ant: R(x.ant), p: R(x.p), teo: R(x.teo), r: R(x.r), uant: R(x.uant), up: R(x.up), uteo: Math.round((Number(x.uteo) || 0) * 10) / 10, ur: R(x.ur) })) };
   }
 
-  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking, hojasDe, gastosMes, ponGastos };
+  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking, hojasDe, gastosMes, ponGastos, pptoVigente };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.EJEC = api;
 })(typeof window !== "undefined" ? window : globalThis);
