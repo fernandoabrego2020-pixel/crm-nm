@@ -793,6 +793,11 @@ public static class NmB{
  [DllImport("user32.dll")]static extern uint GetDpiForSystem();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr LoadImage(IntPtr i,string n,uint t,int x,int y,uint f);[DllImport("user32.dll")]static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint ms,out IntPtr r);
  static IntPtr I0,I1;public static int Lado;public static bool Icono(IntPtr h,string ico){if(I1==IntPtr.Zero){int d=96;try{d=(int)GetDpiForSystem();}catch{}Lado=24*d/96;I1=LoadImage(IntPtr.Zero,ico,1,Lado,Lado,16);I0=LoadImage(IntPtr.Zero,ico,1,16*d/96,16*d/96,16);}if(h==IntPtr.Zero||I1==IntPtr.Zero)return false;IntPtr r;SendMessageTimeout(h,0x7F,(IntPtr)1,IntPtr.Zero,2,300,out r);if(r==I1)return false;SendMessageTimeout(h,0x80,(IntPtr)1,I1,2,300,out r);SendMessageTimeout(h,0x80,IntPtr.Zero,I0,2,300,out r);return true;}
  [DllImport("user32.dll")]static extern bool IsWindow(IntPtr h);[DllImport("user32.dll")]static extern int GetSystemMetrics(int n);public static bool Hay(IntPtr h){return IsWindow(h)&&IsWindowVisible(h);}public static bool Apaga(){return GetSystemMetrics(0x2000)!=0;}
+ [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+ static System.Collections.Generic.HashSet<IntPtr> Nav(){var r=new System.Collections.Generic.HashSet<IntPtr>();EnumWindows((h,l)=>{if(IsWindowVisible(h)){var c=new StringBuilder(99);GetClassName(h,c,99);if(c.ToString()=="Chrome_WidgetWin_1")r.Add(h);}return true;},IntPtr.Zero);return r;}
+ public static void Abajo(string exe,string arg,string[] tit){   // lo abre minimizado en la barra: la ventana nueva se baja en cuanto nace y se regresa al frente lo que estaba
+  var f=GetForegroundWindow();var ya=Nav();var i=new System.Diagnostics.ProcessStartInfo(exe,arg);i.UseShellExecute=true;i.WindowStyle=System.Diagnostics.ProcessWindowStyle.Minimized;System.Diagnostics.Process.Start(i);
+  var t=new System.Threading.Thread(()=>{try{var z=DateTime.UtcNow.AddSeconds(30);DateTime? v=null;while(DateTime.UtcNow<z&&(v==null||(DateTime.UtcNow-v.Value).TotalSeconds<3)){foreach(var h in Nav()){if(ya.Contains(h))continue;var s=new StringBuilder(300);GetWindowText(h,s,300);var x=s.ToString();bool es=false;foreach(var q in tit)if(x.StartsWith(q))es=true;if(!es)continue;if(!IsIconic(h)){bool en=GetForegroundWindow()==h;ShowWindowAsync(h,7);if(en&&f!=IntPtr.Zero&&IsWindow(f))SetForegroundWindow(f);}if(v==null)v=DateTime.UtcNow;}System.Threading.Thread.Sleep(8);}}catch{}});t.IsBackground=true;t.Priority=System.Threading.ThreadPriority.AboveNormal;t.Start();}
  public static bool Frente(string t){var r=Busca(t,true);if(r==IntPtr.Zero)r=Busca(t,false);if(r==IntPtr.Zero)return false;if(IsIconic(r))ShowWindowAsync(r,9);SetForegroundWindow(r);return true;}
 }
 '@ }
@@ -827,17 +832,17 @@ function Barra {
   $b.Show(); $script:BarraV = $b; Log 'boton del CRM en la barra'
 }
 # si cierran la app del CRM se vuelve a abrir sola (Fer 24-dic: «si detecta que se cerró la app del crm la reabra por default»)
-# Fer 28-dic: «esta abre y abre el crm». En las compus de oficina ya nunca se abre sola; en las agencias, si la cierran otra vez despues de reabrirla 2 veces, se respeta y no vuelve a abrirse ese dia (queda en crm-abri.txt, aunque el programa se reinicie)
+# Fer 28-dic: «el crm si se debe abrir si está cerrado pero no en frente de la pantalla porque interrumpe el trabajo, solo que se abra sin salir en la pantalla hasta que alguien pique el botón del crm». Se abre minimizada. En oficinas no se abre sola (Sergio lo pidio). Tope de 10 al dia, y si 2 veces seguidas no se ve que haya abierto, ya no insiste ese dia (crm-abri.txt)
 $CrmD = Join-Path $Aqui 'crm-abri.txt'
-$CrmF = Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt'; $script:CrmV = [IntPtr]::Zero; $script:CrmNo = $null; $CrmX = Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'   # con este archivo no la abre
+$CrmF = Join-Path $env:LOCALAPPDATA 'novamotos-crm.txt'; $script:CrmV = [IntPtr]::Zero; $script:CrmNo = $null; $script:CrmFa = 0; $script:CrmAt = [datetime]::MinValue; $CrmX = Join-Path $env:LOCALAPPDATA 'novamotos-sin-crm.txt'   # con este archivo no la abre
 function CrmVive {
   if ([IO.File]::Exists($CrmX) -or [IO.File]::Exists((Join-Path $Base 'oficina.txt'))) { $script:CrmNo = $null; return }
-  $h = [NmB]::Busca('CRM Novamotos', $true); if ($h -eq [IntPtr]::Zero) { $h = [NmB]::Busca('fernandoabrego2020-pixel.github.io', $true) }; if ($h -ne [IntPtr]::Zero) { $script:CrmV = $h }   # mientras carga, el titulo es la direccion
+  $h = [NmB]::Busca('CRM Novamotos', $true); if ($h -eq [IntPtr]::Zero) { $h = [NmB]::Busca('fernandoabrego2020-pixel.github.io', $true) }; if ($h -ne [IntPtr]::Zero) { $script:CrmV = $h; $script:CrmFa = 0 }   # mientras carga, el titulo es la direccion
   if ($script:CrmV -ne [IntPtr]::Zero -and [NmB]::Hay($script:CrmV)) { $script:CrmNo = $null; return }
   $a = Get-Date; if (-not $script:CrmNo) { $script:CrmNo = $a; return }; if (($a - $script:CrmNo).TotalSeconds -lt 5 -or ($script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible) -or [NmB]::Apaga() -or [Environment]::HasShutdownStarted) { return }   # con un cuadro de venta abierto no estorba
-  $x = ExeCrm; if (-not $x) { return }; $ho = $a.ToString('yyyy-MM-dd'); $ve = 0; if ([IO.File]::Exists($CrmD)) { $z = [IO.File]::ReadAllText($CrmD).Split('|'); if ($z[0] -eq $ho -and $z.Count -gt 1) { $ve = [int]$z[1] } }; if ($ve -ge 2) { return }   # ya la cerraron o algo no la deja abrir: no se insiste
+  $x = ExeCrm; if (-not $x) { return }; $ho = $a.ToString('yyyy-MM-dd'); $ve = 0; if ([IO.File]::Exists($CrmD)) { $z = [IO.File]::ReadAllText($CrmD).Split('|'); if ($z[0] -eq $ho -and $z.Count -gt 1) { $ve = [int]$z[1] } }; if ($ve -ge 10 -or $script:CrmFa -ge 2 -or $a -lt $script:CrmAt) { return }
   if ([IO.File]::Exists($CrmF) -and [math]::Abs(($a - [IO.File]::GetLastWriteTime($CrmF)).TotalSeconds) -lt 40) { return }; [IO.File]::WriteAllText($CrmF, $a.ToString('s'))   # si hay dos programas en la misma compu, solo uno la abre
-  [IO.File]::WriteAllText($CrmD, "$ho|$($ve + 1)"); $script:CrmNo = $a; Start-Process $x -ArgumentList @("--app=$UrlCrm"); Log 'CRM: estaba cerrado, lo abri otra vez'
+  [IO.File]::WriteAllText($CrmD, "$ho|$($ve + 1)"); $script:CrmNo = $a; $script:CrmFa++; $script:CrmAt = $a.AddSeconds(60); [NmB]::Abajo($x, "--app=$UrlCrm", [string[]]@('CRM Novamotos', 'fernandoabrego2020-pixel.github.io')); Log 'CRM: estaba cerrado, se abrio minimizado'
 }
 # videos y fotos del CRM a WhatsApp (Fer 24-dic: «sería bueno que se copie en el portapapeles y me permita enviarlo por wats»)
 # una pagina no puede copiar un video: el CRM lo baja como «wats-<grupo>-<1>de<n>-<moto>.mp4», aqui se guarda aparte, se copia como archivo y se pone WhatsApp al frente
