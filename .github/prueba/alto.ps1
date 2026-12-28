@@ -40,5 +40,7 @@ Ok (Hasta { (Cl) -match 'arranca' } 40) 'la compra prende desde la tarea'; Ok (H
 Stop-ScheduledTask 'Novamotos - Comprar'; Remove-Item "$N\programa\compra-estado.json","$N\programa\compra-pedida.json" -Force -EA SilentlyContinue
 '== si alguien cambia un archivo'
 [IO.File]::AppendAllText("$N\programa\compra.ps1","`r`n# metido"); $l0=(Cl).Length; Normal "Start-ScheduledTask -TaskName 'Novamotos - Comprar'" -Esp; Ok (Hasta { (Rg) -match 'compra.ps1 no es el firmado' } 40) 'no lo corre'; Ok ((Cl).Length -eq $l0) 'y no hizo nada'
+'== si a la primera no se deja'
+Copy-Item programa\compra.ps1 "$N\programa\compra.ps1" -Force; Get-Process claude -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 2; Normal ('$t0=Get-Date; '+$AbreC+'; $q=0; while(((Get-Date)-$t0).TotalSeconds -lt 60 -and $q -lt 1){ Start-Sleep -Milliseconds 150; if((Get-Process claude -EA SilentlyContinue|Measure-Object).Count -and [IO.File]::ReadAllText("'+$rg+'") -match "se cambia[^~]*se cambia"){ Start-Sleep 5; schtasks.exe /query /tn "Novamotos - Claude" | Out-Null; $q=1 } }'); Ok (Hasta { Alto } 160) 'termina como administrador'
 [IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 5; Rg; if(Test-Path $vl){ Get-Content $vl -Encoding UTF8|Select-Object -Last 15 }; Ok ((Rg) -notmatch 'ERROR') 'sin errores'
 "FALLAS: $mal"; exit $mal

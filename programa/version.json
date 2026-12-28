@@ -1,5 +1,5 @@
 {
- "version": "1.17.2",
+ "version": "1.17.3",
  "autoprueba": "27dic-a",
  "salud": 1,
  "modulos": [
@@ -94,7 +94,7 @@
   "icono.ico": "612537c6513e6cccd78bd34c9f81420abe6aa4bc906f8a35a19fac207b622599",
   "icono.png": "50750e50277cda09c8044d1e34c7354b7c2c06aaf9c781de95cfbcc61346aec2",
   "papeles.ps1": "e8c0ac451093abb2a56850a14783ab8fe6576caae04f5f7645ac587315904ad2",
-  "sicar-nivel.ps1": "847722fc577ed291134315ea2996037bc6c6a5aff6d27b3297d1a6c7a5d86696",
+  "sicar-nivel.ps1": "b2be52ef8771aef4334ad97361c56b845f520dee406ee2721fb2193aa2029dd5",
   "ventanas.ps1": "a44a7e656b2b9a709b5b6aabf465f91154f57f3ca79a7b7acb6c5e51e3e491be",
   "extension/fondo.js": "924bb99d3174f329a294b0061e49c56823f7f420c95b7c4a8fe2ffa5c47bf3ca",
   "extension/lector.js": "c12d522f54f17d42e6d739bcbf8b61231cb359b8a91e89ea1c23c357afd2c927",
