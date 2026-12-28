@@ -14,13 +14,14 @@ $cl='Zz9!'+[guid]::NewGuid().ToString('N').Substring(0,9); net user lola $cl /ad
 $cr=New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\lola",(ConvertTo-SecureString $cl -AsPlainText -Force)); function Med($cmd){ $f="$T\m.ps1"; [IO.File]::WriteAllText($f,$cmd); $p=Start-Process powershell.exe -Credential $cr -WorkingDirectory C:\lab -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $f"; [void]$p.WaitForExit(40000); Start-Sleep 5; "   salida: $($p.ExitCode)" }
 function Caso($n,$cmd){ Remove-Item C:\Users\Public\nivel.txt -EA SilentlyContinue; "== $n"; Med ('$ad=(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole(544); [IO.File]::AppendAllText("C:\Users\Public\nivel.txt","quien abre admin=$ad`r`n"); try{ '+$cmd+' }catch{ [IO.File]::AppendAllText("C:\Users\Public\nivel.txt","ERROR "+$_.Exception.GetBaseException().Message+"`r`n") }'); if(Test-Path C:\Users\Public\nivel.txt){Get-Content C:\Users\Public\nivel.txt}; Get-Process javaw,sicarlauch -EA SilentlyContinue|Stop-Process -Force }
 $cp='$i=New-Object Diagnostics.ProcessStartInfo("'+$S+'\sicarlauch.exe");$i.UseShellExecute=$false;[void][Diagnostics.Process]::Start($i)'; $sh='Start-Process "'+$S+'\sicarlauch.exe"'
-Caso 'sin marca' $cp
-New-Item "HKLM:\$L" -Force -EA SilentlyContinue|Out-Null; foreach($e in 'sicarlauch.exe','jre8\bin\javaw.exe'){ New-ItemProperty "HKLM:\$L" -Name "$S\$e" -Value '~ RUNASADMIN' -Force|Out-Null }
-Caso 'HKLM admin (CreateProcess)' $cp; Caso 'HKLM admin (doble clic)' $sh; Caso 'HKLM admin + entorno RunAsInvoker' ('$env:__COMPAT_LAYER="RunAsInvoker"; '+$cp)
-$hk='New-Item "HKCU:\'+$L+'" -Force -EA SilentlyContinue|Out-Null; foreach($e in "sicarlauch.exe","jre8\bin\javaw.exe"){ New-ItemProperty "HKCU:\'+$L+'" -Name ("'+$S+'\"+$e) -Value "~ VAL" -Force|Out-Null }'; Med ($hk.Replace('VAL','RUNASINVOKER'))
-Caso 'HKLM admin + HKCU invoker (CreateProcess)' $cp; Caso 'HKLM admin + HKCU invoker (doble clic)' $sh
-foreach($e in 'sicarlauch.exe','jre8\bin\javaw.exe'){ Remove-ItemProperty "HKLM:\$L" -Name "$S\$e" }; Med ($hk.Replace('VAL','RUNASADMIN'))
-Caso 'HKCU admin' $sh; Med ($hk.Replace('VAL','RUNASINVOKER')); Caso 'solo HKCU invoker' $sh
-# acceso directo con la casilla de administrador
-$k=(New-Object -ComObject WScript.Shell).CreateShortcut("$T\SICAR.lnk"); $k.TargetPath="$S\sicarlauch.exe"; $k.Save(); $b=[IO.File]::ReadAllBytes("$T\SICAR.lnk"); $b[21]=$b[21] -bor 0x20; [IO.File]::WriteAllBytes("$T\SICAR.lnk",$b); Caso 'icono con casilla admin + HKCU invoker' ('Start-Process "'+$T+'\SICAR.lnk"'); $b[21]=$b[21] -band 0xDF; [IO.File]::WriteAllBytes("$T\SICAR.lnk",$b); Caso 'icono sin casilla' ('Start-Process "'+$T+'\SICAR.lnk"')
+$fl='rundll32.exe apphelp.dll,ShimFlushCache'
+Caso 'sin marca' $sh
+New-Item "HKLM:\$L" -Force -EA SilentlyContinue|Out-Null; foreach($e in 'sicarlauch.exe','jre8\bin\javaw.exe'){ foreach($h in "HKLM:\$L"){ New-ItemProperty $h -Name "$S\$e" -Value '~ RUNASADMIN' -Force|Out-Null } }; cmd /c $fl; Start-Sleep 2
+$hk='New-Item "HKCU:\'+$L+'" -Force -EA SilentlyContinue|Out-Null; foreach($e in "sicarlauch.exe","jre8\bin\javaw.exe"){ New-ItemProperty "HKCU:\'+$L+'" -Name ("'+$S+'\"+$e) -Value "~ VAL" -Force|Out-Null }'
+Caso 'HKLM admin con cache limpio' $sh; Caso 'HKLM admin + entorno' ('$env:__COMPAT_LAYER="RunAsInvoker"; '+$sh); Med ($hk.Replace('VAL','RUNASINVOKER')); cmd /c $fl; Caso 'HKLM admin + HKCU invoker' $sh
+foreach($e in 'sicarlauch.exe','jre8\bin\javaw.exe'){ Remove-ItemProperty "HKLM:\$L" -Name "$S\$e" }; Med ($hk.Replace('VAL','RUNASADMIN')); cmd /c $fl
+# manifiesto que exige administrador
+Remove-Item "$S\sicarlauch.exe" -Force; [IO.File]::WriteAllText("$T\a.cs",$cs); [IO.File]::WriteAllText("$T\a.manifest",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><assemblyIdentity version="1.0.0.0" name="a"/><trustInfo xmlns="urn:schemas-microsoft-com:asm.v2"><security><requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3"><requestedExecutionLevel level="requireAdministrator" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>')
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32manifest:"$T\a.manifest" /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:"$S\sicarlauch.exe" "$T\a.cs"
+Med ($hk.Replace('New-ItemProperty','Remove-ItemProperty').Replace(' -Value "~ VAL"','').Replace(' -Force|Out-Null }',' -EA SilentlyContinue }')); Caso 'manifiesto admin' $sh; Caso 'manifiesto admin + entorno' ('$env:__COMPAT_LAYER="RunAsInvoker"; '+$sh); Med ($hk.Replace('VAL','RUNASINVOKER')); cmd /c $fl; Caso 'manifiesto admin + HKCU invoker' $sh
 exit 0
