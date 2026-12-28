@@ -1773,7 +1773,7 @@ try{document.documentElement.classList.toggle('fdv',localStorage.getItem('crm-fe
 const H=3600e3,D=24*H;
 const AG=['Fer','Lerma Zayuri','Lerma Mario','Lerma Leo','Santiago Katy','Santiago Maggy','Santiago Juan Carlos','Valle Andrea','Valle Carlos','Valle Aodes Karla','Valle Aodes Armando','Valle Aodes Alberto','Atlacomulco','Atlacomulco David','Almoloya','Almoloya Armando','Tenancingo Alexis','Tenancingo Toño','Tenancingo Lola','Director Ortega','Vendedores Externos'];
 /* GONE: perfiles dados de baja. Ya no entran ni salen en ninguna lista, tampoco en el selector de Fer; sus leads se conservan en el servidor (Fer 24-dic: él verá luego qué hacer con los de Aodes Armando) */
-const GONE=['Valle Aodes Armando'],AGA=()=>AG.filter(a=>GONE.indexOf(a)<0);
+const GONE=['Valle Aodes Armando','Valle Aodes Alberto'],AGA=()=>AG.filter(a=>GONE.indexOf(a)<0);
 const GER=a=>/^Gerente /.test(String(a||''));
 /* v487 (Fer 24-dic): botones por perfil. Gerentes: GTES. Con todo (gerente y vendedor): AMBOS. Los demás son vendedores. Usar esGte(pfl())/esVen(pfl()) para cualquier botón o aviso nuevo: pfl() es el perfil que se está viendo (Fer viendo a Zayuri ve los botones de Zayuri) */
 const GTES=['Lerma Mario','Santiago Juan Carlos','Valle Aodes Karla','Atlacomulco','Almoloya Armando','Tenancingo Lola'],AMBOS=['Fer','Director Ortega','Valle Andrea','Valle Carlos'];
@@ -2317,7 +2317,7 @@ function p2Stk(){const t=document.querySelector('#p2b .p2t'),n=document.getEleme
 document.addEventListener('scroll',p2Stk,true);
 document.addEventListener('click',e=>{if(P2G.sup&&Date.now()-P2G.sup<500){e.stopPropagation();e.preventDefault()}},true);
 
-const APPV='v542';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
+const APPV='v543';   // al subir de versión, poner lo mismo en version.txt (así se enteran los celulares sin bajar todo el CRM)
 const REG={line:null,on:0,photos:[],lugar:'',nota:'',rows:[],busy:0,prog:'',err:'',conf:0,sid:0,prep:0};
 function regEl(){let e=document.getElementById('p2reg');if(!e){e=document.createElement('div');e.id='p2reg';document.body.appendChild(e)}return e}
 function regFile(){let f=document.getElementById('rgf');if(!f){f=document.createElement('input');f.type='file';f.id='rgf';f.accept='image/\x2A';f.multiple=true;document.body.appendChild(f)}return f}
@@ -2922,12 +2922,20 @@ function offBoot(){clearTimeout(OFFTM);const o=document.getElementById('offscr')
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-off]');if(!b)return;if(b.dataset.off==='retry')offBoot();else offTry()});
 window.addEventListener('online',()=>{if(OFFL)offTry();else if(document.getElementById('offscr'))offBoot();else push()});
 (function(){const t0=Date.now(),iv=setInterval(()=>{const e=document.getElementById('ldt'),l=document.getElementById('login');if(!e||!l||getComputedStyle(l).display==='none'||!l.querySelector('.ldg')){clearInterval(iv);return}const s=(Date.now()-t0)/1000;e.textContent=s<3?'Cargando…':s<8?'Descargando tus clientes…':'La conexión va lenta. Sigue cargando, no se ha trabado…'},700)})();
+/* v543 (Fer 28-dic): Alberto ya no trabaja aquí. El celular que tenía abierta su cuenta queda sin acceso al CRM; en compu solo se cierra su perfil, por si es de la agencia. ?fer=1 lo libera */
+const BAJA=['Valle Aodes Alberto'],bajaCel=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+function bajaVer(u){
+  let y=lget('crm-baja')==='1';if(!y&&bajaCel()&&!FERPH()&&(BAJA.includes(u)||(!u&&BAJA.some(a=>toks()[a]))))y=true;if(!y)return false;
+  lset('crm-baja','1');TOK='';ME='';LU='';LR='';['crm-tok','crm-toks','crm-user','crm-role'].forEach(k=>lset(k,''));try{bkpClr()}catch(e){}try{stClr()}catch(e){}
+  ready=false;try{navHide()}catch(e){}const m=document.getElementById('menu');if(m)m.style.display='none';const l=document.getElementById('login');
+  l.style.display='flex';l.innerHTML='<div class="lg2">'+LOGO+'<div class="lm">Este celular ya no tiene acceso al CRM.</div></div>';return true}
 async function boot(){
   if(/[?&]fer=0\b/.test(location.search)){['crm-ferdev','crm-user','crm-role','crm-tok','crm-toks'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});try{sessionStorage.clear()}catch(e){}try{bkpClr()}catch(e){}try{history.replaceState(null,'',location.pathname)}catch(e){}}
-  if(/[?&]fer=1\b/.test(location.search))lset('crm-ferdev','1');
+  if(/[?&]fer=1\b/.test(location.search)){lset('crm-ferdev','1');lset('crm-baja','')}
   TOK=lget('crm-tok');LR=lget('crm-role');ME=lget('crm-user');ME=REN[ME]||ME;LU=ME;
   if(FERPH()&&ME&&ME!=='Fer'&&AG.includes(ME)&&!GER(ME)){ME='Fer';LU='Fer';LR='vendedor';TOK=toks()['Fer']||'';lset('crm-user','Fer');lset('crm-role','vendedor');lset('crm-tok',TOK)}
   if(!TOK||!ME){const b=await bkpGet();const a=b.split('|');if(a.length>=2&&a[0]){ME=REN[a[0]]||a[0];LU=ME;LR=a[1];lset('crm-user',ME);lset('crm-role',LR)}}
+  if(bajaVer(ME))return;
   if(GONE.includes(ME)){try{forgetTok(ME)}catch(e){}lset('crm-tok','');lset('crm-user','');lset('crm-role','');try{bkpClr()}catch(e){}TOK='';ME='';LU='';LR='';showLogin('Ese perfil ya no existe. Elige el tuyo.');return}   // v489: perfiles dados de baja
   if(!TOK){if(ME&&!PROT(ME)){LU=ME;LR=LR||roleOf(ME);await viewLogin(ME);return}showLogin();return}
   const c=stGet(ME);
