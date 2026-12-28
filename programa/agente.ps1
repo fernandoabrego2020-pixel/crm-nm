@@ -100,12 +100,26 @@ function SicCorre([switch]$Corte) {
   $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')); if ($Corte) { $a += '-Corte' }
   if (Test-Path $sp) { try { Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WindowStyle Hidden } catch { Log ('sicar: ' + $_.Exception.Message) } }
 }
+# ---------- firma (Fer 27-dic: que nadie pueda meter otro programa a las compus aunque entre a GitHub) ----------
+# Lo que se baja de la pagina solo se usa si viene firmado con nuestra llave. Aqui va nada mas la parte publica; la que firma NO esta en GitHub.
+$FIRMAS = @('__LLAVE_PUBLICA__'); $FirmaT = '__FIRMA_DE_PRUEBA__'
+function Firmada($b, $f) {
+  if (-not $b -or -not $f) { return $false }; try { $x = [Convert]::FromBase64String(([string]$f).Trim()) } catch { return $false }
+  foreach ($k in $FIRMAS) { $c = New-Object Security.Cryptography.RSACryptoServiceProvider; try { $c.PersistKeyInCsp = $false; $c.FromXmlString($k); if ($c.VerifyData([byte[]]$b, 'SHA256', $x)) { return $true } } catch {} finally { $c.Dispose() } }
+  return $false
+}
+$FirmaPide = -not $cfg.prueba -or $cfg.firma   # la compu de prueba baja versiones sin firmar, a menos que se este probando la firma
+$FirmaOk = Firmada ($Utf8.GetBytes('novamotos')) $FirmaT; $script:FirmaDicho = ''
+function ConFirma($b, $de, $que) {   # $de = donde esta su firma
+  if (-not $FirmaPide) { return $true }; $f = ''; try { $f = (New-Object Net.WebClient).DownloadString($de + '?t=' + (Get-Date).Ticks) } catch {}
+  if (Firmada $b $f) { return $true }; if ($script:FirmaDicho -ne $que) { $script:FirmaDicho = $que; Log "SIN FIRMA: $que no trae nuestra firma, no se instala" }; return $false
+}
 function SicActualiza {
   try {
     $n = (New-Object Net.WebClient).DownloadData($Pag + 'sicar-subir.ps1?t=' + (Get-Date).Ticks); $sp = Join-Path $D 'sicar-subir.ps1'
     if ($n.Length -gt 5000 -and ([Text.Encoding]::UTF8.GetString($n)).Contains('sic_subir')) {
       $v = ''; if (Test-Path $sp) { $v = [Convert]::ToBase64String([IO.File]::ReadAllBytes($sp)) }
-      if ($v -ne [Convert]::ToBase64String($n)) { [IO.File]::WriteAllBytes($sp, $n); Log 'sicar: script actualizado' }
+      if ($v -ne [Convert]::ToBase64String($n) -and (ConFirma $n ($Pag + 'sicar-subir.firma') 'sicar-subir')) { [IO.File]::WriteAllBytes($sp, $n); Log 'sicar: script actualizado' }
     }
   } catch { Log ('sicar: no se pudo actualizar: ' + $_.Exception.Message) }
 }
@@ -185,6 +199,8 @@ function Actualiza {
     if (-not $n.version -or -not $n.archivos) { return }
     if ($script:V -and [string]$n.version -eq [string]$script:V.version) { return }
     if ((Test-Path $MalaF) -and ([IO.File]::ReadAllText($MalaF)).Trim() -eq [string]$n.version) { return }
+    if (-not (ConFirma $b ($Pag + $cr + 'version.firma') "la version $($n.version)")) { return }
+    if ($FirmaPide -and $script:V -and ([string]$n.version -as [version]) -and ([string]$n.version -as [version]) -lt ([string]$script:V.version -as [version])) { if ($script:FirmaDicho -ne "v$($n.version)") { $script:FirmaDicho = "v$($n.version)"; Log "la version $($n.version) es mas vieja que la de aqui: no se instala" }; return }   # firmada pero vieja: tampoco
     if (Test-Path $Nue) { Remove-Item $Nue -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $Nue | Out-Null
     foreach ($a in $n.archivos.PSObject.Properties) {
@@ -361,6 +377,7 @@ function CambiaAgente {   # el agente tambien se actualiza; si el nuevo no da se
   Log 'el agente nuevo no arranco: se queda el de antes'; [void](Revierte 'el agente nuevo no arranco')
 }
 
+if ($FirmaPide -and -not $FirmaOk) { Log 'esta compu no sabe revisar la firma'; if ($Relevo) { exit 1 } }   # al estrenarse aqui se sale: se queda el agente de antes y la compu no se queda sin poder actualizarse
 Log "arranca (programa $($script:V.version)$(if ($cfg.prueba) { ', prueba' }))"
 # ---------- la «placa» de esta compu ----------
 # http://127.0.0.1:47321/ solo abre desde esta misma compu y muestra su codigo: asi Claude sabe cual de los navegadores conectados es el de aqui (y lo guarda en /soy/<codigo>/<deviceId>)
