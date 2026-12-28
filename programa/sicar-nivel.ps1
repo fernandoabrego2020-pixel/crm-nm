@@ -1,6 +1,7 @@
 ﻿# sicar-nivel.ps1 - Novamotos: que Claude siempre pueda usar SICAR (Fer 28-dic)
-# SICAR abria como administrador y Windows no deja que Claude (normal) toque un programa de administrador. Aqui se le quita ESE nivel a SICAR en esta cuenta de Windows (no se sube el de Claude).
-# No toca la base ni los archivos de SICAR. Se regresa solo si SICAR no abre bien, o a distancia con «sicar_normal» en datos.json. Lo usan agente.ps1 y compra.ps1
+# SICAR siempre abre como administrador y Windows no deja que Claude (normal) toque un programa de administrador. Bajar a SICAR no sirve: sin ese permiso no puede escribir en su carpeta (visto en las 7 agencias el 28-dic).
+# Por eso Claude abre tambien como administrador. Se pide UN «Si» de Windows por compu (equipo.ps1 -Alto); desde ahi lo hace solo la tarea «Novamotos - Claude» (alto.ps1). Asi se pudo en Lerma el 19-dic.
+# No toca nada de SICAR. Se apaga a distancia con «claude_alto» en datos.json. Lo usan agente.ps1, compra.ps1 y alto.ps1
 if (-not ('NmN' -as [type])) { Add-Type -TypeDefinition @'
 using System;using System.Text;using System.Runtime.InteropServices;
 public static class NmN{
@@ -12,13 +13,12 @@ public static class NmN{
  public static bool Escribe(string d){var h=CreateFile(d,6,7,IntPtr.Zero,3,0x02000000,IntPtr.Zero);if(h==(IntPtr)(-1))return false;CloseHandle(h);return true;}
 }
 '@ }
-$SnB = $(if ($Base) { $Base } else { $D }); $SnF = Join-Path $SnB 'sicar-nivel.json'; $SnK = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'; $SnKM = $SnK -replace '^HKCU', 'HKLM'
+$SnK = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'; $SnKM = $SnK -replace '^HKCU', 'HKLM'
 function SnDirs { $r = @(); foreach ($x in $(if ($env:NM_SICAR) { $env:NM_SICAR } else { @(${env:ProgramFiles(x86)}, $env:ProgramFiles, 'C:\') })) { if ($x -and (Test-Path $x)) { $r += @(Get-ChildItem $x -Directory -Filter 'SICAR*' -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'sicarlauch.exe') } | ForEach-Object { $_.FullName }) } }; return @($r | Select-Object -Unique) }
 function SnExes($d) { return @('sicarlauch.exe', 'jre8\bin\javaw.exe', 'jre8\bin\java.exe' | ForEach-Object { Join-Path $d $_ } | Where-Object { Test-Path $_ }) }
 function SnProcs { $ds = @(SnDirs); return @(Get-Process -Name 'javaw', 'sicarlauch' -ErrorAction SilentlyContinue | Where-Object { $u = [NmN]::Ruta($_.Id); $u -and @($ds | Where-Object { $u.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }).Count }) }
 function SnClaude { $n = 'claude'; if ($Proc) { $n = $Proc }; $c = @(Get-Process -Name $n -ErrorAction SilentlyContinue); if (-not $c.Count) { return 0 }; return [int](@($c | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count -gt 0) }
 function SnAlto { if (SnClaude) { return $false }; return [bool]@(SnProcs | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count }   # SICAR abierto arriba de Claude
-function SnLee { if (Test-Path $SnF) { try { return ([IO.File]::ReadAllText($SnF) | ConvertFrom-Json) } catch {} }; return $null }
 function SnMarca($k, $e) { try { return [string](Get-ItemProperty -Path $k -Name $e -ErrorAction Stop).$e } catch { return '' } }
 function SnIconos($ds) {   # accesos directos con la casilla «Ejecutar como administrador»
   $sh = New-Object -ComObject WScript.Shell; $r = @()
@@ -28,26 +28,20 @@ function SnIconos($ds) {   # accesos directos con la casilla «Ejecutar como adm
   }
   return $r
 }
-function SnIcono($f, $si) { $b = [IO.File]::ReadAllBytes($f); $b[21] = $(if ($si) { $b[21] -bor 0x20 } else { $b[21] -band 0xDF }); [IO.File]::WriteAllBytes($f, $b) }
 function SnBase($d) {   # la base de SICAR debe vivir en un servicio de Windows: si la prende el mismo SICAR, sin administrador no podria abrirla
   if (-not (Test-Path (Join-Path $d 'db'))) { return 'en otra compu' }
   $s = @(Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-Object { [string]$_.PathName -match 'mysql|mariadb' -and ([string]$_.PathName).ToLower().Contains($d.ToLower() + '\') -and $_.State -eq 'Running' }); if ($s.Count) { return 'servicio' }; return ''
 }
-function SnPuede($d) { if (-not [NmN]::Escribe($d)) { return 'no puede escribir en su carpeta' }; if (-not (SnBase $d)) { return 'su base no es un servicio' }; return '' }
-function SnPon {
-  $ds = @(SnDirs); if (-not $ds.Count) { return 'no hay SICAR' }; $no = @($ds | ForEach-Object { $x = SnPuede $_; if ($x) { "$(Split-Path -Leaf $_): $x" } }); if ($no.Count) { return ('no se cambia: ' + ($no -join '; ')) }
-  $j = SnLee; $an = @{}; if ($j.antes) { foreach ($p in $j.antes.PSObject.Properties) { $an[$p.Name] = [string]$p.Value } }; $ic = @($j.iconos | Where-Object { $_ }); $n = 0; if (-not (Test-Path $SnK)) { New-Item $SnK -Force | Out-Null }
-  foreach ($e in @($ds | ForEach-Object { SnExes $_ })) { $m = SnMarca $SnK $e; if ($m -match 'RUNASINVOKER') { continue }; if (-not $an.ContainsKey($e)) { $an[$e] = $m }; $v = '~ ' + ((@(($m -replace '^~\s*', '') -split '\s+' | Where-Object { $_ -and $_ -ne 'RUNASADMIN' }) + 'RUNASINVOKER') -join ' '); New-ItemProperty $SnK -Name $e -Value $v -Force | Out-Null; $n++ }
-  $fal = @(); foreach ($f in (SnIconos $ds)) { try { SnIcono $f $false; $ic += $f; $n++ } catch { $fal += (Split-Path -Leaf $f) } }
-  $ar = Join-Path $env:LOCALAPPDATA 'Novamotos\arranque.ps1'; foreach ($a in @($ar, (Join-Path $env:ProgramData 'Novamotos\arranque.ps1'))) { try { if (Test-Path $a) { $t = [IO.File]::ReadAllText($a); $q = 'Start-Process -FilePath $sicar;'; if ($t.Contains($q)) { [IO.File]::WriteAllText($a, $t.Replace($q, "Start-Process explorer.exe -ArgumentList ('`"' + `$sicar + '`"');"), (New-Object Text.UTF8Encoding $true)); $n++ } } } catch { $fal += 'arranque' } }
-  [IO.File]::WriteAllText($SnF, (@{ puesto = 1; antes = $an; iconos = @($ic | Select-Object -Unique) } | ConvertTo-Json -Compress -Depth 4))
-  return $(if ($n) { "listo ($n cambios)" } else { 'ya estaba' }) + $(if ($fal.Count) { '; iconos que piden administrador y no se pudieron cambiar: ' + ($fal -join ', ') })
-}
-function SnQuita($por) {   # deja todo como estaba
-  $j = SnLee; if (-not $j -or -not $j.puesto) { return $false }
-  foreach ($p in $j.antes.PSObject.Properties) { if ([string]$p.Value) { New-ItemProperty $SnK -Name $p.Name -Value ([string]$p.Value) -Force | Out-Null } else { Remove-ItemProperty $SnK -Name $p.Name -ErrorAction SilentlyContinue } }
-  foreach ($f in @($j.iconos)) { try { if ($f -and (Test-Path $f)) { SnIcono $f $true } } catch {} }
-  [IO.File]::WriteAllText($SnF, (@{ puesto = 0; por = $por; at = (Get-Date).ToString('s') } | ConvertTo-Json -Compress)); return $true
+$SnPF = Join-Path $env:ProgramFiles 'Novamotos\alto.ps1'; $SnTa = 'Novamotos - Claude'; $SnTc = 'Novamotos - Comprar'
+function SnListo { return (Test-Path $SnPF) }   # ya dieron el «Si»
+function SnSube {   # cierra a Claude normal y lo abre como administrador, con su misma sesion. Solo sirve si quien la llama ya es administrador: aqui nunca sale una pregunta de Windows
+  if ([NmN]::Alto($PID) -ne 1) { return 'sin permiso' }; if (SnClaude) { return 'ya estaba' }
+  $n = $(if ($Proc) { $Proc } else { 'claude' }); $se = (Get-Process -Id $PID).SessionId; $de = { @(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $se }) }
+  $ab = @(& $de).Count; for ($i = 0; $i -lt 10 -and @(& $de).Count; $i++) { & $de | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1 }
+  $c = @(Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' })[0]; $x = Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'
+  if ($env:NM_CLAUDE) { Start-Process $env:NM_CLAUDE } elseif ($c) { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' -Verb RunAs } elseif (Test-Path $x) { Start-Process $x } else { return 'no esta instalado' }
+  for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Seconds 1; if (SnClaude) { return "listo ($(if ($ab) { 'estaba abierto normal' } else { 'estaba cerrado' }))" } }
+  if (-not @(& $de).Count -and $c) { Start-Process explorer.exe 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' }; return 'no se pudo: quedo normal'
 }
 function SnDiag { $r = @(); foreach ($d in (SnDirs)) { $e = Join-Path $d 'sicarlauch.exe'; $ps = @(SnProcs); $r += "$(Split-Path -Leaf $d): marca cuenta '$(SnMarca $SnK $e)', compu '$(SnMarca $SnKM $e)', iconos admin $(@(SnIconos @($d)).Count), escribe $([int][NmN]::Escribe($d)), base '$(SnBase $d)', abierto $($ps.Count) nivel $(($ps | ForEach-Object { [NmN]::Alto($_.Id) }) -join '/'), Claude $(SnClaude)" }; return $r }
 function SnPide($f) { try { $m = [regex]::Match([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f)), 'requestedExecutionLevel[^>]{0,80}?level\s*=\s*["''](\w+)'); if ($m.Success) { return $m.Groups[1].Value }; return 'nada' } catch { return '?' } }   # que nivel pide el programa por su cuenta
@@ -65,18 +59,17 @@ function SnFicha {   # solo para saber que falta en cada compu: ajustes y carpet
   }
   return $r
 }
-$script:SnAt = [datetime]::MinValue; $script:SnDij = ''; $script:SnVis = @{}; $script:SnCae = @()
-function SnVuelta {   # la llama el agente
-  if ((Get-Date) -lt $script:SnAt) { return }; $script:SnAt = (Get-Date).AddSeconds(15); $j = SnLee
-  if ($j -and $j.puesto) {   # si con el nivel normal SICAR se cierra solo a los pocos segundos, dos veces, se regresa a como estaba
-    $vi = @{}; foreach ($p in (SnProcs)) { if ($p.ProcessName -eq 'javaw' -and [NmN]::Alto($p.Id) -eq 0) { $vi["$($p.Id)"] = $(if ($script:SnVis["$($p.Id)"]) { $script:SnVis["$($p.Id)"] } else { Get-Date }) } }
-    foreach ($k in @($script:SnVis.Keys)) { if (-not $vi.ContainsKey($k) -and ((Get-Date) - $script:SnVis[$k]).TotalSeconds -lt 40) { $script:SnCae += (Get-Date) } }; $script:SnVis = $vi; $script:SnCae = @($script:SnCae | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 10 })
-    if ($script:SnCae.Count -ge 2) { $script:SnCae = @(); if (SnQuita 'se cerraba solo') { Log 'sicar nivel: se cerraba solo, se regreso a como estaba' }; return }
+$script:SnAt = [datetime]::MinValue; $script:SnRev = [datetime]::MinValue; $script:SnDij = ''; $script:SnMo = ''; $script:SnVez = @(); $script:SnNo = [datetime]::MinValue
+function SnVuelta {   # la llama el agente. Si alguien acaba de abrir a Claude normal (o lo abrio Windows al prender), se cambia por el de administrador en ese momento; si ya lleva rato abierto no se toca, para no cortar a nadie
+  if ((Get-Date) -lt $script:SnAt) { return }; $script:SnAt = (Get-Date).AddSeconds(4)
+  if ((Get-Date) -ge $script:SnRev) {
+    $script:SnRev = (Get-Date).AddMinutes(20); $script:SnMo = ''; try { $script:SnMo = [string](([IO.File]::ReadAllText((Join-Path $Prog 'datos.json')) | ConvertFrom-Json).claude_alto.([string]$cfg.suc)) } catch {}
+    if (-not $script:SnFi) { $script:SnFi = 1; foreach ($z in (SnFicha)) { Log "sicar ficha: $z" } }
+    $t = "$(if ($script:SnMo -eq 'no') { 'apagado desde el CRM' } elseif (SnListo) { 'con permiso' } else { 'falta el permiso' }) | " + (@(SnDiag) -join ' || '); if ($t -ne $script:SnDij) { $script:SnDij = $t; Log "sicar nivel: $t" }
   }
-  if ((Get-Date) -lt $script:SnRev) { return }; $script:SnRev = (Get-Date).AddMinutes(20)
-  $mo = ''; try { $mo = [string](([IO.File]::ReadAllText((Join-Path $Prog 'datos.json')) | ConvertFrom-Json).sicar_normal.([string]$cfg.suc)) } catch {}
-  $x = $(if ($mo -eq 'no') { if (SnQuita 'desde el CRM') { 'se regreso a como estaba' } else { 'apagado' } } elseif ($j -and -not $j.puesto -and $mo -ne 'otra') { "se quito antes ($($j.por))" } else { SnPon })
-  if (-not $script:SnFi) { $script:SnFi = 1; foreach ($z in (SnFicha)) { Log "sicar ficha: $z" } }
-  $t = ($x + ' | ' + (@(SnDiag) -join ' || ')); if ($t -ne $script:SnDij) { $script:SnDij = $t; Log "sicar nivel: $t" }
+  if ($script:SnMo -eq 'no' -or -not (SnListo) -or (Get-Date) -lt $script:SnNo) { return }
+  $se = (Get-Process -Id $PID).SessionId; $ps = @(Get-Process -Name $(if ($cfg.claude_proc) { [string]$cfg.claude_proc } else { 'claude' }) -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $se }); if (-not $ps.Count) { return }
+  if (@($ps | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count) { return }; $ed = ((Get-Date) - ($ps | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalSeconds; if ($ed -lt 3 -or $ed -gt 240 -or (CompraOcupada)) { return }
+  $script:SnVez = @($script:SnVez | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 30 }) + (Get-Date); if ($script:SnVez.Count -gt 3) { $script:SnVez = @(); $script:SnNo = (Get-Date).AddHours(6); Log 'sicar nivel: Claude no se queda como administrador, se deja normal por hoy'; return }
+  Log 'sicar nivel: Claude abrio normal, se cambia'; Start-ScheduledTask -TaskName $SnTa; $script:SnAt = (Get-Date).AddSeconds(60)
 }
-$script:SnRev = [datetime]::MinValue

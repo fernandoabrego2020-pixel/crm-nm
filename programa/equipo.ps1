@@ -4,8 +4,9 @@
 #  Horario: Windows solo puede despertar una compu HIBERNANDO. Por eso «Apagar» se cambia por «Hibernar» (se ve apagada, no gasta) y el boton fisico hace lo mismo. Desconectada de la luz no prende.
 #  -Accesos: solo corrige los iconos de una compu ya instalada (lo corre agente.ps1 al actualizarse; sin administrador)
 #  -Energia (con -Admin): solo la parte del horario y los botones de energia (Fer 25-dic: «hay otro boton suspender que confunde, seria mejor desactivarlo»)
+#  -Alto (con -Admin): que Claude abra como administrador, igual que SICAR, para que lo pueda usar (Fer 28-dic)
 #  -Quitar (con -Admin): regresa todo como estaba.
-param([switch]$Admin, [switch]$Accesos, [switch]$Quitar, [switch]$Energia, [string]$Rol = 'gerente', [string]$Sid = '', [string]$Usuario = '')
+param([switch]$Admin, [switch]$Accesos, [switch]$Quitar, [switch]$Energia, [switch]$Alto, [string]$Rol = 'gerente', [string]$Sid = '', [string]$Usuario = '')
 $ErrorActionPreference = 'Stop'
 $Aqui = Split-Path -Parent $MyInvocation.MyCommand.Path; $Base = Split-Path -Parent $Aqui; $Utf8 = New-Object Text.UTF8Encoding $false
 $UrlCrm = 'https://fernandoabrego2020-pixel.github.io/crm-nm/'
@@ -58,7 +59,17 @@ public static class NmL{
 
 $HU = $(if ($Sid) { "Registry::HKEY_USERS\$Sid" } else { 'HKCU:' }); $Pol = "$HU\Software\Policies\Microsoft\Windows\Explorer"; $Xml = Join-Path $Base 'barra.xml'
 $ME = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start\HideShutDown'; $MX = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'; $MS = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\Start\HideSleep'; $EnF = Join-Path $Base 'energia.txt'; $TAR = 'Novamotos - prende', 'Novamotos - apaga'
+if ($Alto) {
+  Hace 'que Claude abra como administrador' {
+    $pf = Join-Path $env:ProgramFiles 'Novamotos'; New-Item -ItemType Directory -Force (Join-Path $pf 'run') | Out-Null; $a = Join-Path $pf 'alto.ps1'
+    $pr = New-ScheduledTaskPrincipal -UserId $Usuario -LogonType Interactive -RunLevel Highest; $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 4)
+    foreach ($t in @(@('Novamotos - Claude', 'claude'), @('Novamotos - Comprar', 'compra'))) { Register-ScheduledTask -TaskName $t[0] -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -Sta -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$a`" -Que $($t[1]) -Base `"$Base`"") -Principal $pr -Settings $s -Force | Out-Null }
+    [IO.File]::Copy((Join-Path $Aqui 'alto.ps1'), $a, $true); Log 'Claude ya tiene permiso para abrir como administrador'; Start-ScheduledTask -TaskName 'Novamotos - Claude'
+  }
+  return
+}
 if ($Quitar) {
+  Hace 'quitar el permiso de Claude' { foreach ($t in 'Novamotos - Claude', 'Novamotos - Comprar') { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }; Remove-Item (Join-Path $env:ProgramFiles 'Novamotos') -Recurse -Force -ErrorAction SilentlyContinue }
   Hace 'quitar la barra' { Remove-ItemProperty $Pol -Name StartLayoutFile, LockedStartLayout -ErrorAction SilentlyContinue }
   Hace 'quitar horarios' { foreach ($t in $TAR) { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }; if (Test-Path $ME) { Set-ItemProperty $ME -Name value -Value 0 -Type DWord }; if (Test-Path $MS) { Set-ItemProperty $MS -Name value -Value 0 -Type DWord }; foreach ($k in 'ShowHibernateOption', 'ShowSleepOption') { Remove-ItemProperty $MX -Name $k -ErrorAction SilentlyContinue }; Remove-Item $EnF -Force -ErrorAction SilentlyContinue; powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3 | Out-Null; powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS SBUTTONACTION 1 | Out-Null; powercfg /setactive SCHEME_CURRENT | Out-Null }
   Log 'quitado'; return
