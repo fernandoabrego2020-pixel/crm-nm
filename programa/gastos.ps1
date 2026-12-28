@@ -80,6 +80,8 @@ $si = Join-Path $Aqui 'gastos-si.txt'; $no = Join-Path $Aqui 'gastos-no.txt'; $y
 try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
 try {
   if (Test-Path $no) { exit 0 }; $k = Join-Path $Base 'oficina.txt'; if (-not (Test-Path $k)) { exit 0 }; $tk = [IO.File]::ReadAllText($k).Trim(); if (-not $tk) { exit 0 }
+  # (Fer 27-dic 18:09: «lo activas ahora el cuadro») una sola vez: si nadie contesto el cuadro, no espera la hora y lo saca ya. Si Sergio pico «Ahora no» (espera de un dia), se respeta
+  $ot = Join-Path $Aqui 'gastos-otra.txt'; if (-not (Test-Path $ot)) { [IO.File]::WriteAllText($ot, '27dic'); if (-not (Test-Path $si) -and (Test-Path $es) -and ([datetime][IO.File]::ReadAllText($es) - (Get-Item $es).LastWriteTime).TotalHours -lt 2) { Remove-Item $es -Force } }
   $f = Libro; if (-not $f) { exit 0 }; if ((Test-Path $es) -and (Get-Date) -lt [datetime]([IO.File]::ReadAllText($es))) { exit 0 }
   $fi = "$($f.Name)|$($f.LastWriteTimeUtc.Ticks)|$($f.Length)"; if ((Test-Path $ya) -and [IO.File]::ReadAllText($ya) -eq $fi) { exit 0 }   # nada nuevo
   if (((Get-Date) - $f.LastWriteTime).TotalSeconds -lt 20) { exit 0 }   # lo esta guardando: a la siguiente vuelta
