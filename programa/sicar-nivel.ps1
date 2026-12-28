@@ -72,9 +72,14 @@ function SnVuelta {   # la llama el agente. Si alguien acaba de abrir a Claude n
     if (-not $script:SnFi) { $script:SnFi = 1; foreach ($z in (SnFicha)) { Log "sicar ficha: $z" } }
     $t = "$(if ($script:SnMo -eq 'no') { 'apagado desde el CRM' } elseif (SnListo) { 'con permiso' } else { 'falta el permiso' }) | " + (@(SnDiag) -join ' || '); if ($t -ne $script:SnDij) { $script:SnDij = $t; Log "sicar nivel: $t" }
   }
-  if ($script:SnMo -eq 'no' -or -not (SnListo) -or (Get-Date) -lt $script:SnNo) { return }
+  if ($script:SnMo -eq 'no' -or -not (SnListo)) { return }
   $se = (Get-Process -Id $PID).SessionId; $ps = @(Get-Process -Name $(if ($cfg.claude_proc) { [string]$cfg.claude_proc } else { 'claude' }) -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $se }); if (-not $ps.Count) { return }
-  if (@($ps | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count) { return }; $ed = ((Get-Date) - ($ps | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalSeconds; if ($ed -lt 3 -or $ed -gt 240 -or (CompraOcupada)) { return }
+  if (@($ps | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count) { return }; $ed = ((Get-Date) - ($ps | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalSeconds; if ($ed -lt 3 -or (CompraOcupada)) { return }
+  if ($ed -gt 240 -or (Get-Date) -lt $script:SnNo) {   # ya llevaba rato abierto normal (28-dic, Lerma: no subio a la primera): se cambia cuando llevan 10 min sin usar la compu, una vez al dia y nunca a la hora del corte
+    $h = Get-Date; $hf = Join-Path $D 'claude-alto.txt'; $q = 0; try { $q = [NmF]::Quieto() } catch {}; $li = $(if ($env:NM_QUIETO) { [int]$env:NM_QUIETO } else { 600 })
+    if ($q -lt $li -or (-not $env:NM_QUIETO -and ($h.Hour -lt 9 -or $h.Hour -ge 22 -or ($h.TimeOfDay.TotalMinutes -ge 1080 -and $h.TimeOfDay.TotalMinutes -lt 1160) -or ($h.DayOfWeek -eq 'Sunday' -and $h.TimeOfDay.TotalMinutes -ge 980 -and $h.TimeOfDay.TotalMinutes -lt 1040))) -or ((Test-Path $hf) -and [IO.File]::ReadAllText($hf) -eq $h.ToString('yyyy-MM-dd'))) { return }
+    [IO.File]::WriteAllText($hf, $h.ToString('yyyy-MM-dd')); Log 'sicar nivel: nadie usa la compu, se cambia a Claude'; Start-ScheduledTask -TaskName $SnTa; $script:SnAt = $h.AddSeconds(170); return
+  }
   $script:SnVez = @($script:SnVez | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 30 }) + (Get-Date); if ($script:SnVez.Count -gt 2) { $script:SnVez = @(); $script:SnNo = (Get-Date).AddHours(6); Log 'sicar nivel: Claude no se queda como administrador, se deja normal por hoy'; return }
   Log 'sicar nivel: Claude abrio normal, se cambia'; Start-ScheduledTask -TaskName $SnTa; $script:SnAt = (Get-Date).AddSeconds(170)
 }
