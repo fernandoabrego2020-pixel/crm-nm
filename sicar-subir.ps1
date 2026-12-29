@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.7.0'
+$Version = '3.7.1'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -679,7 +679,7 @@ select v.ven_id, v.tic_id, v.fecha, v.total, c.nombre, c.celular, c.telefono, c.
   }
   function HacerCorte([string]$dirSalida) {
     $hoyC = Get-Date
-    $desdeC = $hoyC.ToString('yyyy') + '-01-01 00:00:00'; $hastaC = $hoyC.ToString('yyyy-MM-dd') + ' 23:59:59'
+    $desdeC = $(if ($hoyC.Month -le 2) { $hoyC.AddYears(-1).ToString('yyyy') + '-12-01' } else { $hoyC.ToString('yyyy') + '-01-01' }) + ' 00:00:00'; $hastaC = $hoyC.ToString('yyyy-MM-dd') + ' 23:59:59'
     $din = { param($x) $d = 0.0; if ($null -ne $x -and $x -ne '') { $d = [double]::Parse([string]$x, $Inv) }; [string]::Format($Inv, '$ {0:N2}', $d) }
     $dbl = { param($x) if ($null -eq $x -or $x -eq '') { 0.0 } else { [double]::Parse([string]$x, $Inv) } }
     $fec = { param($s) [datetime]::ParseExact([string]$s, 'yyyy-MM-dd HH:mm:ss', $Inv) }

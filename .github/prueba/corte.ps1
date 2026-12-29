@@ -31,4 +31,9 @@ $script:Fresca = $false; [IO.File]::WriteAllText("$Trabajo\cobro-moto.txt", 'x')
 (Get-Item "$Aqui\programa\ocupado.txt").LastWriteTime = (Get-Date).AddMinutes(-20); $script:Falla = 'Ing'; [void](Vuelta); Ok ($script:Sub.Count -eq 2 -and [IO.File]::ReadAllText("$Trabajo\corte-hecho.txt") -like '*|100|5') 'si el CRM no lo acepta: no lo da por hecho'
 $script:Falla = ''; [void](Vuelta); Ok ($script:Sub.Count -eq 0) 'y no insiste a cada rato'
 (Get-Item "$Trabajo\corte-intento.txt").LastWriteTime = (Get-Date).AddMinutes(-25); [void](Vuelta); Ok ($script:Sub.Count -eq 3 -and [IO.File]::ReadAllText("$Trabajo\corte-hecho.txt") -like '*|200|5') '20 min despues lo vuelve a intentar y queda'
+# (29-dic) cambio de año: en enero y febrero el corte arranca el 1-dic anterior, para no perder lo vendido el 31-dic despues de las 7 pm. Se prueba la linea real del programa
+$lin = @($s -split "`r?`n" | Where-Object { $_ -match '^\s*\$desdeC = ' }); Ok ($lin.Count -eq 1) 'una sola linea decide desde cuando es el corte'
+foreach ($c in @(@('2026-12-31 19:30', '2026-01-01 00:00:00'), @('2027-01-01 10:00', '2026-12-01 00:00:00'), @('2027-02-28 18:36', '2026-12-01 00:00:00'), @('2027-03-01 10:00', '2027-01-01 00:00:00'), @('2028-02-29 12:00', '2027-12-01 00:00:00'))) {
+  $hoyC = [datetime]$c[0]; . ([scriptblock]::Create($lin[0])); Ok ($desdeC -eq $c[1] -and $hastaC -eq $hoyC.ToString('yyyy-MM-dd') + ' 23:59:59') "$($c[0]): corte desde $desdeC hasta $hastaC"
+}
 "FALLAS $script:F"; exit $script:F

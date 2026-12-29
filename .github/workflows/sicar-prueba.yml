@@ -1,10 +1,11 @@
 name: sicar
 on:
   push:
-    branches: [ventanas-prueba]
+    branches: [ventanas-prueba, adjuntos-prueba]
 permissions: { contents: read }
 jobs:
   prueba:
+    if: github.ref_name == 'ventanas-prueba' || contains(github.event.head_commit.message, '[sicar]')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
