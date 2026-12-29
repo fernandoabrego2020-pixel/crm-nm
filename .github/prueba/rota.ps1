@@ -1,4 +1,4 @@
-﻿tzutil /s 'Central Standard Time (Mexico)'; [TimeZoneInfo]::ClearCachedData()
+﻿$u=[DateTime]::UtcNow; $z=[TimeZoneInfo]::GetSystemTimeZones()|Where-Object{ $h=[TimeZoneInfo]::ConvertTimeFromUtc($u,$_).Hour; $h -ge 11 -and $h -le 14 }|Select-Object -First 1; tzutil /s $z.Id; Write-Host "  hora de la prueba: $($z.Id)"; [TimeZoneInfo]::ClearCachedData()
 $ErrorActionPreference='Stop'; $script:mal=0; $R=$env:GITHUB_WORKSPACE; $T=$env:RUNNER_TEMP; $B=Join-Path $T 'rota'; $P=Join-Path $B 'programa'; $L=Join-Path $T 'r.log'; $M=Join-Path $T 'r.modo'
 function Rg { $f=Join-Path $B 'registro.txt'; if(Test-Path $f){[IO.File]::ReadAllText($f)}else{''} }; function Lg { if(Test-Path $L){@([IO.File]::ReadAllLines($L)|ForEach-Object{$_|ConvertFrom-Json})}else{@()} }
 function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++;(Rg) -split "`n"|Select-Object -Last 12|ForEach-Object{Write-Host "      $_"}} }
