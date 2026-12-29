@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference='Stop'; $script:mal=0; trap { Write-Host "TRONO: $($_.Exception.Message) linea $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"; exit 1 }
+﻿$ErrorActionPreference='Stop'; $script:mal=0; trap { try{ (Reg) -split "`n"|Select-Object -Last 60|ForEach-Object{ Write-Host "  $($_.Trim())" } }catch{}; Write-Host "TRONO: $($_.Exception.Message) linea $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"; exit 1 }
 function Ok($c,$t){ if($c){Write-Host "OK    $t"}else{Write-Host "FALLA $t";$script:mal++} }
 $R=$env:GITHUB_WORKSPACE; $B=Join-Path $env:RUNNER_TEMP 'cola'; $PX=Join-Path $B 'programa'; New-Item -ItemType Directory -Force $PX,"$B\sicar-trabajo\pdf","$B\papeles","$PX\ventas"|Out-Null; Copy-Item (Join-Path $R 'programa\*') $PX -Recurse -Force
 $zu=Join-Path $env:RUNNER_TEMP 'su.zip'; Invoke-WebRequest 'https://www.sumatrapdfreader.org/dl/rel/3.5.2/SumatraPDF-3.5.2-64.zip' -OutFile $zu -UseBasicParsing; Expand-Archive $zu (Join-Path $env:RUNNER_TEMP 'su') -Force; Copy-Item (Get-ChildItem (Join-Path $env:RUNNER_TEMP 'su') -Filter *.exe|Select-Object -First 1 -Expand FullName) "$B\SumatraPDF.exe"
@@ -23,16 +23,16 @@ def h(n,k,t):
 for p,a in (('1',0),('2',1)):
     h(p+'_prim.pdf',2,'primero'); h(p+'_junto.pdf',4+a,'junto'); h(p+'_medio.pdf',2+a,'medio'); h(p+'_final.pdf',10+a,'final'); h(p+'_todo.pdf',12+2*a,'todo')
 h('nombre.pdf',7,'con nombre'); h('otro.pdf',1,'ajeno')
-'@ | Set-Content "$B\hojas.py" -Encoding UTF8; pip install --quiet reportlab pillow 2>&1|Out-Null; $M="$B\muestra"; New-Item -ItemType Directory -Force $M|Out-Null; python "$B\hojas.py" $M; if($LASTEXITCODE){throw 'hojas'}
+'@ | Set-Content "$B\hojas.py" -Encoding UTF8; pip install --quiet reportlab pillow 2>&1|Out-Null; $M="$B\muestra"; New-Item -ItemType Directory -Force $M|Out-Null; python "$B\hojas.py" $Mues; if($LASTEXITCODE){throw 'hojas'}
 . (Join-Path $PX 'papeles.ps1') -SoloFunciones; $ErrorActionPreference='Stop'
 $GuF=Join-Path $PX 'guardia.ps1'; $er=$null; $ast=[Management.Automation.Language.Parser]::ParseFile($GuF,[ref]$null,[ref]$er); foreach($n in 'ImpCola','ImpPor','ImpDecide','ImpQuita'){ . ([scriptblock]::Create($ast.Find({param($z) $z -is [Management.Automation.Language.FunctionDefinitionAst] -and $z.Name -eq $n}.GetNewClosure(),$true).Extent.Text)) }
 $Modo='si'; $script:Viejo=$false; $script:Tarda=2
 function Aparta($fo,$x){ return @('000001','MAXIKASH') }
 function Arma($fo,$v,$pre,$eng,$rf,$fin,$hoy,$tel){ $dir=Join-Path $Tra $fo; $k=(Clave $pre $eng) -replace '\|','-'; $out=Join-Path $dir "$k\x"; New-Item -ItemType Directory -Force $out|Out-Null; $m=$(if($pre -eq 200){'2'}else{'1'})
-  $c="Start-Sleep -Milliseconds 700; Copy-Item '$M\${m}_prim.pdf' '$out\0_PRIMERO.pdf'; Start-Sleep $($script:Tarda); "; if(-not $script:Viejo){ foreach($q in 'junto','medio','final'){ $c+="Copy-Item '$M\${m}_$q.pdf' '$out\A_$($q.ToUpper()).pdf'; " } }; $c+="Copy-Item '$M\${m}_todo.pdf' '$out\1_IMPRIMIR_TODO_hoja_blanca.pdf'"
+  $c="Start-Sleep -Milliseconds 700; Copy-Item '$Mues\${m}_prim.pdf' '$out\0_PRIMERO.pdf'; Start-Sleep $($script:Tarda); "; if(-not $script:Viejo){ foreach($q in 'junto','medio','final'){ $c+="Copy-Item '$Mues\${m}_$q.pdf' '$out\A_$($q.ToUpper()).pdf'; " } }; $c+="Copy-Item '$Mues\${m}_todo.pdf' '$out\1_IMPRIMIR_TODO_hoja_blanca.pdf'"
   $i=New-Object Diagnostics.ProcessStartInfo; $i.FileName='powershell.exe'; $i.Arguments="-NoProfile -EncodedCommand "+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($c)); $i.UseShellExecute=$false; $i.CreateNoWindow=$true; $i.RedirectStandardOutput=$true; $i.RedirectStandardError=$true; $p=[Diagnostics.Process]::Start($i)
   return @{p=$p;so=$p.StandardOutput.ReadToEndAsync();se=$p.StandardError.ReadToEndAsync();out=(Split-Path $out);ped="$dir\no.json";k=(Clave $pre $eng);tel=[string]$tel;t=Get-Date;prim=$null;fin=$null;ok=$false} }
-function Vendedor($s,$w,$fo,$ruta){ if($w.vend){ return "$M\nombre.pdf" }; return $ruta }
+function Vendedor($s,$w,$fo,$ruta){ if($w.vend){ return "$Mues\nombre.pdf" }; return $ruta }
 $script:V=@()
 function Factura($fo){ [IO.File]::WriteAllText("$B\sicar-trabajo\pdf\$fo factura.pdf","%PDF-1.4 inventada $('x'*200)`n%%EOF"); $script:V+=@{factura=@{serie_folio=$fo;fecha=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss');total=100};serie_vin='X';cliente=@{nombre='X'};sugerido=@{enganche=10;financiera=90}}; [IO.File]::WriteAllText($LocF,(@{ventas=$script:V}|ConvertTo-Json -Depth 8)); Cuadro $fo 100 'no' '' }
 function Cuadro($fo,$pre,$paq,$vend){ [IO.File]::WriteAllText("$PX\ventas\$fo.json",(@{precio=$pre;enganche=10;paquete=$paq;vend=$vend}|ConvertTo-Json)) }
@@ -66,10 +66,10 @@ Write-Host '== si borran a mano lo que estaba en pausa'
 $n0=@(Impresos).Count; Factura 'PRU-9'; [void](Anda { $script:J['PRU-9'].car.b.listo } 60); [void][NmC]::Orden('Brother PRUEBA','trabajo_P',5,$false); Start-Sleep 1; Cuadro 'PRU-9' 100 'si' 'X'; Ok (Anda { $script:J['PRU-9'].est -eq 'fin' } 60) 'sale de todos modos'; Ok ((Son $n0) -eq '4,7') "hojas: $(Son $n0)"
 Write-Host '== 25 veces con la compu cargada: nunca se adelanta'
 $n0=@(Impresos).Count; $car=@(1..([Environment]::ProcessorCount+1)|ForEach-Object{ Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','while($true){[math]::Sqrt(2)|Out-Null}' -WindowStyle Hidden -PassThru }); $no=0; $ms=@()
-for($i=0;$i -lt 25;$i++){ $c=Carga "carrera $i" "$M\otro.pdf" 'x'; if(-not $c){ $no++; $script:CarNo=''; continue }; $ms+=((Get-Date)-$c.t).TotalMilliseconds; [void]$c.p.WaitForExit(20000); CargaBorra $c }
+for($i=0;$i -lt 25;$i++){ $c=Carga "carrera $i" "$Mues\otro.pdf" 'x'; if(-not $c){ $no++; $script:CarNo=''; continue }; $ms+=((Get-Date)-$c.t).TotalMilliseconds; [void]$c.p.WaitForExit(20000); CargaBorra $c }
 $car|ForEach-Object{ Stop-Process -Id $_.Id -Force }; Start-Sleep 2; Ok (@(Impresos).Count -eq $n0) "se imprimieron $(@(Impresos).Count-$n0) antes de tiempo"; Ok ($no -eq 0) "no se dejaron cargar: $no"; Write-Host ('  en quedar en pausa: {0:N0} ms en promedio, {1:N0} el peor' -f ($ms|Measure-Object -Average).Average,($ms|Measure-Object -Maximum).Maximum)
 Write-Host '== se apaga con la cola cargada'
-$n0=@(Impresos).Count; Factura 'PRU-10'; [void](Anda { $script:J['PRU-10'].car.b.listo } 60); $x=Start-Process "$B\SumatraPDF.exe" -ArgumentList @('-print-to','"Brother PRUEBA"','-silent',"`"$M\otro.pdf`"") -PassThru; $id=[NmC]::Caza('Brother PRUEBA','otro',$x,8000); [void]$x.WaitForExit(15000); Ok ($id -gt 0 -and (EnPausa) -eq 2) 'dos nuestros y uno ajeno, en pausa'
+$n0=@(Impresos).Count; Factura 'PRU-10'; [void](Anda { $script:J['PRU-10'].car.b.listo } 60); $x=Start-Process "$B\SumatraPDF.exe" -ArgumentList @('-print-to','"Brother PRUEBA"','-silent',"`"$Mues\otro.pdf`"") -PassThru; $id=[NmC]::Caza('Brother PRUEBA','otro',$x,8000); [void]$x.WaitForExit(15000); Ok ($id -gt 0 -and (EnPausa) -eq 2) 'dos nuestros y uno ajeno, en pausa'
 Restart-Service Spooler -Force; Start-Sleep 4; Ok ((EnPausa) -eq 2) 'siguen en pausa aunque se reinicie Windows'
 $h=Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$PX\papeles.ps1`"") -WindowStyle Hidden -PassThru; $t=Get-Date; while((EnPausa) -and ((Get-Date)-$t).TotalSeconds -lt 60){ Start-Sleep 1 }; Start-Sleep 2; Stop-Process -Id $h.Id -Force; Ok ((EnPausa) -eq 0) 'al prender el programa se borran'; Ok (@([NmC]::Lista('Brother PRUEBA','otro')).Count -eq 1) 'el trabajo ajeno no se toca'; Ok (@(Impresos).Count -eq $n0) 'y no imprimio nada'
 [void][NmC]::Orden('Brother PRUEBA','otro',5,$false); Write-Host '== registro'; (Reg) -split "`n"|Select-Object -Last 150|ForEach-Object{ Write-Host "  $($_.Trim())" }
