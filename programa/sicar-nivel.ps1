@@ -13,12 +13,33 @@ public static class NmN{
  public static bool Escribe(string d){var h=CreateFile(d,6,7,IntPtr.Zero,3,0x02000000,IntPtr.Zero);if(h==(IntPtr)(-1))return false;CloseHandle(h);return true;}
 }
 '@ }
+# (Fer 29-dic: «sicar sigue sin poderse controlar para dar de alta las compras») con el permiso ya dado, lo que faltaba era que su ventana estaba minimizada: Claude solo veia el escritorio. Una ventana de administrador solo la mueve un administrador
+if (-not ('NmV' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;
+public static class NmV{
+ delegate bool P(IntPtr h,IntPtr l);[DllImport("user32.dll")]static extern bool EnumWindows(P p,IntPtr l);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("user32.dll")]static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr h,int n);[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]static extern void SwitchToThisWindow(IntPtr h,bool a);
+ public static IntPtr[] De(int[] ids){var s=new HashSet<uint>();foreach(var i in ids)s.Add((uint)i);var r=new List<IntPtr>();EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(s.Contains(p)&&IsWindowVisible(h)&&Titulo(h).Length>0)r.Add(h);return true;},IntPtr.Zero);return r.ToArray();}
+ public static string Titulo(IntPtr h){var b=new StringBuilder(300);GetWindowText(h,b,300);return b.ToString();}
+ public static bool Min(IntPtr h){return IsIconic(h);} public static void Abre(IntPtr h){ShowWindowAsync(h,9);}
+ public static bool Frente(IntPtr h){if(GetForegroundWindow()!=h&&!SetForegroundWindow(h))SwitchToThisWindow(h,true);System.Threading.Thread.Sleep(400);return GetForegroundWindow()==h;}
+}
+'@ }
 $SnK = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'; $SnKM = $SnK -replace '^HKCU', 'HKLM'
 function SnDirs { $r = @(); foreach ($x in $(if ($env:NM_SICAR) { $env:NM_SICAR } else { @(${env:ProgramFiles(x86)}, $env:ProgramFiles, 'C:\') })) { if ($x -and (Test-Path $x)) { $r += @(Get-ChildItem $x -Directory -Filter 'SICAR*' -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'sicarlauch.exe') } | ForEach-Object { $_.FullName }) } }; return @($r | Select-Object -Unique) }
 function SnExes($d) { return @('sicarlauch.exe', 'jre8\bin\javaw.exe', 'jre8\bin\java.exe' | ForEach-Object { Join-Path $d $_ } | Where-Object { Test-Path $_ }) }
 function SnProcs { $ds = @(SnDirs); return @(Get-Process -Name 'javaw', 'sicarlauch' -ErrorAction SilentlyContinue | Where-Object { $u = [NmN]::Ruta($_.Id); $u -and @($ds | Where-Object { $u.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }).Count }) }
 function SnClaude { $n = 'claude'; if ($Proc) { $n = $Proc }; $c = @(Get-Process -Name $n -ErrorAction SilentlyContinue); if (-not $c.Count) { return 0 }; return [int](@($c | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count -gt 0) }
 function SnAlto { if (SnClaude) { return $false }; return [bool]@(SnProcs | Where-Object { [NmN]::Alto($_.Id) -eq 1 }).Count }   # SICAR abierto arriba de Claude
+function SnVent { $i = @(SnProcs | ForEach-Object { $_.Id }); if (-not $i.Count) { return @() }; return @([NmV]::De([int[]]$i)) }
+function SnEstado { if (-not @(SnProcs).Count) { return 'SICAR cerrado' }; $v = @(SnVent); if (-not $v.Count) { return 'SICAR corre sin ventana' }; $m = @($v | Where-Object { [NmV]::Min($_) }).Count; return "SICAR abierto, $($v.Count) ventana(s), $m minimizada(s)" }
+function SnFrente {   # solo quita lo minimizado y lo pone al frente; no pica ni escribe nada dentro de SICAR
+  $a = SnEstado; $v = @(SnVent); if (-not $v.Count) { return $a }
+  for ($i = $v.Count - 1; $i -ge 0; $i--) { if ([NmV]::Min($v[$i])) { [NmV]::Abre($v[$i]); Start-Sleep -Milliseconds 500 } }
+  $n = 0; while ($n -lt 10 -and @($v | Where-Object { [NmV]::Min($_) }).Count) { $n++; Start-Sleep -Milliseconds 300 }
+  $f = [NmV]::Frente($v[0]); $b = SnEstado; return "$(if ($a -ne $b) { "estaba: $a; ahora: " })$b, al frente $(if ($f) { 'si' } else { 'no' })"
+}
 function SnMarca($k, $e) { try { return [string](Get-ItemProperty -Path $k -Name $e -ErrorAction Stop).$e } catch { return '' } }
 function SnIconos($ds) {   # accesos directos con la casilla «Ejecutar como administrador»
   $sh = New-Object -ComObject WScript.Shell; $r = @()
@@ -35,7 +56,10 @@ function SnBase($d) {   # la base de SICAR debe vivir en un servicio de Windows:
 $SnPF = Join-Path $env:ProgramFiles 'Novamotos\alto.ps1'; $SnTa = 'Novamotos - Claude'; $SnTc = 'Novamotos - Comprar'
 function SnListo { return (Test-Path $SnPF) }   # ya dieron el «Si»
 function SnSube {   # cierra a Claude normal y lo abre como administrador, con su misma sesion. Solo sirve si quien la llama ya es administrador: aqui nunca sale una pregunta de Windows
-  if ([NmN]::Alto($PID) -ne 1) { return 'sin permiso' }; if (SnClaude) { return 'ya estaba' }
+  if ([NmN]::Alto($PID) -ne 1) { return 'sin permiso' }
+  $rq = $(if ($D) { Join-Path $D 'sicar-frente.txt' } else { '' })   # un chat pidio ver SICAR (SnOjo): se pone al frente y no se toca a Claude
+  if ($rq -and (Test-Path $rq)) { Remove-Item $rq -Force; $x = $(try { SnFrente } catch { "no se pudo: $($_.Exception.Message)" }); [IO.File]::WriteAllText((Join-Path $D 'sicar-frente-res.txt'), "$x. Claude como administrador: $(if (SnClaude) { 'si' } else { 'no' })"); return 'ya estaba' }
+  if (SnClaude) { return 'ya estaba' }
   $n = $(if ($Proc) { $Proc } else { 'claude' }); $se = (Get-Process -Id $PID).SessionId; $de = { @(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $se }) }
   $ab = @(& $de).Count; $c = @(Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' })[0]; $x = Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'; $d = @()
   if (-not $env:NM_CLAUDE -and -not $c -and -not (Test-Path $x)) { return 'no esta instalado' }
@@ -73,7 +97,32 @@ function SnFicha {   # solo para saber que falta en cada compu: ajustes y carpet
   return $r
 }
 $script:SnAt = [datetime]::MinValue; $script:SnRev = [datetime]::MinValue; $script:SnDij = ''; $script:SnMo = ''; $script:SnVez = @(); $script:SnNo = [datetime]::MinValue
+# Un chat no puede restaurar SICAR por su cuenta. Deja «sicar al frente.txt» en Descargas, el programa lo pone al frente y le contesta en «sicar al frente respuesta.txt». Nunca mientras alguien usa la compu
+$script:SnOj = [datetime]::MinValue; $script:SnPed = $null; $script:SnEsp = $null; $script:SnTi = @{}; $script:SnTAt = [datetime]::MinValue
+function SnDesc { if ($env:NM_DESC) { return $env:NM_DESC }; $x = ''; try { $x = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders').'{374DE290-123F-4565-9164-39C4925E467B}' } catch {}; if (-not $x) { $x = Join-Path $env:USERPROFILE 'Downloads' }; return $x }
+function SnDice($x) { $script:SnPed = $null; $script:SnEsp = $null; Log "sicar al frente: $x"; try { [IO.File]::WriteAllText((Join-Path (SnDesc) 'sicar al frente respuesta.txt'), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + " $x`r`n") } catch { Log "sicar al frente: no se pudo contestar ($($_.Exception.Message))" } }
+function SnOjo {
+  if ((Get-Date) -lt $script:SnOj) { return }; $script:SnOj = (Get-Date).AddSeconds(3); $rs = Join-Path $D 'sicar-frente-res.txt'
+  if (Test-Path $rs) { $x = [IO.File]::ReadAllText($rs); Remove-Item $rs -Force; SnDice $x }
+  elseif ($script:SnEsp -and (Get-Date) -gt $script:SnEsp) { Remove-Item (Join-Path $D 'sicar-frente.txt') -Force -ErrorAction SilentlyContinue; SnDice "no contesto la tarea; $(SnEstado)" }
+  $p = @(Get-ChildItem (SnDesc) -Filter 'sicar al frente*.txt' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*respuesta*' })
+  if ($p.Count -and -not $script:SnEsp) {
+    if (-not $script:SnPed) { $script:SnPed = Get-Date; Remove-Item (Join-Path (SnDesc) 'sicar al frente respuesta.txt') -Force -ErrorAction SilentlyContinue; Log 'sicar al frente: lo pide un chat' }
+    $q = 99999; try { $q = [NmF]::Quieto() } catch {}; $us = $q -lt $(if ($env:NM_QUIETO) { [int]$env:NM_QUIETO } else { 45 }); $mi = ((Get-Date) - $script:SnPed).TotalMinutes
+    if ($us -and $mi -lt $(if ($env:NM_ESPERA) { [double]$env:NM_ESPERA } else { 10 })) { return }
+    $p | Remove-Item -Force
+    if ($us) { SnDice "hay alguien usando la compu y no se toco nada; $(SnEstado)" }
+    elseif ($script:SnMo -eq 'no' -or -not (SnListo)) { SnDice "falta el permiso de administrador en esta compu; $(SnEstado)" }
+    else { [IO.File]::WriteAllText((Join-Path $Prog 'claude-sicar.txt'), 'x'); [IO.File]::WriteAllText((Join-Path $D 'sicar-frente.txt'), 'x'); $script:SnEsp = (Get-Date).AddSeconds(45); Start-ScheduledTask -TaskName $SnTa }
+  }
+  $li = @(Get-ChildItem (SnDesc) -Filter 'sicar listo*.txt' -File -ErrorAction SilentlyContinue); if ($li.Count) { $li | Remove-Item -Force; Remove-Item (Join-Path $Prog 'claude-sicar.txt') -Force -ErrorAction SilentlyContinue; Log 'sicar al frente: el chat ya acabo' }
+  if ((Get-Date) -ge $script:SnTAt) {   # para saber si su titulo dice en que pantalla estan (Fer: ofrecer ayuda al entrar a Compras). Solo la palabra del menu, nunca el titulo
+    $script:SnTAt = (Get-Date).AddSeconds(20)
+    foreach ($h in (SnVent)) { $t = [NmV]::Titulo($h); $w = @('compra', 'venta', 'factura', 'cliente', 'nota de cr', 'usuario' | Where-Object { $t -like "*$_*" }) -join '+'; if (-not $w) { $w = "ninguna palabra, $($t.Length) letras" }; if (-not $script:SnTi[$w]) { $script:SnTi[$w] = 1; if ($script:SnTi.Count -le 12) { Log "sicar titulo: $w" } } }
+  }
+}
 function SnVuelta {   # la llama el agente. Si alguien acaba de abrir a Claude normal (o lo abrio Windows al prender), se cambia por el de administrador en ese momento; si ya lleva rato abierto no se toca, para no cortar a nadie
+  try { SnOjo } catch { if ($script:SnOjE -ne $_.Exception.Message) { $script:SnOjE = $_.Exception.Message; Log "sicar al frente: $($_.Exception.Message)" } }
   if ((Get-Date) -lt $script:SnAt) { return }; $script:SnAt = (Get-Date).AddSeconds(4)
   if ((Get-Date) -ge $script:SnRev) {
     $script:SnRev = (Get-Date).AddMinutes(20); $script:SnMo = ''; try { $script:SnMo = [string](([IO.File]::ReadAllText((Join-Path $Prog 'datos.json')) | ConvertFrom-Json).claude_alto.([string]$cfg.suc)) } catch {}
