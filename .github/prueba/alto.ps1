@@ -62,7 +62,7 @@ $cq='$env:NM_DESC="C:\lab\desc"; '+$nm+$com
 Remove-Item 'C:\lab\fin.txt'; [IO.File]::WriteAllText("$de\sicar al frente.txt",'x'); Normal ('$env:NM_QUIETO="99999"; $env:NM_ESPERA="0.4"; '+$cq); Ok (Hasta { (Re) -match 'hay alguien usando' } 70) 'con alguien usando la compu espera y no toca nada'; Re; Ok ((Re) -match '[1-9] minimizada') 'sigue minimizada'; Ok (-not (Test-Path "$de\sicar al frente.txt")) 'el pedido se quita'
 [IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 6; Remove-Item 'C:\lab\fin.txt'
 Normal ('$env:NM_QUIETO="1"; '+$cq); Start-Sleep 4; $t0=Get-Date; [IO.File]::WriteAllText("$de\sicar al frente.txt",'x'); Ok (Hasta { (Re) -match 'ahora: SICAR abierto, \d ventana\(s\), 0 minimizada' } 60) 'lo pide un chat y SICAR vuelve a la pantalla'; "tardo $([int]((Get-Date)-$t0).TotalSeconds) s"; Re; Ok ((Re) -match 'Claude como administrador: (si|no)') 'dice como esta Claude'; Foto 'p6-restaurado'
-Ok ((Rg) -match 'sicar titulo: ') 'anota que dice su titulo'
+Ok ((Rg) -match 'sicar titulo: ') 'anota que dice su titulo'; Ok (Test-Path "$N\programa\claude-sicar.txt") 'los cuadros esperan mientras'; [IO.File]::WriteAllText("$de\sicar listo.txt",'x'); Ok (Hasta { -not (Test-Path "$N\programa\claude-sicar.txt") } 20) 'y cuando el chat acaba, ya no'
 Get-Process javaw,sicarlauch -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 3; [IO.File]::WriteAllText("$de\sicar al frente.txt",'x'); Ok (Hasta { (Re) -match 'SICAR cerrado' } 60) 'si esta cerrado, lo dice'; Re
 [IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 5
 Rg; if(Test-Path $vl){ Get-Content $vl -Encoding UTF8|Select-Object -Last 15 }; Ok ((Rg) -notmatch 'ERROR') 'sin errores'

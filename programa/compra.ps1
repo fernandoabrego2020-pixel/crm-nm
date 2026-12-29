@@ -154,7 +154,7 @@ function ClaudeSube($q) {
 }
 function Haz($q) {
   ClaudeSube $q
-  if ($script:Sn -and $q.tipo -ne 'fac' -and -not $q.prueba) { try { $x = SnFrente; Log "compra $($q.id): $x"; Deta 'com' "$($q.id)|$x" } catch { Log "sicar al frente: $($_.Exception.Message)" } }   # (Fer 29-dic) que no este minimizado cuando Claude lo busque
+  if ($script:Sn -and $q.tipo -ne 'fac' -and -not $q.prueba) { try { [IO.File]::WriteAllText((Join-Path $Aqui 'claude-sicar.txt'), 'x'); $x = SnFrente; Log "compra $($q.id): $x"; Deta 'com' "$($q.id)|$x" } catch { Log "sicar al frente: $($_.Exception.Message)" } }   # (Fer 29-dic) que no este minimizado cuando Claude lo busque
   Pon $q 'abriendo'; $r = Abre $q; Log "compra $($q.id): $r"
   Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   if ($r -eq 'enviado') { $ti = $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }); if (-not $q.prueba) { Uso $ti; Deta $ti "$($q.id)|se le paso a Claude" }; Pon $q 'enviado'; [void](Dile $q 'enviado'); if ($q.prueba) { Start-Sleep -Seconds 6; Voy "EJEMPLO`n1 moto MH 125, serie …$(([string]$q.digitos).Substring(0, 4))`nCosto `$20,900" } } else { if (-not $q.prueba) { Deta $(if ($q.tipo -eq 'fac') { 'fac' } else { 'com' }) "$($q.id)|no se pudo: $r" }; Pon $q 'fallo'; [void](Dile $q 'fallo' $r); if ($q.prueba) { Aviso 'fallo' 'No se pudo abrir la compra' 'Avísale a Claude: revisa el registro' } }

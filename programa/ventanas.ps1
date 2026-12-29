@@ -722,8 +722,11 @@ function Confirma($v) {
   if ($v.conf) { Log "venta $($v.fol): corrigieron los datos" }; $v.paquete = 'no'; $v._limite = Get-Date
 }
 # una venta a la vez: la mas vieja que tenga algo que preguntar
+# (Fer 29-dic: «sicar sigue sin poderse controlar») mientras Claude captura en SICAR, lo que puede esperar no le quita el frente: le frenaba los clics. Una venta y lo que pida la misma compra si salen
+$ClS = Join-Path $Aqui 'claude-sicar.txt'; $script:ClA = [datetime]::MinValue; $script:ClV = $false
+function ClaudeEnSicar { if ((Get-Date) -ge $script:ClA) { $script:ClA = (Get-Date).AddSeconds(1); $x = $false; try { $x = (Test-Path $ClS) -and ((Get-Date) - (Get-Item $ClS).LastWriteTime).TotalMinutes -lt 15 } catch {}; if ($x -ne $script:ClV) { $script:ClV = $x; Log "Claude en SICAR: $(if ($x) { 'los cuadros esperan' } else { 'ya acabo' })" } }; return $script:ClV }
 function Turno {
-  $a = $null; foreach ($g in @('verde', 'datos', 'donde', 'quien'), @('aviso', 'voy', 'guia', 'otra'), @('pend', 'pendl')) { foreach ($v in $script:Ventas) { if ($g -contains $v.paso) { $a = $v; break } }; if ($a) { break } }   # una venta siempre va primero
+  $cs = ClaudeEnSicar; $a = $null; foreach ($g in @('verde', 'datos', 'donde', 'quien'), @('aviso', 'voy', 'guia', 'otra'), @('pend', 'pendl')) { foreach ($v in $script:Ventas) { if ($g -contains $v.paso -and -not ($cs -and (@('otra', 'pend', 'pendl') -contains $v.paso -or ($v.paso -eq 'guia' -and -not $v.gAb)))) { $a = $v; break } }; if ($a) { break } }   # una venta siempre va primero
   foreach ($v in @($script:Ventas)) { if ($v.paso -eq 'fin' -and $v.paquete -eq 'si' -and $v.verde -ne 'pedida' -and @('si', 'no') -contains $v.quien) { $script:Ventas.Remove($v) } }
   if (-not $a) { $script:Activa = $null; $script:PasoV = ''; if ($script:W.IsVisible) { $script:W.Hide() }; return }
   if ($script:Activa -ne $a -or $script:PasoV -ne $a.paso) { $script:Activa = $a; Pinta }

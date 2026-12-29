@@ -113,8 +113,9 @@ function SnOjo {
     $p | Remove-Item -Force
     if ($us) { SnDice "hay alguien usando la compu y no se toco nada; $(SnEstado)" }
     elseif ($script:SnMo -eq 'no' -or -not (SnListo)) { SnDice "falta el permiso de administrador en esta compu; $(SnEstado)" }
-    else { [IO.File]::WriteAllText((Join-Path $D 'sicar-frente.txt'), 'x'); $script:SnEsp = (Get-Date).AddSeconds(45); Start-ScheduledTask -TaskName $SnTa }
+    else { [IO.File]::WriteAllText((Join-Path $Prog 'claude-sicar.txt'), 'x'); [IO.File]::WriteAllText((Join-Path $D 'sicar-frente.txt'), 'x'); $script:SnEsp = (Get-Date).AddSeconds(45); Start-ScheduledTask -TaskName $SnTa }
   }
+  $li = @(Get-ChildItem (SnDesc) -Filter 'sicar listo*.txt' -File -ErrorAction SilentlyContinue); if ($li.Count) { $li | Remove-Item -Force; Remove-Item (Join-Path $Prog 'claude-sicar.txt') -Force -ErrorAction SilentlyContinue; Log 'sicar al frente: el chat ya acabo' }
   if ((Get-Date) -ge $script:SnTAt) {   # para saber si su titulo dice en que pantalla estan (Fer: ofrecer ayuda al entrar a Compras). Solo la palabra del menu, nunca el titulo
     $script:SnTAt = (Get-Date).AddSeconds(20)
     foreach ($h in (SnVent)) { $t = [NmV]::Titulo($h); $w = @('compra', 'venta', 'factura', 'cliente', 'nota de cr', 'usuario' | Where-Object { $t -like "*$_*" }) -join '+'; if (-not $w) { $w = "ninguna palabra, $($t.Length) letras" }; if (-not $script:SnTi[$w]) { $script:SnTi[$w] = 1; if ($script:SnTi.Count -le 12) { Log "sicar titulo: $w" } } }
