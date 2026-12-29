@@ -15,6 +15,8 @@ module.exports = async function (H, modo) {
     const trasp = (f, re) => fo === f && re.test(cod) && /^traspaso/.test(t) && n(v[C.costo]) > 0 && !n(v[C.venta]);
     if (suc === "lerma" && trasp(988, /^0882acorazada150/)) s.push([C.costo, { n: 0 }]);
     if (suc === "santiago" && (trasp(899, /^0504acorazada150/) || trasp(900, /^0882acorazada150/))) s.push([C.costo, { n: 0 }]);
+    // Almoloya 407 (5-dic): en su RepVentas ese traspaso ya va en 0 y 0; el libro se quedó con la primera captura (venta = costo) y, al poner diciembre a la vista, la sumaba como venta
+    if (suc === "almoloya" && fo === 407 && /^traspaso/.test(t) && n(v[C.venta]) > 0 && Math.abs(n(v[C.venta]) - n(v[C.costo])) < 0.01) s.push([C.venta, { n: 0 }], [C.costo, { n: 0 }]);
     // Aodes 5-dic: la agencia anotó «PREVENTA PENDIENTE ENTREGA», sin folio ni serie; en SICAR no hay ticket. Al entregarla, el robot agrega la venta de verdad. Lo cobrado (Pagos) no se toca.
     if (suc === "aodes" && PATH && !String(v[C.folio] == null ? "" : v[C.folio]).trim() && /^pathcross300l$/.test(cod) && /^moto/.test(t) && n(v[C.venta]) > 0 && n(v[C.costo]) > 0) s.push([C.tipo, { t: "PREVENTA" }], [C.venta, { n: 0 }], [C.costo, { n: 0 }]);
     return s;
