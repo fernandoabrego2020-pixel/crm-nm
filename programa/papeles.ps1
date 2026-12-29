@@ -225,7 +225,7 @@ function Paso($fo) {
   if ($con -and -not $s.conf) { $s.conf = Get-Date }
   if (-not $s.ap) { if ((Get-Date) -ge $s.apAt) { $s.apAt = (Get-Date).AddSeconds(20); $q = Aparta $fo $s.v; if ($q[0]) { $s.ap = $q } }; if (-not $s.ap) { return } }
   $pdf = Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf"; if (-not (PdfListo $pdf)) { return }; if (-not $s.pdf) { $s.pdf = Get-Date; Log ("${fo}: factura de SICAR lista $([int]($s.pdf - $s.tf).TotalSeconds) s despues de facturar") }
-  $k = Clave $p[0] $p[1]
+  LifNueva $fo $s.v; $k = Clave $p[0] $p[1]
   if ($s.a -and ($s.a.k -ne $k -or $s.a.tel -ne $tel) -and ($con -or $s.a.fin) -and $s.est -ne 'cola') { $s.re = [bool]($s.kI -eq $k); if ($s.car.a) { Log "${fo}: cambiaron los datos, se borra lo que estaba cargado" }; CargaQuita $s; $s.med = $false; Mata $s.a.p; $s.a = $null; $s.mal = $null; $s.est = 'arma'; if ($s.kI) { Lista { Apunta $fo $s.kI 'ok' } } }   # corrigieron precio, enganche o telefono
   if (-not $s.a) { if ($s.mal -eq $k) { return }; if ($script:Cal -and -not $script:Cal.HasExited) { if (((Get-Date) - $script:Cal.StartTime).TotalSeconds -lt 40) { return }; Mata $script:Cal } foreach ($z in $script:J.Values) { if ($z.a -and -not $z.a.p.HasExited) { return } }   # una a la vez
     $s.a = Arma $fo $s.v $p[0] $p[1] $s.ap[0] $s.ap[1] '' $tel; return }
@@ -254,7 +254,7 @@ function Paso($fo) {
     $ult = $(if ($s.a.junto) { $s.a.final } else { $s.a.todo })
     if ($ult) {
       # su nombre va en el checklist: se espera mientras la impresora sigue ocupada con lo primero, sin que se note pausa
-      $seg = ((Get-Date) - $s.conf).TotalSeconds; if (-not $w.vend -and ($seg -lt 9 -or ($seg -lt 15 -and (EnCola $s.imp)))) { return }
+      $seg = ((Get-Date) - $s.conf).TotalSeconds; if (-not $w.vend -and ($seg -lt 9 -or ($seg -lt 12 -and (EnCola $s.imp)))) { return }
       $r = $null; if ($s.car.b -and -not $w.vend) { $r = CargaSuelta $s.car.b; if ($r) { $s.car.b = $null; Log "${fo}: el resto sale de la impresora, ya estaba cargado" } }
       if (-not $r) { CargaQuita $s; $r = Imprime $fo $k (Vendedor $s $w $fo $ult) 'el resto' }; if (-not $r) { & $mal; return }
       $s.imp += $r; Log ('{0}: el resto se mando {1:N0} s despues de lo primero{2}' -f $fo, ($r.t - $s.t1).TotalSeconds, $(if ($w.vend) { ', con nombre' } else { '' }))
@@ -270,6 +270,41 @@ function Paso($fo) {
   if ($s.est -eq 'fin' -and ((Get-Date) - $s.finAt).TotalMinutes -gt 12) { Cierra $fo '' }   # un rato mas por si corrigen el precio
 }
 function Cierra($fo, $q) { $s = $script:J[$fo]; CargaQuita $s; if ($s.a) { Mata $s.a.p }; [IO.File]::AppendAllText($HecF, "$fo`r`n", $Utf8); $script:J.Remove($fo); if ($q) { Log "${fo}: $q" }; Remove-Item (Join-Path $Tra $fo) -Recurse -Force -ErrorAction SilentlyContinue }
+
+# ---------- poliza Lifan aparte (Fer 29-dic: «póliza aparte, parte 1 y parte 2 doble cara»; «como se presta a errores, descargue el archivo por default») ----------
+# El PDF queda siempre en Descargas. El cuadro solo sale en las agencias prendidas en motor-hojas\lifan_aparte.json, despues de su prueba en papel; en las demas la poliza sigue dentro del paquete.
+$LifA = Join-Path $Aqui 'avisos\lifan.json'; $LifR = Join-Path $Aqui 'lifan-resp.json'; $script:Lif = New-Object Collections.ArrayList; $script:LifYa = @{}
+function EsLifan($v) { return (($v | ConvertTo-Json -Depth 8 -Compress) -match '"marca":"\s*LIFAN') }
+function LifCfg { $j = LeeJson (Join-Path $Gen 'lifan_aparte.json'); if ($j -and $j.$Suc -and [int]$j.$Suc.si -eq 1 -and [string]$j.$Suc.txt) { return $j.$Suc }; return $null }
+function LifDescargas { try { $k = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'; if ($k) { $k = [Environment]::ExpandEnvironmentVariables($k); if (Test-Path $k) { return $k } } } catch {}; return (Join-Path $env:USERPROFILE 'Downloads') }
+function LifNueva($fo, $v) {   # una vez por venta
+  if ($script:LifYa[$fo]) { return }; $script:LifYa[$fo] = 1; if (-not (EsLifan $v)) { return }
+  $f = Join-Path $Gen 'plantillas\06b_poliza_lifan_k29.pdf'; if (-not (Test-Path $f)) { Log "${fo}: Lifan, pero falta el archivo de su poliza"; return }
+  try { $a = Join-Path (LifDescargas) "Poliza de garantia Lifan $($fo -replace '[^\w\- ]', '').pdf"; if (-not (Test-Path $a)) { Copy-Item $f $a }; Log "${fo}: poliza Lifan en Descargas" } catch { Log "${fo}: la poliza Lifan no se pudo dejar en Descargas: $($_.Exception.Message)" }
+  if ($Modo -eq 'si' -and (LifCfg)) { [void]$script:Lif.Add(@{ fo = $fo; paso = ''; at = Get-Date; imp = $null; d = $null }) }
+}
+function LifPide($q, $paso, $t, $x, $ops) { Remove-Item $LifR -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force (Split-Path $LifA) | Out-Null; [IO.File]::WriteAllText($LifA, (@{ t = $t; x = $x; resp = 'lifan-resp.json'; ops = $ops } | ConvertTo-Json -Compress -Depth 4), $Utf8); $q.paso = $paso; $q.at = Get-Date }
+function LifPartes($c, $dir) { $r = Corre (Join-Path $Mot 'py\python.exe') ('"{0}" "{1}" "{2}" {3} {4}' -f (Join-Path $Gen 'lifan_cuadernillo.py'), (Join-Path $Gen 'plantillas\06b_poliza_lifan_k29.pdf'), $dir, [int]$c.giro, [int]$c.inv) 60; return ($r -eq 0 -and (Test-Path "$dir\parte1.pdf") -and (Test-Path "$dir\parte2.pdf")) }
+function LifFin($q, $t) { Remove-Item $LifA, $LifR -Force -ErrorAction SilentlyContinue; if ($q.d -and (Test-Path $q.d)) { Remove-Item $q.d -Recurse -Force -ErrorAction SilentlyContinue }; $script:Lif.Remove($q); Log "$($q.fo): poliza Lifan, $t" }
+function LifVe {
+  if (-not $script:Lif.Count) { return }; $q = $script:Lif[0]; $c = LifCfg; if (-not $c) { LifFin $q 'apagada'; return }
+  if (-not $q.paso) { $s = $script:J[$q.fo]; if ($s -and $s.est -ne 'fin') { return }; LifPide $q 'pregunta' 'Póliza de garantía Lifan' 'Va aparte y son 12 hojas' @(, @('si', 'Imprimir')); return }   # nunca se confirma sola
+  if ($q.paso -eq 'sale1' -or $q.paso -eq 'sale2') {   # va saliendo
+    $x = ImpDecide $q.imp (ImpCola $q.imp.imp) ((Get-Date) - $q.imp.t).TotalSeconds; if (-not $x) { return }; if ($x.quita) { [void](ImpQuita $x.quita $q.imp.imp $q.imp.j) }
+    if (-not $x.ok -or $x.at) { LifFin $q "no salio bien ($($x.msg)); el archivo esta en Descargas"; [IO.File]::WriteAllText($LifA, (@{ t = 'La póliza no salió completa'; x = 'Está en Descargas para imprimirla de ahí' } | ConvertTo-Json -Compress), $Utf8); return }
+    if ($q.paso -eq 'sale1') { LifPide $q 'parte2' 'Parte 2, doble cara' ([string]$c.txt) @(, @('p2', 'Imprimir parte 2')) } else { LifFin $q 'salieron las dos partes'; [IO.File]::WriteAllText($LifA, (@{ t = 'Póliza lista'; x = 'Dobla las 12 hojas juntas a la mitad' } | ConvertTo-Json -Compress), $Utf8) }
+    return
+  }
+  $x = ''; if (Test-Path $LifR) { $x = [string](LeeJson $LifR).x; if (-not $x) { return }; Remove-Item $LifR -Force } elseif (((Get-Date) - $q.at).TotalMinutes -gt 60) { $x = 'no' }; if (-not $x) { return }
+  if ($x -eq 'si' -and $q.paso -eq 'pregunta') {
+    $q.d = Join-Path $Tra "lifan $($q.fo)"; New-Item -ItemType Directory -Force $q.d | Out-Null; if (-not (LifPartes $c $q.d)) { LifFin $q 'no se pudieron armar las partes; el archivo esta en Descargas'; return }
+    LifPide $q 'parte1' 'Parte 1' 'Que la impresora tenga 12 hojas blancas' @(, @('p1', 'Imprimir parte 1')); return
+  }
+  if (($x -eq 'p1' -and $q.paso -eq 'parte1') -or ($x -eq 'p2' -and $q.paso -eq 'parte2')) {
+    $n = $x.Substring(1); $q.imp = Imprime $q.fo '' "$($q.d)\parte$n.pdf" "poliza Lifan parte $n"; if (-not $q.imp) { LifFin $q 'la impresora no la acepto; el archivo esta en Descargas'; return }; $q.paso = "sale$n"; return
+  }
+  LifFin $q 'dijeron que no'
+}
 
 # ---------- moto cobrada y todavia sin factura: se despiertan los programas para que al facturar ya esten en memoria ----------
 $script:Cal = $null; $script:CalV = $null; $CalF = Join-Path $D 'sicar-trabajo\cobro-moto.txt'
@@ -312,7 +347,7 @@ while ($true) {
   try {
     $pes = (Get-Date) -ge $script:PesAt; if ($pes) { $script:PesAt = (Get-Date).AddSeconds(2) }   # la venta nueva se ve en medio segundo; lo pesado, cada 2 s como siempre
     if ($pes -and -not $script:J.Count) { MotorPon; GenPon }
-    if ($pes) { $script:Listo = (MotorListo) -and (GenListo) }; if ($script:Listo) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if ($pes -and -not $script:J.Count) { PruebaSola } }
+    if ($pes) { $script:Listo = (MotorListo) -and (GenListo) }; if ($script:Listo) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if ($pes) { LifVe }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if ($pes -and -not $script:J.Count) { PruebaSola } }
   } catch { Log "error: $($_.Exception.Message)"; Start-Sleep 20 }
   Start-Sleep -Milliseconds $(if ($script:J.Count) { 250 } else { 500 })
 }
