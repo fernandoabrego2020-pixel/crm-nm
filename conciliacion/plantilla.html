@@ -916,7 +916,7 @@ button.p8h:hover { color: #0E7490; }
   function archEstado() {
     if (!AR || !AR.s) return null;
     var base = AR.at ? ts(AR.at) : Date.now(), ay = dayKey(base - 864e5), ks = Object.keys(ARN), ok = 0;
-    var l = ks.map(function (k) { var x = AR.s[k] || {}, f = String(x.f || "").slice(0, 10), al = !!f && f >= ay; if (al) ok++; return { k: k, f: f, inc: !!x.inc, al: al }; });
+    var l = ks.map(function (k) { var x = AR.s[k] || {}, f = String(x.f || "").slice(0, 10), al = !!f && f >= ay; if (al) ok++; return { k: k, f: f, inc: !!x.inc, fal: x.inc ? +x.fal || 1 : 0, que: String(x.que || ""), al: al }; });
     return { l: l, ok: ok, n: ks.length };
   }
   function renderArch() {
@@ -926,7 +926,7 @@ button.p8h:hover { color: #0E7490; }
       : '<div class="big">' + esc(mf || "—") + "</div>" + '<div class="l2"><span>Maestro juntado</span></div>';
     $("ar-list").hidden = !e;
     $("ar-list").innerHTML = e ? e.l.map(function (x) {
-      return '<div class="rk"><span class="nm">' + ARN[x.k] + (x.inc ? "<small>incompleto</small>" : "") + '</span><span></span><span class="vl ' + (x.al ? "good" : "bad") + '" style="font-size:15px">' + (x.f ? fechaCorta(x.f) : "Sin subir") + "</span></div>";
+      return '<div class="rk"><span class="nm">' + ARN[x.k] + (x.inc ? "<small>falta " + x.fal + (x.que ? ": " + esc(x.que) : "") + "</small>" : "") + '</span><span></span><span class="vl ' + (x.al ? "good" : "bad") + '" style="font-size:15px">' + (x.f ? fechaCorta(x.f) : "Sin subir") + "</span></div>";
     }).join("") : "";
   }
 
@@ -948,7 +948,7 @@ button.p8h:hover { color: #0E7490; }
       var sc = Math.max(v.p, v.r, 1), tp = sum(T[tk()].pi, per), old = tp && v.p && Math.abs(tp / v.p - 1) > 0.05,
         pa = (d.pa || []).some(function (m) { return per === "acu" ? m <= LAST : m === per; }) ? ' <span class="pill gray">Ppto anterior</span>' : "";   // v31: la venta ya trae el presupuesto vigente; costo y utilidad no tienen uno nuevo
       el.innerHTML = HD +
-        cs("Venta" + (old ? ' <span class="pill gray">Ppto anterior</span>' : ""), v, sc, { cls: "key" }) +
+        cs("Venta" + (old || A.puente ? ' <span class="pill gray">Ppto anterior</span>' : ""), v, sc, { cls: "key" }) +
         cs("Costo" + pa, c, sc, { color: GRAY }) +
         cs("Utilidad bruta · " + (v.r ? pct(ub.r / v.r) : "—") + pa, ub, sc, { cls: "key" }) +
         cs("Gastos", g, sc, { color: GRAY }) +
@@ -977,7 +977,7 @@ button.p8h:hover { color: #0E7490; }
     var r = sum(R, S.per), y = sum(Y, S.per), vy = y ? r / y - 1 : NaN;
     $("td-hero").innerHTML = '<div class="big ' + (isFinite(vy) ? (vy >= 0 ? "good" : "bad") : "") + '">' + (isFinite(vy) ? (vy >= 0 ? "+" : "") + Math.round(vy * 100) + "%" : "—") + "</div>" +
       '<div class="l1 num">' + full(r) + " <span>vs</span> " + (y ? full(y) : "—") + "</div>" +
-      '<div class="l2"><span>2026 contra 2025</span></div>';
+      '<div class="l2"><span>' + (A.anio || 2026) + ' contra ' + ((A.anio || 2026) - 1) + '</span></div>';
     var W = 360, H = 230, l = 40, rr = 6, tp = 10, bt = 22, cw = (W - l - rr) / 12, max = 1;
     [P, R, Y].forEach(function (a) { a.forEach(function (x) { if (x > max) max = x; }); });
     var step = Math.pow(10, Math.floor(Math.log10(max / 3)));
@@ -996,7 +996,7 @@ button.p8h:hover { color: #0E7490; }
     s += '<path d="' + path(Y) + '" fill="none" stroke="#9aa39d" stroke-width="2" stroke-dasharray="3 3" pointer-events="none"/>';
     s += '<path d="' + path(P) + '" fill="none" stroke="#17201a" stroke-width="2" pointer-events="none"/></svg>';
     var el = $("td-chart");
-    el.innerHTML = s + '<div class="legend"><span><i></i>2026</span><span><i class="ln"></i>Ppto</span><span><i class="ds"></i>2025</span></div>';
+    el.innerHTML = s + '<div class="legend"><span><i></i>' + (A.anio || 2026) + '</span><span><i class="ln"></i>Ppto</span><span><i class="ds"></i>' + ((A.anio || 2026) - 1) + '</span></div>';
     el.onclick = function (e) { var m = e.target.getAttribute && e.target.getAttribute("data-m"); if (m !== null && m !== "") { S.per = +m; sync(); render(); } };
   }
 
@@ -1208,7 +1208,9 @@ button.p8h:hover { color: #0E7490; }
   var GOLPE = null;
   function deGolpe(x) {
     if (!GOLPE) { GOLPE = {}; (V.apc || []).forEach(function (y) { var k = y.s + "|" + String(y.d).slice(0, 16); GOLPE[k] = (GOLPE[k] || 0) + 1; }); }
-    if (String(x.d) < "2026-12-24") return false; var n = GOLPE[x.s + "|" + String(x.d).slice(0, 16)] || 0; if (n >= 5) return true; if (n < 2) return false;
+    if (String(x.d) < "2026-12-24") return false; var mn = String(x.d).slice(0, 16), n = GOLPE[x.s + "|" + mn] || 0; if (n >= 5) return true;
+    if (Object.keys(GOLPE).some(function (k) { return GOLPE[k] >= 5 && k.slice(-16) === mn; })) return true;   // v32: la misma carga trae de varias agencias (28-dic 16:39: 26 de Atlacomulco y 2 de Lerma)
+    if (n < 2) return false;
     return Object.keys(GOLPE).some(function (k) { var p = k.split("|"); return GOLPE[k] >= 5 && p[0] === x.s && Math.abs(ts(p[1] + ":00Z") - ts(x.d)) < 30 * 6e4; });
   }
   function aprobM() {   // v12 (Fer 15-dic): una carga de golpe se reparte parejo desde el día después de la carga anterior (el CRM no los iba anotando)
@@ -1323,7 +1325,7 @@ button.p8h:hover { color: #0E7490; }
     var RVK = {}; Object.keys(CK).forEach(function (f) { RVK[CK[f]] = f; });
     var hF = '<section class="p8b"><button type="button" class="p8h" data-go="arch">RepVentas</button><div class="p8f">' +
       ROWS.map(function (k) { var x = EA[k], fk = RVK[k], rv = fk && A.rv && A.rv[fk];
-        return '<div><span><b>' + esc(short(k) === "Valle" ? "Valle" : short(k)) + '</b><br><span class="' + (x && x.al ? "pos" : "neg") + '">' + (x && x.f ? fechaCorta(x.f) : "sin subir") + "</span></span>" +
+        return '<div><span><b>' + esc(short(k) === "Valle" ? "Valle" : short(k)) + '</b><br><span class="' + (x && x.al && !x.inc ? "pos" : "neg") + '">' + (x && x.f ? fechaCorta(x.f) + (x.inc ? " · falta " + x.fal : "") : "sin subir") + "</span></span>" +
           (rv ? '<button type="button" class="p8o" data-rx="' + fk + '">Descargar</button>' : '<button type="button" class="p8o" disabled>—</button>') + "</div>"; }).join("") +
       '<div><span><b>Maestro</b><br><span>' + esc(maestroDia()) + '</span></span>' + (A.xl && A.xl.n ? '<button type="button" class="p8o" data-dl="1">Descargar</button>' : '<button type="button" class="p8o" disabled>—</button>') + '</div></div></section>';
 

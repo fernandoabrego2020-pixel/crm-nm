@@ -622,6 +622,14 @@ function leerBase(XLSX, buf) {
   const pagos = sinParecidos(top(filasP.slice(-500).map((x) => x.tipo).filter((t) => t && !/not.*cred|regalo|traspa|bono|cancel|pendiente|devoluc|complemento|vale|enganche|anticipo/.test(norm(t)) && !/\d{4}/.test(String(t))), 10, 2)).slice(0, 6);
   const asesores = sinParecidos(top(rec.slice(-250).map((x) => x.asesor).filter((a) => typeof a === "string" && !/^s\/?d$/.test(norm(a)) && !categoria(a) && !/cancel|traspa|regalo|off road|^n\.? /.test(norm(a))), 10, 3)).slice(0, 6);
   const origenes = origen !== null ? sinParecidos(top(rec.map((x) => x.origen).filter((o) => typeof o === "string" && ORIGEN_RE.test(norm(o)) && String(o).length <= 25), 10, 2), grupoOrigen).slice(0, 4) : [];
+  /* v58: quién firma cada tipo que no es moto en ESTA agencia. Los blancos desde que el robot captura (14-dic-2026) no cuentan: son suyos */
+  const asesorTipo = {}, hastaA = filasV.reduce((m, x) => { const f = aFecha(x.fecha); return f && f > m && f.getUTCFullYear() < 2100 ? f : m; }, new Date(0)), ROBOT = new Date(Date.UTC(2026, 11, 14));
+  for (const cat of ["SERVICIO", "ACCESORIO", "REFACCION", "GESTORIA", "REGALO"]) {
+    const vs = filasV.filter((x) => { const f = aFecha(x.fecha); return categoria(x.tipo) === cat && f && f >= new Date(hastaA - 120 * MS) && f <= hastaA; });
+    const hay = vs.filter((x) => typeof x.asesor === "string" && x.asesor.trim() && !categoria(x.asesor)), blanco = vs.filter((x) => !(x.asesor && String(x.asesor).trim()) && aFecha(x.fecha) < ROBOT).length;
+    const m = moda(hay.map((x) => norm(x.asesor)))[0];
+    if (m && hay.length >= 3 && m[1] >= hay.length * 0.9 && blanco <= (hay.length + blanco) * 0.25) asesorTipo[cat] = String(hay.filter((x) => norm(x.asesor) === m[0]).pop().asesor).trim();
+  }
   const pagoMoto = top(filasP.slice(-500).filter((x) => (+x.valor || +x.cobrado || 0) >= 12000).map((x) => x.tipo).filter((t) => pagos.some((p) => norm(p) === norm(t))), 1)[0] || null;
   const nc = top(filasP.slice(-200).map((x) => x.tipo).filter((t) => /not.*cred/.test(norm(t))), 1)[0] || top(filasP.map((x) => x.tipo).filter((t) => /not.*cred/.test(norm(t))), 1)[0] || "NOTA DE CREDITO";   // como la escribe la sucursal hoy
   // financieras como las escribe la sucursal («MAXI ID 2891927» → «MAXI»)
@@ -663,7 +671,7 @@ function leerBase(XLSX, buf) {
   const ultFila = filasV.slice(-30).reduce((mx, x) => { const f = aFecha(x.fecha); return f && f > mx && f.getUTCFullYear() < 2100 ? f : mx; }, new Date(0));
   return { V, P, maxFolio, ultFila, ultFecha: conFolio.length ? aFecha(conFolio[conFolio.length - 1].fecha) : aFecha(filasV[filasV.length - 1].fecha),
     suc: (moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0], forma: V.cols.forma !== undefined ? (moda(rec.slice(-80).map((x) => x.forma))[0] || [null])[0] : null,
-    semEstilo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto, financieras }, fpEtq, anticipo, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
+    semEstilo, asesorTipo, tipos: tiposRaw, opciones: { asesores, pagos, origenes, pagoMoto, financieras }, fpEtq, anticipo, nc, concepto, operacion, traspasoIgual, conceptoEsPago: pagos.some((p) => norm(p) === norm(concepto)),
     cancelados: rec.some((x) => categoria(x.tipo) === "CANCELADO"), historial, ultimos, factPre, publico, sucursal: sucursalDe((moda(rec.slice(-80).map((x) => x.suc))[0] || [""])[0]) || sucursalDe(hv.nombre + " " + hp.nombre) };   // la columna SUC manda; las hojas a veces vienen copiadas de otra sucursal
 }
 
@@ -981,7 +989,7 @@ function filaXml(n, moldeAttrs, moldeCeldas, valores, maestros, moldeRow, xmlEsc
     else if (typeof v === "number" && Number.isFinite(v)) partes.push(`<c r="${ref}"${S}><v>${Math.round(v * 1e6) / 1e6}</v></c>`);
     else partes.push(`<c r="${ref}"${S} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`);
   }
-  const a = moldeAttrs.replace(/\br="\d+"/, `r="${n}"`).replace(/\bspans="[^"]*"/, "");
+  const a = moldeAttrs.replace(/\br="\d+"/, `r="${n}"`).replace(/\bspans="[^"]*"/, "").replace(/\s+(?:hidden|collapsed)="[^"]*"/g, "");   // v63 (29-dic): lo nuevo nunca nace oculto (los totales del libro solo suman lo que está a la vista)
   return `<row${a}>${partes.join("")}</row>`;
 }
 const decodeXml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
@@ -1389,6 +1397,68 @@ function hojaCon(XLSX, u8, re) {
   for (const n of wb.SheetNames) { const r = N.hoja2d(XLSX, wb.Sheets[n]), arriba = r.slice(0, 8).map((x) => (x || []).join(" ")).join(" ").toUpperCase(); if (re.test(arriba)) return r; }
   return null;
 }
+/* v58: llena celdas VACÍAS de renglones que ya existen. datos = [{folio, fecha (Date o null), asesor, origen}] · cols = {folio, fecha, asesor, origen} (0-based) */
+function llenarVacias(xml, ss, hdr, cols, datos, colOrigenes) {
+  const porF = new Map(); for (const d of datos) if (d.folio > 0) porF.set(Number(d.folio), d); let n = 0;
+  const out = xml.replace(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g, (fila) => {
+    if (!/<c\b/.test(fila)) return fila;
+    const R = Number(/\br="(\d+)"/.exec(fila)[1]); if (R <= hdr) return fila;
+    const c = leerFilaXml(fila, ss), fo = c.get(cols.folio), d = fo && porF.get(Number(fo.v)); if (!d) return fila;
+    const fe = c.get(cols.fecha), f = fe && aFecha(fe.v); if (d.fecha && (!f || Math.abs(f - d.fecha) > 45 * MS)) return fila;   // folios repetidos de otro SICAR u otro año
+    let x = fila; const pon = (col, t) => {
+      if (col === undefined || !t) return; const y = c.get(col); if (y && (y.f || String(y.v ?? "").trim())) return;   // ya trae algo: se respeta
+      const ref = colLet(col + 1) + R, nueva = (s) => `<c r="${ref}"${s ? ` s="${s}"` : ""} t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
+      const ya = new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`).exec(x);
+      if (ya) x = x.slice(0, ya.index) + nueva(attr(ya[1], "s")) + x.slice(ya.index + ya[0].length);
+      else { let pos = x.lastIndexOf("</row>"); for (const m of x.matchAll(/<c r="([A-Z]+)\d+"/g)) if (colNum(m[1]) > col + 1) { pos = m.index; break; } x = x.slice(0, pos) + nueva(null) + x.slice(pos); }
+      n++; };
+    pon(cols.asesor, d.asesor); if (!(colOrigenes || []).some((k) => { const y = c.get(k); return y && String(y.v ?? "").trim(); })) pon(cols.origen, d.origen);
+    return x;
+  });
+  return { xml: out, n };
+}
+async function abrirLibro(JSZip, buf) {
+  const zip = await JSZip.loadAsync(buf), wbXml = await zip.file("xl/workbook.xml").async("string"), rels = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  const ss = zip.file("xl/sharedStrings.xml") ? textosCompartidos(await zip.file("xl/sharedStrings.xml").async("string")) : [];
+  const hojas = [...wbXml.matchAll(/<sheet\b[^>]*>/g)].map((m) => ({ nombre: decodeXml(attr(m[0], "name")), id: attr(m[0], "r:id") }));
+  const ruta = (h) => { const t = attr(new RegExp(`<Relationship\\b[^>]*\\bId="${h.id}"[^>]*>`).exec(rels)[0], "Target"); return t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, ""); };
+  return { zip, ss, hojas, ruta, cerrar: () => zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }) };
+}
+// qué falta en los renglones ya escritos de los últimos 45 días y qué ya se sabe de ellos. {pone: lo que se puede llenar, pide: lo que solo sabe la agencia}
+function huecos(XLSX, buf, asig) {
+  const b = leerBase(XLSX, buf), ws = XLSX.read(buf, { type: "array" }).Sheets[b.V.nombre], pone = [], pide = [], C = b.V.cols;
+  const val = (r, c) => { const x = c === undefined ? null : celda(ws, r, c); return x && x.v !== undefined ? x.v : null; }, vac = (x) => x === null || String(x).trim() === "";
+  const fx = (x) => { const m = /^([A-Z]+)0*(\d+)$/.exec(String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "")); return m ? m[1] + m[2] : ""; };
+  for (let r = b.V.hdr + 1; r <= b.V.molde; r++) {
+    const f = aFecha(val(r, C.fecha)), cat = categoria(val(r, C.tipo)), fo = Number(val(r, C.folio)); if (!f || !cat || f < new Date(b.ultFila - 45 * MS) || f > b.ultFila || !(Number(val(r, C.venta)) > 0 || cat === "REGALO")) continue;
+    const sinA = vac(val(r, C.asesor)), sinO = cat === "MOTO" && C.origen !== undefined && vac(val(r, C.origen)); if (!sinA && !sinO && fo) continue;
+    const fac = String(val(r, C.fact) || ""), x = cat === "MOTO" ? (asig || []).find((y) => (fx(y.fact) && fx(y.fact) === fx(fac)) || (Number(y.folio) > 0 && Number(y.folio) === fo)) : null, d = { folio: fo || 0, fecha: f, fact: fac, art: String(val(r, C.art) || "") };
+    if (x) { const q = {}; asigPc(b, { bruto: 0, preguntas: [] }, q, { asesor: x.asesor, origen: x.origen }); if (sinA && q.asesor) d.asesor = q.asesor; if (sinO && q.origen) d.origen = q.origen; }
+    if (sinA && !d.asesor && b.asesorTipo[cat]) d.asesor = b.asesorTipo[cat];
+    if (d.asesor || d.origen) pone.push(d);
+    const falta = [cat === "MOTO" && !fo ? "folio" : "", sinA && !d.asesor && (cat === "MOTO" || cat === "SERVICIO") ? "vendedor" : "", sinO && !d.origen ? "origen" : ""].filter(Boolean); if (falta.length && f <= b.ultFila && f.getUTCMonth() === b.ultFila.getUTCMonth()) pide.push(Object.assign({}, d, { falta }));
+  }
+  return { base: b, pone, pide };
+}
+async function completar(JSZip, XLSX, buf, asig) {
+  const h = huecos(XLSX, buf, asig); if (!h.pone.length) return { n: 0, pide: h.pide };
+  const L = await abrirLibro(JSZip, buf), p = L.ruta(L.hojas.find((x) => x.nombre === h.base.V.nombre)), z = llenarVacias(await L.zip.file(p).async("string"), L.ss, h.base.V.hdr + 1, h.base.V.cols, h.pone);
+  if (!z.n) return { n: 0, pide: h.pide }; L.zip.file(p, z.xml); return { n: z.n, pide: h.pide, u8: await L.cerrar() };
+}
+// el maestro ya trae esos renglones: se le llenan las mismas celdas vacías con lo que hoy dice el Repventas. sucs = [{buf}]
+async function completarMaestro(JSZip, XLSX, maestro, archivos) {
+  const L = await abrirLibro(JSZip, maestro); let n = 0;
+  for (const a of archivos) {
+    const b = leerBase(XLSX, a.buf), h = L.hojas.find((x) => HOJAS_MAESTRO[b.sucursal] && HOJAS_MAESTRO[b.sucursal].test(x.nombre.trim()) && /vta/i.test(x.nombre)); if (!h) continue;
+    const ws = XLSX.read(a.buf, { type: "array" }).Sheets[b.V.nombre], val = (r, c) => { const x = c === undefined ? null : celda(ws, r, c); return x && x.v !== undefined && !x.f ? x.v : null; }, C = b.V.cols, D = [];
+    for (let r = b.V.hdr + 1; r <= b.V.molde; r++) { const f = aFecha(val(r, C.fecha)), fo = Number(val(r, C.folio)); if (f && fo && f >= new Date(b.ultFila - 45 * MS)) D.push({ folio: fo, fecha: f, asesor: String(val(r, C.asesor) ?? "").trim(), origen: String(val(r, C.origen) ?? "").trim() }); }
+    const p = L.ruta(h), xml = await L.zip.file(p).async("string"), iM = infoHojaXml(xml, L.ss, ["folio", "con iva"]); if (!iM.hdr) continue;
+    const cM = mapa(iM.enc, DEF_V); if (cM.asesor === undefined) cM.asesor = 1;
+    const wsS = XLSX.read(a.buf, { type: "array" }).Sheets[b.V.nombre], encS = buscarHoja({ SheetNames: ["x"], Sheets: { x: wsS } }, ["folio", "con iva"]).enc, par = emparejar(encS, iM.enc, DEF_V); cM.origen = C.origen === undefined ? undefined : par.get(C.origen);
+    const z = llenarVacias(xml, L.ss, iM.hdr, cM, D); if (z.n) { L.zip.file(p, z.xml); n += z.n; }
+  }
+  return { n, u8: n ? await L.cerrar() : maestro };
+}
 async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios, previas, asig) {
   const N = root.NM, b = leerBase(XLSX, rep), mia = sucursalDe(nombreSuc);
   if (b.sucursal && mia && b.sucursal !== mia) return { error: "El Repventas es de otra sucursal (" + b.sucursal + ")." };
@@ -1399,13 +1469,14 @@ async function autoArmar(JSZip, XLSX, rep, ven, ing, nombreSuc, precios, previas
   const lista = (ms) => (mi && Array.isArray(previas) ? ncFaltantes(df, mi, ncNuevas(ms), previas) : null);   // v34: null = no se pudo calcular (sin ingresos o sin la lista anterior): no se toca el aviso
   const movs = nuevos(df, b, mi, precios); if (!movs.length) return { nada: true, maxFolio: b.maxFolio, ncf: lista([]) };
   const resp = respInicial(b, movs); aplicarAsig(b, movs, resp, asig);
+  for (const o of movs) if (b.asesorTipo[o.cat] && !resp[o.id].asesor) resp[o.id].asesor = b.asesorTipo[o.cat];   // v58
   const faltan = movs.filter((o) => o.preguntas.length).map((o) => ({ folio: o.folio, cat: o.cat, f: faltanDe(b, o, resp[o.id]) })).filter((x) => x.f.length);
   const u8 = await escribir(JSZip, rep, b, movs, resp);
   return { completo: !faltan.length, faltan, u8, nombre: nombreSalida(nombreSuc, movs), movs: movs.length, primerFolio: movs[0].folio, ultFolio: movs[movs.length - 1].folio, ncf: lista(movs), ncAplicadas: movs.filter((o) => o.ncFalta).length };
 }
 
 root.TREPM = { hoyMx, diaDe, nombreRep, diaMaestro, nombreMaestro, adelgazar, juntar, fechasMaestro, leerBase, revisarUtilidad, sucursalDe, nuevos, ligarOrdenes, sugerencias, supuestos, renglones, escribir, moverFormula, categoria, norm, serial,
-  respInicial, aplicarAsig, asigPc, asesorDe, faltanDe, nombreSalida, hojaCon, autoArmar, precioDe, faltaNC, ncFaltantes, ncNuevas, finNetos };
+  respInicial, aplicarAsig, asigPc, asesorDe, faltanDe, nombreSalida, hojaCon, autoArmar, huecos, completar, completarMaestro, precioDe, faltaNC, ncFaltantes, ncNuevas, finNetos };
 if (typeof module !== "undefined" && module.exports) module.exports = root.TREPM;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -2335,7 +2406,7 @@ function facturas(el, cfg) {
     const estado = (x) => x.estado === "facturado"
       ? (x.pdf || x.xml ? [h("small", { style: "margin:0;color:#1f9d55;font-weight:700" }, "✓"), x.pdf ? mini("PDF", () => archivoDe(x.id, "pdf")) : null, x.xml ? mini("XML", () => archivoDe(x.id, "xml")) : null]
         : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "✓ En camino")])
-      : x.estado === "no" ? [h("small", { style: "margin:0;color:#c2372b;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
+      : x.estado === "no" || x.estado === "cerrado" ? [h("small", { style: "margin:0;color:" + (x.estado === "cerrado" ? "var(--trp-mu)" : "#c2372b") + ";max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
       : [h("small", { style: "margin:0;color:var(--trp-mu)" }, x.estado === "procesando" ? "Facturando…" : "En fila")];
     const fx = h("input", { type: "file", multiple: true, accept: ".xml,.pdf,application/pdf,text/xml", hidden: true, onchange: (e) => subirFactura(fx._id, [...e.target.files]) });
     const conFactura = (x, partes) => (x.estado !== "procesando" && !x.xml && !x.pdf ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Subir factura", title: "Subir factura", disabled: dis, style: "min-height:36px;font-size:18px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => { fx._id = x.id; fx.value = ""; fx.click(); } }, "↑")]) : partes);
