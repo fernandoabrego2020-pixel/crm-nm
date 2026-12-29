@@ -149,17 +149,20 @@ function Carga($fo, $ruta, $n) {   # la pasa a Windows en pausa; $null = no se p
   $j = 'P' + [Guid]::NewGuid().ToString('N').Substring(0, 8); $f = Join-Path $D "trabajo_$j.pdf"; Copy-Item $ruta $f -Force
   $p = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $f + '"')) -PassThru -WindowStyle Hidden; [void]$p.Handle; try { $p.PriorityClass = 'BelowNormal' } catch {}
   $c = @{ j = $j; imp = $imp; p = $p; f = $f; n = $n; t = Get-Date; listo = $false }; $id = [NmC]::Caza($imp, "trabajo_$j", $p, 10000)
-  if ($id -le 0) { CargaBorra $c; if ($id -lt 0) { $script:CarNo = $imp }; Log "${fo}: no se pudo cargar en pausa ($id), se imprime como antes"; return $null }
+  if ($id -le 0) { CargaBorra $c -Ya; if ($id -lt 0) { $script:CarNo = $imp }; Log "${fo}: no se pudo cargar en pausa ($id), se imprime como antes"; return $null }
   return $c
 }
 function CargaLista($c, $fo) {   # ¿ya acabo de pasarsela a Windows?
   if ($c.listo) { return $true }; if (-not $c.p.HasExited) { return $false }
   Remove-Item $c.f -Force -ErrorAction SilentlyContinue; $c.listo = $true; Log ('{0}: {1} en pausa en la impresora ({2:N1} s)' -f $fo, $c.n, ((Get-Date) - $c.t).TotalSeconds); return $true
 }
-function CargaBorra($c) {
-  if (-not $c) { return }; if ($c.p -and -not $c.p.HasExited) { try { $c.p.Kill(); [void]$c.p.WaitForExit(3000) } catch {} }
+$script:CarBas = New-Object Collections.ArrayList
+function CargaBorra($c, [switch]$Ya) {   # si todavia se la estan pasando a Windows se deja acabar, en pausa, y se borra despues: cortarla a la mitad deja un trabajo muerto en la cola
+  if (-not $c) { return }; if (-not $Ya -and $c.p -and -not $c.p.HasExited) { try { $c.p.PriorityClass = 'Idle' } catch {}; $c.bt = Get-Date; [void]$script:CarBas.Add($c); return }
+  if ($c.p -and -not $c.p.HasExited) { try { $c.p.Kill(); [void]$c.p.WaitForExit(3000) } catch {} }
   for ($i = 0; $i -lt 5; $i++) { if (-not @([NmC]::Lista($c.imp, "trabajo_$($c.j)")).Count) { break }; [void][NmC]::Orden($c.imp, "trabajo_$($c.j)", 5, $false); Start-Sleep -Milliseconds 120 }; Remove-Item $c.f -Force -ErrorAction SilentlyContinue
 }
+function CargaBasura { foreach ($c in @($script:CarBas)) { if ($c.p.HasExited) { $script:CarBas.Remove($c); CargaBorra $c } elseif (((Get-Date) - $c.bt).TotalSeconds -gt 90) { $script:CarBas.Remove($c); CargaBorra $c -Ya } } }
 function CargaQuita($s) { if ($s.car) { foreach ($x in 'a', 'b') { if ($s.car[$x]) { CargaBorra $s.car[$x]; $s.car[$x] = $null } }; $s.car = $null } }
 function CargaSuelta($c) {   # $null si ya no esta: entonces se manda como siempre
   if (-not $c -or ($c.p.HasExited -and $c.p.ExitCode -ne 0)) { return $null }; try { if (-not $c.p.HasExited) { $c.p.PriorityClass = 'Normal' } } catch {}
@@ -340,14 +343,14 @@ New-Item -ItemType Directory -Force $Tra | Out-Null
 if (-not $Cfg.tok -or ($Modo -ne 'si' -and $Modo -ne 'sombra')) { while ($true) { Start-Sleep 600 } }
 try { $GuF = Join-Path $Aqui 'guardia.ps1'; $er = $null; $ast = [Management.Automation.Language.Parser]::ParseFile($GuF, [ref]$null, [ref]$er); foreach ($n in 'ImpCola', 'ImpPor', 'ImpDecide', 'ImpQuita') { . ([scriptblock]::Create($ast.Find({ param($z) $z -is [Management.Automation.Language.FunctionDefinitionAst] -and $z.Name -eq $n }.GetNewClosure(), $true).Extent.Text)) } } catch { Log "sin revision de impresora: $($_.Exception.Message)"; $Modo = 'sombra' }
 Get-ChildItem $Tra -Directory -ErrorAction SilentlyContinue | Where-Object { ((Get-Date) - $_.LastWriteTime).TotalHours -gt 12 } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-try { $x = ImpBusca; if ($x) { $n = [NmC]::Orden($x, 'trabajo_P', 5, $true); if ($n -gt 0) { Log "se borraron $n trabajos en pausa que habian quedado" } }; Get-ChildItem $D -Filter 'trabajo_P*.pdf' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue } catch {}
+try { for ($i = 0; $i -lt 20 -and @(Get-CimInstance Win32_Process -Filter "Name='SumatraPDF.exe'" | Where-Object { $_.CommandLine -match 'trabajo_P' }).Count; $i++) { Start-Sleep 1 }; $x = ImpBusca; if ($x) { $n = [NmC]::Orden($x, 'trabajo_P', 5, $true); if ($n -gt 0) { Log "se borraron $n trabajos en pausa que habian quedado" } }; Get-ChildItem $D -Filter 'trabajo_P*.pdf' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue } catch {}
 Log "modo $Modo"
 $script:PesAt = [datetime]::MinValue
 while ($true) {
   try {
     $pes = (Get-Date) -ge $script:PesAt; if ($pes) { $script:PesAt = (Get-Date).AddSeconds(2) }   # la venta nueva se ve en medio segundo; lo pesado, cada 2 s como siempre
     if ($pes -and -not $script:J.Count) { MotorPon; GenPon }
-    if ($pes) { $script:Listo = (MotorListo) -and (GenListo) }; if ($script:Listo) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if ($pes) { LifVe }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if ($pes -and -not $script:J.Count) { PruebaSola } }
+    if ($pes) { $script:Listo = (MotorListo) -and (GenListo) }; if ($script:Listo) { if ($null -eq $script:CalV) { $script:CalV = $(if (Test-Path $CalF) { [IO.File]::ReadAllText($CalF) } else { '' }) }; LeeVentas; Nuevas; PruebaVe; foreach ($f in @($script:J.Keys)) { try { Paso $f } catch { Log "${f}: $($_.Exception.Message)"; $script:J[$f].er++; if ($script:J[$f].er -gt 5) { Cierra $f 'queda en el servidor' } } }; if ($pes) { LifVe; CargaBasura }; if (-not @($script:J.Values | Where-Object { $_.est -ne 'fin' }).Count) { Calienta }; if ($pes -and -not $script:J.Count) { PruebaSola } }
   } catch { Log "error: $($_.Exception.Message)"; Start-Sleep 20 }
   Start-Sleep -Milliseconds $(if ($script:J.Count) { 250 } else { 500 })
 }
