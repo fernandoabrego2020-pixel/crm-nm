@@ -23,7 +23,7 @@ def h(n,k,t):
 for p,a in (('1',0),('2',1)):
     h(p+'_prim.pdf',2,'primero'); h(p+'_junto.pdf',4+a,'junto'); h(p+'_medio.pdf',2+a,'medio'); h(p+'_final.pdf',10+a,'final'); h(p+'_todo.pdf',12+2*a,'todo')
 h('nombre.pdf',7,'con nombre'); h('otro.pdf',1,'ajeno')
-'@ | Set-Content "$B\hojas.py" -Encoding UTF8; pip install --quiet reportlab pillow 2>&1|Out-Null; $M="$B\muestra"; New-Item -ItemType Directory -Force $M|Out-Null; python "$B\hojas.py" $Mues; if($LASTEXITCODE){throw 'hojas'}
+'@ | Set-Content "$B\hojas.py" -Encoding UTF8; pip install --quiet reportlab pillow 2>&1|Out-Null; $Mues="$B\muestra"; New-Item -ItemType Directory -Force $Mues|Out-Null; python "$B\hojas.py" $Mues; if($LASTEXITCODE){throw 'hojas'}
 . (Join-Path $PX 'papeles.ps1') -SoloFunciones; $ErrorActionPreference='Stop'
 $GuF=Join-Path $PX 'guardia.ps1'; $er=$null; $ast=[Management.Automation.Language.Parser]::ParseFile($GuF,[ref]$null,[ref]$er); foreach($n in 'ImpCola','ImpPor','ImpDecide','ImpQuita'){ . ([scriptblock]::Create($ast.Find({param($z) $z -is [Management.Automation.Language.FunctionDefinitionAst] -and $z.Name -eq $n}.GetNewClosure(),$true).Extent.Text)) }
 $Modo='si'; $script:Viejo=$false; $script:Tarda=2
