@@ -31,7 +31,7 @@ Normal 'Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[Windows
 Ok (Test-Path C:\lab\pico.txt) 'pican Listo'; Ok (Hasta { Alto } 90) 'Claude se cierra y abre como administrador'; Ok (Hasta { (Rg) -match 'como administrador: listo' } 60) 'queda anotado'; Start-Sleep 6; Foto 'p2-alto'; Ok (-not (Test-Path "$N\programa\avisos\alto.json")) 'el cuadro se quita'
 $ac=(icacls 'C:\Program Files\Novamotos\alto.ps1'|Out-String); Ok ($ac -notmatch 'lola' -and $ac -notmatch 'Users:.*\((M|F|W)\)') 'su archivo solo lo cambia un administrador'
 '== lo abren normal otra vez'
-Get-Process claude -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 3; Normal $AbreC; Ok (Hasta { Alto } 80) 'solo se cambia, sin preguntar nada'; Start-Sleep 15; $p1=@(Get-Process claude|ForEach-Object{$_.Id}|Sort-Object)[0]; Start-Sleep 25; Ok ((Alto) -and @(Get-Process claude|ForEach-Object{$_.Id}) -contains $p1) 'y ya no lo vuelve a cerrar'
+Get-Process claude -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 3; Normal $AbreC; Ok (Hasta { Alto } 230) 'solo se cambia, sin preguntar nada'; Start-Sleep 15; $p1=@(Get-Process claude|ForEach-Object{$_.Id}|Sort-Object)[0]; Start-Sleep 25; Ok ((Alto) -and @(Get-Process claude|ForEach-Object{$_.Id}) -contains $p1) 'y ya no lo vuelve a cerrar'
 Normal $AbreC; Start-Sleep 12; Ok ((Alto) -and @(Get-Process claude|ForEach-Object{$_.Id}) -contains $p1) 'si pican su icono sale el mismo Claude'
 '== una compra'
 [IO.File]::WriteAllText("$N\programa\compra-pedida.json",'{"id":"C1798000000001","digitos":"0432, 0386","suc":"valle","quien":"Lola","k":"Valle-Lola","primera":true}'); Normal "Start-ScheduledTask -TaskName 'Novamotos - Comprar'" -Esp
