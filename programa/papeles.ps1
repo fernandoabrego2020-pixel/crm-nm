@@ -147,10 +147,10 @@ function CarPuede($imp) {   # si algo no cuadra, todo sale como antes
 function Carga($fo, $ruta, $n) {   # la pasa a Windows en pausa; $null = no se pudo y sale como antes
   $imp = ImpHojas; $sum = Join-Path $D 'SumatraPDF.exe'; if (-not $imp -or -not (Test-Path $sum)) { return $null }
   $j = 'P' + [Guid]::NewGuid().ToString('N').Substring(0, 8); $f = Join-Path $D "trabajo_$j.pdf"; Copy-Item $ruta $f -Force
-  $p = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $f + '"')) -PassThru -WindowStyle Hidden; [void]$p.Handle; try { $p.PriorityClass = 'Idle' } catch {}
-  $c = @{ j = $j; imp = $imp; p = $p; f = $f; n = $n; t = Get-Date; listo = $false }; $id = [NmC]::Caza($imp, "trabajo_$j", $p, 6000)
+  $p = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $f + '"')) -PassThru -WindowStyle Hidden; [void]$p.Handle; try { $p.PriorityClass = 'BelowNormal' } catch {}
+  $c = @{ j = $j; imp = $imp; p = $p; f = $f; n = $n; t = Get-Date; listo = $false }; $id = [NmC]::Caza($imp, "trabajo_$j", $p, 10000)
   if ($id -le 0) { CargaBorra $c; if ($id -lt 0) { $script:CarNo = $imp }; Log "${fo}: no se pudo cargar en pausa ($id), se imprime como antes"; return $null }
-  try { $p.PriorityClass = 'BelowNormal' } catch {}; return $c
+  return $c
 }
 function CargaLista($c, $fo) {   # ¿ya acabo de pasarsela a Windows?
   if ($c.listo) { return $true }; if (-not $c.p.HasExited) { return $false }
