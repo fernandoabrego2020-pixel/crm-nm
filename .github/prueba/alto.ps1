@@ -50,5 +50,20 @@ function Alta($cmd){ $script:n0++; $f="$L\n$($script:n0).ps1"; [IO.File]::WriteA
 $su='$Prog="@N\programa"; $D="@N"; $Base="@N"; function Log($t){}; . "@N\programa\sicar-nivel.ps1"; $r=SnSube; [IO.File]::WriteAllText("C:\lab\via.txt",$r)'.Replace('@N',$N)
 Get-Process claude -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 3; Normal $AbreC; [void](Hasta { @(Get-Process claude -EA SilentlyContinue).Count -ge 3 } 40); Start-Sleep 5; Alta ('$env:NM_VIA="paquete"; '+$su); $v=[IO.File]::ReadAllText('C:\lab\via.txt'); $v; Ok ($v -match '^listo') 'dentro de su paquete tambien sube'; Ok (Alto) 'y queda como administrador'; Start-Sleep 15; Ok (Alto) 'y se queda'; Foto 'p4-paquete'; Get-Process claude -EA SilentlyContinue|Stop-Process -Force
 '== si Windows no lo deja, dice por que'; Remove-Item C:\lab\via.txt; Alta ('function Invoke-CommandInDesktopPackage { throw "no se puede" }; $env:NM_VIA="paquete"; '+$su); $v=[IO.File]::ReadAllText('C:\lab\via.txt'); $v; Ok ($v -match '^no se pudo \(paquete: no se puede; tienda [\d.]+ Ok.*\): quedo normal') 'lo anota con la version'; Ok (Hasta { @(Get-Process claude -EA SilentlyContinue).Count -ge 1 } 40) 'y Claude no se queda cerrado'; Get-Process claude -EA SilentlyContinue|Stop-Process -Force
+[IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 5; Get-Process claude -EA SilentlyContinue|Stop-Process -Force
+'== SICAR minimizado (Fer 29-dic: sicar sigue sin poderse controlar)'
+$de='C:\lab\desc'; New-Item -ItemType Directory -Force $de|Out-Null; $re="$de\sicar al frente respuesta.txt"; function Re { if(Test-Path $re){[IO.File]::ReadAllText($re).Trim()}else{''} }
+$ba='$Prog="@N\programa"; $D="@N"; $Base="@N"; function Log($t){}; . "@N\programa\sicar-nivel.ps1"; '.Replace('@N',$N)
+$mi=$ba+'Add-Type -Name M -Namespace L -MemberDefinition "[DllImport(`"user32.dll`")]public static extern bool ShowWindow(IntPtr h,int n);"; foreach($h in (SnVent)){ [void][L.M]::ShowWindow($h,6) }; Start-Sleep 2; [IO.File]::WriteAllText("C:\lab\est.txt",(SnEstado))'
+function Est { $x=[IO.File]::ReadAllText('C:\lab\est.txt'); $x }
+Alta $mi; $v=Est; $v; Ok ($v -match ' ([1-9]) ventana\(s\), \1 minimizada') 'la ventana queda minimizada'; Foto 'p5-minimizado'
+Normal ($ba+'$x=SnFrente; [IO.File]::WriteAllText("C:\lab\est.txt",$x)') -Esp; $v=Est; $v; Ok ($v -notmatch ' 0 minimizada') 'sin ser administrador no se puede restaurar'
+$cq='$env:NM_DESC="C:\lab\desc"; '+$nm+$com
+Remove-Item 'C:\lab\fin.txt'; [IO.File]::WriteAllText("$de\sicar al frente.txt",'x'); Normal ('$env:NM_QUIETO="99999"; $env:NM_ESPERA="0.4"; '+$cq); Ok (Hasta { (Re) -match 'hay alguien usando' } 70) 'con alguien usando la compu espera y no toca nada'; Re; Ok ((Re) -match '[1-9] minimizada') 'sigue minimizada'; Ok (-not (Test-Path "$de\sicar al frente.txt")) 'el pedido se quita'
+[IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 6; Remove-Item 'C:\lab\fin.txt'
+Normal ('$env:NM_QUIETO="1"; '+$cq); Start-Sleep 4; $t0=Get-Date; [IO.File]::WriteAllText("$de\sicar al frente.txt",'x'); Ok (Hasta { (Re) -match 'ahora: SICAR abierto, \d ventana\(s\), 0 minimizada' } 60) 'lo pide un chat y SICAR vuelve a la pantalla'; "tardo $([int]((Get-Date)-$t0).TotalSeconds) s"; Re; Ok ((Re) -match 'Claude como administrador: (si|no)') 'dice como esta Claude'; Foto 'p6-restaurado'
+Ok ((Rg) -match 'sicar titulo: ') 'anota que dice su titulo'
+Get-Process javaw,sicarlauch -EA SilentlyContinue|Stop-Process -Force; Start-Sleep 3; [IO.File]::WriteAllText("$de\sicar al frente.txt",'x'); Ok (Hasta { (Re) -match 'SICAR cerrado' } 60) 'si esta cerrado, lo dice'; Re
+[IO.File]::WriteAllText('C:\lab\fin.txt','x'); Start-Sleep 5
 Rg; if(Test-Path $vl){ Get-Content $vl -Encoding UTF8|Select-Object -Last 15 }; Ok ((Rg) -notmatch 'ERROR') 'sin errores'
 "FALLAS: $mal"; exit $mal
