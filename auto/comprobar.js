@@ -7,6 +7,7 @@
  *   quejas                                 → una por cliente
  *   inventario                             → que estén las 7 agencias y que ningún precio esté fuera de rango contra el mismo modelo en las otras
  *   mes y año                              → que el panel no se quede en un mes viejo
+ *   el libro (EDO RES)                     → que lo que suma su ficha sea lo mismo que el RepVentas, sin renglones ocultos ni de otro mes
  * grave = no se publica y se queda el Ejecutivo anterior. Lo demás se publica y queda anotado en «Ejecutivo cifras (Checklist).json» → cuadre.
  * No imprime clientes ni teléfonos: solo agencia, folio y cantidades. */
 "use strict";
@@ -78,6 +79,17 @@ function comprobar(app, ahora) {
       l.forEach((r) => { const id = norm(r[0]).replace(/CATT\b/, "CAT").replace(/[^A-Z0-9]/g, "").replace(/(ROJO|NEGRO|BLANCO|AZUL|VERDE|GRIS|AMARILLO|NARANJA|MARRON|DORADO|BLANCA|NEGRA|ROJA).*$/, ""); (r[4] || []).forEach((p) => { if (+p > 0) (mod[id] = mod[id] || []).push([+p, SUC[s]]); }); }); }
     for (const id of Object.keys(mod)) { const l = mod[id]; if (l.length < 3) continue; const o = l.map((x) => x[0]).sort((a, b) => a - b), med = o[Math.floor(o.length / 2)]; l.forEach(([p, k]) => { if (p > 3 * med || p < med / 3) falla("precio raro en SICAR: " + id + " en " + NOM[k] + " " + $(p) + " (las demás " + $(med) + ")"); }); }
   } else falla("no llegó el inventario");
+  // 7) el libro (EDO RES): sus hojas suman lo que está a la vista y hasta donde llega el rango (app.libro sale de libro.js)
+  if (app.libro) {
+    const K = Object.keys(app.libro), otroMes = K.filter((k) => app.libro[k].otros);
+    if (otroMes.length) falla("el libro tiene a la vista renglones de otro mes en " + otroMes.map((k) => NOM[k]).join(", ") + ": su ficha suma dos meses (falta mover el filtro a " + mes + ")");
+    for (const k of K) {
+      const L = app.libro[k], x = suma[k], ins = (k === "san" && suma.ins) || { v: 0, c: 0 }; if (!x) continue; n += 2;
+      if (!L.otros && (Math.abs(L.v - x.v - ins.v) > 5 || Math.abs(L.c - x.c - ins.c) > 5)) falla(NOM[k] + ": la ficha del libro suma " + $(L.v) + " de venta y " + $(L.c) + " de costo; el RepVentas, " + $(x.v + ins.v) + " y " + $(x.c + ins.c));
+      if (L.ocultos) falla(NOM[k] + ": " + L.ocultos + " renglones del mes están ocultos en el libro y no se suman");
+      if (L.hasta && L.hasta - L.ult < 60) falla(NOM[k] + ": la suma del libro llega al renglón " + L.hasta + " y ya va en el " + L.ult);
+    }
+  }
   return { ok: !F.length, n, mes, fallas: F };
 }
 module.exports = { comprobar, deRepVentas };
