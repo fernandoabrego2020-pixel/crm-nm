@@ -1532,6 +1532,11 @@ const CSS = `
 .trp .it small{display:block;color:var(--trp-mu);font-size:13px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trp .it .fa{flex:none;font-size:12px;font-weight:700;color:#b45309;background:#fdf1dc;border-radius:999px;padding:4px 10px}
 .trp .it .ed{flex:none;color:var(--trp-mu);font-size:20px}
+.tkf{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.9);display:flex;flex-direction:column;color:#fff;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.tkf .tkc{flex:1;min-height:0;overflow:auto;display:flex;padding:56px 12px 12px}.tkf .tkc>*{margin:auto}.tkf img{max-width:100%;max-height:100%;cursor:zoom-in;border-radius:4px}
+.tkf.gr .tkc{display:block}.tkf.gr img{display:block;max-width:none;max-height:none;width:max(180%,900px);cursor:zoom-out}
+.tkf small{flex:none;padding:10px 20px calc(14px + env(safe-area-inset-bottom));text-align:center;color:#d5dbe0;font-size:13px}
+.tkf button{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:1;cursor:pointer}
 .trp .pie{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(to top,var(--bg,#f3f5f6) 75%,transparent)}
 .trp .ch button.cb{border:0;background:none;color:var(--trp-ac);font-weight:600;padding:0 6px}
 .trp.centro{min-height:calc(100vh - 40px);min-height:calc(100dvh - 40px);justify-content:center;box-sizing:border-box}
@@ -2321,6 +2326,18 @@ function facturas(el, cfg) {
   async function archivoDe(id, tipo) {
     try { const r = await cfg.api("tfac_cfdi", { id, tipo }); if (!r || !r.ok) throw 0; S.err = ""; entregar(r.nombre, deB64(r.b), r.mime); pintar(); } catch (e) { S.err = "No se pudo bajar."; pintar(); }
   }
+  // v551 (Fer 29-dic: «que se pueda ver la foto al picar el ticket»): se abre ahí mismo, ya no se descarga. Un toque la agranda, otro la regresa
+  const fotos = {};
+  async function verFoto(x) {
+    const cierra = () => { f.remove(); document.removeEventListener("keydown", tecla); }, tecla = (e) => { if (e.key === "Escape") cierra(); };
+    const cuerpo = h("div", { class: "tkc" }, h("p", {}, "Cargando…")), f = h("div", { class: "tkf", role: "dialog", "aria-modal": "true", "aria-label": "Foto del ticket" }, cuerpo,
+      x.estado === "cerrado" && x.motivo ? h("small", {}, String(x.motivo)) : null, h("button", { type: "button", "aria-label": "Cerrar", onclick: cierra }, "×"));
+    f.addEventListener("click", (e) => { if (e.target === f || e.target === cuerpo) cierra(); }); document.addEventListener("keydown", tecla); document.body.append(f);
+    let r = fotos[x.id]; for (let n = 0; n < 2 && !(r && r.ok && r.b); n++) r = await conTope(cfg.api("tfac_cfdi", { id: x.id, tipo: "foto" }).catch(() => null), 30000);
+    if (!f.isConnected) return;
+    if (!r || !r.ok || !r.b) { cuerpo.replaceChildren(h("p", {}, "No se pudo abrir la foto.")); return; }
+    fotos[x.id] = r; const im = h("img", { alt: "Ticket " + (x.emisor || ""), src: "data:" + (r.mime || "image/jpeg") + ";base64," + r.b }); im.addEventListener("click", () => f.classList.toggle("gr")); cuerpo.replaceChildren(im);
+  }
   // v27: factura hecha por fuera (XML y/o PDF) para un ticket de la lista
   async function subirFactura(id, fs) {
     if (!id || !fs.length || S.sube) return; S.err = ""; S.sube = "Subiendo factura"; pintar();
@@ -2406,15 +2423,18 @@ function facturas(el, cfg) {
     const estado = (x) => x.estado === "facturado"
       ? (x.pdf || x.xml ? [h("small", { style: "margin:0;color:#1f9d55;font-weight:700" }, "✓"), x.pdf ? mini("PDF", () => archivoDe(x.id, "pdf")) : null, x.xml ? mini("XML", () => archivoDe(x.id, "xml")) : null]
         : [h("small", { style: "margin:0;color:var(--trp-mu)" }, "✓ En camino")])
-      : x.estado === "no" || x.estado === "cerrado" ? [h("small", { style: "margin:0;color:" + (x.estado === "cerrado" ? "var(--trp-mu)" : "#c2372b") + ";max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
+      : x.estado === "cerrado" ? [h("small", { style: "margin:0;color:var(--trp-mu);cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "Archivado")]
+      : x.estado === "no" ? [h("small", { style: "margin:0;color:#c2372b;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer", title: x.motivo || "", onclick: () => alert(x.motivo || "No se pudo facturar") }, "✕ " + (x.motivo || "No se pudo"))]
       : [h("small", { style: "margin:0;color:var(--trp-mu)" }, x.estado === "procesando" ? "Facturando…" : "En fila")];
     const fx = h("input", { type: "file", multiple: true, accept: ".xml,.pdf,application/pdf,text/xml", hidden: true, onchange: (e) => subirFactura(fx._id, [...e.target.files]) });
     const conFactura = (x, partes) => (x.estado !== "procesando" && !x.xml && !x.pdf ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Subir factura", title: "Subir factura", disabled: dis, style: "min-height:36px;font-size:18px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => { fx._id = x.id; fx.value = ""; fx.click(); } }, "↑")]) : partes);
-    const conQuitar = (x, partes) => (x.estado !== "procesando" ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Quitar", style: "min-height:36px;font-size:20px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => quitar(x.id) }, "×")]) : partes);
+    const conQuitar = (x, partes) => (x.estado !== "procesando" && x.estado !== "cerrado" ? partes.concat([h("button", { class: "cb", type: "button", "aria-label": "Quitar", style: "min-height:36px;font-size:20px;padding:0 0 0 8px;color:var(--trp-mu)", onclick: () => quitar(x.id) }, "×")]) : partes);
+    const deQuien = (x) => (fechaTxt(x.fecha) || fechaTxt(new Date(x.subido).toISOString())) + (x.monto != null && !isNaN(x.monto) ? " · $" + Number(x.monto).toFixed(2) : "") + (cfg.fer && cfg.quien && x.por !== "Fer" ? " · " + cfg.quien(x.por) : "");
+    const archivados = S.t.filter((x) => x.estado === "cerrado").sort((a, b) => b.subido - a.subido);
     const filas = nuevos.map((x) => h("div", { class: "it", style: "min-height:52px;padding:6px 0 6px 4px;cursor:default;gap:6px" },
-      h("span", { class: "tx1", style: x.foto ? "cursor:pointer" : null, onclick: () => x.foto && archivoDe(x.id, "foto") },
+      h("span", { class: "tx1", style: x.foto ? "cursor:pointer" : null, onclick: () => x.foto && verFoto(x) },
         h("b", { style: "font-weight:500" }, x.emisor || "Ticket"),
-        h("small", { style: "display:block;margin:0;color:var(--trp-mu);white-space:nowrap" }, (fechaTxt(x.fecha) || fechaTxt(new Date(x.subido).toISOString())) + (x.monto != null && !isNaN(x.monto) ? " · $" + Number(x.monto).toFixed(2) : "") + (cfg.fer && cfg.quien && x.por !== "Fer" ? " · " + cfg.quien(x.por) : ""))),
+        h("small", { style: "display:block;margin:0;color:var(--trp-mu);white-space:nowrap" }, deQuien(x))),
       ...conQuitar(x, conFactura(x, estado(x)))));
     el.replaceChildren(h("div", { class: "trp centro" },
       caja, fi, fx, caja2, forma,
@@ -2432,6 +2452,9 @@ function facturas(el, cfg) {
       rep.length && S.verRep ? h("div", { class: "ls" }, rep.map((x) => h("button", { class: "it", type: "button", style: "min-height:52px", disabled: dis, onclick: () => { S.salida = null; reporte(x.at); } },
         h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, fechaTxt(new Date(x.at - 6 * 3600e3).toISOString())), h("small", {}, `${x.n} ticket${x.n > 1 ? "s" : ""} · $${x.tot.toFixed(2)} · ${x.fac} factura${x.fac === 1 ? "" : "s"}`)),
         h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "↓")))) : null,
+      archivados.length ? h("button", { class: "lnk", type: "button", "aria-expanded": S.verArch ? "true" : "false", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;cursor:pointer", onclick: () => { S.verArch = !S.verArch; pintar(); } }, S.verArch ? "Ocultar archivados" : `Archivados (${archivados.length})`) : null,
+      archivados.length && S.verArch ? h("div", { class: "ls" }, archivados.map((x) => h("button", { class: "it", type: "button", style: "min-height:52px", onclick: () => verFoto(x) },
+        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, x.emisor || "Ticket"), h("small", {}, deQuien(x))), h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "›")))) : null,
       S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
   }
   pintar(); cargarLista();
