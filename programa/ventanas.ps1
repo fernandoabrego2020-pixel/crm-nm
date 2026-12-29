@@ -170,7 +170,7 @@ function Trabaja($v) {
   if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) {
     $v.paquete = 'si'; $v._limite = $null; $v.conf = Conf $v
     if ($v.paso -eq 'datos') { $v.paso = 'quien' }
-    Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)$(if ($v.telm) { if ($v.tel) { ', telefono completado' } else { ', sin telefono: sale raya' } })"
+    Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)$(if ($v.telm) { if ($v.tel) { ', telefono completado' } else { ', sin telefono: sale raya' } })$(if ($v._pico) { ' (picaron Si)' } else { ' (solos, a los 30 s)' })"; $v._pico = $false
     if ($v.prueba) { MandaImprimir @{ que = 'Paquete de venta'; lineas = @("Precio de venta real: $(Pesos $v.precio)", "Enganche real: $(Pesos $v.enganche)") } $v }
     else { MandaDatos $v }
     if ($script:Activa -eq $v) { Pinta }
@@ -594,7 +594,7 @@ function Pinta {
       (N 'Texto').add_TextChanged({ param($s, $e) (N 'Manda').IsEnabled = [bool]$s.Text.Trim() })
       (N 'Manda').add_Click({ Contesta ('No, porque ' + (N 'Texto').Text.Trim()) })
     }
-    'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Pasa 'datos'; if (-not $v.prueba) { PideCorte } }) }
+    'verde' { $si.add_Click({ $v = $script:Activa; $v.verde = 'pedida'; Log "venta $($v.fol): pican Listo, hoja verde puesta"; Pasa 'datos'; if (-not $v.prueba) { PideCorte } }) }
     'datos' {
       foreach ($k in 'Precio', 'Enganche') {
         $t = N $k; $t.Style = $script:W.FindResource('Caja'); $t.Tag = $k.ToLower(); $n = [double]$v[$t.Tag]; $t.Text = $(if ($n -gt 0 -or ($v.cero -and $t.Tag -eq 'enganche')) { Pesos $n } else { '' })
@@ -610,7 +610,7 @@ function Pinta {
         $t.add_LostKeyboardFocus({ param($s, $e) $v = $script:Activa; if ($v.fol -ne 'X') { Guarda $v }; $v._edita = $false; $v._limite = $(if (EngOk $v) { (Get-Date).AddSeconds($Seg) } else { $null }); Reloj })
       }
       if (-not $v._limite -and (EngOk $v)) { $v._limite = (Get-Date).AddSeconds($Seg) }
-      $si.add_Click({ $v = $script:Activa; $v._edita = $false; Confirma $v; Pasa 'quien' })   # Fer 23-dic: al picar Si sale de inmediato; los 30 s son solo por si nadie pica
+      $si.add_Click({ $v = $script:Activa; $v._edita = $false; $v._pico = $true; Confirma $v; Pasa 'quien' })   # Fer 23-dic: al picar Si sale de inmediato; los 30 s son solo por si nadie pica
       Reloj
     }
     { $_ -eq 'quien' -or $_ -eq 'donde' } {

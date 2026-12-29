@@ -1,0 +1,17 @@
+name: cola
+on:
+  push:
+    branches: [adjuntos-prueba]
+permissions: { contents: read }
+jobs:
+  prueba:
+    if: contains(github.event.head_commit.message, '[completa]') || contains(github.event.head_commit.message, '[cola]')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar en Windows real
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\cola.ps1
+          exit $LASTEXITCODE
