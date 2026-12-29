@@ -40,13 +40,21 @@ function SnSube {   # cierra a Claude normal y lo abre como administrador, con s
   $ab = @(& $de).Count; $c = @(Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' })[0]; $x = Join-Path $env:LOCALAPPDATA 'AnthropicClaude\claude.exe'; $d = @()
   if (-not $env:NM_CLAUDE -and -not $c -and -not (Test-Path $x)) { return 'no esta instalado' }
   # (28-dic, Lerma y Aodes) a la primera no siempre sube: se intenta aqui mismo por dos caminos, en vez de cerrarlo y abrirlo cada minuto
-  foreach ($via in 'app', 'ruta', 'app') {
+  $h0 = Get-Date; $vias = $(if ($env:NM_VIA) { @($env:NM_VIA) } else { 'app', 'paquete', 'app' })   # paquete (28-dic, Lerma): Windows lo abre dentro de su propio paquete desde aqui, que ya es administrador; por su ruta directa siempre dice «acceso denegado»
+  foreach ($via in $vias) {
     for ($i = 0; $i -lt 12 -and @(& $de).Count; $i++) { & $de | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 900 }; Start-Sleep -Seconds 2
-    try { if ($env:NM_CLAUDE) { Start-Process $env:NM_CLAUDE } elseif ($c -and $via -eq 'app') { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' -Verb RunAs } elseif ($c) { Start-Process (Join-Path $c.InstallLocation 'app\Claude.exe') } else { Start-Process $x } } catch { $d += "${via}: $($_.Exception.Message)"; continue }
+    try { if ($env:NM_CLAUDE) { Start-Process $env:NM_CLAUDE } elseif ($c -and $via -eq 'app') { Start-Process 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' -Verb RunAs } elseif ($c) { Invoke-CommandInDesktopPackage -PackageFamilyName 'Claude_pzs8sxrjxfjjc' -AppId 'Claude' -Command (Join-Path $c.InstallLocation 'app\Claude.exe') -ErrorAction Stop } else { Start-Process $x } } catch { $d += "${via}: $($_.Exception.Message)"; continue }
     for ($i = 0; $i -lt 35; $i++) { Start-Sleep -Seconds 1; if (SnClaude) { return "listo ($(if ($ab) { 'estaba abierto normal' } else { 'estaba cerrado' })$(if ($d.Count) { '; antes ' + ($d -join ', ') }))" } }
     $d += "${via}: $(@(& $de).Count) abiertos, nivel $((@(& $de) | ForEach-Object { [NmN]::Alto($_.Id) } | Select-Object -Unique) -join '/')"
   }
-  if (-not @(& $de).Count -and $c) { Start-Process explorer.exe 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' }; return "no se pudo ($($d -join ', ')): quedo normal"
+  if (-not @(& $de).Count -and $c) { Start-Process explorer.exe 'shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude' }; return "no se pudo ($($d -join ', ')$(SnPorque $h0)): quedo normal"
+}
+function SnPorque($h) {   # que dijo Windows al no abrirlo: numero de aviso y codigo de error, sin nombres ni rutas
+  $r = @(); $c = @(Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue)[0]; if ($c) { $r += "tienda $($c.Version) $($c.Status)" }
+  foreach ($l in 'Application', 'Microsoft-Windows-AppModel-Runtime/Admin', 'Microsoft-Windows-TWinUI/Operational', 'Microsoft-Windows-AppXDeploymentServer/Operational') {
+    try { Get-WinEvent -FilterHashtable @{ LogName = $l; StartTime = $h; Level = 1, 2, 3 } -MaxEvents 40 -ErrorAction Stop | Where-Object { $_.Message -match 'claude' } | Select-Object -First 3 | ForEach-Object { $r += "$(($l -split '[-/]')[-2..-1] -join ' ') $($_.Id) $(([regex]::Matches($_.Message, '0x[0-9a-fA-F]{8}\b') | ForEach-Object { $_.Value } | Select-Object -Unique -First 2) -join ' ')".Trim() } } catch {}
+  }
+  if ($r.Count) { return '; ' + ($r -join '; ') }; return ''
 }
 function SnDiag { $r = @(); foreach ($d in (SnDirs)) { $e = Join-Path $d 'sicarlauch.exe'; $ps = @(SnProcs); $r += "$(Split-Path -Leaf $d): marca cuenta '$(SnMarca $SnK $e)', compu '$(SnMarca $SnKM $e)', iconos admin $(@(SnIconos @($d)).Count), escribe $([int][NmN]::Escribe($d)), base '$(SnBase $d)', abierto $($ps.Count) nivel $(($ps | ForEach-Object { [NmN]::Alto($_.Id) }) -join '/'), Claude $(SnClaude)" }; return $r }
 function SnPide($f) { try { $m = [regex]::Match([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f)), 'requestedExecutionLevel[^>]{0,80}?level\s*=\s*["''](\w+)'); if ($m.Success) { return $m.Groups[1].Value }; return 'nada' } catch { return '?' } }   # que nivel pide el programa por su cuenta
