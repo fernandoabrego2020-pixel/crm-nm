@@ -1,4 +1,5 @@
 /* Cuadro 7 (Ejecutivo), 29-dic-2026. Lo llama arreglo.js con ARREGLO=c7_ver | c7_revisar | c7_aplicar.
+ * c7_cruza    solo lectura: renglón por renglón, el libro contra el RepVentas de las 7 agencias (folio y columna, sin importes).
  * c7_ver      solo lectura: imprime las FÓRMULAS (no importes) de la ficha EDO RES y cuántos renglones de diciembre están ocultos en cada hoja VTAS.
  * c7_revisar  dice qué celdas cambiaría; no guarda nada.
  * c7_aplicar  guarda, con respaldo cifrado antes. Solo con el sí de Fer. ARREGLO7_PATHCROSS=1 incluye la preventa de Aodes (otro sí aparte).
@@ -41,6 +42,28 @@ module.exports = async function (H, modo) {
       if (/^EDO RES$/i.test(hoja)) for (const f of filasDe(xml).slice(0, 45)) { const q = celdas(f.x).filter((c) => /<f\b/.test(c.in)).map((c) => at(c.a, "r") + "=" + ((/<f\b[^>]*>([^<]*)<\/f>/.exec(c.in) || [])[1] || "(compartida)")), fijas = celdas(f.x).filter((c) => /<v>/.test(c.in) && !/<f\b/.test(c.in) && !at(c.a, "t")).map((c) => at(c.a, "r")); if (q.length || fijas.length) console.log("EDO RES: " + q.join(" | ") + (fijas.length ? " · ESCRITAS A MANO: " + fijas.join(",") : "")); }
       const F = filasDe(xml), C = /vta/i.test(hoja) ? columnas(F, ss) : null; if (C && C.mes) { let vis = 0, oc = 0; for (const f of F) { if (!/<c\b/.test(f.x)) continue; const c = celdas(f.x).find((q) => col(q.a) === C.mes); if (c && DIC(valor(c, ss))) /^<row\b[^>]*\bhidden="(1|true)"/.test(f.x) ? oc++ : vis++; } console.log(`${hoja}: diciembre a la vista ${vis}, ocultos ${oc}`); }
       return null; }); return;
+  }
+  if (modo === "c7_cruza") {   // solo lectura: renglón por renglón, diciembre del libro contra el RepVentas de cada agencia. Al log solo va el folio y qué columna difiere, nunca importes ni clientes
+    const HOJA = { tenancingo: /^ten\b/i, lerma: /^ler\b/i, atlacomulco: /^atl\b/i, santiago: /^san\b/i, almoloya: /^alm\b/i, valle: /^vbr\b/i, aodes: /off ?road/i };
+    const lee = async (u8, prueba) => { const R = { filas: [], arriba: [] }; await arreglarLibro(u8, prueba, "", (xml, et, ss) => { const F = filasDe(xml), C = columnas(F, ss); if (!C || !C.mes || R.filas.length) return null;
+      for (const f of F) { if (!/<c\b/.test(f.x)) continue; const cs = celdas(f.x), v = {}; for (const c of cs) v[col(c.a)] = valor(c, ss); const r = Number(at(f.x.slice(0, f.x.indexOf(">")), "r"));
+        if (r < 7) for (const c of cs) { const m = /<f\b[^>]*>([^<]*)<\/f>/.exec(c.in); if (m && [C.venta, C.costo].includes(col(c.a))) R.arriba.push(at(c.a, "r") + "=" + m[1]); }
+        const oc = /^<row\b[^>]*\bhidden="(1|true)"/.test(f.x), num = typeof v[C.venta] === "number" || typeof v[C.costo] === "number";
+        if (!DIC(v[C.mes])) { if (!oc && num && r > 6 && (n(v[C.venta]) || n(v[C.costo]))) R.otros = (R.otros || 0) + 1; continue; }
+        R.filas.push({ r, oc, fo: String(v[C.folio] == null ? "" : v[C.folio]).trim(), cod: norm(v[C.cod]).replace(/ /g, ""), t: norm(v[C.tipo]), v: n(v[C.venta]), c: n(v[C.costo]) }); }
+      return null; }); return R; };
+    const inf = Object.assign({}, (await api("trep_info", { sucs: Object.keys(HOJA) })).info || {}, (await api("trep_info", { sucs: Object.keys(HOJA).map((k) => k + "_inc") })).info || {}), fe = (k) => (inf[k] && inf[k].fecha ? String(inf[k].fecha) : "");
+    const M = await bajar("maestro"); let mal = 0, vistas = 0;
+    for (const s of Object.keys(HOJA)) {
+      const k = fe(s + "_inc") > fe(s) ? s + "_inc" : s, rv = await bajar(k); if (!rv) { console.log(s + ": sin RepVentas"); continue; } vistas++;
+      const A = await lee(M.u8, (h) => HOJA[s].test(h.trim()) && /vta/i.test(h)), B = await lee(rv.u8, (h) => /vta|venta/i.test(h)), g = (L) => { const o = {}; for (const x of L) (o[x.fo + "|" + x.cod] = o[x.fo + "|" + x.cod] || []).push(x); return o; }, a = g(A.filas), b = g(B.filas), dif = [];
+      for (const q of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = a[q] || [], y = b[q] || [], su = (L, c) => L.reduce((t, z) => t + z[c], 0), d = [];
+        if (x.length !== y.length) d.push("renglones " + x.length + "≠" + y.length); if (Math.abs(su(x, "v") - su(y, "v")) > 0.01) d.push("venta"); if (Math.abs(su(x, "c") - su(y, "c")) > 0.01) d.push("costo"); if (x[0] && y[0] && x[0].t !== y[0].t) d.push("tipo " + x[0].t + "≠" + y[0].t);
+        if (d.length) dif.push("folio " + (q.split("|")[0] || "(vacío)") + (x[0] ? " renglón " + x.map((z) => z.r).join(",") : "") + ": " + d.join(", ")); }
+      const ve = A.filas.filter((x) => !x.oc), T = (L, c) => L.reduce((t, z) => t + z[c], 0), ig = (c) => (Math.abs(T(ve, c) - T(B.filas, c)) < 1 ? "igual" : "DISTINTO"); if (dif.length || ig("v") !== "igual" || ig("c") !== "igual") mal++;
+      console.log(`${s} (${k}): libro ${A.filas.length} renglones de diciembre, ${A.filas.length - ve.length} ocultos, ${A.otros || 0} de otro mes a la vista · RepVentas ${B.filas.length} · venta a la vista ${ig("v")} · costo ${ig("c")} · ${A.arriba.join(" ; ").slice(0, 160)}`); dif.forEach((x) => console.log("   " + x));
+    }
+    console.log(mal ? mal + " agencias con diferencias, de " + vistas + " revisadas" : "libro = RepVentas en " + vistas + " de 7 agencias"); return;
   }
   const claves = ["maestro", "lerma", "santiago", "aodes", "lerma_inc", "santiago_inc", "aodes_inc"], info = (await api("trep_info", { sucs: claves })).info || {};
   for (const k of claves) {
