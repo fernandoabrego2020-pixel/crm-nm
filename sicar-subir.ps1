@@ -19,7 +19,7 @@ $Trabajo = Join-Path $Aqui 'sicar-trabajo'
 $Puerto = 33307
 $TABLAS = 'venta detallev ticket cliente caja movimiento tipopago notacredito detallen facturacfdi facturacfdiven xmlcfdi articulo categoria'.Split(' ')
 $T0 = Get-Date
-$Version = '3.7.1'
+$Version = '3.7.2'
 
 function L($t) {
   $l = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t
@@ -145,13 +145,14 @@ try {
   $Dias = if ($cfg.dias) { [int]$cfg.dias } else { 45 }
 
   # ---- 7) subir al CRM (sin Invoke-RestMethod: no depende de Internet Explorer y sigue a mano la redireccion de Google) ----
+  $EsperaCrm = 120000
   function Subir($reqIn) {
     $req = [ordered]@{ crm = 1; req = $reqIn }
     $body = $Utf8.GetBytes(($req | ConvertTo-Json -Depth 4 -Compress))
-    $q = [Net.WebRequest]::Create($Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = 120000; $q.ContentLength = $body.Length
+    $q = [Net.WebRequest]::Create($Url); $q.Method = 'POST'; $q.ContentType = 'text/plain;charset=utf-8'; $q.AllowAutoRedirect = $false; $q.Timeout = $EsperaCrm; $q.ContentLength = $body.Length
     $st = $q.GetRequestStream(); $st.Write($body, 0, $body.Length); $st.Close()
     $rp = $q.GetResponse(); $cod = [int]$rp.StatusCode; $loc = $rp.Headers['Location']
-    if ($cod -ge 300 -and $cod -lt 400 -and $loc) { $rp.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = 120000; $rp = $q.GetResponse() }
+    if ($cod -ge 300 -and $cod -lt 400 -and $loc) { $rp.Close(); $q = [Net.WebRequest]::Create($loc); $q.Method = 'GET'; $q.Timeout = $EsperaCrm; $rp = $q.GetResponse() }
     $rd = New-Object IO.StreamReader($rp.GetResponseStream(), [Text.Encoding]::UTF8); $t = $rd.ReadToEnd(); $rd.Close(); $rp.Close()
     return $t
   }
@@ -791,11 +792,14 @@ select m.total, tp.abr, v.fecha, v.tic_id, v.total, v.totalUtilidad, v.ven_id,
   if ($script:Adelanta) { try { $t1 = Get-Date; [void](ImportarTablas $PDFTABLAS); L ("Moto cobrada sin factura: tablas listas en {0:N1} s" -f ((Get-Date) - $t1).TotalSeconds) } catch { L ('adelanto: ' + $_.Exception.Message) } }
   if (-not $script:Fresca) { GenPrende }   # con factura recien hecha no se le quita compu a los papeles
   # (Fer 26-dic) la factura suele salir a los pocos segundos del cobro: mientras esto sube, la siguiente corrida ya puede leer SICAR. Las subidas van formadas para que nunca gane una vieja
-  $mtxS = New-Object Threading.Mutex($false, 'Global\NovamotosSicarSube'); $tieneS = $false; try { $tieneS = $mtxS.WaitOne(60000) } catch [Threading.AbandonedMutexException] { $tieneS = $true }
-  $hePdf = Join-Path $Trabajo 'pdf-reintentar.txt'
-  if ($tieneS -and $DelVigia -and -not $Corte -and -not $CorteSolo -and -not (Test-Path $hePdf)) { $mtx.ReleaseMutex(); $Suelto = $true }
+  # (Fer 29-dic, SAN-554: el cuadro tardo 160 s) si una subida se colgaba, la siguiente corrida la esperaba con SICAR tomado y nadie veia la factura. Ahora primero se suelta y luego se forma; si ya viene una mas nueva, sube esa
+  $hePdf = Join-Path $Trabajo 'pdf-reintentar.txt'; $turF = Join-Path $Trabajo 'sube-turno.txt'; $tur = "$((Get-Date).Ticks) $PID"; try { [IO.File]::WriteAllText($turF, $tur) } catch { }
+  $sueltaYa = [bool]($DelVigia -and -not $Corte -and -not $CorteSolo -and -not (Test-Path $hePdf)); if ($sueltaYa) { $mtx.ReleaseMutex(); $Suelto = $true }
+  $mtxS = New-Object Threading.Mutex($false, 'Global\NovamotosSicarSube'); $tieneS = $false; try { $tieneS = $mtxS.WaitOne($(if ($sueltaYa) { 150000 } else { 20000 })) } catch [Threading.AbandonedMutexException] { $tieneS = $true }
+  if ($sueltaYa) { $turV = $tur; try { $turV = [IO.File]::ReadAllText($turF) } catch { }; if ($turV -ne $tur) { L 'CRM: ya viene una corrida mas nueva, sube esa'; exit 0 }; if (-not $tieneS) { L 'CRM: otra subida sigue sin contestar, se manda en la siguiente vuelta'; exit 0 } }
+  $EsperaCrm = 60000
   $txtResp = Subir ([ordered]@{ op = 'sic_subir'; impr = $cfg.tok; b64 = [Convert]::ToBase64String($Utf8.GetBytes($json)) })
-  L ('CRM: ' + $txtResp + (" ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds))
+  $EsperaCrm = 120000; L ('CRM: ' + $txtResp + (" ({0} tablas nuevas, {1:N1} s)" -f $cambiadas.Count, ((Get-Date) - $T0).TotalSeconds))
   if ($txtResp -match '"err"') { exit 2 }
   function SubeCorte {
     $ec = HacerCorte $Trabajo
