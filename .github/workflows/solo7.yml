@@ -1,0 +1,25 @@
+name: solo7
+on:
+  push:
+    branches: [adjuntos-prueba]
+permissions: { contents: read }
+jobs:
+  prueba:
+    if: contains(github.event.head_commit.message, '[solo7]')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar en Windows real
+        shell: powershell
+        env: { NM_SOLO7: '1' }
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github\prueba\prueba.ps1
+          exit $LASTEXITCODE
+      - name: Fotos
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem salida -Filter r5*.png | ForEach-Object { $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $x = [Convert]::ToBase64String($m.ToArray()); for ($k = 0; $k -lt $x.Length; $k += 4000) { "FOTO|$($_.BaseName)|" + $x.Substring($k, [math]::Min(4000, $x.Length - $k)) } }

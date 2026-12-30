@@ -115,7 +115,7 @@ $bueno = [IO.File]::ReadAllText((Join-Path $sitio 'programa\ventanas.ps1'))
 Publica '1.1.0c' 'ventanas.ps1' 'exit 3'
 Ok (Hasta { Reg $LA 'REGRESO a 1.1.0b' } 60) 'regresa a la anterior'
 Start-Sleep 6; [IO.File]::WriteAllText((Join-Path $P 'probar.txt'), ''); Ok (Hasta { Bot 'Listo' } 15) 'y sigue funcionando'
-Pica 'Listo'; Pica $b; Pica 'Fer'; Pica 'Tienda'; Start-Sleep 32
+Pica 'Listo'; Foto 'r5'; Pica $b; Foto 'r5b'; Pica 'Fer'; Pica 'Tienda'; Start-Sleep 32
 Publica '1.1.0d' 'ventanas.ps1' ($bueno + "`r`nif (")
 Ok (Hasta { Reg $LA 'ventanas.ps1 tiene un error' } 20) 'un archivo con error no se instala'
 
@@ -138,6 +138,7 @@ $j = Get-Content $vf -Raw | ConvertFrom-Json; $j.version = '1.1.0g'; $j.archivos
 $j.modulos = @($j.modulos) + [pscustomobject]@{ id = 'nuevo'; archivo = 'nuevo.ps1'; tipo = 'cada'; minutos = 1; sucs = @('*') }; [IO.File]::WriteAllText($vf, ($j | ConvertTo-Json -Depth 6)); [IO.File]::WriteAllText((Join-Path $D 'actualizar.txt'), '')
 Ok (Hasta { Test-Path (Join-Path $P 'nuevo-corrio.txt') } 40) 'el modulo nuevo corre sin reinstalar'
 Copy-Item $LA, $LV $Sal
+if ($env:NM_SOLO7) { Get-Content $LV -Tail 90; '-- agente'; Get-Content $LA -Tail 60; "FALLAS: $mal"; exit $mal }
 
 Write-Host '== 8 venta real simulada (SICAR y CRM de mentira)'
 $Br = Join-Path $env:RUNNER_TEMP 'real'; Copy-Item (Join-Path $R 'programa') (Join-Path $Br 'programa') -Recurse -Force; New-Item -ItemType Directory -Force (Join-Path $Br 'sicar-trabajo\pdf') | Out-Null
