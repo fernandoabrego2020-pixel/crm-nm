@@ -1,12 +1,12 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><title>Mapa</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="robots" content="noindex"><link rel="icon" href="icon-192.png"><meta name="referrer" content="strict-origin">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<style>html,body,#m{margin:0;height:100%;background:#1b261d}#m{position:fixed;inset:0}.leaflet-control-attribution{font-size:8px!important;background:#0006!important;color:#ddd}.leaflet-control-attribution a{color:#ddd}
-.n{background:none;border:0;padding:2px;box-shadow:none;color:#fff;font:700 13px system-ui;text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000}.n:before{display:none}#v{position:fixed;inset:0;display:none;place-items:center;color:#fff;font:600 17px system-ui;z-index:9999}</style></head>
+<style>html,body,#m{margin:0;height:100%;background:#fff}#m{position:fixed;inset:0}.leaflet-control-attribution{font-size:8px!important;background:#0006!important;color:#ddd}.leaflet-control-attribution a{color:#ddd}
+.n{background:none;border:0;padding:2px;box-shadow:none;color:#fff;font:700 13px system-ui;text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000}.n:before{display:none}#v{position:fixed;inset:0;display:none;place-items:center;color:#333;font:600 17px system-ui;z-index:9999}</style></head>
 <body><div id="m"></div><div id="v">Abre la liga completa</div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
-const C=['#3f80ff','#ff2b2b','#22d160','#ff5cb8','#ad7bff','#ffd000','#00d8f5'];
+const C=['#1f66ff','#f01010','#00b53c','#f5309c','#8a3ffc','#ffd000','#00cdf0'];
 const A=[['Tenancingo',18.9714955,-99.5864674,'left'],['Santiago',19.1811809,-99.4751615,'bottom'],['Valle',19.189829,-100.129388,'left'],['Aodes',19.18763,-100.1298669,'bottom'],['Atlacomulco',19.7936989,-99.8873355,'bottom'],['Lerma',19.3126624,-99.5423555,'top'],['Almoloya',19.3116163,-99.7302556,'top']];
 function lee(h){const b=atob(h.replace(/-/g,'+').replace(/_/g,'/')),o=[];const u=i=>(b.charCodeAt(i)<<16)|(b.charCodeAt(i+1)<<8)|b.charCodeAt(i+2);
  for(let i=0;i+7<=b.length;i+=7){const t=b.charCodeAt(i);o.push({s:t&7,c:t>>3&1,la:16+u(i+1)/1e6,lo:-(90+u(i+4)/1e6)})}return o}
@@ -15,11 +15,11 @@ addEventListener('hashchange',()=>location.reload());
 if(!P.length)document.getElementById('v').style.display='grid';
 const m=L.map('m',{zoomControl:false,preferCanvas:true,maxZoom:18,minZoom:7});m.attributionControl.setPrefix('');
 const E='https://server.arcgisonline.com/ArcGIS/rest/services/';
-L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:L.Browser.retina?17:18,detectRetina:true,attribution:'Esri, Maxar, Earthstar Geographics'}).addTo(m);
+L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:L.Browser.retina?17:18,detectRetina:true,opacity:.72,attribution:'Esri, Maxar, Earthstar Geographics'}).addTo(m);
 L.tileLayer(E+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,minZoom:12}).addTo(m);
 L.tileLayer(E+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(m);
 // Entre más puntos traiga la liga, más chicos: para que no se vuelvan una bola. Al acercar crecen.
-const F=Math.min(1,(257/(P.length||1))**.4),R=z=>{const b=z<9?2:z<11?2.5:3.5;return Math.max(.75,Math.min(b,b*F*1.35**Math.max(0,z-9)))};
+const F=Math.min(1,(257/(P.length||1))**.4),R=z=>{const b=z<9?1.55:z<11?1.95:2.75;return Math.max(.6,Math.min(b,b*F*1.35**Math.max(0,z-9)))};
 const M=P.map(p=>L.circleMarker([p.la,p.lo],{radius:2.5,stroke:false,fillColor:C[p.s],fillOpacity:p.c?.65:1,interactive:false}).addTo(m));
 A.forEach(a=>L.marker([a[1],a[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],html:'<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 1l3.3 7 7.7.9-5.700 5.200 1.500 7.600L12 18l-6.800 3.700 1.500-7.600L1 8.900 8.700 8z" fill="#fff" stroke="#000" stroke-width="1.500"/></svg>'})}).addTo(m).bindTooltip(a[0],{permanent:true,direction:a[3],offset:{left:[-6,0],right:[6,0],top:[0,-4],bottom:[0,4]}[a[3]],className:'n'}));
 // Pelotitas: cada una regresa a su lugar y se empuja solo lo justo; se tapan un poco.
