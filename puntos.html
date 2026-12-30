@@ -26,11 +26,11 @@ function capa(url){const X=protomapsL,es=(...c)=>(z,f)=>c.includes(f.props.class
   nom=['name:es','name:latin','name'],ya=/^(Tenancingo|Atlacomulco|Valle de Bravo|Lerma|Santiago Tianguistenco|Atizapán Santa Cruz)/,junto=/^(Calixtlahuaca|San Pedro Totoltepec|La Constitución|San Francisco Tlalcilalcalpan)/,
   sitio=(min,max,font,...c)=>({dataLayer:'place',minzoom:min,maxzoom:max,filter:(z,f)=>c.includes(f.props.class)&&!ya.test(f.props.name)&&!(z<11&&junto.test(f.props.name)),sort:(a,b)=>(a.rank||99)-(b.rank||99),
    symbolizer:new X.CenteredTextSymbolizer({labelProps:nom,font,fill:claro?'rgba(60,64,67,.3)':'rgba(255,255,255,.4)',width:0,lineHeight:1.15})});
- return X.leafletLayer({url,maxDataZoom:14,maxZoom:18,pane:'nombres',attribution:'OpenFreeMap © OpenMapTiles © OpenStreetMap',backgroundColor:claro?'#f5f0e4':undefined,
-  paintRules:!claro?[]:[area('landcover','#d5f5e1',es('grass')),area('landcover','#bdf0d2',es('wood')),area('park','#b4edcb',undefined,.6),area('landuse','#f8f7f8',es('residential','commercial','industrial','retail','suburb')),
-   {dataLayer:'waterway',minzoom:11,symbolizer:new X.LineSymbolizer({color:'#90d9ef',width:1})},area('water','#90d9ef'),area('building','#e9e6e4'),
-   ...via(13,'#fff','#d3dae6',1.2,[[13,.8],[16,5],[18,12]],'minor','service'),...via(10,'#b9c6df','#8fa2c6',1,[[10,.6],[13,1.6],[16,7],[18,16]],'secondary','tertiary'),
-   ...via(8,'#a9b9d9','#7f93b8',1,[[8,.6],[13,2.2],[16,9],[18,20]],'primary'),...via(6,'#9db0d5','#6f86b3',1.1,[[7,.8],[11,1.6],[13,3],[16,11],[18,24]],'motorway','trunk')],
+ return X.leafletLayer({url,maxDataZoom:14,levelDiff:claro?0:1,maxZoom:18,pane:'nombres',attribution:'OpenFreeMap © OpenMapTiles © OpenStreetMap',backgroundColor:claro?'#f5f0e4':undefined,
+  paintRules:!claro?[]:[area('landcover','#d3f8e2',es('grass')),area('landcover','#bdf2d3',es('wood')),area('park','#b4edcb',undefined,.6),area('landuse','#f7f7fa',es('residential','commercial','industrial','retail','suburb')),
+   {dataLayer:'waterway',minzoom:11,symbolizer:new X.LineSymbolizer({color:'#90daee',width:1})},area('water','#90daee'),area('building','#e9e6e4'),
+   ...via(13,'#fff','#d0d8e4',1.2,[[13,.8],[16,5],[18,12]],'minor','service'),...via(10,'#d3dbe7','#c3cddd',.7,[[10,.5],[12,1.1],[14,2.6],[16,7],[18,16]],'tertiary'),
+   ...via(9,'#b6c4e0','#8fa1ca',1.1,[[9,.8],[10,1.2],[12,2.2],[14,4],[16,8],[18,18]],'secondary'),...via(6,'#a9b9dc','#7488b8',1.5,[[7,1],[9,2],[11,3.1],[13,4.4],[16,11],[18,24]],'primary','trunk','motorway')],
   labelRules:[sitio(7,9,'500 10.5px system-ui',...['city','town']),sitio(10,16,'500 12px system-ui','city','town'),sitio(11,18,'500 11px system-ui','village'),sitio(14,18,'500 11px system-ui','suburb','neighbourhood','hamlet','quarter'),
    ...(claro?[{dataLayer:'transportation_name',minzoom:14,symbolizer:new X.LineLabelSymbolizer({labelProps:nom,font:'500 11px system-ui',fill:'#5b6780',stroke:'#fff',width:3})}]:[])]})}
 // Entre más puntos traiga la liga, más chicos: para que no se vuelvan una bola. Al acercar crecen.
