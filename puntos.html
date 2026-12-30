@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><title>Mapa</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="robots" content="noindex"><meta name="referrer" content="strict-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="robots" content="noindex"><link rel="icon" href="icon-192.png"><meta name="referrer" content="strict-origin">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>html,body,#m{margin:0;height:100%;background:#1b261d}#m{position:fixed;inset:0}.leaflet-control-attribution{font-size:8px!important;background:#0006!important;color:#ddd}.leaflet-control-attribution a{color:#ddd}
 .n{background:none;border:0;box-shadow:none;color:#fff;font:700 14px system-ui;text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000}.n:before{display:none}#v{position:fixed;inset:0;display:none;place-items:center;color:#fff;font:600 17px system-ui;z-index:9999}</style></head>
@@ -20,7 +20,7 @@ L.tileLayer(E+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZo
 L.tileLayer(E+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(m);
 const R=()=>m.getZoom()<9?4:m.getZoom()<11?5:7;
 const M=P.map(p=>L.circleMarker([p.la,p.lo],{radius:5,color:'#fff',weight:1,fillColor:C[p.s],fillOpacity:p.c?.5:1,interactive:false}).addTo(m));
-A.forEach(a=>L.marker([a[1],a[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],html:'<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 1l3.3 7 7.7.9-5.700 5.200 1.500 7.600L12 18l-6.800 3.700 1.500-7.600L1 8.900 8.700 8z" fill="#fff" stroke="#000" stroke-width="1.500"/></svg>'})}).addTo(m).bindTooltip(a[0],{permanent:true,direction:a[0]=='Valle'?'left':'right',offset:[a[0]=='Valle'?-8:8,0],className:'n'}));
+A.forEach(a=>L.marker([a[1],a[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],html:'<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 1l3.3 7 7.7.9-5.700 5.200 1.500 7.600L12 18l-6.800 3.700 1.500-7.600L1 8.900 8.700 8z" fill="#fff" stroke="#000" stroke-width="1.500"/></svg>'})}).addTo(m).bindTooltip(a[0],{permanent:true,direction:/^(V|Alm)/.test(a[0])?'left':'right',offset:[/^(V|Alm)/.test(a[0])?-8:8,0],className:'n'}));
 // Pelotitas: cada una regresa a su lugar y se empuja solo lo justo; se tapan un poco.
 function acomoda(){const r=R(),D=2*r*.72,z=m.getZoom(),q=P.map((p,i)=>{const a=m.project([p.la,p.lo],z),t=i*2.4,k=.02*Math.sqrt(i%40+1);return{x:a.x+k*Math.cos(t),y:a.y+k*Math.sin(t),ax:a.x,ay:a.y}});
  for(let t=0;t<160;t++){const k=t<140?.1:0;for(const a of q){a.x+=(a.ax-a.x)*k;a.y+=(a.ay-a.y)*k}
