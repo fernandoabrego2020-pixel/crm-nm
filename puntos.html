@@ -11,9 +11,13 @@
 const claro=new URLSearchParams(location.search).get('mapa')=='claro';document.body.classList.toggle('claro',claro);
 const C=['#1f66ff','#f01010','#00b53c','#f5309c','#8a3ffc',claro?'#f2a500':'#ffd000',claro?'#00b2d6':'#00cdf0'];
 const A=[['Tenancingo',18.9714955,-99.5864674,'left'],['Santiago',19.1811809,-99.4751615,'bottom'],['Valle',19.189829,-100.129388,'left'],['Aodes',19.18763,-100.1298669,'bottom'],['Atlacomulco',19.7936989,-99.8873355,'bottom'],['Lerma',19.3126624,-99.5423555,'top'],['Almoloya',19.3116163,-99.7302556,'top']];
+// Liga corta (empieza con z): puntos agrupados por lugar, en bits.
+function leeCorta(h){const A='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';let i=6,s=0,c=0,a=0,o=0;const O=[],bit=()=>{const v=A.indexOf(h[i/6|0]);if(v<0)throw 0;return v>>5-i++%6&1},r=n=>{let v=0;while(n--)v=v*2+bit();return v},
+ eg=k=>{let l=0;while(!bit())l++;return((1<<l|r(l))-1)*(1<<k)+r(k)},z=n=>n&1?-(n+1)/2:n/2,kx=r(4),ky=r(4),kn=r(4),N=r(14);
+ for(let j=0;j<N;j++){a+=z(eg(kx));o+=z(eg(ky));do{if(bit())s=r(3);c^=bit();for(let n=eg(kn)+1;n--;)O.push({s,c,la:16+a/2000,lo:-90-o/2000})}while(bit())}return O}
 function lee(h){const b=atob(h.replace(/-/g,'+').replace(/_/g,'/')),o=[];const u=i=>(b.charCodeAt(i)<<16)|(b.charCodeAt(i+1)<<8)|b.charCodeAt(i+2);
  for(let i=0;i+7<=b.length;i+=7){const t=b.charCodeAt(i);o.push({s:t&7,c:t>>3&1,la:16+u(i+1)/1e6,lo:-(90+u(i+4)/1e6)})}return o}
-let P=[];try{P=lee(location.hash.slice(1))}catch(e){}
+let P=[];try{const h=location.hash.slice(1);P=h[0]=='z'?leeCorta(h):lee(h)}catch(e){}
 addEventListener('hashchange',()=>location.reload());
 if(!P.length)document.getElementById('v').style.display='grid';
 const m=L.map('m',{zoomControl:false,preferCanvas:true,maxZoom:18,minZoom:7});m.attributionControl.setPrefix('');
