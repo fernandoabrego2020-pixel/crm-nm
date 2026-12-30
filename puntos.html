@@ -22,7 +22,7 @@ const R=()=>m.getZoom()<9?2:m.getZoom()<11?2.5:3.5;
 const M=P.map(p=>L.circleMarker([p.la,p.lo],{radius:2.5,stroke:false,fillColor:C[p.s],fillOpacity:p.c?.65:1,interactive:false}).addTo(m));
 A.forEach(a=>L.marker([a[1],a[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],html:'<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 1l3.3 7 7.7.9-5.700 5.200 1.500 7.600L12 18l-6.800 3.700 1.500-7.600L1 8.900 8.700 8z" fill="#fff" stroke="#000" stroke-width="1.500"/></svg>'})}).addTo(m).bindTooltip(a[0],{permanent:true,direction:a[3],offset:{left:[-6,0],right:[6,0],top:[0,-4],bottom:[0,4]}[a[3]],className:'n'}));
 // Pelotitas: cada una regresa a su lugar y se empuja solo lo justo; se tapan un poco.
-function acomoda(){const r=R(),D=2*r*.72,z=m.getZoom(),q=P.map((p,i)=>{const a=m.project([p.la,p.lo],z),t=i*2.4,k=.02*Math.sqrt(i%40+1);return{x:a.x+k*Math.cos(t),y:a.y+k*Math.sin(t),ax:a.x,ay:a.y}});
+function acomoda(){const r=R(),D=2*r*.9,z=m.getZoom(),q=P.map((p,i)=>{const a=m.project([p.la,p.lo],z),t=i*2.4,k=.02*Math.sqrt(i%40+1);return{x:a.x+k*Math.cos(t),y:a.y+k*Math.sin(t),ax:a.x,ay:a.y}});
  for(let t=0;t<160;t++){const k=t<140?.1:0;for(const a of q){a.x+=(a.ax-a.x)*k;a.y+=(a.ay-a.y)*k}
   const g=new Map();q.forEach((a,i)=>{const h=Math.floor(a.x/D)+'_'+Math.floor(a.y/D);(g.get(h)||g.set(h,[]).get(h)).push(i)});
   q.forEach((a,i)=>{const X=Math.floor(a.x/D),Y=Math.floor(a.y/D);for(let u=-1;u<2;u++)for(let v=-1;v<2;v++)for(const j of g.get((X+u)+'_'+(Y+v))||[]){if(j<=i)continue;const b=q[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-6;if(d<D){const f=(D-d)/d*.4;a.x-=dx*f;a.y-=dy*f;b.x+=dx*f;b.y+=dy*f}}})}
