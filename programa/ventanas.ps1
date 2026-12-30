@@ -877,6 +877,42 @@ function Burbuja {
       if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { $script:PendClic = $true; Vuelta } else { try { [IO.File]::WriteAllText($BurF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
   $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Bur = $b; Log 'burbuja lista'
 }
+# ---------- Pláticas (Fer 30-dic: «a Lerma que no ve los mensajes que tenga un botón para ver esa conversación en la pc» y «picas el botón y te da la mejor respuesta») ----------
+# Icono en el escritorio y, solo mientras WhatsApp está al frente, el botón «Ver plática». Abre la página de Pláticas del CRM; si hay un número copiado, abre directo a ese cliente. Se arrastra a donde no estorbe
+$PlU = $UrlCrm + 'platica.html'; $PlF = Join-Path $Aqui 'platica-boton.txt'; $script:Pl = $null; $script:PlAt = [datetime]::MinValue; $script:PlArr = $false
+$PlOk = (@('lerma', 'atlacomulco') -contains $Suc) -and -not [IO.File]::Exists((Join-Path $Base 'oficina.txt'))
+if ($PlOk -and -not ('NmW' -as [type])) { Add-Type -TypeDefinition @'
+using System;using System.Text;using System.Runtime.InteropServices;
+public static class NmW{[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ static uint yo=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;public static string Titulo(){var h=GetForegroundWindow();if(h==IntPtr.Zero)return "";uint p;GetWindowThreadProcessId(h,out p);if(p==yo)return "*";var s=new StringBuilder(300);GetWindowText(h,s,300);return s.ToString();}}
+'@ }
+function PlTel($t) { if (-not $t -or $t.Length -gt 40 -or $t -match '[a-zA-Z$]') { return '' }; $d = $t -replace '\D', ''; if ($d.Length -eq 10) { return $d }; if ($d -match '^(521|52)(\d{10})$') { return $Matches[2] }; return '' }
+function AbrePlat {
+  $t = ''; try { $t = PlTel ([string][Windows.Clipboard]::GetText()) } catch {}
+  if (-not $t -and [NmB]::Frente("Pl$([char]0xE1)ticas")) { Log 'platicas: al frente'; return }
+  $u = $PlU + $(if ($t) { "#t=$t" }); $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$u") } else { Start-Process $u }; Log "platicas: abierto$(if ($t) { ' con el numero copiado' })"; Uso 'pla'
+}
+function IconoPlat {
+  $x = ExeCrm; if (-not $x) { return }; $lk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Platicas.lnk'; $ar = "--app=$PlU"
+  $l = (New-Object -ComObject WScript.Shell).CreateShortcut($lk); if ($l.TargetPath -eq $x -and $l.Arguments -eq $ar) { return }
+  $l.TargetPath = $x; $l.Arguments = $ar; $l.WorkingDirectory = Split-Path $x; $l.IconLocation = (Join-Path $Aqui 'crm.ico'); $l.Description = 'Platicas'; $l.Save(); Log 'platicas: icono en el escritorio'
+}
+function PlBoton {
+  $b = Xaml "<Window $NS Title=`"Ver pl&#225;tica`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border x:Name=`"C`" Cursor=`"Hand`" AutomationProperties.Name=`"Ver pl&#225;tica`" Background=`"#E8481C`" CornerRadius=`"21`" Padding=`"18,9,18,10`" Margin=`"4`"><TextBlock Text=`"Ver pl&#225;tica`" FontSize=`"16`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`"/></Border></Window>"
+  $b.add_MouseEnter({ $script:Pl.FindName('C').Background = Pincel '#C93A12' }); $b.add_MouseLeave({ $script:Pl.FindName('C').Background = Pincel '#E8481C' })
+  $b.add_MouseLeftButtonDown({ $b = $script:Pl; $x = $b.Left; $y = $b.Top; $script:PlArr = $true; try { $b.DragMove() } catch {}; $script:PlArr = $false
+      if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { try { AbrePlat } catch { Log "platicas: $($_.Exception.Message)" } } else { try { [IO.File]::WriteAllText($PlF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
+  $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Pl = $b; Log 'platicas: boton listo'
+}
+function PlatVe {
+  if (-not $PlOk -or $script:PlArr -or (Get-Date) -lt $script:PlAt) { return }; $script:PlAt = (Get-Date).AddMilliseconds(600)
+  $v = $script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible; $t = [NmW]::Titulo(); if ($t -eq '*' -and -not $v) { return }   # con una venta en pantalla no estorba
+  $ve = -not $v -and $t -match '^(\(\d+\) )?WhatsApp'
+  if ($ve) { if (-not $script:Pl) { PlBoton }; if (-not $script:Pl.IsVisible) { $a = [Windows.SystemParameters]::WorkArea; $script:Pl.Left = -20000; $script:Pl.Show(); $x = $a.Right - $script:Pl.ActualWidth - 90; $y = $a.Bottom - 150
+      try { $p = [IO.File]::ReadAllText($PlF) -split '\|'; if ($p.Count -eq 2) { $x = [double]::Parse($p[0], $Inv); $y = [double]::Parse($p[1], $Inv) } } catch {}
+      $script:Pl.Left = [math]::Max($a.Left, [math]::Min($a.Right - $script:Pl.ActualWidth, $x)); $script:Pl.Top = [math]::Max($a.Top, [math]::Min($a.Bottom - $script:Pl.ActualHeight, $y)) } }
+  elseif ($script:Pl -and $script:Pl.IsVisible) { $script:Pl.Hide() }
+}
 # ---------- cuadro para apagar el asistente de financieras (Fer 24-dic: «poder desactivar al asistente de financieras con un cuadro por si llega a estorbar») ----------
 # Sale solo mientras esta ayudando en una pagina de financiera. Apagado se queda asi hasta que lo prendan, aqui o abajo en Pendientes
 $AsApaF = Join-Path $Aqui 'asistente-apagado.txt'; $AsActF = Join-Path $Aqui 'asistente-activo.txt'; $script:As = $null; $script:AsNo = ''; $script:AsHasta = [datetime]::MinValue
@@ -1234,7 +1270,7 @@ function Vuelta {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
     if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta; try { EnergiaVe } catch { Log "energia: $($_.Exception.Message)" }; try { AltoVe } catch { Log "alto: $($_.Exception.Message)"; $script:AlAt = (Get-Date).AddMinutes(10) } }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
-    Turno; BurbujaVe; AsisVe; ConsejoVe; try { MsVe } catch { $m = "$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; if ($m -ne $script:ChErr) { $script:ChErr = $m; Log "ERROR: chat: $m" } }; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
+    Turno; BurbujaVe; AsisVe; ConsejoVe; try { PlatVe } catch { Log "platicas: $($_.Exception.Message)"; $script:PlAt = (Get-Date).AddMinutes(5) }; try { MsVe } catch { $m = "$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; if ($m -ne $script:ChErr) { $script:ChErr = $m; Log "ERROR: chat: $m" } }; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if (@($script:Ventas | Where-Object { $_.paso -notlike 'pend*' }).Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }
@@ -1251,7 +1287,7 @@ if (-not $SoloFunciones) {
   try { Calienta } catch { Log "calienta: $($_.Exception.Message)" }
   Retoma; Log 'listo para ventas'; $VerM = [string](LeeJson (Join-Path $Aqui 'version.json')).version; $LisF = Join-Path $Aqui 'cuadros.txt'; try { [IO.File]::WriteAllText($LisF, $VerM) } catch {}   # el agente sabe que esta version si sirve aqui
   $script:Ancla = Test-Path (Join-Path $Base 'anclado.txt')   # ya hay un icono fijo del CRM en la barra: el nuestro sobra
-  if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }
+  if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }; if ($PlOk) { try { IconoPlat } catch { Log "platicas: $($_.Exception.Message)" } }
   $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {}; try { CrmVive } catch { Log "CRM: $($_.Exception.Message)" } }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
   $ta = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background); $ta.Interval = [TimeSpan]::FromSeconds(2); $ta.add_Tick({ try { ActMide (Get-Date) } catch { if (-not $script:ActE) { $script:ActE = 1; Log "actividad: $($_.Exception.Message)" } } }); $ta.Start()
   if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
