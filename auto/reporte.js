@@ -94,12 +94,19 @@ async function unaSucursal(suc) {
   if (c.hecho && !FORZAR && !PRUEBA) { console.log(`${suc}: el corte ${c.corte} ya estaba armado`); if (deHoy(c)) await alDia(suc); return; }
   if (!c.ven) return console.log(`${suc}: el corte ${c.corte} no trae «Utilidades por ventas» todavía`);
   const rep = await bajarRep(suc); if (!rep) throw new Error(`${suc}: no hay Repventas en el CRM`);
+  const asg = await asigDe(suc); let lleno = 0;   // v58
+  try {
+    const q = await M.completar(JSZip, globalThis.XLSX, rep.u8, asg);
+    if (q.n) { rep.u8 = q.u8; lleno = q.n; console.log(`${suc}: ${q.n} celdas vacías llenadas en renglones ya escritos`); }
+    if (!PRUEBA && process.env.RVP === "1") await api("rvp_set", { suc, l: q.pide.map((x) => ({ folio: x.folio, fact: x.fact, fecha: x.fecha.toISOString().slice(0, 10), art: x.art.slice(0, 40), falta: x.falta })) }).catch((e) => console.log(`${suc}: Pendientes aún no recibe huecos (${e && e.message || e})`));
+  } catch (e) { console.log(`${suc}: no se completaron huecos (${e && e.message || e}); el reporte sigue igual que antes`); }
   const ven = await bajarSicar(suc, c.ven), ing = await bajarSicar(suc, c.ing);
-  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc], await precios(), await ncPrevias(suc), await asigDe(suc));
+  const r = await M.autoArmar(JSZip, globalThis.XLSX, rep.u8, ven, ing, NOMBRES[suc], await precios(), await ncPrevias(suc), asg);
   await avisarNc(suc, c.corte, r);
   if (r.ncAplicadas) console.log(`${suc}: ${r.ncAplicadas} ventas nuevas con la nota de crédito aplicada sola`);
   const marcar = async () => { if (!PRUEBA) await api("sicar_hecho", { suc, corte: c.corte }); };
   if (r.error) { console.log(`${suc}: no se armó (${r.error})`); await marcar(); process.exitCode = 1; return; }
+  if (lleno && !r.completo && !PRUEBA) await subir(suc, rep.nombre, rep.u8);   // v58: si salió completo, el nuevo ya lleva lo llenado; el incompleto se sube después de este para que siga siendo el más nuevo
   if (r.nada) {
     console.log(`${suc}: corte ${c.corte} sin ventas nuevas después del folio ${r.maxFolio}`);
     if (!PRUEBA) { const inf = ((await api("trep_info", { sucs: [suc + "_inc"] })).info || {})[suc + "_inc"]; if (inf && inf.extra && inf.extra.ult && inf.extra.ult <= r.maxFolio) { await api("trep_borrar", { suc: suc + "_inc" }); console.log(`${suc}: se borró el incompleto (ya está en el Repventas)`); } }
@@ -113,7 +120,7 @@ async function unaSucursal(suc) {
   } else {
     const nombre = r.nombre.replace(/\.xlsx$/i, " INCOMPLETO.xlsx");
     console.log(`${suc}: incompleto (${r.faltan.length} de ${r.movs} con algo vacío; folios ${r.primerFolio}-${r.ultFolio}) → ${nombre}\n  ${txt}`);
-    if (!PRUEBA) await subir(suc + "_inc", nombre, r.u8, { ven: c.ven, ing: c.ing, corte: c.corte, faltan: r.faltan.length, ult: r.ultFolio, de: r.primerFolio });
+    if (!PRUEBA) await subir(suc + "_inc", nombre, r.u8, { ven: c.ven, ing: c.ing, corte: c.corte, faltan: r.faltan.length, que: r.faltan.slice(0, 6).map((x) => `${x.folio} ${x.f.join("+")}`).join(", "), ult: r.ultFolio, de: r.primerFolio });
   }
   if (PRUEBA) console.log("(prueba: no se guardó nada)");
   return marcar();

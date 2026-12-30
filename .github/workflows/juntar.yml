@@ -51,6 +51,7 @@ jobs:
         run: node auto/arreglo.js
         env:
           ARREGLO: ${{ inputs.arreglo }}
+          ARREGLO7_PATHCROSS: "1"   # Fer 29-dic: la Pathcross de Aodes queda como preventa
       - name: Respaldo cifrado del arreglo
         if: ${{ always() && inputs.arreglo != '' && inputs.arreglo != null }}
         uses: actions/upload-artifact@v4

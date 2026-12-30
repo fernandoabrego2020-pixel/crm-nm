@@ -129,11 +129,36 @@
   function habiles(y, m, hasta) { let n = 0; const fin = hasta || new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); for (let d = 1; d <= fin; d++) { const w = new Date(Date.UTC(y, m, d)).getUTCDay(); if (w !== 0 && !FESTIVOS.has(m + "-" + d)) n++; } return n; }
 
   const SICARK = { ten: "tenancingo", ler: "lerma", atl: "atlacomulco", san: "santiago", alm: "almoloya", val: "valle", off: "aodes" };
+  // Pone en pl el presupuesto de venta (y unidades) vigente donde el de la hoja quedó viejo; pa = meses que cambiaron. El total es la suma de las sucursales.
+  function pptoVigente(pl, vig, ks) {
+    const cam = new Set();
+    for (const k of ks) {
+      const d = pl[k], nv = d && vig(k, "v"), nu = d && vig(k, "u"); if (!nv) continue;
+      for (let m = 0; m < 12; m++) { if (!(nv[m] > 0) || Math.abs(nv[m] - d.v.p[m]) < 1) continue; d.v.p[m] = nv[m]; if (nu && nu[m] > 0) d.u.p[m] = nu[m]; (d.pa = d.pa || []).push(m); cam.add(m); }
+    }
+    const T = pl.total; if (!T || !cam.size) return pl;
+    cam.forEach((m) => { for (const f of ["v", "u"]) T[f].p[m] = r2(ks.reduce((s, k) => s + ((pl[k] && pl[k][f].p[m]) || 0), 0)); });
+    T.pa = [...cam].sort((a, b) => a - b); return pl;
+  }
+
+  /* v32 (29-dic-2026): año nuevo. El libro trae hojas por año («GRAFICA 2026», «TOTAL 2026») y los meses reales de ese año escritos a mano.
+     Si ya hay ventas del año siguiente y el libro sigue siendo el viejo, se arman dos cálculos: el del año pasado (tal cual) y el nuevo,
+     que toma la venta, el costo y las motos de las hojas VTAS; compara contra el año pasado y usa el presupuesto del mismo mes hasta que haya uno nuevo. */
   async function generar(JSZip, u8, hoy, opt) {
+    hoy = hoy || new Date(Date.now() - 6 * 36e5);
+    const L = await abrir(JSZip, u8), nuevo = hoy.getUTCFullYear();
+    // el año del libro es el de sus hojas «GRAFICA AAAA» y «TOTAL AAAA» juntas: con una sola, los meses escritos siguen siendo los del año pasado
+    const g = Object.keys(L.hojas || {}).map((n) => /^GRAFICA (\d{4})$/.exec(n)).filter((m) => m && L.hojas["TOTAL " + m[1]]).map((m) => +m[1]), libro = g.length ? Math.max(...g) : 2026;
+    if (nuevo <= libro) { const o = await generarAnio(JSZip, u8, hoy, opt, L, libro); o.app.anio = libro; return o; }
+    let hay = false;
+    for (const [sh] of VTAS) for (const r of (await L.hoja(sh, 6000, 34)).slice(6)) { const m = r && mesDe(r[2]), f = r && mesDe(r[4]); if (m && m.y === nuevo && num(r[13]) > 0 && (!f || f.d <= hoy)) { hay = true; break; } }
+    const viejo = await generarAnio(JSZip, u8, hoy, opt, L, libro); viejo.app.anio = libro;
+    if (!hay) return viejo;   // todavía no hay ventas del año nuevo: diciembre cerrado
+    const x = await generarAnio(JSZip, u8, hoy, opt, L, nuevo, viejo.app); x.app.anio = nuevo; x.app.puente = libro; return x;
+  }
+  async function generarAnio(JSZip, u8, hoy, opt, L, anio, ant) {   // ant = el Ejecutivo del año pasado (solo en el año puente)
     const vtd = opt && opt.vtd && typeof opt.vtd === "object" ? opt.vtd : null, vtk = opt && opt.vtk && typeof opt.vtk === "object" ? opt.vtk : null, motoRV = {};   // v24: ticket → mes en que la agencia registró la moto
-    hoy = hoy || new Date(Date.now() - 6 * 36e5);   // v12: fecha de México (el runner está en UTC; de noche ya decía mañana)
-    const L = await abrir(JSZip, u8);
-    { const g = Object.keys(L.hojas || {}).map((n) => /^GRAFICA (\d{4})$/.exec(n)).filter(Boolean).map((m) => +m[1]); if (g.length) ANIO = Math.max(...g); }
+    ANIO = anio;   // v32
 
     /* --- ventas renglón por renglón (VTAS) --- */
     const sinFolio = [], crudo = [], real = {};   // real[suc][mes] = { u, v, c } calculado desde VTAS
@@ -141,14 +166,16 @@
       const rows = await L.hoja(sh, 6000, 34);
       for (let i = 6; i < rows.length; i++) {
         const r = rows[i]; if (!r) continue;
-        const mes = mesDe(r[2]); if (!mes || mes.y !== ANIO) continue;
+        const mes = mesDe(r[2]);
+        if (mes && /^MOTO/i.test(txt(r[6])) && num(r[13]) > 0 && txt(r[5]).replace(/\D/g, "")) (motoRV[k] = motoRV[k] || {})[txt(r[5]).replace(/\D/g, "")] = mes.y * 12 + mes.m;   // v32: con todo y año
+        if (!mes || mes.y !== ANIO) continue;
         const v = num(r[13]), c = num(r[16]); if (!v && !txt(r[8])) continue;
         if (/TRASPASO/i.test(txt(r[6]) + " " + txt(r[1]) + " " + txt(r[8]))) continue;
         if (/^(NOVAMOTOS.*|(SUCURSAL )?(LERMA|TENANCINGO|SANTIAGO( TIANGUISTENCO)?|VALLE( DE BRAVO)?|ATLACOMULCO|ALMOLOYA( DE JUAREZ)?|AODES))$/.test(txt(r[9]).toUpperCase().trim())) continue;   // v17-dic (Fer): cliente = sucursal es traspaso (Santiago 923 KB 250 a Tenancingo sumaba su costo)   // v374: un traspaso entre sucursales no es venta (Almoloya salía con $55,678 de 2 traspasos)
         const asesor = titulo(txt(r[1])), tipo = txt(r[6]).toUpperCase();
-        if (tipo.startsWith("MOTO") && !txt(r[5]) && mes.m === hoy.getUTCMonth() && mes.y === hoy.getUTCFullYear() && vtd) {   // v15 (Fer 15-dic): moto sin folio en el mes abierto; si SICAR no tiene venta ese día en esa agencia, no cuenta (Valle 5-dic MH 250 repetida)
+        if (tipo.startsWith("MOTO") && !txt(r[5]) && mes.y * 12 + mes.m >= 24323 && vtd) {   /* v32: desde dic-2026 (2026*12+11), aunque el mes ya haya cerrado */   // v15 (Fer 15-dic): moto sin folio en el mes abierto; si SICAR no tiene venta ese día en esa agencia, no cuenta (Valle 5-dic MH 250 repetida)
           const fd = mesDe(r[4]), ds = fd ? fd.d.toISOString().slice(0, 10) : "", sk = SICARK[k], dias = Object.keys(vtd).sort();
-          if (ds && sk && dias.length && ds >= dias[0]) {
+          if (ds && sk && dias.length && ds.slice(0, 7) + "-05" >= dias[0]) {   // v32: solo si SICAR trae ese mes completo
             // v16 (Fer 15-dic): se compara el mes completo, no el día (SICAR a veces registra la venta otro día)
             const pref = ds.slice(0, 7), hastaRV = rows.reduce((h, q) => { const f = q && mesDe(q[4]); const x = f ? f.d.toISOString().slice(0, 10) : ""; return x > h ? x : h; }, ""), n = dias.filter((d) => d.slice(0, 7) === pref && (!hastaRV || d <= hastaRV)).reduce((t, d) => t + (Number((vtd[d] || {})[sk]) || 0), 0),
               conF = rows.filter((q) => q && /^MOTO/i.test(txt(q[6])) && txt(q[5]) && mesDe(q[4]) && mesDe(q[4]).d.toISOString().slice(0, 7) === pref).length;
@@ -159,7 +186,7 @@
         crudo.push([k, asesor, mes.m, tipo, txt(r[8]), r2(v), r2(c), dia]);
         const kk = k === "san" && INSTITUCIONAL.test(txt(r[1])) ? "ins" : k;
         const a = ((real[kk] = real[kk] || {})[mes.m] = real[kk][mes.m] || { u: 0, v: 0, c: 0 });
-        a.v += v; a.c += c; if (tipo.startsWith("MOTO") && v > 0) { a.u++; const tk = txt(r[5]).replace(/\D/g, ""); if (tk) (motoRV[k] = motoRV[k] || {})[tk] = mes.m; }
+        a.v += v; a.c += c; if (tipo.startsWith("MOTO") && v > 0) { a.u++; }
       }
     }
     const M = Math.max(...crudo.filter((x) => x[5] || x[6]).map((x) => x[2]));   // mes abierto: el último con ventas
@@ -188,9 +215,10 @@
 
     /* --- estados de resultados (presupuesto y real por mes) --- */
     const pl = {}, abiertos = {};
-    for (const [sh, key, name] of SUC) {
+    for (const [sh0, key, name] of SUC) {
+      const sh = key === "total" ? "TOTAL " + (ant ? ant.anio : ANIO) : sh0;
       const rows = await L.hoja(sh, 90, 30), R = (r) => rows[r - 1] || [];
-      const line = (r) => ({ p: rango(2, 14).map((c) => num(R(r)[c])), r: rango(17, 29).map((c) => num(R(r)[c])) });
+      const line = (r) => ({ p: rango(2, 14).map((c) => num(R(r)[c])), r: rango(17, 29).map((c) => (ant ? 0 : num(R(r)[c]))) });   // v32: en el año puente los meses escritos son del año pasado
       const lab = (r) => { const s = txt(R(r)[1]); return s ? capital(s) : "Sin nombre"; };
       const d = { name, u: line(6), v: line(7), c: line(8), ub: line(9), g: line(83), ua: line(85), groups: [] };
       for (const [gk, gn, sub, det] of GROUPS) {
@@ -200,16 +228,17 @@
       // mes abierto: la celda real es fórmula (EDO RES) o está en cero aunque ya hay ventas
       if (key !== "total") {
         abiertos[key] = [];
-        let cerrado = -1; for (let m = 0; m < 12; m++) { const cel = R(7)[17 + m]; if (cel && !cel.f && num(cel)) cerrado = m; }   // último mes ya cerrado a mano
+        let cerrado = -1; for (let m = 0; m < 12 && !ant; m++) { const cel = R(7)[17 + m]; if (cel && !cel.f && num(cel)) cerrado = m; }   // último mes ya cerrado a mano
         for (let m = 0; m <= M; m++) {
           const cel = R(7)[17 + m], calc = (real[key] || {})[m];
-          if ((cel && cel.f) || (m > cerrado && !num(cel) && calc && calc.v)) {
+          if (ant || (cel && cel.f) || (m > cerrado && !num(cel) && calc && calc.v)) {
             const x = calc || { u: 0, v: 0, c: 0 };
             d.u.r[m] = x.u; d.v.r[m] = r2(x.v); d.c.r[m] = r2(x.c); d.ub.r[m] = r2(x.v - x.c); d.ua.r[m] = r2(x.v - x.c - d.g.r[m]);
             abiertos[key].push(m);
           }
         }
       }
+      if (ant) d.pa = rango(0, 12);
       pl[key] = d;
     }
     // el Total es la suma de las sucursales en los meses que se recalcularon
@@ -233,19 +262,24 @@
     const sumaReal = (k, f) => pl[k][f].r.slice(0, M + 1).reduce((s, x) => s + x, 0);
     // venta solo de motos del mes por sucursal (para el precio promedio; lo de Magy va en Institucional)
     const rmK = {}; for (const [k, a, m, ct, , v] of ventas) if (m === M && ct === 0 && v > 0) { const kk = k === "san" && INSTITUCIONAL.test(a) ? "ins" : k; rmK[kk] = r2((rmK[kk] || 0) + v); }
-    const ajustarMes = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.rm = rmK[k] || 0; x.r = pl[k].v.r[M]; x.ur = pl[k].u.r[M]; x.teo = hab ? x.p * trans / hab : 0; x.uteo = hab ? x.up * trans / hab : 0; return x; };
-    const ajustarAcu = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; x.r = r2(sumaReal(k, "v")); x.ur = sumaReal(k, "u"); return x; };
+    const ajustarMes = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; if (ant) { x.ant = r2(ant.pl[k].v.r[M]); x.uant = ant.pl[k].u.r[M]; x.p = ant.tend[k].pi[M]; x.up = ant.tend[k].pu[M]; } x.rm = rmK[k] || 0; x.r = pl[k].v.r[M]; x.ur = pl[k].u.r[M]; x.teo = hab ? x.p * trans / hab : 0; x.uteo = hab ? x.up * trans / hab : 0; return x; };
+    const ajustarAcu = (x) => { const k = NOMBRE[x.n.toLowerCase()]; if (!k) return x; if (ant) { const S0 = (a) => r2(a.slice(0, M + 1).reduce((s, y) => s + y, 0)); x.ant = S0(ant.pl[k].v.r); x.uant = S0(ant.pl[k].u.r); x.p = S0(ant.tend[k].pi); x.up = S0(ant.tend[k].pu); } x.r = r2(sumaReal(k, "v")); x.ur = sumaReal(k, "u"); return x; };
     const sumar = (base, xs) => { const o = Object.assign({}, base); for (const f of ["ant", "p", "teo", "r", "uant", "up", "uteo", "ur"]) o[f] = r2(xs.reduce((s, x) => s + x[f], 0)); return o; };
     const mes = [14, 15, 16, 17, 18, 19, 20].map((i) => ajustarMes(rvrow(RV(i)))), offM = ajustarMes(rvrow(RV(23)));
     const acu = [41, 42, 43, 44, 45, 46, 47].map((i) => ajustarAcu(rvrow(RV(i)))), offA = ajustarAcu(rvrow(RV(50)));
     const avance = { fecha: fecha.toISOString().slice(0, 10), habiles: hab, trans, mes: mes.concat([offM]), mes_tot: sumar(rvrow(RV(24)), mes.concat([offM])), acu: acu.concat([offA]), acu_tot: sumar(rvrow(RV(51)), acu.concat([offA])) };
 
     /* --- tendencia (GRAFICA 2026): presupuesto y 2025 de la hoja; real del estado de resultados --- */
-    const g = await L.hoja("GRAFICA " + ANIO, 80, 16), ser = (r) => rango(2, 14).map((c) => Math.round(num((g[r - 1] || [])[c])));
+    const g = await L.hoja("GRAFICA " + (ant ? ant.anio : ANIO), 80, 16), ser = (r) => rango(2, 14).map((c) => Math.round(num((g[r - 1] || [])[c])));
     const keys = ["ten", "ler", "atl", "san", "alm", "val", "off", "ins"], r25u = { ten: 62, ler: 64, atl: 60, san: 61, alm: 63, val: 65 }, r25i = { ten: 72, ler: 74, atl: 70, san: 71, alm: 73, val: 75 };
     const realU = (k) => pl[k].u.r.map(Math.round), realI = (k) => pl[k].v.r.map(Math.round);
     const tend = { total: { pu: ser(15), ru: realU("total"), au: ser(67), pi: ser(29), ri: realI("total"), ai: ser(77) } };
-    keys.forEach((k, i) => { tend[k] = { pu: ser(7 + i), pi: ser(21 + i), ru: realU(k), ri: realI(k), au: r25u[k] ? ser(r25u[k]) : Array(12).fill(0), ai: r25i[k] ? ser(r25i[k]) : Array(12).fill(0) }; });
+    if (ant) { tend.total.au = ant.tend.total.ru; tend.total.ai = ant.tend.total.ri; }
+    keys.forEach((k, i) => { tend[k] = { pu: ser(7 + i), pi: ser(21 + i), ru: realU(k), ri: realI(k), au: r25u[k] ? ser(r25u[k]) : Array(12).fill(0), ai: r25i[k] ? ser(r25i[k]) : Array(12).fill(0) }; if (ant) { tend[k].au = ant.tend[k].ru; tend[k].ai = ant.tend[k].ri; } });
+
+    /* v31 (Fer 28-dic): un solo presupuesto de venta en todo el Ejecutivo. La hoja de cada sucursal trae el de enero; el vigente está en GRAFICA (el mismo de REPORTEVENTA).
+       Tenancingo dic: 814,868 de la agencia + 444,468 de cambaceo = 1,259,336. Costo, utilidad y gastos no tienen presupuesto nuevo en el maestro: se quedan como están y la pantalla lo dice (pa). */
+    pptoVigente(pl, (k, c) => { const i = keys.indexOf(k); return i < 0 ? null : c === "v" ? rango(2, 14).map((j) => r2(num((g[20 + i] || [])[j]))) : ser(7 + i); }, ks);
 
     /* --- precios (PRECIOS (3)) --- */
     const pr = await L.hoja("PRECIOS (3)", 120, 20), precios = [];
@@ -257,7 +291,7 @@
 
     /* --- hojas originales para el botón Excel: valor, formato, negrita, relleno --- */
     const sheets = {};
-    for (const n of HOJAS_XL) {
+    for (const n of HOJAS_XL.map((x) => x.replace(/ 2026$/, " " + (ant ? ant.anio : ANIO)))) {
       const rows = await L.hoja(n, n === "MAXICASH" ? 400 : 260, 60), out = [];
       for (let i = 0; i < Math.min(rows.length, n === "MAXICASH" ? 400 : 260); i++) {
         const R = rows[i] || [], fila = [];
@@ -280,10 +314,10 @@
        en el mes abierto para compararlo parejo con el RepVentas. Se busca ticket por ticket; nada se supone. */
     let cqm = null;
     if (vtk) {
-      const pm = ANIO + "-" + ("0" + (M + 1)).slice(-2); cqm = {};
+      const pm = ANIO * 12 + M; cqm = {};
       for (const k of Object.keys(SICARK)) {
         const sk = SICARK[k], RV0 = motoRV[k] || {}, mv = [];
-        for (const [d, t] of vtk[sk] || []) { const m = RV0[String(t).replace(/\D/g, "")]; if (m === undefined || String(d).slice(0, 4) !== String(ANIO)) continue; const ms = +String(d).slice(5, 7) - 1; if (ms === m) continue; if (String(d).slice(0, 7) === pm) mv.push([t, -1]); else if (m === M) mv.push([t, 1]); }
+        for (const [d, t] of vtk[sk] || []) { const m = RV0[String(t).replace(/\D/g, "")]; if (m === undefined) continue; const ms = +String(d).slice(0, 4) * 12 + +String(d).slice(5, 7) - 1; if (ms === m) continue; if (ms === pm) mv.push([t, -1]); else if (m === pm) mv.push([t, 1]); }
         if (mv.length) cqm[sk] = { n: mv.reduce((s, x) => s + x[1], 0), t: mv.map((x) => x[0]) };
       }
     }
@@ -384,6 +418,6 @@
       rows: a.mes.map((x) => ({ n: x.n, rm: R(x.rm), ant: R(x.ant), p: R(x.p), teo: R(x.teo), r: R(x.r), uant: R(x.uant), up: R(x.up), uteo: Math.round((Number(x.uteo) || 0) * 10) / 10, ur: R(x.ur) })) };
   }
 
-  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking, hojasDe, gastosMes, ponGastos };
+  const api = { generar, armar, llave, cifrar, descifrar, habiles, ranking, hojasDe, gastosMes, ponGastos, pptoVigente };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.EJEC = api;
 })(typeof window !== "undefined" ? window : globalThis);

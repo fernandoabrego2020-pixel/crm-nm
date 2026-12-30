@@ -9,6 +9,8 @@ globalThis.XLSX = require("xlsx");
 const JSZip = require("jszip");
 require(path.join(__dirname, "..", "trep.js"));
 const E = require(path.join(__dirname, "..", "ejecutivo.js"));
+const { comprobar } = require(path.join(__dirname, "comprobar.js"));
+const sinPesos = (t) => String(t).replace(/\$-?[\d,.]+/g, "$…");   // el registro de Actions es público
 const M = globalThis.TREPM;
 const EX = process.env.CRM_EX || "https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec";
 const SUCS = ["tenancingo", "lerma", "atlacomulco", "santiago", "almoloya", "valle", "aodes"];
@@ -80,8 +82,8 @@ async function ejecutivo(maestro, extra) {
     const gas = extra && extra.vivo && extra.vivo.gas, x = gas ? E.ponGastos(g.app, gas) : null; if (extra && extra.vivo) delete extra.vivo.gas;
     console.log("Gastos de Sergio: " + (x ? "puestos, capturados hasta " + x.hasta + " (Excel guardado " + x.guardado + ")" : gas ? "llegaron, sin movimientos de este mes" : "todavía no llegan"));
   } catch (e) { console.log("Gastos de Sergio: " + (e && e.message || e)); }
-  try { const x = (extra && extra.vivo && extra.vivo.vtd) || {}; const m = {}; Object.keys(x).filter((d) => d >= "2026-12-01").sort().forEach((d) => { m[d] = x[d]; }); console.log("Revisión SICAR motos por día y agencia: " + JSON.stringify(m)); } catch (e) {}
-  try { const m = {}; for (const v of g.app.ventas || []) { if (v[2] !== 11 || v[3] !== 0 || !(v[5] > 0)) continue; const d = "12-" + String(v[7]).padStart(2, "0"); (m[d] = m[d] || {})[v[0]] = (m[d][v[0]] || 0) + 1; } console.log("Revisión RepVentas motos por día y agencia: " + JSON.stringify(Object.keys(m).sort().reduce((o, k) => (o[k] = m[k], o), {}))); } catch (e) {}
+  try { const x = (extra && extra.vivo && extra.vivo.vtd) || {}; const m = {}; Object.keys(x).filter((d) => d >= new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10)).sort().forEach((d) => { m[d] = x[d]; }); console.log("Revisión SICAR motos por día y agencia: " + JSON.stringify(m)); } catch (e) {}
+  try { const m = {}; for (const v of g.app.ventas || []) { if (v[2] !== g.app.last || v[3] !== 0 || !(v[5] > 0)) continue; const d = String(g.app.last + 1).padStart(2, "0") + "-" + String(v[7]).padStart(2, "0"); (m[d] = m[d] || {})[v[0]] = (m[d][v[0]] || 0) + 1; } console.log("Revisión RepVentas motos por día y agencia: " + JSON.stringify(Object.keys(m).sort().reduce((o, k) => (o[k] = m[k], o), {}))); } catch (e) {}
   try { const l = extra && extra.vivo && extra.vivo.lnd; console.log("Revisión lnd del CRM: " + (l && typeof l === "object" ? Object.keys(l).length + " días, último " + Object.keys(l).sort().pop() : String(l))); } catch (e) {}
   if (g.sinFolio && g.sinFolio.length) console.log("Motos sin folio y sin venta en SICAR (no cuentan): " + g.sinFolio.join(", "));
   if (extra) Object.assign(g.app, extra);
@@ -127,6 +129,11 @@ async function ejecutivo(maestro, extra) {
       L.forEach((v, k) => { if (ok[k]) return; const i = tr.findIndex((t, j) => !U[j] && t.s === v.s && !t.fo && t.d === v.d); if (i >= 0) { U[i] = 1; ok[k] = 1; } });
       console.log("Sin Tramitar venta (folio → mismo día): " + L.filter((v, k) => !ok[k]).map((v) => v.d + " " + v.s).join(", ") + " · trámites por día: " + JSON.stringify(tr.reduce((o, t) => { (o[t.d] = o[t.d] || []).push(t.s + (t.fo ? "+f" : "")); return o; }, {}))); }
     console.log("Motos RepVentas vs SICAR: " + dias.map((d) => d + " rep " + JSON.stringify(vs[d]) + " tram " + JSON.stringify(td && !Array.isArray(td) ? td[d] || {} : "?")).join(" | ")); } catch (e) { console.log("Motos: " + (e && e.message || e)); }
+  // v32 (29-dic): se compara cada cifra contra su fuente ANTES de publicar. Lo que no cuadra va a «Ejecutivo cifras» (cuadre) y al registro; con una falla grave no se pisa el Ejecutivo bueno.
+  try { g.app.libro = await require(path.join(__dirname, "libro.js")).visto(maestro, String((g.app.avance && g.app.avance.fecha) || "").slice(0, 7)); } catch (e) { console.log("Libro a la vista: " + (e && e.message || e)); }   // la ficha del libro también se compara (29-dic: decía otra utilidad que el Ejecutivo)
+  try { g.app.cuadre = comprobar(g.app); console.log("Cuadre antes de publicar: " + (g.app.cuadre.ok ? "todo cuadra (" + g.app.cuadre.n + " cifras)" : g.app.cuadre.fallas.map((x) => (x.grave ? "GRAVE " : "") + sinPesos(x.t)).join(" · "))); } catch (e) { g.app.cuadre = { ok: false, n: 0, fallas: [{ grave: 0, t: "no se pudo comprobar: " + (e && e.message || e) }] }; console.log("Cuadre: " + (e && e.message || e)); }
+  delete g.app.libro;
+  if (g.app.cuadre.fallas.some((x) => x.grave) && process.env.FORZAR !== "true") { try { await api("ejec_cifras", { data: cifrasDe(g.app) }); } catch (e) { /* sin cifras */ } return "no se publicó: " + g.app.cuadre.fallas.filter((x) => x.grave).map((x) => sinPesos(x.t)).join(" · "); }
   try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   try { const r = await api("ejec_cifras", { data: cifrasDe(g.app) }); console.log("Cifras para Checklist (Drive privado): " + (r && r.ok ? "al día" : "no (" + ((r && r.err) || "sin respuesta") + ")")); } catch (e) { console.log("Cifras para Checklist: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
@@ -247,7 +254,7 @@ function cifrasDe(app) {
   const a = app.avance || {};
   return { generado: new Date().toISOString(), generado_mx: new Date().toLocaleString("es-MX", { timeZone: "America/Mexico_City" }), mes_abierto: M + 1,
     nota: "Números que usa el Ejecutivo (sin clientes). Utilidad y ventas por sucursal = estado de resultados del maestro con el mes abierto recalculado desde las hojas VTAS.",
-    repventas: app.arch || null, gastos_banco: app.gas || null, motos_en_otro_mes: app.cqm || null, estado_resultados: er, ranking: E.ranking(app),
+    cuadre: app.cuadre || null, anio: app.anio || null, repventas: app.arch || null, gastos_banco: app.gas || null, motos_en_otro_mes: app.cqm || null, estado_resultados: er, ranking: E.ranking(app),
     avance: { fecha: a.fecha, habiles: a.habiles, transcurridos: a.trans, mes_total: a.mes_tot, acumulado_total: a.acu_tot },
     motos_repventas_por_dia: ult(app.vsd, 31), motos_sicar_por_dia_sin_traspasos: ult(v.vtd, 31),
     ventas_sin_tramitar_venta: sinTram, tramites_de_venta_por_dia: Array.isArray(tr) ? porDia(tr.map((t) => ({ d: t.d, s: t.s }))) : null,
@@ -257,7 +264,7 @@ function cifrasDe(app) {
     esperando_respuesta_semana: v.esp || null, esperando_respuesta_lista_por_sucursal: porSuc(v.espl),
     inventario_sicar: inv };
 }
-const archDe = (fm, SUCS, fe, usaInc) => ({ at: new Date().toISOString(), maestro: fm, s: Object.fromEntries(SUCS.map((k) => [k, { f: fe(k) || "", inc: usaInc(k) }])) });
+const archDe = (fm, SUCS, fe, usaInc, info) => ({ at: new Date().toISOString(), maestro: fm, s: Object.fromEntries(SUCS.map((k) => [k, { f: fe(k) || "", inc: usaInc(k), fal: usaInc(k) ? Number(((info[k + "_inc"] || {}).extra || {}).faltan) || 1 : 0, que: usaInc(k) ? String(((info[k + "_inc"] || {}).extra || {}).que || "") : "" }])) });
 async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: Object.assign({ op }, p) }) });
   return JSON.parse(await r.text());
@@ -284,7 +291,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
     if (!vivo) return;
     // v464: aunque no haya Repventas nuevos, el panel de Sergio se refresca con lo en vivo del CRM
     const m0 = await bajar("maestro"); if (!m0) throw new Error("no se pudo bajar el maestro");
-    const ej0 = await ejecutivo(m0.u8, { vivo, arch: archDe(fm, SUCS, fe, usaInc), xln: m0.nombre, rvDe: SUCS.filter(fe).map((k) => [k, usaInc(k) ? k + "_inc" : k]) }); console.log("Ejecutivo (clientes en vivo): " + ej0);
+    const ej0 = await ejecutivo(m0.u8, { vivo, arch: archDe(fm, SUCS, fe, usaInc, info), xln: m0.nombre, rvDe: SUCS.filter(fe).map((k) => [k, usaInc(k) ? k + "_inc" : k]) }); console.log("Ejecutivo (clientes en vivo): " + ej0);
     if (ej0 !== "al día") process.exitCode = 1;
     return;
   }
@@ -293,6 +300,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   const arch = [];
   for (const k of SUCS) { if (!fe(k)) continue; const inc = usaInc(k), r = await bajar(inc ? k + "_inc" : k); if (r) arch.push({ buf: r.u8, nombre: r.nombre, inc }); if (inc) console.log(`  ${k}: entra el incompleto «${r ? r.nombre : "?"}»`); }
   const r = await M.juntar(JSZip, globalThis.XLSX, m.u8, arch, () => {});
+  try { const q = await M.completarMaestro(JSZip, globalThis.XLSX, r.u8, arch); if (q.n) { const si = process.env.MAESTRO_LLENA === "1"; if (si) r.u8 = q.u8; console.log(`  maestro: ${q.n} celdas vacías ${si ? "llenadas" : "se llenarían (apagado)"}`); } } catch (e) { console.log("  maestro: no se completaron huecos (" + (e && e.message || e) + ")"); }   // v58
   for (const x of r.resumen) console.log("  " + (x.suc || x.archivo) + ": " + (x.error || `+${x.ventas} ventas, +${x.pagos} pagos` + (x.inc ? ` (provisional: ${x.prov} renglones)` : "") + (x.raros ? `, ${x.raros} con falta` : "")));
   // el maestro lleva el día del Repventas más atrasado (si Lerma va al 7 y los demás al 8, dice 7)
   const dias = SUCS.filter(fe).map(fe);   // el incompleto cuenta como subido ese día
@@ -306,7 +314,7 @@ async function api0(op, p) {   // ejec_bajar es público (va cifrado)
   }
   const g = await subir("maestro", nombre, r.u8, "maestro");
   console.log("Maestro guardado: " + g.nombre + " " + g.fecha);
-  const extra = { arch: archDe(g.fecha || nombre, SUCS, fe, usaInc), xln: g.nombre || nombre, rvDe: SUCS.filter(fe).map((k) => [k, usaInc(k) ? k + "_inc" : k]) }; if (vivo) extra.vivo = vivo;
+  const extra = { arch: archDe(g.fecha || nombre, SUCS, fe, usaInc, info), xln: g.nombre || nombre, rvDe: SUCS.filter(fe).map((k) => [k, usaInc(k) ? k + "_inc" : k]) }; if (vivo) extra.vivo = vivo;
   const ej = await ejecutivo(r.u8, extra); console.log("Ejecutivo: " + ej);
   if (ej !== "al día") process.exitCode = 1;   // GitHub avisa por correo cuando falla
 })().catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
