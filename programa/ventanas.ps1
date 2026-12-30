@@ -880,7 +880,7 @@ function Burbuja {
 # ---------- Pláticas (Fer 30-dic: «Los dos tienen que verse en la pc para que sea en segundos lo que necesitan no entrar al crm») ----------
 # Dos botones en la pantalla mientras WhatsApp, el escritorio o el CRM estan al frente: «Ver plática» y «Mejor respuesta». Abren la pagina de Pláticas del CRM en su propia ventana.
 # De que cliente: primero se lee que chat esta abierto en WhatsApp (el nombre o numero de arriba y los ultimos mensajes, solo para saber cual es; no se guarda ni se manda a ningun lado), luego un numero recien copiado; si no, se elige en la lista. Se arrastran a donde no estorben
-$PlU = $UrlCrm + 'platica.html'; $PlF = Join-Path $Aqui 'platica-boton.txt'; $script:Pl = $null; $script:PlAt = [datetime]::MinValue; $script:PlArr = $false; $script:PlQue = ''; $script:PlVa = ''; $script:PlWa = $false; $script:PlSec = 0; $script:PlCop = [datetime]::MinValue
+$PlU = $UrlCrm + 'platica.html'; $PlF = Join-Path $Aqui 'platica-boton.txt'; $script:Pl = $null; $script:PlAt = [datetime]::MinValue; $script:PlArr = $false; $script:PlQue = ''; $script:PlVa = ''; $script:PlWa = $false; $script:PlSec = -1; $script:PlCop = [datetime]::MinValue
 $PlOk = (@('lerma', 'atlacomulco') -contains $Suc) -and -not [IO.File]::Exists((Join-Path $Base 'oficina.txt'))
 if ($PlOk -and -not ('NmW' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition @'
 using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;using System.Threading;using System.Windows.Automation;
@@ -905,7 +905,7 @@ function AbrePlat($que, $tx) {
     if ($p.Count -gt 1 -and ($p[0] -or $p[1])) { $u += '&h=' + [Uri]::EscapeDataString($p[0]) + '&m=' + [Uri]::EscapeDataString($p[1]); if ($u.Length -gt 1800) { $u = $u.Substring(0, 1800) -replace '%[0-9A-F]?$', '' }; $de = 'leido de WhatsApp' }
     if (((Get-Date) - $script:PlCop).TotalSeconds -lt 120) { try { $t = PlTel ([string][Windows.Clipboard]::GetText()) } catch {}; if ($t) { $u = ($u -replace '&[hm]=[^&]*', '') + "&t=$t"; $de = 'el numero copiado' } }
   }
-  $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$PlU$u") } else { Start-Process ($PlU + $u) }; Log "platicas: $(if ($que -eq 'ia') { 'mejor respuesta' } else { 'ver' }), $de"; Uso $(if ($que -eq 'ia') { 'plr' } else { 'pla' })
+  $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$PlU$u") } else { Start-Process ($PlU + $u) }; Log "platicas: $(if ($que -eq 'ia') { 'mejor respuesta' } else { 'ver' }), $de"; Uso $(if ($que -eq 'ia') { 'plr' } else { 'pla' }); if ($Cfg.prueba) { Log "platicas prueba: $([Uri]::UnescapeDataString($u) -replace "[\n\t]", "/")" }
 }
 function PlPide($que) {   # con WhatsApp al frente se lee que chat es (1.6 segundos cuando mucho) y luego se abre
   if ($script:PlVa) { return }; $script:PlVa = $que; $script:Pl.FindName($(if ($que -eq 'ia') { 'TB' } else { 'TA' })).Text = 'Abriendo...'
@@ -928,10 +928,10 @@ function PlBoton {
 function PlatVe {
   if (-not $PlOk -or $script:PlArr) { return }
   if ($script:PlVa -and [NmW]::Listo) { $q = $script:PlVa; $script:PlVa = ''; PlTextos; AbrePlat $q ([NmW]::Texto) }
-  if ((Get-Date) -lt $script:PlAt) { return }; $script:PlAt = (Get-Date).AddMilliseconds(500); $n = [NmW]::GetClipboardSequenceNumber(); if ($n -ne $script:PlSec) { if ($script:PlSec) { $script:PlCop = Get-Date }; $script:PlSec = $n }
+  if ((Get-Date) -lt $script:PlAt) { return }; $script:PlAt = (Get-Date).AddMilliseconds(500); $n = [NmW]::GetClipboardSequenceNumber(); if ($n -ne $script:PlSec) { if ($script:PlSec -ge 0) { $script:PlCop = Get-Date }; $script:PlSec = $n }
   $v = $script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible; $t = [NmW]::Titulo(); if ($t -eq '*' -and -not $v) { return }   # con una venta en pantalla no estorba
   $script:PlWa = $t -match '^(\(\d+\) )?WhatsApp'; $ve = -not $v -and ($script:PlWa -or $t -match '^(Program Manager$|CRM Novamotos)')
-  if ($ve) { if (-not $script:Pl) { PlBoton }; if (-not $script:Pl.IsVisible) { $a = [Windows.SystemParameters]::WorkArea; $script:Pl.Left = -20000; $script:Pl.Show(); $x = $a.Right - $script:Pl.ActualWidth - 90; $y = $a.Bottom - 76
+  if ($ve) { if (-not $script:Pl) { PlBoton }; if (-not $script:Pl.IsVisible) { $a = [Windows.SystemParameters]::WorkArea; $script:Pl.Left = -20000; $script:Pl.Show(); $x = $a.Right - $script:Pl.ActualWidth - 90; $y = $a.Bottom - 146
       try { $p = [IO.File]::ReadAllText($PlF) -split '\|'; if ($p.Count -eq 2) { $x = [double]::Parse($p[0], $Inv); $y = [double]::Parse($p[1], $Inv) } } catch {}
       $script:Pl.Left = [math]::Max($a.Left, [math]::Min($a.Right - $script:Pl.ActualWidth, $x)); $script:Pl.Top = [math]::Max($a.Top, [math]::Min($a.Bottom - $script:Pl.ActualHeight, $y)) } }
   elseif ($script:Pl -and $script:Pl.IsVisible -and -not $script:PlVa) { $script:Pl.Hide() }
