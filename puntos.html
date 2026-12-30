@@ -10,6 +10,13 @@ const C=['#3f80ff','#ff2b2b','#22d160','#ff5cb8','#ad7bff','#ffd000','#00d8f5'];
 const A=[['Tenancingo',18.9714955,-99.5864674,'left'],['Santiago',19.1811809,-99.4751615,'bottom'],['Valle',19.189829,-100.129388,'left'],['Aodes',19.18763,-100.1298669,'bottom'],['Atlacomulco',19.7936989,-99.8873355,'bottom'],['Lerma',19.3126624,-99.5423555,'top'],['Almoloya',19.3116163,-99.7302556,'top']];
 function lee(h){const b=atob(h.replace(/-/g,'+').replace(/_/g,'/')),o=[];const u=i=>(b.charCodeAt(i)<<16)|(b.charCodeAt(i+1)<<8)|b.charCodeAt(i+2);
  for(let i=0;i+7<=b.length;i+=7){const t=b.charCodeAt(i);o.push({s:t&7,c:t>>3&1,la:16+u(i+1)/1e6,lo:-(90+u(i+4)/1e6)})}return o}
+const T=+new URLSearchParams(location.search).get('prueba');
+if(T){let sd=7;const rn=()=>(sd=sd*16807%2147483647)/2147483647,g=()=>Math.sqrt(-2*Math.log(rn()))*Math.cos(6.2832*rn()),l=A.map(a=>Array.from({length:40},()=>[a[1]+g()*.07,a[2]+g()*.07]));let b='';
+ const w=(v)=>{v=Math.round(v*1e6);b+=String.fromCharCode(v>>16&255,v>>8&255,v&255)};
+ for(let i=0;i<T;i++){const s=rn()*7|0,o=l[s][40*rn()**2|0],c=rn()<.6?1:0;b+=String.fromCharCode(s|c<<3);w((c?o[0]:A[s][1]+g()*.08)-16);w(-(c?o[1]:A[s][2]+g()*.08)-90)}
+ const h=btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,''),f=document.createElement('iframe'),e=document.createElement('p');f.src='puntos.html?t=1#'+h;f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999';e.style.cssText='position:fixed;left:0;top:0;margin:0;padding:4px;background:#000;color:#fff;font:12px system-ui;z-index:100000;pointer-events:none';document.body.append(f,e);
+ let u=performance.now(),mx=0,z=0,tx='';const q=()=>{const n=performance.now();mx=Math.max(mx,n-u);u=n;requestAnimationFrame(q)};q();
+ setInterval(()=>{try{const W=f.contentWindow,y=W.eval('m.getZoom()');if(y!=z){z=y;tx=W.eval("P.length+' puntos, liga '+location.hash.length+', zoom '+m.getZoom()+', radio '+R(m.getZoom()).toFixed(2)+', acomodo '+(()=>{const t=performance.now();calcula(m.getZoom());return (performance.now()-t).toFixed(0)})()+' ms'")}e.textContent=tx+', peor cuadro '+mx.toFixed(0)+' ms';mx=0}catch(x){e.textContent=x}},2500)}
 let P=[];try{P=lee(location.hash.slice(1))}catch(e){}
 addEventListener('hashchange',()=>location.reload());
 if(!P.length)document.getElementById('v').style.display='grid';
@@ -18,15 +25,23 @@ const E='https://server.arcgisonline.com/ArcGIS/rest/services/';
 L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:L.Browser.retina?17:18,detectRetina:true,attribution:'Esri, Maxar, Earthstar Geographics'}).addTo(m);
 L.tileLayer(E+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,minZoom:12}).addTo(m);
 L.tileLayer(E+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(m);
-const R=()=>m.getZoom()<9?2:m.getZoom()<11?2.5:3.5;
+// Entre más puntos traiga la liga, más chicos: juntos ocupan más o menos lo mismo. Al acercar crecen.
+const F=Math.min(1,Math.sqrt(257/(P.length||1))),R=z=>{const b=z<9?2:z<11?2.5:3.5;return Math.max(.75,Math.min(b,b*F*1.35**Math.max(0,z-9)))};
 const M=P.map(p=>L.circleMarker([p.la,p.lo],{radius:2.5,stroke:false,fillColor:C[p.s],fillOpacity:p.c?.65:1,interactive:false}).addTo(m));
 A.forEach(a=>L.marker([a[1],a[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],html:'<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 1l3.3 7 7.7.9-5.700 5.200 1.500 7.600L12 18l-6.800 3.700 1.500-7.600L1 8.900 8.700 8z" fill="#fff" stroke="#000" stroke-width="1.500"/></svg>'})}).addTo(m).bindTooltip(a[0],{permanent:true,direction:a[3],offset:{left:[-6,0],right:[6,0],top:[0,-4],bottom:[0,4]}[a[3]],className:'n'}));
 // Pelotitas: cada una regresa a su lugar y se empuja solo lo justo; se tapan un poco.
-function acomoda(){const r=R(),D=2*r*.9,z=m.getZoom(),q=P.map((p,i)=>{const a=m.project([p.la,p.lo],z),t=i*2.4,k=.02*Math.sqrt(i%40+1);return{x:a.x+k*Math.cos(t),y:a.y+k*Math.sin(t),ax:a.x,ay:a.y}});
- for(let t=0;t<160;t++){const k=t<140?.1:0;for(const a of q){a.x+=(a.ax-a.x)*k;a.y+=(a.ay-a.y)*k}
-  const g=new Map();q.forEach((a,i)=>{const h=Math.floor(a.x/D)+'_'+Math.floor(a.y/D);(g.get(h)||g.set(h,[]).get(h)).push(i)});
-  q.forEach((a,i)=>{const X=Math.floor(a.x/D),Y=Math.floor(a.y/D);for(let u=-1;u<2;u++)for(let v=-1;v<2;v++)for(const j of g.get((X+u)+'_'+(Y+v))||[]){if(j<=i)continue;const b=q[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-6;if(d<D){const f=(D-d)/d*.4;a.x-=dx*f;a.y-=dy*f;b.x+=dx*f;b.y+=dy*f}}})}
- M.forEach((c,i)=>{c.setRadius(r);c.setLatLng(m.unproject([q[i].x,q[i].y],z))})}
+function calcula(z){const n=P.length,D=1.8*R(z),x=new Float64Array(n),y=new Float64Array(n),ax=new Float64Array(n),ay=new Float64Array(n),X=new Int32Array(n),Y=new Int32Array(n),sig=new Int32Array(n);
+ let H=256;while(H<2*n)H*=2;const cab=new Int32Array(H),h=(a,b)=>(Math.imul(a,73856093)^Math.imul(b,19349663))&(H-1);
+ for(let i=0;i<n;i++){const a=m.project([P[i].la,P[i].lo],z),k=.02*Math.sqrt(i%40+1);ax[i]=a.x;ay[i]=a.y;x[i]=a.x+k*Math.cos(i*2.4);y[i]=a.y+k*Math.sin(i*2.4)}
+ for(let t=0;t<160;t++){const k=t<140?.1:0;cab.fill(-1);
+  for(let i=0;i<n;i++){x[i]+=(ax[i]-x[i])*k;y[i]+=(ay[i]-y[i])*k;X[i]=Math.floor(x[i]/D);Y[i]=Math.floor(y[i]/D)}
+  for(let i=n-1;i>=0;i--){const c=h(X[i],Y[i]);sig[i]=cab[c];cab[c]=i}
+  for(let i=0;i<n;i++)for(let c=0;c<5;c++){const u=X[i]+(c>1?1:0),v=Y[i]+(c==0?0:c==1?1:c-3);
+   for(let j=c?cab[h(u,v)]:sig[i];j>=0;j=sig[j]){if(X[j]!=u||Y[j]!=v)continue;const dx=x[j]-x[i],dy=y[j]-y[i],q=dx*dx+dy*dy;
+    if(q<D*D){const d=Math.sqrt(q)||1e-6,f=(D-d)/d*.4;x[i]-=dx*f;y[i]-=dy*f;x[j]+=dx*f;y[j]+=dy*f}}}}
+ return P.map((p,i)=>m.unproject([x[i],y[i]],z))}
+const Z={};
+function acomoda(){const z=m.getZoom(),r=R(z),q=Z[z]||(Z[z]=calcula(z));M.forEach((c,i)=>{c.setRadius(r);c.setLatLng(q[i])})}
 m.on('zoomend',acomoda);
 m.fitBounds([[18.75,-100.25],[19.9,-99.35]]);acomoda();
 </script></body></html>
