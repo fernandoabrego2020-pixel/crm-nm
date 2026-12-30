@@ -135,7 +135,7 @@ function deLiga(){var H=location.hash.replace(/^#/,''),g=function(k){var m=new R
   if(H)try{history.replaceState(null,'',location.pathname)}catch(e){}
   if(/^\d{10}$/.test(t)){if(t!==TEL)abre(t);return}
   var h=g('h'),m=g('m');if(h||m){PISTA={h:h.split('\n'),m:m.split('\n')};$('M').innerHTML='<div class="va"><b>Buscando el chat…</b></div>';pista(0)}else if(IAQ)elige()}
-try{var BC=new BroadcastChannel('nm-plat');BC.onmessage=function(){if(W1)window.close()};if(/[#&]w=1/.test(location.hash))BC.postMessage(1)}catch(e){}   // solo queda abierta la última ventana de los botones
+try{var BC=new BroadcastChannel('nm-plat');BC.onmessage=function(){if(W1)window.close()};if(/[#&]w=1/.test(location.hash)){W1=1;BC.postMessage(1)}}catch(e){}   // solo queda abierta la última ventana de los botones
 window.addEventListener('hashchange',deLiga);
 $('L').innerHTML='<div class="va">Cargando…</div>';if(!lg('crm-tok'))$('L').innerHTML='<div class="va"><b>Abre el CRM y entra a tu cuenta</b><p><a href="./">Abrir el CRM</a></p></div>';else{try{var g0=JSON.parse(lg('crm-plat')||'null');if(g0&&g0.y===YO&&g0.s===SUC&&Date.now()-g0.t<432e5){LI=g0.l;pinta()}}catch(e){}deLiga();carga()}
 })();
