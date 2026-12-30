@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="icon" type="image/png" href="icon-192.png?v=3">
+<title>Pláticas · Novamotos</title>
+<!-- Pláticas (Fer 30-dic-2026, lo pidieron Lerma y Atlacomulco): ver en la compu la plática completa de cada cliente y, con un botón, la mejor respuesta. Usa la sesión del CRM de este aparato. No manda nada: pone el texto en WhatsApp y la persona lo envía. -->
+<style>
+:root{--na:#f26a1b;--nb:#e8481c;--tx:#18202b;--mu:#667180;--ln:#dfe3e8;--bg:#eef0f3;--cl:#fff;--ag:#dcf5cf;--an:#e4edfb}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.42 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid #1590cc;outline-offset:2px}
+#app{height:100dvh;display:grid;grid-template:52px minmax(0,1fr)/310px minmax(0,1fr) 380px}
+header{grid-column:1/-1;background:#000;color:#fff;display:flex;align-items:center;gap:12px;padding:0 16px;padding-top:env(safe-area-inset-top,0)}
+header b{font:900 italic 19px/1 system-ui,sans-serif}header span{color:#b9c0c9;font-size:14px}header select{margin-left:auto;background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:5px 8px}
+#li{background:var(--cl);border-right:1px solid var(--ln);display:flex;flex-direction:column;min-height:0}
+.bu{padding:10px 12px 8px;border-bottom:1px solid var(--ln)}.bu input{width:100%;height:42px;border:1px solid var(--ln);border-radius:10px;padding:0 12px;background:#f6f7f9}
+.fi{display:flex;gap:6px;margin-top:8px}.fi button{flex:1;height:34px;border-radius:9px;background:#eef0f3;font-weight:600;font-size:14px}.fi button[aria-pressed=true]{background:var(--tx);color:#fff}
+#L{overflow-y:auto;flex:1;min-height:0}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 8px;width:100%;text-align:left;padding:10px 14px;border-bottom:1px solid #eef0f3}.it:hover{background:#f6f7f9}.it.on{background:#ffeadd}
+.it b{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.it small{color:var(--mu);font-size:12.5px;white-space:nowrap}.it p{margin:0;color:var(--mu);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it i{width:11px;height:11px;border-radius:50%;background:var(--nb);justify-self:end;align-self:center}
+#ch{display:flex;flex-direction:column;min-width:0;min-height:0}
+.cb{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 16px;background:var(--cl);border-bottom:1px solid var(--ln)}.cb div{min-width:0;flex:1}.cb b{display:block;font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cb small{color:var(--mu)}
+.b2{height:38px;padding:0 13px;border-radius:9px;border:1px solid var(--ln);background:#fff;font-weight:600;font-size:14px;white-space:nowrap}.b2:hover{background:#f3f4f6}
+#at{display:none}
+#M{flex:1;min-height:0;overflow-y:auto;padding:14px 5%}
+.di{text-align:center;margin:14px 0 8px}.di span{background:#d9dee5;color:#45505e;border-radius:20px;padding:3px 13px;font-size:12.5px;font-weight:600}
+.m{max-width:78%;width:fit-content;margin:4px 0;padding:7px 11px 6px;border-radius:12px;background:var(--cl);box-shadow:0 1px 1px rgba(0,0,0,.08);overflow-wrap:anywhere;white-space:pre-wrap}
+.m.G,.m.A{margin-left:auto}.m.G{background:var(--ag)}.m.A{background:var(--an)}.m.au{opacity:.72;font-size:14px}
+.m u{display:block;text-decoration:none;font-size:12px;font-weight:700;color:#3a5f9a;margin-bottom:1px}.m.G u{color:#2c7a36}.m.C u{color:var(--nb)}
+.m time{display:block;text-align:right;font-size:11.5px;color:var(--mu);margin-top:1px}.m em{font-style:normal;display:block;margin-top:4px;color:#45505e;font-size:13px}.m a{color:#0b6fb8}
+.va{margin:auto;text-align:center;color:var(--mu);max-width:300px;padding:30px 16px}.va b{display:block;color:var(--tx);font-size:18px;margin-bottom:4px}
+#pa{background:var(--cl);border-left:1px solid var(--ln);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.gr{width:100%;min-height:58px;flex:none;border-radius:13px;background:linear-gradient(90deg,var(--na),var(--nb));color:#fff;font:800 18px/1.1 system-ui,sans-serif;box-shadow:0 3px 10px rgba(232,72,28,.3)}.gr:hover{filter:brightness(1.05)}.gr:disabled{opacity:.6;cursor:default}
+#ex{width:100%;height:42px;flex:none;border:1px solid var(--ln);border-radius:10px;padding:0 12px;background:#f6f7f9}
+.qu{font-size:14px;color:#45505e}.qu b{color:var(--tx)}
+.tb{display:flex;gap:6px}.tb button{flex:1;height:36px;border-radius:9px;background:#eef0f3;font-weight:650;font-size:14px}.tb button[aria-selected=true]{background:var(--tx);color:#fff}
+#tx{width:100%;min-height:150px;border:2px solid var(--na);border-radius:12px;padding:11px 12px;resize:vertical;line-height:1.45;background:#fff}
+.oj{background:#fff3cf;border-radius:10px;padding:9px 12px;font-size:14px}.oj b{color:#8a5a00}
+.wa{width:100%;min-height:50px;border-radius:12px;background:#1f9d4d;color:#fff;font-weight:750;font-size:16px}.wa:hover{background:#1a8942}
+.dos{display:flex;gap:8px}.dos .b2{flex:1;height:44px}
+#to{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#18202b;color:#fff;border-radius:12px;padding:11px 18px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .18s;z-index:9;max-width:92vw;text-align:center}#to.v{opacity:1}
+.sk{height:44px;margin:8px 0;border-radius:12px;background:#dfe3e8;width:55%;animation:p 1.1s ease-in-out infinite alternate}.sk:nth-child(even){margin-left:auto;width:42%}@keyframes p{to{opacity:.45}}
+[hidden]{display:none!important}
+@media(max-width:1080px){#app{grid-template-columns:270px minmax(0,1fr) 320px}}
+@media(max-width:860px){#app{grid-template:52px minmax(0,1fr) auto/minmax(0,1fr)}#li,#ch{grid-row:2;grid-column:1}#ch,#pa{display:none}#pa{grid-row:3;border:0;border-top:1px solid var(--ln);max-height:62dvh;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px))}.con #li{display:none}.con #ch,.con #pa{display:flex}#at{display:block}#gen{display:none}#tx{min-height:110px}.m{max-width:88%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><b>Pláticas</b><span id="su"></span><select id="se" aria-label="Agencia" hidden></select></header>
+<nav id="li"><div class="bu"><input id="q" type="search" placeholder="Nombre o número" aria-label="Buscar por nombre o número" autocomplete="off"><div class="fi"><button id="f0" aria-pressed="true">Todas</button><button id="f1" aria-pressed="false">Por contestar</button></div></div><div id="L"></div></nav>
+<main id="ch"><div class="cb" id="cb" hidden><button class="b2" id="at" aria-label="Regresar">‹</button><div><b id="no"></b><small id="te"></small></div><button class="b2" id="gen">Con Ana General</button><button class="b2" id="ac">Actualizar</button></div><div id="M"><div class="va"><b>Elige un cliente</b></div></div></main>
+<aside id="pa"><button class="gr" id="ia" disabled>Mejor respuesta</button><input id="ex" maxlength="400" placeholder="¿Algo que quieras decirle? (opcional)" aria-label="Algo que quieras decirle" autocomplete="off"><div id="re" hidden><div style="display:flex;flex-direction:column;gap:12px"><div class="qu"><b>Quiere:</b> <span id="qu"></span></div><div class="tb" role="tablist"><button data-v="mejor" role="tab">Mejor</button><button data-v="corta" role="tab">Corta</button><button data-v="otra" role="tab">Otra idea</button></div><textarea id="tx" aria-label="Respuesta"></textarea><div class="oj" id="oj" hidden></div><div class="qu" id="fo" hidden></div><button class="wa" id="wa">Ponerla en WhatsApp</button><div class="dos"><button class="b2" id="co">Copiar</button><button class="b2" id="ot">Dame otra</button></div></div></div></aside>
+</div>
+<div id="to" role="status"></div>
+<script>
+(function(){
+'use strict';
+var EX='https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2_CaB6BtMCpOVSK8HNMDojkvSoykQBWkakCN/exec';
+var $=function(i){return document.getElementById(i)},lg=function(k){try{return localStorage.getItem(k)||''}catch(e){return ''}};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var NOM={lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',tenancingo:'Tenancingo',valle:'Valle',aodes:'Off Road',almoloya:'Zinacantepec'};
+var YO=lg('crm-user'),SUC=/^Atlacomulco/.test(YO)?'atlacomulco':'lerma',FER=YO==='Fer',LI=[],BUS=null,SOL=0,TEL='',PL=null,R=null,V='mejor',UL=Date.now(),NL=0,NC=0,NI=0,GEN=null;
+function api(op,p,ms){   // la sesión es la del CRM en este aparato
+  var ac=new AbortController(),t=setTimeout(function(){ac.abort()},ms||60000);
+  return fetch(EX,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({crm:1,req:Object.assign({op:op,token:lg('crm-tok'),suc:SUC},p||{})}),signal:ac.signal}).then(function(r){return r.text()}).then(function(x){clearTimeout(t);return JSON.parse(x)},function(){clearTimeout(t);return {err:'red'}}).catch(function(){return {err:'red'}})}
+var TT=0;function toast(x){var e=$('to');e.textContent=x;e.classList.add('v');clearTimeout(TT);TT=setTimeout(function(){e.classList.remove('v')},2600)}
+function dice(r){return {auth:'Abre el CRM y entra a tu cuenta',perm:'Tu cuenta no tiene pláticas',suc:'Tu cuenta no tiene pláticas',red:'Sin conexión, intenta otra vez',nada:'No hay plática con ese número',limit:'Van muchas en esta hora, espera un poco',ia:'No salió, intenta otra vez',noai:'No salió, intenta otra vez',make:'No cargó, intenta otra vez'}[r&&r.err]||'No cargó, intenta otra vez'}
+var mx={timeZone:'America/Mexico_City'},dk=function(t){return new Date(t).toLocaleDateString('en-CA',mx)},hh=function(t){return new Date(t).toLocaleTimeString('es-MX',{timeZone:'America/Mexico_City',hour:'numeric',minute:'2-digit'})};
+function dia(t){var h=dk(Date.now()),a=dk(Date.now()-864e5),d=dk(t);return d===h?'Hoy':d===a?'Ayer':new Date(t).toLocaleDateString('es-MX',{timeZone:'America/Mexico_City',weekday:'short',day:'numeric',month:'short'})}
+function tel(t){return t.slice(0,3)+' '+t.slice(3,6)+' '+t.slice(6)}
+/* ---------- lista ---------- */
+function pinta(){
+  var L=(BUS||LI).filter(function(o){return !SOL||BUS||(o.q==='C'&&Date.now()-o.h<3*864e5)});
+  $('L').innerHTML=L.map(function(o){return '<button class="it'+(o.t===TEL?' on':'')+'" data-t="'+esc(o.t)+'"><b>'+esc(o.n||tel(o.t))+'</b><small>'+(o.h?(dk(o.h)===dk(Date.now())?hh(o.h):dia(o.h)):'')+'</small><p>'+(o.q==='G'?'Tú: ':o.q==='A'?'Ana: ':'')+esc(o.x||tel(o.t))+'</p>'+(o.q==='C'?'<i title="Por contestar"></i>':'')+'</button>'}).join('')||'<div class="va">'+(BUS?'Sin resultados':SOL?'Todo contestado':'Sin pláticas')+'</div>'}
+function carga(){var n=++NL,s=SUC;return api('plat_lista').then(function(r){if(n!==NL||s!==SUC)return;if(!r.ok){if(!LI.length)$('L').innerHTML='<div class="va"><b>'+esc(dice(r))+'</b>'+(r.err==='auth'?'<p><a href="./">Abrir el CRM</a></p>':'<p><button class="b2" data-re="1">Reintentar</button></p>')+'</div>';return}LI=r.l;if(!BUS)pinta();
+  if(TEL&&PL){var o=LI.filter(function(x){return x.t===TEL})[0],u=PL.m[PL.m.length-1];if(o&&o.h>(UH||0)&&u)abre(TEL,1)}})}
+var UH=0,NB=0,TB=0;
+function busca(){clearTimeout(TB);var q=$('q').value.trim(),d=q.replace(/\D/g,'');if(d.length>10)d=d.slice(-10);if(q.length<2){NB++;BUS=null;pinta();return}
+  var z=q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  BUS=LI.filter(function(o){return d.length>=3?o.t.indexOf(d)>=0:(o.n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').indexOf(z)>=0});pinta();
+  if(d.length>0&&d.length<3)return;TB=setTimeout(function(){var n=++NB;api('plat_lista',{q:d.length>=3?d:q}).then(function(r){if(n===NB&&r.ok){BUS=r.l;pinta()}})},450)}
+/* ---------- plática ---------- */
+function tx(x){return esc(x).replace(/https?:\/\/[^\s<]+/g,function(u){return '<a href="'+u+'" target="_blank" rel="noopener">'+(u.length>46?u.slice(0,44)+'…':u)+'</a>'}).replace(/(^|[\s(])\*([^*\n]+)\*/g,'$1<b>$2</b>')}
+function msgs(M,gen){var d='',h='';M.forEach(function(m){if(m.t&&dk(m.t)!==d){d=dk(m.t);h+='<div class="di"><span>'+esc(dia(m.t))+'</span></div>'}
+  h+='<div class="m '+m.q+(m.a?' au':'')+'"><u>'+(m.q==='C'?'Cliente':m.q==='G'?'Agencia':gen?'Ana General':'Ana')+'</u>'+tx(m.x)+(m.f?'<em>Fotos: '+esc(m.f.join(', '))+'</em>':'')+(m.b?'<em>Botones: '+esc(m.b.join(' · '))+'</em>':'')+(m.t?'<time>'+hh(m.t)+'</time>':'')+'</div>'});return h}
+function chat(aba){var M=$('M'),f=M.scrollHeight-M.scrollTop-M.clientHeight<90,y=M.scrollTop;
+  M.innerHTML=(GEN?'<div class="di"><span>Con Ana General</span></div>'+msgs(GEN,1)+'<div class="di"><span>Con la agencia</span></div>':'')+(PL.mas?'<div class="di"><span>Hay '+PL.mas+' más antiguos</span></div>':'')+msgs(PL.m);
+  M.scrollTop=aba||f?M.scrollHeight:y}
+function abre(t,callado){
+  var n=++NC;if(!callado){NI++;TEL=t;PL=null;GEN=null;R=null;UH=0;$('re').hidden=true;$('ex').value='';$('ia').disabled=true;$('ia').textContent='Mejor respuesta';document.body.classList.add('con');
+    var o=(BUS||[]).concat(LI).filter(function(x){return x.t===t})[0]||{};$('cb').hidden=false;$('no').textContent=o.n||tel(t);$('te').textContent=o.n?tel(t):'';$('gen').hidden=false;$('gen').textContent='Con Ana General';$('M').innerHTML='<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';pinta();try{history.replaceState(null,'','#t='+t)}catch(e){}}
+  return api('plat_get',{tel:t}).then(function(r){if(n!==NC||t!==TEL)return;if(!r.ok){if(!callado||!PL)$('M').innerHTML='<div class="va"><b>'+esc(dice(r))+'</b>'+(r.err==='nada'?'':'<p><button class="b2" data-ab="1">Reintentar</button></p>')+'</div>';return}
+    var igual=PL&&PL.m.length===r.m.length;PL=r;UH=r.m.reduce(function(a,m){return Math.max(a,m.t||0)},0);var ol=LI.filter(function(x){return x.t===t})[0];if(ol&&ol.h>UH)UH=ol.h;
+    if(r.n){$('no').textContent=r.n;$('te').textContent=tel(t)}$('ia').disabled=false;if(!igual||!callado)chat(!callado)})}
+/* ---------- mejor respuesta ---------- */
+function pon(){$('tx').value=R[V]||R.mejor;[].forEach.call(document.querySelectorAll('.tb button'),function(b){b.setAttribute('aria-selected',b.dataset.v===V)})}
+function pide(otra){if(!TEL||$('ia').disabled)return;var t=TEL,n=++NI,b=$('ia');b.disabled=true;b.textContent='Leyendo la plática…';$('ot').disabled=true;UL=Date.now();
+  api('plat_ia',{tel:t,extra:$('ex').value.trim(),antes:otra&&R?R.mejor:''},90000).then(function(r){if(n!==NI||t!==TEL)return;b.disabled=false;b.textContent='Mejor respuesta';$('ot').disabled=false;if(!r.ok)return toast(dice(r));
+    R=r;V='mejor';pon();$('qu').textContent=r.quiere;$('oj').hidden=!r.ojo;$('oj').innerHTML='<b>Ojo:</b> '+esc(r.ojo);$('fo').hidden=!r.fotos.length;$('fo').innerHTML='<b>Fotos que ayudan:</b> '+esc(r.fotos.join(', '));$('re').hidden=false;$('pa').scrollTop=0})}
+function copia(x){var viejo=function(){var a=document.createElement('textarea');a.value=x;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}a.remove()};try{return navigator.clipboard.writeText(x).catch(viejo)}catch(e){viejo();return Promise.resolve()}}
+function falta(){var m=$('tx').value.match(/\[[^\]\n]{1,40}\]/);if(m){toast('Primero llena '+m[0]);var i=$('tx').value.indexOf(m[0]);$('tx').focus();$('tx').setSelectionRange(i,i+m[0].length)}return !!m}
+$('wa').onclick=function(){var x=$('tx').value.trim();if(!x||falta())return;copia(x);var q='phone=52'+TEL+'&text='+encodeURIComponent(x),win=/Windows/.test(navigator.userAgent);
+  var a=document.createElement('a');a.href=win?'whatsapp://send?'+q:'https://wa.me/52'+TEL+'?text='+encodeURIComponent(x);if(!win){a.target='_blank';a.rel='noopener'}document.body.appendChild(a);a.click();a.remove();toast('Revísala y mándala en WhatsApp')};
+$('co').onclick=function(){var x=$('tx').value.trim();if(!x||falta())return;copia(x);toast('Copiada')};
+$('ia').onclick=function(){pide(0)};$('ot').onclick=function(){pide(1)};$('ex').onkeydown=function(e){if(e.key==='Enter')pide(0)};
+document.querySelector('.tb').onclick=function(e){var v=e.target.dataset.v;if(!v||!R)return;R[V]=$('tx').value;V=v;pon()};
+$('L').onclick=function(e){if(e.target.closest('[data-re]')){$('L').innerHTML='<div class="va">Cargando…</div>';return carga()}var b=e.target.closest('[data-t]');if(b)abre(b.dataset.t)};
+$('M').onclick=function(e){if(e.target.closest('[data-ab]'))abre(TEL)};
+$('at').onclick=function(){document.body.classList.remove('con')};
+$('ac').onclick=function(){var b=$('ac');b.disabled=true;b.textContent='…';Promise.all([abre(TEL,1),carga()]).then(function(){b.disabled=false;b.textContent='Actualizar'})};
+$('gen').onclick=function(){if(!PL||GEN)return;var t=TEL,b=$('gen');b.textContent='Buscando…';api('plat_gen',{tel:t}).then(function(r){if(t!==TEL)return;if(!r.ok){b.textContent='Con Ana General';return toast(r.err==='nada'?'No habló con Ana General':dice(r))}b.hidden=true;GEN=r.m;chat(0);$('M').scrollTop=0})};
+$('q').oninput=busca;$('f0').onclick=$('f1').onclick=function(e){SOL=e.target.id==='f1'?1:0;$('f0').setAttribute('aria-pressed',!SOL);$('f1').setAttribute('aria-pressed',!!SOL);pinta()};
+['pointerdown','keydown'].forEach(function(k){document.addEventListener(k,function(){if(Date.now()-UL>6e5)setTimeout(carga,50);UL=Date.now()},true)});
+setInterval(function(){if(document.visibilityState==='visible'&&Date.now()-UL<6e5&&lg('crm-tok'))carga()},60000);   // solo si alguien la está usando
+if(FER||/^Director/.test(YO)){$('se').hidden=false;$('se').innerHTML=Object.keys(NOM).map(function(k){return '<option value="'+k+'">'+NOM[k]+'</option>'}).join('');$('se').onchange=function(){SUC=$('se').value;LI=[];BUS=null;$('q').value='';TEL='';PL=null;NC++;NI++;$('cb').hidden=true;$('re').hidden=true;$('ia').disabled=true;$('M').innerHTML='<div class="va"><b>Elige un cliente</b></div>';$('L').innerHTML='<div class="va">Cargando…</div>';carga()}}else $('su').textContent=NOM[SUC];
+function deLiga(){var m=/[#&]t=(\d{10})/.exec(location.hash);if(m&&m[1]!==TEL)abre(m[1])}
+window.addEventListener('hashchange',deLiga);
+$('L').innerHTML='<div class="va">Cargando…</div>';if(!lg('crm-tok'))$('L').innerHTML='<div class="va"><b>Abre el CRM y entra a tu cuenta</b><p><a href="./">Abrir el CRM</a></p></div>';else{carga();deLiga()}
+})();
+</script>
+</body>
+</html>
