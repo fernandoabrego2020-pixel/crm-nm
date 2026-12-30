@@ -1,13 +1,11 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><title>Mapa</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="robots" content="noindex"><link rel="icon" href="icon-192.png"><meta name="referrer" content="strict-origin">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha256-qx5w1Z7EBGW65+cDDaLzzPKBM/1QLmK9WY7vut/XpzI=" crossorigin="">
 <style>html,body,#m{margin:0;height:100%;background:#fff}#m{position:fixed;inset:0}.leaflet-control-attribution{font-size:8px!important;background:#0006!important;color:#ddd}.leaflet-control-attribution a{color:#ddd}
 .n{background:none;border:0;padding:2px;box-shadow:none;color:#fff;font:700 13px system-ui;text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000}.n:before{display:none}.claro .n{color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff}#v{position:fixed;inset:0;display:none;place-items:center;color:#333;font:600 17px system-ui;z-index:9999}</style></head>
 <body><div id="m"></div><div id="v">Abre la liga completa</div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha256-6ZgdNFWrBbxJPxG37BYUjURFM1ci3B9I7/uKvM+Jbbk=" crossorigin=""></script>
-<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js" integrity="sha256-Hmz4yz61/ZCYeaob82o4P7UGyaWy27+rq85lopTdH8s=" crossorigin=""></script>
+<script src="https://unpkg.com/protomaps-leaflet@5.1.0/dist/protomaps-leaflet.js" integrity="sha256-Jq8BT3sa8wjsEgt5HP92ZXu5wzg2M7UgM+bt+eXkzbU=" crossorigin=""></script>
 <script>
 // ?mapa=claro abre la versión de mapa claro; sin eso, satélite.
 const claro=new URLSearchParams(location.search).get('mapa')=='claro';document.body.classList.toggle('claro',claro);
@@ -22,19 +20,19 @@ const m=L.map('m',{zoomControl:false,preferCanvas:true,maxZoom:18,minZoom:7});m.
 const E='https://server.arcgisonline.com/ArcGIS/rest/services/';
 if(!claro){L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:L.Browser.retina?17:18,detectRetina:true,opacity:.72,attribution:'Esri, Maxar, Earthstar Geographics'}).addTo(m);
  L.tileLayer(E+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,minZoom:12}).addTo(m)}
-// Nombres (y en el claro, todo el mapa) dibujados sin líneas de límites. El zoom de este estilo es uno menos que el del mapa.
-function estilo(){const w=(...a)=>['interpolate',['exponential',1.5],['zoom'],...a],cl=(...c)=>['match',['get','class'],c,true,false],nom=['coalesce',['get','name:es'],['get','name:latin'],['get','name']],
-  sin=['all',...['Tenancingo','Atlacomulco','Valle de Bravo','Lerma','Santiago Tianguistenco'].map(a=>['!=',['slice',['to-string',nom],0,a.length],a])],
-  txt=claro?{'text-color':'#3c4043','text-halo-color':'#fff','text-halo-width':1.4}:{'text-color':'#fff','text-halo-color':'rgba(0,0,0,.75)','text-halo-width':1.3},
-  via=(id,c,min,col,...a)=>[['b',claro?'#7f93b8':'#000',1.3],['',col,0]].map(([k,q,e])=>({id:id+k,type:'line',source:'o','source-layer':'transportation',minzoom:min,filter:cl(...c),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':k&&id=='v4'?'#cfd6e2':q,'line-width':w(...a.map((v,i)=>i%2?v+e:v))}})),
-  sitio=(id,c,min,max,...t)=>({id,type:'symbol',source:'o','source-layer':'place',minzoom:min,maxzoom:max,filter:['all',cl(...c),sin],layout:{'text-field':nom,'text-font':[id=='p1'?'Noto Sans Bold':'Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],...t],'text-max-width':7,'text-padding':4,'symbol-sort-key':['coalesce',['get','rank'],99]},paint:txt});
- const area=(id,sl,f,col,o)=>({id,type:'fill',source:'o','source-layer':sl,...(f?{filter:f}:{}),paint:{'fill-color':col,'fill-opacity':o||1,'fill-antialias':false}});
- return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{o:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},layers:[
-  ...(claro?[{id:'f',type:'background',paint:{'background-color':'#f5f0e4'}},area('g','landcover',cl('grass'),'#d5f5e1'),area('w','landcover',cl('wood'),'#bdf0d2'),area('k','park',null,'#b4edcb',.6),
-   area('u','landuse',cl('residential','commercial','industrial','retail','suburb'),'#f8f7f8'),{id:'r',type:'line',source:'o','source-layer':'waterway',minzoom:10,paint:{'line-color':'#90d9ef','line-width':1}},area('a','water',null,'#90d9ef'),
-   {...area('e','building',null,'#e9e6e4'),minzoom:14},...via('v4',['minor','service'],12,'#fff',12,.8,15,5,18,18),...via('v3',['secondary','tertiary'],9,'#b9c6df',9,.5,12,1.6,15,7,18,24),...via('v2',['primary'],7,'#a9b9d9',7,.6,12,2.2,15,9,18,28),...via('v1',['motorway','trunk'],5,'#9db0d5',6,.9,10,1.8,12,3,15,11,18,32),
-   {id:'c',type:'symbol',source:'o','source-layer':'transportation_name',minzoom:12,layout:{'symbol-placement':'line','text-field':nom,'text-font':['Noto Sans Regular'],'text-size':11},paint:{'text-color':'#5b6780','text-halo-color':'#fff','text-halo-width':1.3}}]:[]),
-  sitio('p3',['suburb','neighbourhood','hamlet','quarter'],12.5,18,12,10,16,13),sitio('p2',['village'],10,18,10,10.5,15,14),sitio('p1',['city','town'],6,16,7,10.5,12,15)]}}
+// Nombres (y en el claro, todo el mapa) dibujados aquí con datos de OpenStreetMap, sin líneas de límites.
+function capa(url){const X=protomapsL,es=(...c)=>(z,f)=>c.includes(f.props.class),area=(dataLayer,fill,filter,o)=>({dataLayer,filter,symbolizer:new X.PolygonSymbolizer({fill,opacity:o||1}),...(dataLayer=='building'?{minzoom:15}:{})}),
+  via=(min,col,borde,e,stops,...c)=>[[borde,e],[col,0]].map(([color,mas])=>({dataLayer:'transportation',minzoom:min,filter:es(...c),symbolizer:new X.LineSymbolizer({color,width:z=>X.exp(1.5,stops)(z)+mas,lineCap:'round',lineJoin:'round'})})),
+  nom=['name:es','name:latin','name'],ya=/^(Tenancingo|Atlacomulco|Valle de Bravo|Lerma|Santiago Tianguistenco)/,
+  sitio=(min,max,font,...c)=>({dataLayer:'place',minzoom:min,maxzoom:max,filter:(z,f)=>c.includes(f.props.class)&&!ya.test(f.props.name),sort:(a,b)=>(a.rank||99)-(b.rank||99),
+   symbolizer:new X.CenteredTextSymbolizer({labelProps:nom,font,fill:claro?'#3c4043':'#fff',stroke:claro?'#fff':'#222',width:3,lineHeight:1.15})});
+ return X.leafletLayer({url,maxDataZoom:14,maxZoom:18,pane:'nombres',attribution:'OpenFreeMap © OpenMapTiles © OpenStreetMap',backgroundColor:claro?'#f5f0e4':undefined,
+  paintRules:!claro?[]:[area('landcover','#d5f5e1',es('grass')),area('landcover','#bdf0d2',es('wood')),area('park','#b4edcb',undefined,.6),area('landuse','#f8f7f8',es('residential','commercial','industrial','retail','suburb')),
+   {dataLayer:'waterway',minzoom:11,symbolizer:new X.LineSymbolizer({color:'#90d9ef',width:1})},area('water','#90d9ef'),area('building','#e9e6e4'),
+   ...via(13,'#fff','#d3dae6',1.2,[[13,.8],[16,5],[18,12]],'minor','service'),...via(10,'#b9c6df','#8fa2c6',1,[[10,.6],[13,1.6],[16,7],[18,16]],'secondary','tertiary'),
+   ...via(8,'#a9b9d9','#7f93b8',1,[[8,.6],[13,2.2],[16,9],[18,20]],'primary'),...via(6,'#9db0d5','#6f86b3',1.1,[[7,.8],[11,1.6],[13,3],[16,11],[18,24]],'motorway','trunk')],
+  labelRules:[sitio(7,9,'600 11px system-ui',...['city','town']),sitio(10,16,'600 12.5px system-ui','city','town'),sitio(11,18,'500 11px system-ui','village'),sitio(14,18,'500 11px system-ui','suburb','neighbourhood','hamlet','quarter'),
+   ...(claro?[{dataLayer:'transportation_name',minzoom:14,symbolizer:new X.LineLabelSymbolizer({labelProps:nom,font:'500 11px system-ui',fill:'#5b6780',stroke:'#fff',width:3})}]:[])]})}
 // Entre más puntos traiga la liga, más chicos: para que no se vuelvan una bola. Al acercar crecen.
 const F=Math.min(1,(257/(P.length||1))**.4),R=z=>{const b=z<9?1.55:z<11?1.95:2.75;return Math.max(.6,Math.min(b,b*F*1.35**Math.max(0,z-9)))};
 const M=P.map(p=>L.circleMarker([p.la,p.lo],{radius:2.5,stroke:false,fillColor:C[p.s],fillOpacity:p.c?.65:1,interactive:false}).addTo(m));
@@ -54,7 +52,6 @@ const Z={};
 function acomoda(){const z=m.getZoom(),r=R(z),q=Z[z]||(Z[z]=calcula(z));M.forEach((c,i)=>{c.setRadius(r);c.setLatLng(q[i])})}
 m.on('zoomend',acomoda);
 m.fitBounds([[18.75,-100.25],[19.9,-99.35]]);acomoda();
-m.createPane('gl').style.zIndex=250;
-try{L.maplibreGL({style:estilo(),pane:'gl',attributionControl:{customAttribution:'OpenFreeMap © OpenMapTiles © OpenStreetMap'}}).addTo(m)}
-catch(e){L.tileLayer(E+(claro?'World_Street_Map':'Reference/World_Boundaries_and_Places')+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(m)}
+m.createPane('nombres').style.zIndex=250;
+fetch('https://tiles.openfreemap.org/planet').then(r=>r.json()).then(j=>capa(j.tiles[0]).addTo(m)).catch(()=>L.tileLayer(E+(claro?'World_Street_Map':'Reference/World_Boundaries_and_Places')+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(m));
 </script></body></html>
