@@ -877,41 +877,64 @@ function Burbuja {
       if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { $script:PendClic = $true; Vuelta } else { try { [IO.File]::WriteAllText($BurF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
   $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Bur = $b; Log 'burbuja lista'
 }
-# ---------- Pláticas (Fer 30-dic: «a Lerma que no ve los mensajes que tenga un botón para ver esa conversación en la pc» y «picas el botón y te da la mejor respuesta») ----------
-# Icono en el escritorio y, solo mientras WhatsApp está al frente, el botón «Ver plática». Abre la página de Pláticas del CRM; si hay un número copiado, abre directo a ese cliente. Se arrastra a donde no estorbe
-$PlU = $UrlCrm + 'platica.html'; $PlF = Join-Path $Aqui 'platica-boton.txt'; $script:Pl = $null; $script:PlAt = [datetime]::MinValue; $script:PlArr = $false
+# ---------- Pláticas (Fer 30-dic: «Los dos tienen que verse en la pc para que sea en segundos lo que necesitan no entrar al crm») ----------
+# Dos botones en la pantalla mientras WhatsApp, el escritorio o el CRM estan al frente: «Ver plática» y «Mejor respuesta». Abren la pagina de Pláticas del CRM en su propia ventana.
+# De que cliente: primero se lee que chat esta abierto en WhatsApp (el nombre o numero de arriba y los ultimos mensajes, solo para saber cual es; no se guarda ni se manda a ningun lado), luego un numero recien copiado; si no, se elige en la lista. Se arrastran a donde no estorben
+$PlU = $UrlCrm + 'platica.html'; $PlF = Join-Path $Aqui 'platica-boton.txt'; $script:Pl = $null; $script:PlAt = [datetime]::MinValue; $script:PlArr = $false; $script:PlQue = ''; $script:PlVa = ''; $script:PlWa = $false; $script:PlSec = 0; $script:PlCop = [datetime]::MinValue
 $PlOk = (@('lerma', 'atlacomulco') -contains $Suc) -and -not [IO.File]::Exists((Join-Path $Base 'oficina.txt'))
-if ($PlOk -and -not ('NmW' -as [type])) { Add-Type -TypeDefinition @'
-using System;using System.Text;using System.Runtime.InteropServices;
-public static class NmW{[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
- static uint yo=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;public static string Titulo(){var h=GetForegroundWindow();if(h==IntPtr.Zero)return "";uint p;GetWindowThreadProcessId(h,out p);if(p==yo)return "*";var s=new StringBuilder(300);GetWindowText(h,s,300);return s.ToString();}}
+if ($PlOk -and -not ('NmW' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition @'
+using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;using System.Threading;using System.Windows.Automation;
+public static class NmW{[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern uint GetClipboardSequenceNumber();
+ static uint yo=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;public static IntPtr H;public static string Titulo(){var h=GetForegroundWindow();if(h==IntPtr.Zero)return "";uint p;GetWindowThreadProcessId(h,out p);if(p==yo)return "*";H=h;var s=new StringBuilder(300);GetWindowText(h,s,300);return s.ToString();}
+ public static volatile bool Listo;public static volatile string Texto="";static int vez;
+ public static void Empieza(IntPtr h,int ms){Listo=false;Texto="";int v=++vez;var t=new Thread(()=>{var z=DateTime.UtcNow.AddMilliseconds(ms);string r="";try{while(DateTime.UtcNow<z&&v==vez){r=Una(h);if(r.IndexOf('\t')>0)break;Thread.Sleep(200);}}catch{}if(v==vez){Texto=r;Listo=true;}});t.IsBackground=true;t.Start();var u=new Thread(()=>{Thread.Sleep(ms+400);if(v==vez&&!Listo)Listo=true;});u.IsBackground=true;u.Start();}
+ static string Lim(string s){s=(s??"").Replace('\t',' ').Replace('\r',' ').Replace('\n',' ').Trim();return s.Length>90?s.Substring(0,90):s;}
+ static string Una(IntPtr h){   // arriba a la derecha el nombre o numero; abajo los ultimos mensajes
+  var e=AutomationElement.FromHandle(h);var b=e.Current.BoundingRectangle;var c=new CacheRequest();c.Add(AutomationElement.NameProperty);c.Add(AutomationElement.BoundingRectangleProperty);c.AutomationElementMode=AutomationElementMode.None;
+  AutomationElementCollection L;using(c.Activate()){L=e.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Text));}
+  var A=new List<KeyValuePair<double,string>>();var M=new List<KeyValuePair<double,string>>();double iz=b.Left+b.Width*.27,ab=b.Top+b.Height*.2;
+  foreach(AutomationElement x in L){var r=x.Cached.BoundingRectangle;if(r.IsEmpty||r.Width<4||r.Left<iz||r.Top<b.Top+28||r.Bottom>b.Bottom)continue;var n=Lim(x.Cached.Name);if(n.Length<2)continue;if(r.Top<ab)A.Add(new KeyValuePair<double,string>(r.Top*10000+r.Left,n));else if(n.Length>7)M.Add(new KeyValuePair<double,string>(r.Top*10000+r.Left,n));}
+  A.Sort((p,q)=>p.Key.CompareTo(q.Key));M.Sort((p,q)=>q.Key.CompareTo(p.Key));var a=new List<string>();foreach(var x in A){if(a.Count<3&&x.Value.IndexOf("WhatsApp")<0)a.Add(x.Value);}var m=new List<string>();foreach(var x in M){if(m.Count<6)m.Add(x.Value);}
+  return a.Count+m.Count==0?"":string.Join("\n",a.ToArray())+"\t"+string.Join("\n",m.ToArray());}}
 '@ }
 function PlTel($t) { if (-not $t -or $t.Length -gt 40 -or $t -match '[a-zA-Z$]') { return '' }; $d = $t -replace '\D', ''; if ($d.Length -eq 10) { return $d }; if ($d -match '^(521|52)(\d{10})$') { return $Matches[2] }; return '' }
-function AbrePlat {
-  $t = ''; try { $t = PlTel ([string][Windows.Clipboard]::GetText()) } catch {}
-  if (-not $t -and [NmB]::Frente("Pl$([char]0xE1)ticas")) { Log 'platicas: al frente'; return }
-  $u = $PlU + $(if ($t) { "#t=$t" }); $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$u") } else { Start-Process $u }; Log "platicas: abierto$(if ($t) { ' con el numero copiado' })"; Uso 'pla'
+function AbrePlat($que, $tx) {
+  $u = '#w=1' + $(if ($que -eq 'ia') { '&ia=1' }); $de = 'sin cliente'; $t = ''; $p = ([string]$tx).Split("`t"); foreach ($x in $p[0].Split("`n")) { if (-not $t) { $t = PlTel $x } }
+  if ($t) { $u += "&t=$t"; $de = 'el chat abierto' }
+  else {
+    if ($p.Count -gt 1 -and ($p[0] -or $p[1])) { $u += '&h=' + [Uri]::EscapeDataString($p[0]) + '&m=' + [Uri]::EscapeDataString($p[1]); if ($u.Length -gt 1800) { $u = $u.Substring(0, 1800) -replace '%[0-9A-F]?$', '' }; $de = 'leido de WhatsApp' }
+    if (((Get-Date) - $script:PlCop).TotalSeconds -lt 120) { try { $t = PlTel ([string][Windows.Clipboard]::GetText()) } catch {}; if ($t) { $u = ($u -replace '&[hm]=[^&]*', '') + "&t=$t"; $de = 'el numero copiado' } }
+  }
+  $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$PlU$u") } else { Start-Process ($PlU + $u) }; Log "platicas: $(if ($que -eq 'ia') { 'mejor respuesta' } else { 'ver' }), $de"; Uso $(if ($que -eq 'ia') { 'plr' } else { 'pla' })
+}
+function PlPide($que) {   # con WhatsApp al frente se lee que chat es (1.6 segundos cuando mucho) y luego se abre
+  if ($script:PlVa) { return }; $script:PlVa = $que; $script:Pl.FindName($(if ($que -eq 'ia') { 'TB' } else { 'TA' })).Text = 'Abriendo...'
+  if ($script:PlWa) { [NmW]::Empieza([NmW]::H, 1600) } else { [NmW]::Texto = ''; [NmW]::Listo = $true }
 }
 function IconoPlat {
   $x = ExeCrm; if (-not $x) { return }; $lk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Platicas.lnk'; $ar = "--app=$PlU"
   $l = (New-Object -ComObject WScript.Shell).CreateShortcut($lk); if ($l.TargetPath -eq $x -and $l.Arguments -eq $ar) { return }
   $l.TargetPath = $x; $l.Arguments = $ar; $l.WorkingDirectory = Split-Path $x; $l.IconLocation = (Join-Path $Aqui 'crm.ico'); $l.Description = 'Platicas'; $l.Save(); Log 'platicas: icono en el escritorio'
 }
+function PlTextos { $script:Pl.FindName('TA').Text = "Ver pl$([char]0xE1)tica"; $script:Pl.FindName('TB').Text = 'Mejor respuesta' }
 function PlBoton {
-  $b = Xaml "<Window $NS Title=`"Ver pl&#225;tica`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border x:Name=`"C`" Cursor=`"Hand`" AutomationProperties.Name=`"Ver pl&#225;tica`" Background=`"#E8481C`" CornerRadius=`"21`" Padding=`"18,9,18,10`" Margin=`"4`"><TextBlock Text=`"Ver pl&#225;tica`" FontSize=`"16`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`"/></Border></Window>"
-  $b.add_MouseEnter({ $script:Pl.FindName('C').Background = Pincel '#C93A12' }); $b.add_MouseLeave({ $script:Pl.FindName('C').Background = Pincel '#E8481C' })
-  $b.add_MouseLeftButtonDown({ $b = $script:Pl; $x = $b.Left; $y = $b.Top; $script:PlArr = $true; try { $b.DragMove() } catch {}; $script:PlArr = $false
-      if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { try { AbrePlat } catch { Log "platicas: $($_.Exception.Message)" } } else { try { [IO.File]::WriteAllText($PlF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
-  $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Pl = $b; Log 'platicas: boton listo'
+  $q = { param($n, $k, $c) "<Border x:Name=`"$n`" Cursor=`"Hand`" AutomationProperties.Name=`"$n`" Background=`"$c`" CornerRadius=`"20`" Padding=`"17,9,17,10`" Margin=`"3`"><TextBlock x:Name=`"$k`" FontSize=`"15.5`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`"/></Border>" }
+  $b = Xaml "<Window $NS Title=`"Pl&#225;ticas de WhatsApp`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border Background=`"#18202B`" CornerRadius=`"24`" Padding=`"3`" Margin=`"4`"><StackPanel Orientation=`"Horizontal`">$(& $q 'BA' 'TA' '#2F3B4B')$(& $q 'BB' 'TB' '#E8481C')</StackPanel></Border></Window>"
+  $b.FindName('BA').add_PreviewMouseLeftButtonDown({ $script:PlQue = 'ver' }); $b.FindName('BB').add_PreviewMouseLeftButtonDown({ $script:PlQue = 'ia' })
+  $b.add_MouseLeftButtonDown({ $b = $script:Pl; $q = $script:PlQue; $script:PlQue = ''; $x = $b.Left; $y = $b.Top; $script:PlArr = $true; try { $b.DragMove() } catch {}; $script:PlArr = $false
+      if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { if ($q) { try { PlPide $q } catch { Log "platicas: $($_.Exception.Message)" } } } else { try { [IO.File]::WriteAllText($PlF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
+  $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Pl = $b; PlTextos; Log 'platicas: botones listos'
 }
 function PlatVe {
-  if (-not $PlOk -or $script:PlArr -or (Get-Date) -lt $script:PlAt) { return }; $script:PlAt = (Get-Date).AddMilliseconds(600)
+  if (-not $PlOk -or $script:PlArr) { return }
+  if ($script:PlVa -and [NmW]::Listo) { $q = $script:PlVa; $script:PlVa = ''; PlTextos; AbrePlat $q ([NmW]::Texto) }
+  if ((Get-Date) -lt $script:PlAt) { return }; $script:PlAt = (Get-Date).AddMilliseconds(500); $n = [NmW]::GetClipboardSequenceNumber(); if ($n -ne $script:PlSec) { if ($script:PlSec) { $script:PlCop = Get-Date }; $script:PlSec = $n }
   $v = $script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible; $t = [NmW]::Titulo(); if ($t -eq '*' -and -not $v) { return }   # con una venta en pantalla no estorba
-  $ve = -not $v -and $t -match '^(\(\d+\) )?WhatsApp'
-  if ($ve) { if (-not $script:Pl) { PlBoton }; if (-not $script:Pl.IsVisible) { $a = [Windows.SystemParameters]::WorkArea; $script:Pl.Left = -20000; $script:Pl.Show(); $x = $a.Right - $script:Pl.ActualWidth - 90; $y = $a.Bottom - 150
+  $script:PlWa = $t -match '^(\(\d+\) )?WhatsApp'; $ve = -not $v -and ($script:PlWa -or $t -match '^(Program Manager$|CRM Novamotos)')
+  if ($ve) { if (-not $script:Pl) { PlBoton }; if (-not $script:Pl.IsVisible) { $a = [Windows.SystemParameters]::WorkArea; $script:Pl.Left = -20000; $script:Pl.Show(); $x = $a.Right - $script:Pl.ActualWidth - 90; $y = $a.Bottom - 76
       try { $p = [IO.File]::ReadAllText($PlF) -split '\|'; if ($p.Count -eq 2) { $x = [double]::Parse($p[0], $Inv); $y = [double]::Parse($p[1], $Inv) } } catch {}
       $script:Pl.Left = [math]::Max($a.Left, [math]::Min($a.Right - $script:Pl.ActualWidth, $x)); $script:Pl.Top = [math]::Max($a.Top, [math]::Min($a.Bottom - $script:Pl.ActualHeight, $y)) } }
-  elseif ($script:Pl -and $script:Pl.IsVisible) { $script:Pl.Hide() }
+  elseif ($script:Pl -and $script:Pl.IsVisible -and -not $script:PlVa) { $script:Pl.Hide() }
 }
 # ---------- cuadro para apagar el asistente de financieras (Fer 24-dic: «poder desactivar al asistente de financieras con un cuadro por si llega a estorbar») ----------
 # Sale solo mientras esta ayudando en una pagina de financiera. Apagado se queda asi hasta que lo prendan, aqui o abajo en Pendientes

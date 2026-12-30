@@ -68,7 +68,7 @@ var EX='https://script.google.com/macros/s/AKfycbwSnmGi3-HdNg8AXigUZjpg-gmk5oiy2
 var $=function(i){return document.getElementById(i)},lg=function(k){try{return localStorage.getItem(k)||''}catch(e){return ''}};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var NOM={lerma:'Lerma',atlacomulco:'Atlacomulco',santiago:'Santiago',tenancingo:'Tenancingo',valle:'Valle',aodes:'Off Road',almoloya:'Zinacantepec'};
-var YO=lg('crm-user'),SUC=/^Atlacomulco/.test(YO)?'atlacomulco':'lerma',FER=YO==='Fer',LI=[],BUS=null,SOL=0,TEL='',PL=null,R=null,V='mejor',UL=Date.now(),NL=0,NC=0,NI=0,GEN=null;
+var YO=lg('crm-user'),SUC=/^Atlacomulco/.test(YO)?'atlacomulco':'lerma',FER=YO==='Fer',LI=[],BUS=null,SOL=0,TEL='',PL=null,R=null,V='mejor',UL=Date.now(),NL=0,NC=0,NI=0,GEN=null,IAQ=0,W1=0,PISTA=null;
 function api(op,p,ms){   // la sesión es la del CRM en este aparato
   var ac=new AbortController(),t=setTimeout(function(){ac.abort()},ms||60000);
   return fetch(EX,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({crm:1,req:Object.assign({op:op,token:lg('crm-tok'),suc:SUC},p||{})}),signal:ac.signal}).then(function(r){return r.text()}).then(function(x){clearTimeout(t);return JSON.parse(x)},function(){clearTimeout(t);return {err:'red'}}).catch(function(){return {err:'red'}})}
@@ -81,7 +81,7 @@ function tel(t){return t.slice(0,3)+' '+t.slice(3,6)+' '+t.slice(6)}
 function pinta(){
   var L=(BUS||LI).filter(function(o){return !SOL||BUS||(o.q==='C'&&Date.now()-o.h<3*864e5)});
   $('L').innerHTML=L.map(function(o){return '<button class="it'+(o.t===TEL?' on':'')+'" data-t="'+esc(o.t)+'"><b>'+esc(o.n||tel(o.t))+'</b><small>'+(o.h?(dk(o.h)===dk(Date.now())?hh(o.h):dia(o.h)):'')+'</small><p>'+(o.q==='G'?'Tú: ':o.q==='A'?'Ana: ':'')+esc(o.x||tel(o.t))+'</p>'+(o.q==='C'?'<i title="Por contestar"></i>':'')+'</button>'}).join('')||'<div class="va">'+(BUS?'Sin resultados':SOL?'Todo contestado':'Sin pláticas')+'</div>'}
-function carga(){var n=++NL,s=SUC;return api('plat_lista').then(function(r){if(n!==NL||s!==SUC)return;if(!r.ok){if(!LI.length)$('L').innerHTML='<div class="va"><b>'+esc(dice(r))+'</b>'+(r.err==='auth'?'<p><a href="./">Abrir el CRM</a></p>':'<p><button class="b2" data-re="1">Reintentar</button></p>')+'</div>';return}LI=r.l;if(!BUS)pinta();
+function carga(){var n=++NL,s=SUC;return api('plat_lista').then(function(r){if(n!==NL||s!==SUC)return;if(!r.ok){if(!LI.length)$('L').innerHTML='<div class="va"><b>'+esc(dice(r))+'</b>'+(r.err==='auth'?'<p><a href="./">Abrir el CRM</a></p>':'<p><button class="b2" data-re="1">Reintentar</button></p>')+'</div>';return}LI=r.l;try{localStorage.setItem('crm-plat',JSON.stringify({s:s,y:YO,t:Date.now(),l:LI}))}catch(e){}if(!BUS)pinta();pista(1);
   if(TEL&&PL){var o=LI.filter(function(x){return x.t===TEL})[0],u=PL.m[PL.m.length-1];if(o&&o.h>(UH||0)&&u)abre(TEL,1)}})}
 var UH=0,NB=0,TB=0;
 function busca(){clearTimeout(TB);var q=$('q').value.trim(),d=q.replace(/\D/g,'');if(d.length>10)d=d.slice(-10);if(q.length<2){NB++;BUS=null;pinta();return}
@@ -96,11 +96,11 @@ function chat(aba){var M=$('M'),f=M.scrollHeight-M.scrollTop-M.clientHeight<90,y
   M.innerHTML=(GEN?'<div class="di"><span>Con Ana General</span></div>'+msgs(GEN,1)+'<div class="di"><span>Con la agencia</span></div>':'')+(PL.mas?'<div class="di"><span>Hay '+PL.mas+' más antiguos</span></div>':'')+msgs(PL.m);
   M.scrollTop=aba||f?M.scrollHeight:y}
 function abre(t,callado){
-  var n=++NC;if(!callado){NI++;TEL=t;PL=null;GEN=null;R=null;UH=0;$('re').hidden=true;$('ex').value='';$('ia').disabled=true;$('ia').textContent='Mejor respuesta';document.body.classList.add('con');
-    var o=(BUS||[]).concat(LI).filter(function(x){return x.t===t})[0]||{};$('cb').hidden=false;$('no').textContent=o.n||tel(t);$('te').textContent=o.n?tel(t):'';$('gen').hidden=false;$('gen').textContent='Con Ana General';$('M').innerHTML='<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';pinta();try{history.replaceState(null,'','#t='+t)}catch(e){}}
-  return api('plat_get',{tel:t}).then(function(r){if(n!==NC||t!==TEL)return;if(!r.ok){if(!callado||!PL)$('M').innerHTML='<div class="va"><b>'+esc(dice(r))+'</b>'+(r.err==='nada'?'':'<p><button class="b2" data-ab="1">Reintentar</button></p>')+'</div>';return}
+  var n=++NC;if(!callado){NI++;TEL=t;PL=null;GEN=null;R=null;UH=0;$('re').hidden=true;$('ex').value='';$('ia').disabled=false;$('ia').textContent='Mejor respuesta';document.body.classList.add('con');PISTA=null;
+    var o=(BUS||[]).concat(LI).filter(function(x){return x.t===t})[0]||{};$('cb').hidden=false;$('no').textContent=o.n||tel(t);$('te').textContent=o.n?tel(t):'';$('gen').hidden=false;$('gen').textContent='Con Ana General';$('M').innerHTML='<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';pinta();try{history.replaceState(null,'','#t='+t)}catch(e){}if(IAQ){IAQ=0;pide(0)}}
+  return api('plat_get',{tel:t}).then(function(r){if(n!==NC||t!==TEL)return;if(!r.ok){if(!callado)$('ia').disabled=true;if(!callado||!PL)$('M').innerHTML='<div class="va"><b>'+esc(dice(r))+'</b>'+(r.err==='nada'?'':'<p><button class="b2" data-ab="1">Reintentar</button></p>')+'</div>';return}
     var igual=PL&&PL.m.length===r.m.length;PL=r;UH=r.m.reduce(function(a,m){return Math.max(a,m.t||0)},0);var ol=LI.filter(function(x){return x.t===t})[0];if(ol&&ol.h>UH)UH=ol.h;
-    if(r.n){$('no').textContent=r.n;$('te').textContent=tel(t)}$('ia').disabled=false;if(!igual||!callado)chat(!callado)})}
+    if(r.n){$('no').textContent=r.n;$('te').textContent=tel(t)}if(!igual||!callado)chat(!callado)})}
 /* ---------- mejor respuesta ---------- */
 function pon(){$('tx').value=R[V]||R.mejor;[].forEach.call(document.querySelectorAll('.tb button'),function(b){b.setAttribute('aria-selected',b.dataset.v===V)})}
 function pide(otra){if(!TEL||$('ia').disabled)return;var t=TEL,n=++NI,b=$('ia');b.disabled=true;b.textContent='Leyendo la plática…';$('ot').disabled=true;UL=Date.now();
@@ -122,9 +122,22 @@ $('q').oninput=busca;$('f0').onclick=$('f1').onclick=function(e){SOL=e.target.id
 ['pointerdown','keydown'].forEach(function(k){document.addEventListener(k,function(){if(Date.now()-UL>6e5)setTimeout(carga,50);UL=Date.now()},true)});
 setInterval(function(){if(document.visibilityState==='visible'&&Date.now()-UL<6e5&&lg('crm-tok'))carga()},60000);   // solo si alguien la está usando
 if(FER||/^Director/.test(YO)){$('se').hidden=false;$('se').innerHTML=Object.keys(NOM).map(function(k){return '<option value="'+k+'">'+NOM[k]+'</option>'}).join('');$('se').onchange=function(){SUC=$('se').value;LI=[];BUS=null;$('q').value='';TEL='';PL=null;NC++;NI++;$('cb').hidden=true;$('re').hidden=true;$('ia').disabled=true;$('M').innerHTML='<div class="va"><b>Elige un cliente</b></div>';$('L').innerHTML='<div class="va">Cargando…</div>';carga()}}else $('su').textContent=NOM[SUC];
-function deLiga(){var m=/[#&]t=(\d{10})/.exec(location.hash);if(m&&m[1]!==TEL)abre(m[1])}
+/* de los botones de la compu: #w=1&ia=1&t=… o, si no se vio el número, h= (nombre de arriba) y m= (mensajes en pantalla) para saber de cuál chat se trata */
+var nz=function(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9ñ]+/g,' ').trim()};
+function halla(L,p){
+  var C={},V={},K=L.map(function(o){var k=nz(o.x).slice(0,60);if(k.length>=10)C[k]=(C[k]||0)+1;return k}),N=p.h.map(nz).filter(function(x){return x.length>2}),i,j,b='',n=0,e=0;
+  for(i=0;i<L.length;i++){if(K[i].length>=10&&C[K[i]]===1)for(j=0;j<p.m.length;j++){var z=nz(p.m[j]),g=Math.min(z.length,K[i].length,40);if(g>=10&&z.slice(0,g)===K[i].slice(0,g)){V[L[i].t]=(V[L[i].t]||0)+(j===0?3:2);break}}
+    var q=nz(L[i].n);if(q.length>2&&N.indexOf(q)>=0)V[L[i].t]=(V[L[i].t]||0)+4}
+  for(i in V){if(V[i]>n){n=V[i];b=i;e=0}else if(V[i]===n)e=1}return e?'':b}   // si hay duda entre dos, se elige a mano
+function pista(fin){if(!PISTA||TEL)return;var t=halla(LI,PISTA);if(t)return abre(t);if(fin){PISTA=null;elige()}}
+function elige(){if(!TEL)$('M').innerHTML='<div class="va"><b>Elige un cliente</b>'+(IAQ?'y te escribo la respuesta':'')+'</div>'}
+function deLiga(){var H=location.hash.replace(/^#/,''),g=function(k){var m=new RegExp('(?:^|&)'+k+'=([^&]*)').exec(H);if(!m)return '';try{return decodeURIComponent(m[1])}catch(e){return ''}},t=g('t');if(g('w'))W1=1;IAQ=g('ia')?1:0;
+  if(H)try{history.replaceState(null,'',location.pathname)}catch(e){}
+  if(/^\d{10}$/.test(t)){if(t!==TEL)abre(t);return}
+  var h=g('h'),m=g('m');if(h||m){PISTA={h:h.split('\n'),m:m.split('\n')};$('M').innerHTML='<div class="va"><b>Buscando el chat…</b></div>';pista(0)}else if(IAQ)elige()}
+try{var BC=new BroadcastChannel('nm-plat');BC.onmessage=function(){if(W1)window.close()};if(/[#&]w=1/.test(location.hash))BC.postMessage(1)}catch(e){}   // solo queda abierta la última ventana de los botones
 window.addEventListener('hashchange',deLiga);
-$('L').innerHTML='<div class="va">Cargando…</div>';if(!lg('crm-tok'))$('L').innerHTML='<div class="va"><b>Abre el CRM y entra a tu cuenta</b><p><a href="./">Abrir el CRM</a></p></div>';else{carga();deLiga()}
+$('L').innerHTML='<div class="va">Cargando…</div>';if(!lg('crm-tok'))$('L').innerHTML='<div class="va"><b>Abre el CRM y entra a tu cuenta</b><p><a href="./">Abrir el CRM</a></p></div>';else{try{var g0=JSON.parse(lg('crm-plat')||'null');if(g0&&g0.y===YO&&g0.s===SUC&&Date.now()-g0.t<432e5){LI=g0.l;pinta()}}catch(e){}deLiga();carga()}
 })();
 </script>
 </body>
