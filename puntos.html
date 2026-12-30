@@ -2,8 +2,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="robots" content="noindex"><link rel="icon" href="icon-192.png"><meta name="referrer" content="strict-origin">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>html,body,#m{margin:0;height:100%;background:#fff}#m{position:fixed;inset:0}.leaflet-control-attribution{font-size:8px!important;background:#0006!important;color:#ddd}.leaflet-control-attribution a{color:#ddd}
-.n{background:none;border:0;padding:2px;box-shadow:none;color:#fff;font:700 13px system-ui;text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000}.n:before{display:none}.claro .n{color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff}#v{position:fixed;inset:0;display:none;place-items:center;color:#333;font:600 17px system-ui;z-index:9999}</style></head>
-<body><div id="m"></div><div id="v">Abre la liga completa</div>
+.n{background:none;border:0;padding:2px;box-shadow:none;color:#fff;font:700 13px system-ui;text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000}.n:before{display:none}.claro .n{color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff}#f{position:fixed;z-index:1000;left:0;right:0;top:env(safe-area-inset-top,0px);height:52px;touch-action:none;display:none;color:#fff;-webkit-user-select:none;user-select:none}.claro #f{color:#333}
+#f i{position:absolute;top:18px;height:2px;border-radius:2px;background:currentColor;opacity:.22}#f b{position:absolute;top:12px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:currentColor;opacity:.42}#f span{position:absolute;top:30px;left:0;right:0;text-align:center;font:500 12px system-ui;opacity:0;transition:opacity .5s}#f.m b{opacity:.75}#f.m i+i{opacity:.55}#f.m span{opacity:.7}
+#v{position:fixed;inset:0;display:none;place-items:center;color:#333;font:600 17px system-ui;z-index:9999}</style></head>
+<body><div id="m"></div><div id="f"><i></i><i></i><b></b><b></b><span></span></div><div id="v">Abre la liga completa</div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="https://unpkg.com/protomaps-leaflet@5.1.0/dist/protomaps-leaflet.js" integrity="sha256-Jq8BT3sa8wjsEgt5HP92ZXu5wzg2M7UgM+bt+eXkzbU=" crossorigin=""></script>
 <script>
@@ -15,9 +17,17 @@ const A=[['Tenancingo',18.9714955,-99.5864674,'left'],['Santiago',19.1811809,-99
 function leeCorta(h){const A='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';let i=6,s=0,c=0,a=0,o=0;const O=[],bit=()=>{const v=A.indexOf(h[i/6|0]);if(v<0)throw 0;return v>>5-i++%6&1},r=n=>{let v=0;while(n--)v=v*2+bit();return v},
  eg=k=>{let l=0;while(!bit())l++;return((1<<l|r(l))-1)*(1<<k)+r(k)},z=n=>n&1?-(n+1)/2:n/2,kx=r(4),ky=r(4),kn=r(4),N=r(14);
  for(let j=0;j<N;j++){a+=z(eg(kx));o+=z(eg(ky));do{if(bit())s=r(3);c^=bit();for(let n=eg(kn)+1;n--;)O.push({s,c,la:16+a/2000,lo:-90-o/2000})}while(bit())}return O}
+// Liga con fechas (empieza con y): igual por lugar, con el mes de cada punto (0 = nov 2021), comprimida.
+function leeFechas(h){const A='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',P={},O=[];let i=6,a=0,b=4294967295,w=0;
+ const byte=()=>{let v=0;for(let j=0;j<8;j++,i++){const q=A.indexOf(h[i/6|0]||'A');v=v*2+(q>>5-i%6&1)}return v};for(let j=0;j<4;j++)w=(w<<8|byte())>>>0;
+ const bit=k=>{const n=P[k]||(P[k]=[1,1]),m=a+Math.floor((b-a)*n[1]/(n[0]+n[1])),y=w<=m?1:0;if(y)b=m;else a=m+1;n[y]+=2;if(n[0]+n[1]>400){n[0]=n[0]+1>>1;n[1]=n[1]+1>>1}while((a^b)>>>24==0){a=a<<8>>>0;b=(b<<8|255)>>>0;w=(w<<8|byte())>>>0}return y},
+  num=k=>{let e=0;while(bit(k+'e'+e))if(++e>20)throw 0;let v=1;for(let i=e-1;i>=0;i--)v=v*2+bit(i>e-3?k+'m'+e+'_'+i+'_'+v:'r');return v-1},ent=k=>{const v=num(k);return v&&bit(k+'s')?-v:v},arbol=(k,n)=>{let c=1;while(n--)c=c*2+bit(k+'t'+c);return c};
+ const N=num('N');let x=0,y=0,s=0;if(N>9000)throw 0;
+ for(let j=0;j<N;j++){const d=ent('a');x+=d;y+=ent('b'+Math.min(5,32-Math.clz32(Math.abs(d))));let c=bit('c'),i=0;do{if(i++)c=bit('cc');s=arbol('s'+s,3)-8;const n=num('n'+c)+1;let u=0;
+  for(let k=0;k<n;k++){u=n<4?arbol('m'+s,7)-128:k?u+num('d'+Math.min(5,31-Math.clz32(n))):num('f'+s);O.push({s,c,f:u,la:19.2+x/2000,lo:-99.6+y/2000})}}while(bit('g'+c))}return O}
 function lee(h){const b=atob(h.replace(/-/g,'+').replace(/_/g,'/')),o=[];const u=i=>(b.charCodeAt(i)<<16)|(b.charCodeAt(i+1)<<8)|b.charCodeAt(i+2);
  for(let i=0;i+7<=b.length;i+=7){const t=b.charCodeAt(i);o.push({s:t&7,c:t>>3&1,la:16+u(i+1)/1e6,lo:-(90+u(i+4)/1e6)})}return o}
-let P=[];try{const h=location.hash.slice(1);P=h[0]=='z'?leeCorta(h):lee(h)}catch(e){}
+let P=[];try{const h=location.hash.slice(1);P=h[0]=='y'?leeFechas(h):h[0]=='z'?leeCorta(h):lee(h)}catch(e){}
 addEventListener('hashchange',()=>location.reload());
 if(!P.length)document.getElementById('v').style.display='grid';
 const m=L.map('m',{zoomControl:false,preferCanvas:true,maxZoom:18,minZoom:7});m.attributionControl.setPrefix('');
@@ -57,6 +67,16 @@ const Z={};
 function acomoda(){const z=m.getZoom(),r=R(z),q=Z[z]||(Z[z]=calcula(z));M.forEach((c,i)=>{c.setRadius(r);c.setLatLng(q[i])})}
 m.on('zoomend',acomoda);
 m.fitBounds([[18.75,-100.25],[19.9,-99.35]]);acomoda();
+// Línea de fechas: izquierda lo más antiguo, derecha lo más reciente. Entre los dos tiradores se mueve el rango completo.
+if(P.length&&P[0].f!==undefined){const F=P.map(p=>p.f),lo=Math.min(...F),hi=Math.max(...F),el=document.getElementById('f'),[L0,L1]=el.querySelectorAll('i'),B=el.querySelectorAll('b'),tx=el.querySelector('span'),g=30,V=[lo,hi];let q=-1,x0=0,v0,t,pend=0;
+ const an=()=>el.clientWidth-2*g,X=v=>g+(hi>lo?(v-lo)/(hi-lo):0)*an(),nom=v=>['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][(v+10)%12]+' '+(2021+Math.floor((v+10)/12)),
+  pinta=()=>{L0.style.left=g+'px';L0.style.width=an()+'px';L1.style.left=X(V[0])+'px';L1.style.width=X(V[1])-X(V[0])+'px';B[0].style.left=X(V[0])+'px';B[1].style.left=X(V[1])+'px';tx.textContent=V[0]==V[1]?nom(V[0]):nom(V[0])+' a '+nom(V[1])},
+  filtra=()=>{pend=0;M.forEach((c,i)=>{const o=F[i]<V[0]||F[i]>V[1]?0:P[i].c?.65:1;if(c.options.fillOpacity!=o)c.setStyle({fillOpacity:o})})};
+ el.style.display='block';pinta();addEventListener('resize',pinta);
+ el.addEventListener('pointerdown',e=>{if(q>=0)return;const a=X(V[0]),b=X(V[1]),x=e.clientX,da=Math.abs(x-a),db=Math.abs(x-b);el.setPointerCapture(e.pointerId);x0=x;v0=[...V];
+  q=x>a+26&&x<b-26&&(V[0]>lo||V[1]<hi)?2:da==db?(x<a?0:1):da<db?0:1;clearTimeout(t);el.classList.add('m')});
+ el.addEventListener('pointermove',e=>{if(q<0)return;const d=Math.round((e.clientX-x0)/an()*(hi-lo));if(q==2){const k=Math.max(lo-v0[0],Math.min(hi-v0[1],d));V[0]=v0[0]+k;V[1]=v0[1]+k}else if(q==0)V[0]=Math.max(lo,Math.min(V[1],v0[0]+d));else V[1]=Math.min(hi,Math.max(V[0],v0[1]+d));pinta();if(!pend)pend=requestAnimationFrame(filtra)});
+ for(const k of ['pointerup','pointercancel'])el.addEventListener(k,()=>{q=-1;t=setTimeout(()=>el.classList.remove('m'),1200)})}
 m.createPane('nombres').style.zIndex=250;
 fetch('https://tiles.openfreemap.org/planet').then(r=>r.json()).then(j=>capa(j.tiles[0]).addTo(m)).catch(()=>L.tileLayer(E+(claro?'World_Street_Map':'Reference/World_Boundaries_and_Places')+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(m));
 </script></body></html>
