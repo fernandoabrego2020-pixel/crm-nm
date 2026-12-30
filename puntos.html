@@ -23,15 +23,15 @@ if(!claro){L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,
 // Nombres (y en el claro, todo el mapa) dibujados aquí con datos de OpenStreetMap, sin líneas de límites.
 function capa(url){const X=protomapsL,es=(...c)=>(z,f)=>c.includes(f.props.class),area=(dataLayer,fill,filter,o)=>({dataLayer,filter,symbolizer:new X.PolygonSymbolizer({fill,opacity:o||1}),...(dataLayer=='building'?{minzoom:15}:{})}),
   via=(min,col,borde,e,stops,...c)=>[[borde,e],[col,0]].map(([color,mas])=>({dataLayer:'transportation',minzoom:min,filter:es(...c),symbolizer:new X.LineSymbolizer({color,width:z=>X.exp(1.5,stops)(z)+mas,lineCap:'round',lineJoin:'round'})})),
-  nom=['name:es','name:latin','name'],ya=/^(Tenancingo|Atlacomulco|Valle de Bravo|Lerma|Santiago Tianguistenco)/,
-  sitio=(min,max,font,...c)=>({dataLayer:'place',minzoom:min,maxzoom:max,filter:(z,f)=>c.includes(f.props.class)&&!ya.test(f.props.name),sort:(a,b)=>(a.rank||99)-(b.rank||99),
-   symbolizer:new X.CenteredTextSymbolizer({labelProps:nom,font,fill:claro?'#3c4043':'#fff',stroke:claro?'#fff':'#222',width:3,lineHeight:1.15})});
+  nom=['name:es','name:latin','name'],ya=/^(Tenancingo|Atlacomulco|Valle de Bravo|Lerma|Santiago Tianguistenco|Atizapán Santa Cruz)/,junto=/^(Calixtlahuaca|San Pedro Totoltepec|La Constitución|San Francisco Tlalcilalcalpan)/,
+  sitio=(min,max,font,...c)=>({dataLayer:'place',minzoom:min,maxzoom:max,filter:(z,f)=>c.includes(f.props.class)&&!ya.test(f.props.name)&&!(z<11&&junto.test(f.props.name)),sort:(a,b)=>(a.rank||99)-(b.rank||99),
+   symbolizer:new X.CenteredTextSymbolizer({labelProps:nom,font,fill:claro?'#3c4043':'#fff',stroke:claro?'#fff':'rgba(0,0,0,.6)',width:claro?1.8:1,lineHeight:1.15})});
  return X.leafletLayer({url,maxDataZoom:14,maxZoom:18,pane:'nombres',attribution:'OpenFreeMap © OpenMapTiles © OpenStreetMap',backgroundColor:claro?'#f5f0e4':undefined,
   paintRules:!claro?[]:[area('landcover','#d5f5e1',es('grass')),area('landcover','#bdf0d2',es('wood')),area('park','#b4edcb',undefined,.6),area('landuse','#f8f7f8',es('residential','commercial','industrial','retail','suburb')),
    {dataLayer:'waterway',minzoom:11,symbolizer:new X.LineSymbolizer({color:'#90d9ef',width:1})},area('water','#90d9ef'),area('building','#e9e6e4'),
    ...via(13,'#fff','#d3dae6',1.2,[[13,.8],[16,5],[18,12]],'minor','service'),...via(10,'#b9c6df','#8fa2c6',1,[[10,.6],[13,1.6],[16,7],[18,16]],'secondary','tertiary'),
    ...via(8,'#a9b9d9','#7f93b8',1,[[8,.6],[13,2.2],[16,9],[18,20]],'primary'),...via(6,'#9db0d5','#6f86b3',1.1,[[7,.8],[11,1.6],[13,3],[16,11],[18,24]],'motorway','trunk')],
-  labelRules:[sitio(7,9,'600 11px system-ui',...['city','town']),sitio(10,16,'600 12.5px system-ui','city','town'),sitio(11,18,'500 11px system-ui','village'),sitio(14,18,'500 11px system-ui','suburb','neighbourhood','hamlet','quarter'),
+  labelRules:[sitio(7,9,'600 10.5px system-ui',...['city','town']),sitio(10,16,'600 12px system-ui','city','town'),sitio(11,18,'500 11px system-ui','village'),sitio(14,18,'500 11px system-ui','suburb','neighbourhood','hamlet','quarter'),
    ...(claro?[{dataLayer:'transportation_name',minzoom:14,symbolizer:new X.LineLabelSymbolizer({labelProps:nom,font:'500 11px system-ui',fill:'#5b6780',stroke:'#fff',width:3})}]:[])]})}
 // Entre más puntos traiga la liga, más chicos: para que no se vuelvan una bola. Al acercar crecen.
 const F=Math.min(1,(257/(P.length||1))**.4),R=z=>{const b=z<9?1.55:z<11?1.95:2.75;return Math.max(.6,Math.min(b,b*F*1.35**Math.max(0,z-9)))};
