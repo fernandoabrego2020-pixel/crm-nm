@@ -74,8 +74,8 @@ if(P.length&&P[0].f!==undefined){const F=P.map(p=>p.f),lo=Math.min(...F),hi=Math
   filtra=()=>{pend=0;M.forEach((c,i)=>{const o=F[i]<V[0]||F[i]>V[1]?0:P[i].c?.65:1;if(c.options.fillOpacity!=o)c.setStyle({fillOpacity:o})})};
  el.style.display='block';pinta();addEventListener('resize',pinta);
  el.addEventListener('pointerdown',e=>{if(q>=0)return;const a=X(V[0]),b=X(V[1]),x=e.clientX,da=Math.abs(x-a),db=Math.abs(x-b);el.setPointerCapture(e.pointerId);x0=x;v0=[...V];
-  q=x>a+26&&x<b-26&&(V[0]>lo||V[1]<hi)?2:da==db?(x<a?0:1):da<db?0:1;clearTimeout(t);el.classList.add('m')});
- el.addEventListener('pointermove',e=>{if(q<0)return;const d=Math.round((e.clientX-x0)/an()*(hi-lo));if(q==2){const k=Math.max(lo-v0[0],Math.min(hi-v0[1],d));V[0]=v0[0]+k;V[1]=v0[1]+k}else if(q==0)V[0]=Math.max(lo,Math.min(V[1],v0[0]+d));else V[1]=Math.min(hi,Math.max(V[0],v0[1]+d));pinta();if(!pend)pend=requestAnimationFrame(filtra)});
+  q=b-a<14?3:x>a+26&&x<b-26&&(V[0]>lo||V[1]<hi)?2:da==db?(x<a?0:1):da<db?0:1;clearTimeout(t);el.classList.add('m')});
+ el.addEventListener('pointermove',e=>{if(q<0)return;const d=Math.round((e.clientX-x0)/an()*(hi-lo));if(q==3){if(!d)return;q=d<0?0:1}if(q==2){const k=Math.max(lo-v0[0],Math.min(hi-v0[1],d));V[0]=v0[0]+k;V[1]=v0[1]+k}else if(q==0)V[0]=Math.max(lo,Math.min(V[1],v0[0]+d));else V[1]=Math.min(hi,Math.max(V[0],v0[1]+d));pinta();if(!pend)pend=requestAnimationFrame(filtra)});
  for(const k of ['pointerup','pointercancel'])el.addEventListener(k,()=>{q=-1;t=setTimeout(()=>el.classList.remove('m'),1200)})}
 m.createPane('nombres').style.zIndex=250;
 fetch('https://tiles.openfreemap.org/planet').then(r=>r.json()).then(j=>capa(j.tiles[0]).addTo(m)).catch(()=>L.tileLayer(E+(claro?'World_Street_Map':'Reference/World_Boundaries_and_Places')+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(m));
