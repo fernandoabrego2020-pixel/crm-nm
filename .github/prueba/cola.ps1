@@ -27,10 +27,7 @@ h('nombre.pdf',7,'con nombre'); h('folio.pdf',9,'folio bueno'); h('otro.pdf',1,'
 . (Join-Path $PX 'papeles.ps1') -SoloFunciones; $ErrorActionPreference='Stop'
 $GuF=Join-Path $PX 'guardia.ps1'; $er=$null; $ast=[Management.Automation.Language.Parser]::ParseFile($GuF,[ref]$null,[ref]$er); foreach($n in 'ImpCola','ImpPor','ImpDecide','ImpQuita'){ . ([scriptblock]::Create($ast.Find({param($z) $z -is [Management.Automation.Language.FunctionDefinitionAst] -and $z.Name -eq $n}.GetNewClosure(),$true).Extent.Text)) }
 $Modo='si'; $script:Viejo=$false; $script:Tarda=2
-$script:Lento=$false; $script:Tcs=@{}; $Bien='{"ok":true,"rf":"000001","fin":"MAXIKASH"}'
-$ApReal=${function:ApartaPide}
-function ApartaPide($fo,$x){ $c=New-Object 'Threading.Tasks.TaskCompletionSource[string]'; if($script:Lento){ $script:Tcs[$fo]=$c }else{ $c.SetResult($Bien) }; return $c.Task }
-function Arma($fo,$v,$pre,$eng,$rf,$fin,$hoy,$tel,$sub){ $dir=Join-Path $Tra $fo; $k=((Clave $pre $eng) -replace '\|','-')+$sub; $out=Join-Path $dir "$k\x"; New-Item -ItemType Directory -Force $out|Out-Null; $m=$(if($pre -eq 200){'2'}else{'1'}); $script:Rf=$rf; $mf=$(if($sub){'folio'}else{"${m}_final"})
+function Arma($fo,$v,$pre,$eng,$rf,$fin,$hoy,$tel,$sub){ $dir=Join-Path $Tra $fo; $k=((Clave $pre $eng) -replace '\|','-')+$sub; $out=Join-Path $dir "$k\x"; New-Item -ItemType Directory -Force $out|Out-Null; $m=$(if($pre -eq 200){'2'}else{'1'}); $script:Rf=$rf; $mf="${m}_final"
   $c="Start-Sleep -Milliseconds 700; Copy-Item '$Mues\${m}_prim.pdf' '$out\0_PRIMERO.pdf'; Start-Sleep $($script:Tarda); "; if(-not $script:Viejo){ foreach($q in 'junto','medio'){ $c+="Copy-Item '$Mues\${m}_$q.pdf' '$out\A_$($q.ToUpper()).pdf'; " }; $c+="Copy-Item '$Mues\$mf.pdf' '$out\A_FINAL.pdf'; " }; $c+="Copy-Item '$Mues\${m}_todo.pdf' '$out\1_IMPRIMIR_TODO_hoja_blanca.pdf'"
   $i=New-Object Diagnostics.ProcessStartInfo; $i.FileName='powershell.exe'; $i.Arguments="-NoProfile -EncodedCommand "+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($c)); $i.UseShellExecute=$false; $i.CreateNoWindow=$true; $i.RedirectStandardOutput=$true; $i.RedirectStandardError=$true; $p=[Diagnostics.Process]::Start($i)
   return @{p=$p;so=$p.StandardOutput.ReadToEndAsync();se=$p.StandardError.ReadToEndAsync();out=(Split-Path $out);ped="$dir\no.json";k=(Clave $pre $eng);tel=[string]$tel;t=Get-Date;prim=$null;fin=$null;ok=$false} }
@@ -64,31 +61,13 @@ Write-Host '== confirman justo mientras se esta cargando'
 $nz=EnPausa; $n0=Quieto; Factura 'PRU-6B'; [void](Anda { $script:J['PRU-6B'].car.b -and -not $script:J['PRU-6B'].car.b.p.HasExited } 60); Cuadro 'PRU-6B' 100 'si' 'X'; Ok (Anda { $script:J['PRU-6B'].est -eq 'fin' -and -not $script:CarBas.Count } 60) 'sale'; [void](Quieto); Ok ((Son $n0) -eq '4,7' -and (EnPausa) -eq $nz) "hojas: $(Son $n0), no queda ningun trabajo muerto"
 Write-Host '== cierran la venta sin confirmar'
 Cierra 'PRU-5' 'prueba'; Ok ((EnPausa) -eq 0) 'se borra lo cargado y no imprime'
-Write-Host '== el CRM no contesta el folio (29-dic, SAN-553)'
-$script:Lento=$true; $n0=Quieto; Factura 'PRU-F1'; Ok (Anda { $script:J['PRU-F1'].car.a.listo } 40) 'sin folio se arma y se carga lo primero'; [void](Anda { $false } 3); Ok ((EnPausa) -eq 1) 'el resto, que lleva el recibo, no se carga'
-$t=Get-Date; Cuadro 'PRU-F1' 100 'si' ''; Ok (Anda { @(Impresos).Count -gt $n0 } 20) 'al confirmar sale lo primero'; $s1=((Impresos)[$n0].t-$t).TotalSeconds; Ok ($s1 -lt 3) ('a {0:N1} s del clic, aunque el CRM siga sin contestar' -f $s1)
-[void](Anda { $false } 16); Ok ((Son $n0) -eq '4') "16 s despues el resto sigue esperando su folio: $(Son $n0)"; $script:Tcs['PRU-F1'].SetResult($Bien); $t=Get-Date; Ok (Anda { @(Impresos).Count -ge $n0+2 } 40) 'llega el folio y sale el resto'; Write-Host ('  a {0:N1} s de que llego' -f ((Get-Date)-$t).TotalSeconds); [void](Quieto); Ok ((Son $n0) -eq '4,9' -and $script:Rf -eq '000001') "hojas: $(Son $n0) (9 = con el folio bueno)"; Ok (Anda { $script:J['PRU-F1'].est -eq 'fin' } 40) 'dice que salieron todas'
-Write-Host '== el folio llega tarde, pero antes del clic'
-$n0=Quieto; Factura 'PRU-F2'; [void](Anda { $script:J['PRU-F2'].car.a.listo } 40); $script:Tcs['PRU-F2'].SetResult($Bien); Ok (Anda { $script:J['PRU-F2'].car.b.listo } 40) 'el resto se carga ya con su folio'; Ok ((EnPausa) -eq 2) "en pausa: $(EnPausa)"; Cuadro 'PRU-F2' 100 'si' ''; Ok (Anda { $script:J['PRU-F2'].est -eq 'fin' } 60) 'sale'; [void](Quieto); Ok ((Son $n0) -eq '4,9') "hojas: $(Son $n0)"
-Write-Host '== el CRM da error y a la segunda contesta'
-$n0=Quieto; Factura 'PRU-F3'; [void](Anda { $script:J['PRU-F3'].apT } 10); $prim3=$script:Tcs['PRU-F3']; $prim3.SetException((New-Object Exception 'se acabo el tiempo')); Ok (Anda { $script:Tcs['PRU-F3'] -ne $prim3 } 15) 'lo vuelve a pedir'; $script:Tcs['PRU-F3'].SetResult($Bien); Cuadro 'PRU-F3' 100 'si' 'X'; Ok (Anda { $script:J['PRU-F3'].est -eq 'fin' } 60) 'sale'; [void](Quieto); Ok ((Son $n0) -match '^(4|2,2|2,2),7$') "hojas: $(Son $n0)"
-Write-Host '== corrigen el precio mientras falta el folio'
-$n0=Quieto; Factura 'PRU-F4'; [void](Anda { $script:J['PRU-F4'].car.a.listo } 40); Cuadro 'PRU-F4' 200 'si' ''; [void](Anda { $false } 12); $q=Son $n0; Ok ($q -match '^(5|2,3)$') "solo lo primero, con el precio nuevo: $q"; $script:Tcs['PRU-F4'].SetResult($Bien); Ok (Anda { $script:J['PRU-F4'].est -eq 'fin' } 60) 'sale'; [void](Quieto); Ok ((Son $n0) -match '^(5|2,3),9$' -and (EnPausa) -eq 0) "hojas: $(Son $n0)"
-Write-Host '== el CRM nunca contesta'
-$FolMax=15; $n0=Quieto; Factura 'PRU-F5'; [void](Anda { $script:J['PRU-F5'].car.a.listo } 40); $k5=$script:J['PRU-F5'].a.k; Cuadro 'PRU-F5' 100 'si' ''; Ok (Anda { -not $script:J['PRU-F5'] } 60) 'se deja al servidor'; [void](Quieto); Ok ((Son $n0) -eq '4') "nunca sale un recibo sin folio: $(Son $n0)"; Ok ((Estado 'PRU-F5' $k5) -eq 'mal') 'queda apuntado para que el servidor mande el juego completo'; Ok ((EnPausa) -eq 0) 'nada en pausa'; $FolMax=200; $script:Lento=$false
-Write-Host '== la pregunta de verdad no detiene nada'
-@'
-import http.server,time,json
-class H(http.server.BaseHTTPRequestHandler):
-    def do_POST(s):
-        n=int(s.headers['Content-Length']); q=json.loads(s.rfile.read(n)); time.sleep(4); s.send_response(302); s.send_header('Location','http://127.0.0.1:8377/r?f='+q['req']['folio']+q['req']['op']); s.send_header('Content-Length','0'); s.end_headers()
-    def do_GET(s):
-        b=json.dumps({'ok':'PRU-Hvta_local' in s.path,'rf':'000123','fin':'GALGO'}).encode(); s.send_response(200); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b)
-    def log_message(s,*a): pass
-http.server.ThreadingHTTPServer(('127.0.0.1',8377),H).serve_forever()
-'@ | Set-Content "$B\lento.py" -Encoding UTF8; $py=Start-Process python -ArgumentList "$B\lento.py" -PassThru -WindowStyle Hidden; Start-Sleep 3
-$Url='http://127.0.0.1:8377/'; $w=[Diagnostics.Stopwatch]::StartNew(); $tk=& $ApReal 'PRU-H' ([pscustomobject]@{serie_vin='X';cliente=[pscustomobject]@{nombre='X';celular='1'}}); $ms=$w.ElapsedMilliseconds; Ok ($ms -lt 1000 -and -not $tk.IsCompleted) "regresa en $ms ms, sin esperar los 4 s"; [void]$tk.Wait(15000); $z=$tk.Result|ConvertFrom-Json; Ok ($z.ok -and $z.rf -eq '000123' -and $z.fin -eq 'GALGO') 'y luego trae folio y financiera'
-$Url='http://127.0.0.1:9/'; $tk=& $ApReal 'PRU-H' ([pscustomobject]@{serie_vin='X';cliente=[pscustomobject]@{nombre='X'}}); try{[void]$tk.Wait(15000)}catch{}; Ok ($tk.IsFaulted) 'sin internet marca error, no truena'; Stop-Process -Id $py.Id -Force
+Write-Host '== el recibo ya no espera al CRM (Fer 30-dic: «quita eso»)'
+Ok (-not (Get-Command ApartaPide,FolioVa -EA SilentlyContinue)) 'ya no se le pide el folio al CRM'
+$n0=Quieto; $script:Rf='x'; Factura 'PRU-F1'; $t=Get-Date; Ok (Anda { $script:J['PRU-F1'].a } 10) 'se arma de inmediato'; $s1=((Get-Date)-$t).TotalSeconds; Ok ($s1 -lt 3) ('empieza a armar a los {0:N1} s, sin esperar 6' -f $s1); Ok ($script:Rf -eq '') 'sin numero del CRM'
+Ok (Anda { $script:J['PRU-F1'].car.b.listo } 40) 'con el CRM caido tambien se carga el resto'; Ok ((EnPausa) -eq 2) "en pausa: $(EnPausa)"; $t=Get-Date; Cuadro 'PRU-F1' 100 'si' 'X'; Ok (Anda { $script:J['PRU-F1'].est -eq 'fin' } 60) 'sale todo'; [void](Quieto); Ok ((Son $n0) -eq '4,7') "hojas: $(Son $n0)"
+$n0=Quieto; $script:Tarda=6; Factura 'PRU-F2'; [void](Anda { $script:J['PRU-F2'].a } 10); $a2=$script:J['PRU-F2'].a.t; Cuadro 'PRU-F2' 100 'si' 'X'; Ok (Anda { $script:J['PRU-F2'].est -eq 'fin' } 60) 'confirmado antes de estar armado: sale'; [void](Quieto); Ok ((Son $n0) -eq '2,2,7' -and $script:J['PRU-F2'].a.t -eq $a2) "hojas: $(Son $n0), armada una sola vez"; $script:Tarda=2
+Write-Host '== hojas de antes: no se arma aqui hasta tener las que llevan el folio de la factura'
+New-Item -ItemType Directory -Force $Gen|Out-Null; [IO.File]::WriteAllText("$Gen\hojas-ok.txt",'1'); [IO.File]::WriteAllText("$Gen\generar_paquete.py",'viejo'); $script:GenOk=''; Ok (-not (GenListo)) 'con las de antes espera'; [IO.File]::WriteAllText("$Gen\generar_paquete.py",'x # RECIBO-CON-FACTURA'); Ok (GenListo) 'con las nuevas sigue'
 Write-Host '== generador viejo o cargado apagado: como antes'
 $script:Viejo=$true; $n0=Quieto; Factura 'PRU-7'; [void](Anda { $script:J['PRU-7'].a.ok } 30); [void](Anda { $false } 2); Ok ((EnPausa) -eq 0) 'no carga nada'; Cuadro 'PRU-7' 100 'si' 'X'; Ok (Anda { $script:J['PRU-7'].est -eq 'fin' } 60) 'sale'; [void](Quieto); Ok ((Son $n0) -eq '2,7') "hojas: $(Son $n0)"; $script:Viejo=$false
 $Datos|Add-Member cola_lista ([pscustomobject]@{santiago='no'}) -Force; $n0=Quieto; Factura 'PRU-8'; [void](Anda { $script:J['PRU-8'].a.ok } 30); [void](Anda { $false } 2); Ok ((EnPausa) -eq 0) 'apagado a distancia: no carga'; Cuadro 'PRU-8' 100 'si' 'X'; Ok (Anda { $script:J['PRU-8'].est -eq 'fin' } 60) 'sale'; [void](Quieto); Ok ((Son $n0) -eq '4,7') "hojas: $(Son $n0)"; $Datos.cola_lista.santiago='si'
