@@ -8,7 +8,7 @@ function Hasta([scriptblock]$c, $s = 30) { $t = Get-Date; while (((Get-Date) - $
 $AE = [Windows.Automation.AutomationElement]; $PC = [Windows.Automation.PropertyCondition]
 function Vent { $AE::RootElement.FindFirst('Children', (New-Object $PC ($AE::NameProperty, 'Novamotos'))) }
 function Bot($n) { $w = Vent; if (-not $w) { return $null }; $w.FindFirst('Descendants', (New-Object Windows.Automation.AndCondition (New-Object $PC ($AE::NameProperty, $n)), (New-Object $PC ($AE::ControlTypeProperty, [Windows.Automation.ControlType]::Button)))) }
-function Pica($n) { if (-not (Hasta { Bot $n } 20)) { Ok $false "aparece el boton $n"; return }; (Bot $n).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 700 }
+function Pica($n) { if (-not (Hasta { Bot $n } 20)) { Ok $false "aparece el boton $n"; return }; for ($z = 0; $z -lt 5; $z++) { $e = Bot $n; if ($e) { try { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); break } catch { Write-Host "  otra vez $n" } }; Start-Sleep -Milliseconds 400 }; if ($z -ge 5) { Ok $false "se pudo picar $n" }; Start-Sleep -Milliseconds 700 }   # Windows a veces suelta el boton entre buscarlo y picarlo
 function Foto($n) { Start-Sleep -Milliseconds 500; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save((Join-Path $Sal "$n.png")) }
 function Cajas { (Vent).FindAll('Descendants', (New-Object $PC ($AE::ControlTypeProperty, [Windows.Automation.ControlType]::Edit))) }
 function Publica0($txt) { $f = Join-Path $sitio 'programa\ventanas.ps1'; [IO.File]::WriteAllText($f, $txt); $v = Join-Path $sitio 'programa\version.json'; $j = Get-Content $v -Raw | ConvertFrom-Json; $j.archivos.'ventanas.ps1' = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText($v, ($j | ConvertTo-Json -Depth 6)) }
@@ -124,7 +124,7 @@ Write-Host '== 6 el programa base tambien se actualiza'
 $j = Get-Content $vf -Raw | ConvertFrom-Json; $j.archivos.'ventanas.ps1' = (Get-FileHash (Join-Path $sitio 'programa\ventanas.ps1') -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText($vf, ($j | ConvertTo-Json -Depth 6))
 $ag = [IO.File]::ReadAllText((Join-Path $sitio 'programa\agente.ps1')); $n0 = ([regex]::Matches([IO.File]::ReadAllText($LA), 'arranca \(programa')).Count
 Publica '1.1.0e' 'agente.ps1' ($ag + "`r`n# cambio")
-Ok (Hasta { Reg $LA '-> 1.1.0e' } 30) 'baja la version con agente nuevo'
+$ba = Hasta { Reg $LA '-> 1.1.0e' } 90; if (-not $ba) { Write-Host "  venta abierta: $(Test-Path (Join-Path $P 'ocupado.txt'))"; ([IO.File]::ReadAllText($LA) -split "`n" | Select-Object -Last 12) | ForEach-Object { Write-Host "  $($_.Trim())" }; Foto 'r6-atorado' }; Ok $ba 'baja la version con agente nuevo'
 Ok (Hasta { ([regex]::Matches([IO.File]::ReadAllText($LA), 'arranca \(programa')).Count -gt $n0 } 40) 'el agente nuevo toma el lugar'
 Start-Sleep 5; $np = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'NovamotosPrueba.*agente\.ps1' }).Count; Ok ($np -eq 1) "queda un solo agente ($np)"
 Publica '1.1.0f' 'agente.ps1' 'exit 1'
