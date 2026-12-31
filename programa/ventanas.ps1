@@ -976,6 +976,10 @@ function PgLugar {   # nunca encima del cuadro de venta: su tarjeta mide 420 al 
   try { $p = [IO.File]::ReadAllText($PgF) -split '\|'; if ($p.Count -eq 2) { $x2 = [math]::Max($a.Left, [math]::Min($a.Right - $w, [double]::Parse($p[0], $Inv))); $y2 = [math]::Max($a.Top, [math]::Min($a.Bottom - $h, [double]::Parse($p[1], $Inv))); $me = $a.Left + $a.Width / 2; if ($x2 + $w -le $me - 210 * $esc -or $x2 -ge $me + 210 * $esc) { $x = $x2; $y = $y2 } } } catch {}   # donde la dejaron, si ahi no tapa la venta
   $script:Pg.Left = $x; $script:Pg.Top = $y
 }
+function PgCalienta {   # la primera vez tarda en armarse (hasta 0.4 s) y caia justo en «¿De quién es la venta?»: se arma al prender, sin que se vea
+  PgVentana; $o = @{ f = ''; fo = 'X'; j = [pscustomobject]@{ cliente = 'X'; pasos = @([pscustomobject]@{ t = 'X'; i = @('X', 'X') }) }; ya = @('1'); fin = $false; n = 0 }
+  try { PgPinta $o 0; $script:Pg.Opacity = 0; $script:Pg.Left = -20000; $script:Pg.Show(); $script:Pg.UpdateLayout(); PgLugar; PgMarca $script:Pg.FindName('L').Children[1]; [void]($o.j | ConvertTo-Json -Depth 5 | ConvertFrom-Json); Respira 200 } finally { $script:Pg.Hide(); $script:Pg.Opacity = 1; $script:Pg.FindName('L').Children.Clear(); $script:PgO = $null }
+}
 function PgVe {
   if ($script:PgArr) { return }; $n = Get-Date; if ($n -lt $script:PgAt) { return }; $script:PgAt = $n.AddMilliseconds(900)
   if (ClaudeEnSicar) { if ($script:Pg -and $script:Pg.IsVisible) { $script:Pg.Hide() }; return }   # mientras Claude captura en SICAR no se le atraviesa
@@ -1356,6 +1360,7 @@ if (-not $SoloFunciones) {
   $app.add_DispatcherUnhandledException({ param($s, $e) $a = Get-Date; $script:ErN = @($script:ErN | Where-Object { ($a - $_).TotalSeconds -lt 60 }) + $a; Log "ERROR suelto: $($e.Exception.GetBaseException().Message)"; if ($script:ErN.Count -le 20) { $e.Handled = $true } })   # un boton o el chat que falla no se lleva los cuadros de venta; si es a cada rato, que se apague y lo vuelva a prender el agente
   try { Ventana } catch { Log "NO PUDO ABRIR LA VENTANA: $($_.Exception.Message)"; exit 4 }
   try { Calienta } catch { Log "calienta: $($_.Exception.Message)" }
+  if (-not $Vend) { try { PgCalienta } catch { Log "guia: calienta: $($_.Exception.Message)" } }
   Retoma; Log 'listo para ventas'; $VerM = [string](LeeJson (Join-Path $Aqui 'version.json')).version; $LisF = Join-Path $Aqui 'cuadros.txt'; try { [IO.File]::WriteAllText($LisF, $VerM) } catch {}   # el agente sabe que esta version si sirve aqui
   $script:Ancla = Test-Path (Join-Path $Base 'anclado.txt')   # ya hay un icono fijo del CRM en la barra: el nuestro sobra
   if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }; if ($PlOk) { try { IconoPlat } catch { Log "platicas: $($_.Exception.Message)" } }
