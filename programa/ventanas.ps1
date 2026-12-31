@@ -1282,6 +1282,29 @@ function ActMide([datetime]$a) {
   } else { $o.cur = '' }
   if ($o.toco -and ($a - $o.guarda).TotalSeconds -ge 60) { $o.guarda = $a; ActGuarda $o }
 }
+# ---------- mirar como se llama la pantalla de Compras de SICAR (Fer 31-dic: solo Lerma, sin mostrar nada) ----------
+# datos.json «sicar_cuadro.candado.<agencia>» = mira. Anota en detalle-<fecha>.txt (lo sube el agente) que ventana de SICAR estuvo al frente, su tamano y cuanto duro. El titulo solo se escribe si dice «compra», y con los numeros tapados;
+# de las demas, solo palabras de su menu y cuantas letras tiene: nunca nombres
+$SiOn = $false; try { $SiOn = -not $Vend -and [string]$Datos.sicar_cuadro.candado.$Suc -eq 'mira' } catch {}; $script:Si = $null; $script:SiN = 0; $script:SiDia = ''; $script:SiB = @(); $script:SiQ = 0
+if ($SiOn -and -not ('NmR' -as [type])) { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmR{struct R{public int l,t,r,b;}[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out R r);public static long[] F(){var h=GetForegroundWindow();R r;GetWindowRect(h,out r);return new long[]{(long)h,r.r-r.l,r.b-r.t};}}' }
+function SiR { return [NmR]::F() }
+function SiNombre($t) {
+  $t = ([string]$t).Trim(); if ($t -match 'compra' -and $t.Length -le 80) { return '«' + ($t -replace '\d', '#') + '»' }
+  $w = @('sicar', 'venta', 'cotiza', 'factura', 'cliente', 'proveedor', 'art[ií]culo', 'caracter[ií]stica', 'serie', 'inventario', 'cobr', 'pag', 'busc', 'usuario', 'nota de cr', 'aviso', 'mensaje', 'confirm', 'imprim', 'importe', 'categor[ií]a', 'departamento' | Where-Object { $t -match $_ } | ForEach-Object { $_ -replace '\[ií\]', 'i' }) -join '+'
+  return "otra ($(if ($w) { "$w, " })$($t.Length) letras)"
+}
+function SiAnota([datetime]$a, $x, [bool]$c) {   # solo alrededor de una de compras: las 5 de antes y las 4 de despues, para no llenar el registro
+  $l = $a.ToString('HH:mm:ss') + "|sic|$x`r`n"; if ($c) { $script:SiQ = 5 }
+  if ($script:SiQ -le 0) { $script:SiB = @(@($script:SiB) + $l | Select-Object -Last 5); return }; $script:SiQ--; $l = (@($script:SiB) -join '') + $l; $script:SiB = @(); if ($script:SiN -ge 90) { return }; $script:SiN += ($l -split "`n").Count - 1
+  try { [IO.File]::AppendAllText((Join-Path $Aqui ('detalle-' + $a.ToString('yyyy-MM-dd') + '.txt')), $l, $Utf8) } catch {}
+}
+function SiMira([datetime]$a) {
+  if (-not $SiOn) { return }; $d = $a.ToString('yyyy-MM-dd'); if ($d -ne $script:SiDia) { $script:SiDia = $d; $script:SiN = 0 }
+  $x = ActVe; $k = ''; if ([string]$x[0] -match 'sicar|^javaw?$') { $r = SiR; $k = "$($r[0])|$($x[1])" }; if ($script:Si -and $script:Si.k -eq $k) { return }
+  if ($script:Si) { SiAnota $script:Si.t "$($script:Si.x), $([int]($a - $script:Si.t).TotalSeconds) s" $script:Si.c }
+  if (-not $k) { $script:Si = $null; return }
+  $script:Si = @{ k = $k; t = $a; c = ([string]$x[1] -match 'compra'); x = "$(SiNombre $x[1]) $($r[1])x$($r[2])$(if ($script:SiH -eq $r[0]) { ' misma ventana' })" }; $script:SiH = $r[0]
+}
 $script:BurAt = [datetime]::MinValue; $script:BurTap = 0; $script:BurArr = $false
 function BurSube {   # (Fer 26-dic: «en las agencias no se pierde? al igual que el circulo de pendientes») cada 3 s se le pregunta a Windows si se ve; si algo la tapa se vuelve a subir y si quedo fuera de la pantalla regresa a su esquina
   if ((Get-Date) -lt $script:BurAt -or $script:BurArr) { return }; $script:BurAt = (Get-Date).AddSeconds(3); $h = ChHwnd $script:Bur; $v = [NmC]::Ve($h); if ($v[0]) { $script:BurTap = 0; return }
@@ -1365,7 +1388,7 @@ if (-not $SoloFunciones) {
   $script:Ancla = Test-Path (Join-Path $Base 'anclado.txt')   # ya hay un icono fijo del CRM en la barra: el nuestro sobra
   if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }; if ($PlOk) { try { IconoPlat } catch { Log "platicas: $($_.Exception.Message)" } }
   $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {}; try { CrmVive } catch { Log "CRM: $($_.Exception.Message)" } }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()
-  $ta = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background); $ta.Interval = [TimeSpan]::FromSeconds(2); $ta.add_Tick({ try { ActMide (Get-Date) } catch { if (-not $script:ActE) { $script:ActE = 1; Log "actividad: $($_.Exception.Message)" } } }); $ta.Start()
+  $ta = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background); $ta.Interval = [TimeSpan]::FromSeconds(2); $ta.add_Tick({ try { ActMide (Get-Date) } catch { if (-not $script:ActE) { $script:ActE = 1; Log "actividad: $($_.Exception.Message)" } }; try { SiMira (Get-Date) } catch { if (-not $script:SiE) { $script:SiE = 1; Log "sicar mira: $($_.Exception.Message)" } } }); $ta.Start(); if ($SiOn) { Log "sicar mira: prendido" }
   if ($Cfg.prueba) { Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar compra.lnk') -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Probar venta.lnk') -Force -ErrorAction SilentlyContinue }   # ya sale solo al facturar
   if (-not $Cfg.prueba -and -not $Vend -and $Cfg.tok) { try { [Microsoft.Win32.SystemEvents]::add_PowerModeChanged({ param($s, $e) if ([string]$e.Mode -eq 'Suspend') { Adios 'dormir' } }); [Microsoft.Win32.SystemEvents]::add_SessionEnding({ param($s, $e) Adios $(if ([string]$e.Reason -eq 'SystemShutdown') { 'apagar' } else { 'salir' }) }) } catch { Log "adios: $($_.Exception.Message)" } }
   $tg = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Background); $tg.Interval = [TimeSpan]::FromSeconds($(if ($env:NM_SALUD) { 8 } else { 60 })); $tg.add_Tick({ try { [IO.File]::WriteAllText($LisF, $VerM) } catch {}; try { AgenteVive } catch {} }); $tg.Start()
