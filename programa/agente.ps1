@@ -276,7 +276,7 @@ function Corrige {
   $l = @(); try { $l = @(([IO.File]::ReadAllText((Join-Path $Prog 'datos.json'), $Utf8) | ConvertFrom-Json).corrige.([string]$cfg.suc) | Where-Object { $_ }) } catch {}; if (-not $l.Count) { return }
   $ya = @(); if (Test-Path $CoF) { $ya = @([IO.File]::ReadAllLines($CoF, $Utf8)) }
   foreach ($x in $l) { if ($ya -contains $x) { continue }; $q = ([string]$x).Split('|'); if ($q.Count -ne 3) { continue }
-    try { $r = Api @{ op = 'vta_quien'; impr = [string]$cfg.tok; folio = $q[0]; vendedor = $q[1]; origen = $q[2] }; if ($r.ok) { [IO.File]::AppendAllText($CoF, "$x`r`n", $Utf8) }; Log "corrige: $($q[0]) de $($q[1]): $(if ($r.ok) { 'el CRM ya lo tiene' } else { $r.err })" } catch { Log "corrige: $($_.Exception.Message)" } }
+    try { $r = Api @{ op = 'vta_quien'; impr = [string]$cfg.tok; folio = $q[0]; vendedor = $q[1]; origen = $q[2] }; if ($r.ok) { [IO.File]::AppendAllText($CoF, "$x`r`n", $Utf8) }; Log "corrige: $($q[0]): $(if ($r.ok) { 'el CRM ya lo tiene' } else { $r.err })" } catch { Log "corrige: $($_.Exception.Message)" } }
 }
 # ---------- oficinas y chat (Fer 26-dic: «agregas aqui oficinas»): las compus donde se eligio 0. Piden conectarse solas, Fer pica de quien es en Impresoras, y reciben mensajes de Ana ----------
 $OfF = Join-Path $D 'oficina.txt'; $OfP = Join-Path $D 'oficina-pide.txt'; $OfM = Join-Path $Prog 'chat.json'; $script:OfCh = [datetime]::MinValue; $script:OfAt = (Get-Date).AddSeconds(15); $script:OfV = [datetime]::MinValue; $script:OfE = ''; $script:OfPe = 0
