@@ -90,8 +90,8 @@ function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy, $tel, $sub) {   # arranca y 
   if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = [DateTime]::UtcNow.AddHours(-6).ToString('yyyy-MM-dd') }
   $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); tel = [string]$tel; t = Get-Date; prim = $null; fin = $null; ok = $false }
 }
-function GuiaDeja($fo, $a) {   # Fer 30-dic: la guia ya no se imprime; ventanas.ps1 la ensena en su propio cuadro. Si ya esta (o ya la cerraron) no se vuelve a poner
-  try { $g = Hoja $a 'guia.json'; if (-not $g) { return }; $d = Join-Path $Aqui 'guias'; New-Item -ItemType Directory -Force $d | Out-Null; $f = Join-Path $d "$fo.json"; if (-not (Test-Path $f)) { Copy-Item $g "$f.tmp" -Force; Move-Item "$f.tmp" $f -Force; Log "${fo}: la guia va al cuadro" } } catch { Log "${fo}: la guia no llego al cuadro: $($_.Exception.Message)" }
+function GuiaDeja($fo, $a) {   # Fer 30-dic: la guia ya no se imprime; ventanas.ps1 la ensena en su propio cuadro. Si ya esta (o ya la cerraron) no se vuelve a poner. ($gd y no $d: Log lee $D y lo anotaba en otra carpeta)
+  try { $g = Hoja $a 'guia.json'; if (-not $g) { return }; $gd = Join-Path $Aqui 'guias'; New-Item -ItemType Directory -Force $gd | Out-Null; $f = Join-Path $gd "$fo.json"; if (-not (Test-Path $f)) { Copy-Item $g "$f.tmp" -Force; Move-Item "$f.tmp" $f -Force; Log "${fo}: la guia va al cuadro" } } catch { Log "${fo}: la guia no llego al cuadro: $($_.Exception.Message)" }
 }
 function Hoja($a, $n) { if (-not (Test-Path $a.out)) { return $null }; $f = Get-ChildItem $a.out -Recurse -Filter $n -File -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { return $f.FullName }; return $null }
 function ArmaVe($a, $fo) {   # como va
@@ -112,6 +112,18 @@ function Imprime($fo, $k, $ruta, $n) {   # $true si Windows la acepto
   $j = 'L' + [Guid]::NewGuid().ToString('N').Substring(0, 8); $f = Join-Path $D "trabajo_$j.pdf"; Copy-Item $ruta $f -Force
   $p = Start-Process -FilePath $sum -ArgumentList @('-print-to', ('"' + $imp + '"'), '-silent', ('"' + $f + '"')) -PassThru -WindowStyle Hidden; if (-not $p.WaitForExit(90000)) { try { $p.Kill() } catch {}; $script:ImpN = ''; return $null }
   Remove-Item $f -Force -ErrorAction SilentlyContinue; if ($p.ExitCode -ne 0) { $script:ImpN = ''; return $null }; Log "${fo}: $n a la impresora"; return @{ j = $j; imp = $imp; t = Get-Date; pg = 0; res = $null }
+}
+# (Santiago 31-dic, SAN-557 «se quedaron a medias») el paquete va en varios trabajos y la impresora saca uno por uno: la paciencia de cada uno cuenta desde que acabo el anterior, no desde que se mando.
+# Y si ya salio parte del paquete, lo que sigue en la fila NO se borra: nadie lo volveria a mandar. Se avisa, y en cuanto la impresora siga, sale
+function ColaVe($fo, $L) {
+  $an = $null; $i = 0
+  foreach ($z in $L) {
+    $i++; if ($z.res) { $an = $z; continue }; $de = $z.t; if ($an -and $an.fin -gt $de -and @(ImpCola $z.imp | Where-Object { ([string]$_.Document).Contains('trabajo_' + $z.j) }).Count) { $de = $an.fin }
+    $q = $(if ($an -and $an.res.at -and (@(ImpCola $z.imp) | Where-Object { ([string]$_.Document).Contains('trabajo_' + $z.j) })) { @{ ok = $true; at = 1; msg = 'sigue en la fila' } } else { ImpDecide $z (ImpCola $z.imp) ((Get-Date) - $de).TotalSeconds }); if (-not $q) { return $false }
+    if ($q.quita) { if (@($L | Where-Object { $_.res -and $_.res.ok }).Count) { $q.ok = $true; $q.at = 1; $q.msg = "$($q.msg); sigue en la fila" } elseif (-not (ImpQuita $q.quita $z.imp $z.j)) { $q.ok = $true; $q.at = 1 } }
+    $z.res = $q; $z.fin = Get-Date; $an = $z; if ($q.msg) { Log "${fo}: trabajo $i de $(@($L).Count): $($q.msg)" }
+  }
+  return $true
 }
 $script:ImpN = ''; $script:ImpT = [datetime]::MinValue
 function ImpHojas {   # se busca al llegar la venta y se recuerda 5 min: preguntarle a Windows tarda y eso era espera ya confirmada la venta
@@ -274,7 +286,7 @@ function Paso($fo) {
     $s.est = 'cola'
   }
   if ($s.est -eq 'cola') {
-    foreach ($z in $s.imp) { if ($z.res) { continue }; $q = ImpDecide $z (ImpCola $z.imp) ((Get-Date) - $z.t).TotalSeconds; if (-not $q) { return }; if ($q.quita -and -not (ImpQuita $q.quita $z.imp $z.j)) { $q.ok = $true; $q.at = 1 }; $z.res = $q }
+    if (-not (ColaVe $fo $s.imp)) { return }
     $mal = @($s.imp | Where-Object { -not $_.res.ok }); $at = @($s.imp | Where-Object { $_.res.at })
     $e = $(if ($at.Count -or ($mal.Count -and $mal.Count -lt $s.imp.Count)) { 'atora' } elseif ($mal.Count) { 'mal' } else { 'ok' }); Lista { Apunta $fo $k $e }
     Log "${fo}: $(if ($e -eq 'ok') { 'salieron todas las hojas' } elseif ($e -eq 'mal') { "no salieron ($($mal[0].res.msg)); las manda el servidor" } else { 'se quedaron a medias; se avisa' })"; foreach ($z in $s.imp) { Remove-Item (Join-Path $D "trabajo_$($z.j).pdf") -Force -ErrorAction SilentlyContinue }; $s.est = 'fin'; $s.finAt = Get-Date
