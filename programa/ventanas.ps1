@@ -24,10 +24,10 @@ function Log($t) {
   } catch {}
 }
 # (Fer 31-dic: «se traba despues de poner la hoja verde») los pasos de cada venta y las trabas tambien van a detalle-<fecha>.txt, que si sube solo: asi se ve a distancia. Sin datos del cliente
-$VtRe = '^(venta |cuadro abierto \((verde|datos|quien|donde)|se trabo |cambio lento|vuelta lenta|clic de mas)'; $script:VtN = 0
+$VtRe = '^(venta |cuadro abierto \((verde|datos|quien|donde)|se trabo |cambio lento|vuelta lenta|clic de mas|guia )'; $script:VtN = 0
 function VtaAntes {   # una sola vez: lo de hoy y ayer que se quedo en ventanas.log
-  $m = Join-Path $Aqui 'vta-antes.txt'; if ($Vend -or [IO.File]::Exists($m)) { return }; [IO.File]::WriteAllText($m, ''); $f = Join-Path $Aqui 'ventanas.log'; if (-not [IO.File]::Exists($f)) { return }
-  $d = @((Get-Date).ToString('yyyy-MM-dd'), (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')); $l = @([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $_.Length -gt 20 -and $d -contains $_.Substring(0, 10) -and $_.Substring(20) -match $VtRe } | Select-Object -Last 70 | ForEach-Object { $_.Substring(11, 8) + '|vta|(' + $_.Substring(8, 2) + ') ' + $_.Substring(20) })
+  $m = Join-Path $Aqui 'vta-antes2.txt'; if ($Vend -or [IO.File]::Exists($m)) { return }; [IO.File]::WriteAllText($m, ''); $f = Join-Path $Aqui 'ventanas.log'; if (-not [IO.File]::Exists($f)) { return }
+  $d = @((Get-Date).ToString('yyyy-MM-dd'), (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')); $l = @([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $_.Length -gt 20 -and $d -contains $_.Substring(0, 10) -and $_.Substring(20) -match '^guia ' } | Select-Object -Last 40 | ForEach-Object { $_.Substring(11, 8) + '|vta|(' + $_.Substring(8, 2) + ') ' + $_.Substring(20) })
   if ($l.Count) { [IO.File]::AppendAllText((Join-Path $Aqui ('detalle-' + $d[0] + '.txt')), ($l -join "`r`n") + "`r`n", $Utf8) }
 }
 function LeeJson($f) { if (Test-Path $f) { try { return ([IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json) } catch {} }; return $null }

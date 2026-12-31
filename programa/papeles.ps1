@@ -90,8 +90,8 @@ function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy, $tel, $sub) {   # arranca y 
   if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = [DateTime]::UtcNow.AddHours(-6).ToString('yyyy-MM-dd') }
   $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); tel = [string]$tel; t = Get-Date; prim = $null; fin = $null; ok = $false }
 }
-function GuiaDeja($fo, $a) {   # Fer 30-dic: la guia ya no se imprime; ventanas.ps1 la ensena en su propio cuadro. Si ya esta (o ya la cerraron) no se vuelve a poner
-  try { $g = Hoja $a 'guia.json'; if (-not $g) { return }; $d = Join-Path $Aqui 'guias'; New-Item -ItemType Directory -Force $d | Out-Null; $f = Join-Path $d "$fo.json"; if (-not (Test-Path $f)) { Copy-Item $g "$f.tmp" -Force; Move-Item "$f.tmp" $f -Force; Log "${fo}: la guia va al cuadro" } } catch { Log "${fo}: la guia no llego al cuadro: $($_.Exception.Message)" }
+function GuiaDeja($fo, $a) {   # Fer 30-dic: la guia ya no se imprime; ventanas.ps1 la ensena en su propio cuadro. Si ya esta (o ya la cerraron) no se vuelve a poner. ($gd y no $d: Log lee $D y lo anotaba en otra carpeta)
+  try { $g = Hoja $a 'guia.json'; if (-not $g) { return }; $gd = Join-Path $Aqui 'guias'; New-Item -ItemType Directory -Force $gd | Out-Null; $f = Join-Path $gd "$fo.json"; if (-not (Test-Path $f)) { Copy-Item $g "$f.tmp" -Force; Move-Item "$f.tmp" $f -Force; Log "${fo}: la guia va al cuadro" } } catch { Log "${fo}: la guia no llego al cuadro: $($_.Exception.Message)" }
 }
 function Hoja($a, $n) { if (-not (Test-Path $a.out)) { return $null }; $f = Get-ChildItem $a.out -Recurse -Filter $n -File -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { return $f.FullName }; return $null }
 function ArmaVe($a, $fo) {   # como va
