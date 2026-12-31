@@ -1285,7 +1285,7 @@ function ActMide([datetime]$a) {
 # ---------- mirar como se llama la pantalla de Compras de SICAR (Fer 31-dic: solo Lerma, sin mostrar nada) ----------
 # datos.json «sicar_cuadro.candado.<agencia>» = mira. Anota en detalle-<fecha>.txt (lo sube el agente) que ventana de SICAR estuvo al frente, su tamano y cuanto duro. El titulo solo se escribe si dice «compra», y con los numeros tapados;
 # de las demas, solo palabras de su menu y cuantas letras tiene: nunca nombres
-$SiOn = $false; try { $SiOn = -not $Vend -and [string]$Datos.sicar_cuadro.candado.$Suc -eq 'mira' } catch {}; $script:Si = $null; $script:SiN = 0; $script:SiDia = ''
+$SiOn = $false; try { $SiOn = -not $Vend -and [string]$Datos.sicar_cuadro.candado.$Suc -eq 'mira' } catch {}; $script:Si = $null; $script:SiN = 0; $script:SiDia = ''; $script:SiB = @(); $script:SiQ = 0
 if ($SiOn -and -not ('NmR' -as [type])) { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmR{struct R{public int l,t,r,b;}[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out R r);public static long[] F(){var h=GetForegroundWindow();R r;GetWindowRect(h,out r);return new long[]{(long)h,r.r-r.l,r.b-r.t};}}' }
 function SiR { return [NmR]::F() }
 function SiNombre($t) {
@@ -1293,13 +1293,17 @@ function SiNombre($t) {
   $w = @('sicar', 'venta', 'cotiza', 'factura', 'cliente', 'proveedor', 'art[ií]culo', 'caracter[ií]stica', 'serie', 'inventario', 'cobr', 'pag', 'busc', 'usuario', 'nota de cr', 'aviso', 'mensaje', 'confirm', 'imprim', 'importe', 'categor[ií]a', 'departamento' | Where-Object { $t -match $_ } | ForEach-Object { $_ -replace '\[ií\]', 'i' }) -join '+'
   return "otra ($(if ($w) { "$w, " })$($t.Length) letras)"
 }
-function SiAnota([datetime]$a, $x) { if ($script:SiN -ge 300) { return }; $script:SiN++; try { [IO.File]::AppendAllText((Join-Path $Aqui ('detalle-' + $a.ToString('yyyy-MM-dd') + '.txt')), $a.ToString('HH:mm:ss') + "|sic|$x`r`n", $Utf8) } catch {} }
+function SiAnota([datetime]$a, $x, [bool]$c) {   # solo alrededor de una de compras: las 5 de antes y las 4 de despues, para no llenar el registro
+  $l = $a.ToString('HH:mm:ss') + "|sic|$x`r`n"; if ($c) { $script:SiQ = 5 }
+  if ($script:SiQ -le 0) { $script:SiB = @(@($script:SiB) + $l | Select-Object -Last 5); return }; $script:SiQ--; $l = (@($script:SiB) -join '') + $l; $script:SiB = @(); if ($script:SiN -ge 90) { return }; $script:SiN += ($l -split "`n").Count - 1
+  try { [IO.File]::AppendAllText((Join-Path $Aqui ('detalle-' + $a.ToString('yyyy-MM-dd') + '.txt')), $l, $Utf8) } catch {}
+}
 function SiMira([datetime]$a) {
   if (-not $SiOn) { return }; $d = $a.ToString('yyyy-MM-dd'); if ($d -ne $script:SiDia) { $script:SiDia = $d; $script:SiN = 0 }
   $x = ActVe; $k = ''; if ([string]$x[0] -match 'sicar|^javaw?$') { $r = SiR; $k = "$($r[0])|$($x[1])" }; if ($script:Si -and $script:Si.k -eq $k) { return }
-  if ($script:Si) { SiAnota $script:Si.t "$($script:Si.x), $([int]($a - $script:Si.t).TotalSeconds) s" }
+  if ($script:Si) { SiAnota $script:Si.t "$($script:Si.x), $([int]($a - $script:Si.t).TotalSeconds) s" $script:Si.c }
   if (-not $k) { $script:Si = $null; return }
-  $script:Si = @{ k = $k; t = $a; h = $r[0]; x = "$(SiNombre $x[1]) $($r[1])x$($r[2])$(if ($script:SiH -eq $r[0]) { ' misma ventana' })" }; $script:SiH = $r[0]
+  $script:Si = @{ k = $k; t = $a; c = ([string]$x[1] -match 'compra'); x = "$(SiNombre $x[1]) $($r[1])x$($r[2])$(if ($script:SiH -eq $r[0]) { ' misma ventana' })" }; $script:SiH = $r[0]
 }
 $script:BurAt = [datetime]::MinValue; $script:BurTap = 0; $script:BurArr = $false
 function BurSube {   # (Fer 26-dic: «en las agencias no se pierde? al igual que el circulo de pendientes») cada 3 s se le pregunta a Windows si se ve; si algo la tapa se vuelve a subir y si quedo fuera de la pantalla regresa a su esquina
