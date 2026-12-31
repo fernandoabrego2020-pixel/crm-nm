@@ -1312,7 +1312,7 @@ button.p8h:hover { color: #0E7490; }
       var xy = pts.map(function (v, i) { return (2 + i * 216 / (pts.length - 1)).toFixed(1) + "," + (86 - (v - mn) / sp * 80).toFixed(1); }).join(" ");
       svg = '<svg aria-hidden="true" width="100%" height="90" viewBox="0 0 220 90" preserveAspectRatio="none"><polygon points="2,90 ' + xy + ' 218,90" fill="#0F7B3F" fill-opacity=".15"/><polyline points="' + xy + '" fill="none" stroke="#0F7B3F" stroke-width="2"/></svg>';
     }
-    var hU = '<button type="button" class="p8b p8u" data-go="resultados"><span class="p8l">Utilidad bruta</span><div><b>' + (U ? full(ur) : "—") + "</b>" + (U && (ventasHasta() || AV.fecha) ? "<small>al " + esc((function (f) { var q = String(f).slice(0, 10).split("-"); return (+q[2]) + " de " + MESES_L[+q[1] - 1].toLowerCase(); })(ventasHasta() || AV.fecha)) + "</small>" : "") +
+    var hU = '<button type="button" class="p8b p8u" data-go="resultados"><span class="p8l">Utilidad bruta</span><div><b>' + (U ? full(ur) : "—") + "</b>" + (U && (rvHasta() || AV.fecha) ? "<small>al " + esc((function (f) { var q = String(f).slice(0, 10).split("-"); return (+q[2]) + " de " + MESES_L[+q[1] - 1].toLowerCase(); })(rvHasta() || AV.fecha)) + "</small>" : "") +
       '</div><div class="p8g">' + svg + "</div></button>";
     // inventario: tamaño = motos, color = lo que falta
     var it = ROWS.filter(function (k) { return A2[k].mo > 0; }).sort(function (a, b) { return A2[b].mo - A2[a].mo; });
