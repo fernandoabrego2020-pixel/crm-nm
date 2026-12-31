@@ -57,7 +57,11 @@ function MotorPon {
 # formatos y generador: vienen del CRM con la llave de la agencia (llevan sello y firma: nunca en una pagina publica). Se revisan cada 30 min
 $script:GenAt = [datetime]::MinValue
 function HuellaGit($b) { $h = [Security.Cryptography.SHA1]::Create(); $c = [Text.Encoding]::ASCII.GetBytes("blob $($b.Length)`0"); [void]$h.TransformBlock($c, 0, $c.Length, $null, 0); [void]$h.TransformFinalBlock($b, 0, $b.Length); return ([BitConverter]::ToString($h.Hash) -replace '-', '').ToLower() }
-function GenListo { return (Test-Path (Join-Path $Gen 'hojas-ok.txt')) }
+$script:GenOk = ''
+function GenListo {   # 30-dic: ademas, que el recibo ya lleve el folio de la factura; con las hojas de antes saldria con un numero que no es
+  $f = Join-Path $Gen 'hojas-ok.txt'; if (-not [IO.File]::Exists($f)) { return $false }; $m = [string][IO.File]::GetLastWriteTimeUtc($f).Ticks; if ($script:GenOk -eq $m) { return $true }
+  try { if ([IO.File]::ReadAllText((Join-Path $Gen 'generar_paquete.py')).Contains('RECIBO-CON-FACTURA')) { $script:GenOk = $m; return $true } } catch {}; return $false
+}
 function GenPon {
   if ((Get-Date) -lt $script:GenAt -or (HayVenta)) { return }; $script:GenAt = (Get-Date).AddMinutes(30)
   try {
@@ -174,7 +178,7 @@ function Precarga($fo, $s, $w) {   # mientras contestan el cuadro: primero lo qu
   if (-not $s.a.junto) { return }
   if (-not $s.car) { $s.car = @{ a = $null; b = $null; bt = $false }; if (-not (CarPuede (ImpHojas))) { return }; $s.car.a = Carga $fo $s.a.junto 'lo primero'; return }
   if (-not $s.car.a -or -not (CargaLista $s.car.a $fo)) { return }
-  if (-not $s.car.bt) { if ($s.a.pro) { return }; $s.car.bt = $true; if ($s.a.final) { $s.car.b = Carga $fo (Vendedor $s $w $fo $s.a.final) 'el resto' } } elseif ($s.car.b) { [void](CargaLista $s.car.b $fo) }
+  if (-not $s.car.bt) { $s.car.bt = $true; if ($s.a.final) { $s.car.b = Carga $fo (Vendedor $s $w $fo $s.a.final) 'el resto' } } elseif ($s.car.b) { [void](CargaLista $s.car.b $fo) }
 }
 function EnCola($l) { foreach ($z in $l) { if (@([NmC]::Lista($z.imp, "trabajo_$($z.j)")).Count) { return $true } }; return $false }
 
@@ -194,7 +198,7 @@ function PdfListo($f) {   # completo y ya cerrado; antes se esperaba 1 s mas
   try { $n = [int][math]::Min(2048, $s.Length); if ($n -gt 100) { $b = New-Object byte[] $n; [void]$s.Seek(-$n, 'End'); [void]$s.Read($b, 0, $n); if ([Text.Encoding]::ASCII.GetString($b).Contains("%%EOF")) { return $true } } } finally { $s.Close() }
   return ((Get-Date) - (Get-Item $f).LastWriteTime).TotalSeconds -ge 1
 }
-$script:J = @{}; $LocF = Join-Path $D 'sicar-trabajo\motos-locales.json'; $script:LocH = ''; $script:LocL = @(); $HecF = Join-Path $Tra 'hechas.txt'; $UltF = Join-Path $Tra 'folio.txt'
+$script:J = @{}; $LocF = Join-Path $D 'sicar-trabajo\motos-locales.json'; $script:LocH = ''; $script:LocL = @(); $HecF = Join-Path $Tra 'hechas.txt'
 function LeeVentas { if (-not (Test-Path $LocF)) { return }; $i = Get-Item $LocF; $h = "$($i.LastWriteTimeUtc.Ticks)|$($i.Length)"; if ($h -eq $script:LocH) { return }; $j = LeeJson $LocF; if ($j) { $script:LocH = $h; $script:LocL = @($j.ventas) } }
 function Fecha($s) { $t = [datetime]::MinValue; [void][datetime]::TryParse(([string]$s).Replace('T', ' '), $Inv, [Globalization.DateTimeStyles]::None, [ref]$t); return $t }
 function Vendedor($s, $w, $fo, $ruta) {   # Fer 26-dic: quien entrega sale del cuadro «¿De quién es la venta?»; se escribe en las hojas ya hechas. Si algo falla, van sin el nombre
@@ -209,47 +213,15 @@ function Propuesta($x) {   # lo mismo que ponen los cuadros al abrir
   $tot = Num $x.factura.total; $vale = Num $x.sugerido.nota_credito_vales; if ($vale -gt 0 -and $vale -lt $tot * 0.5) { $tot = $tot - $vale }
   $eng = Num $x.sugerido.enganche; if ((-not $eng -and -not (Num $x.sugerido.financiera)) -or $eng -gt $tot) { $eng = $tot }; return @([math]::Round($tot, 2), [math]::Round($eng, 2))
 }
-# Folio del recibo y financiera: se piden al CRM SIN esperarlo (Fer 29-dic, SAN-553: el CRM tardo mas de un minuto y las hojas no se armaban hasta que contestara).
-# Mientras contesta se arma todo con folio de mentira; lo unico que lo lleva es el recibo de enganche, que va en el resto, y el resto NUNCA sale hasta traer el folio bueno.
-Add-Type -ReferencedAssemblies 'System.Core' -TypeDefinition @"
-using System;using System.IO;using System.Net;using System.Text;using System.Threading.Tasks;
-public static class NmW{
- public static Task<string> Post(string u,string b,int ms){return Task.Factory.StartNew<string>(()=>{var d=Encoding.UTF8.GetBytes(b);var q=(HttpWebRequest)WebRequest.Create(u);q.ConnectionGroupName="folio";q.Method="POST";q.ContentType="text/plain;charset=utf-8";q.AllowAutoRedirect=false;q.Timeout=ms;q.ReadWriteTimeout=ms;q.ContentLength=d.Length;
-  using(var w=q.GetRequestStream())w.Write(d,0,d.Length);var p=(HttpWebResponse)q.GetResponse();int c=(int)p.StatusCode;string l=p.Headers["Location"];
-  if(c>=300&&c<400&&!string.IsNullOrEmpty(l)){p.Close();q=(HttpWebRequest)WebRequest.Create(l);q.ConnectionGroupName="folio";q.Timeout=ms;q.ReadWriteTimeout=ms;p=(HttpWebResponse)q.GetResponse();}
-  using(var r=new StreamReader(p.GetResponseStream(),Encoding.UTF8))return r.ReadToEnd();},TaskCreationOptions.LongRunning);}
-}
-"@
-$FolMax = 200   # segundos despues de confirmar; pasado eso las manda completas el servidor (agente.ps1 espera 270)
-function ApartaPide($fo, $x) {   # arranca la pregunta y regresa de inmediato
-  $c = $x.cliente; $tel = $(if ($c.celular) { $c.celular } else { $c.telefono })
-  $o = @{ op = 'vta_local'; folio = $fo; serie = [string]$x.serie_vin; nombre = [string]$c.nombre; tel = [string]$tel; impr = [string]$Cfg.tok }
-  return [NmW]::Post($Url, (@{ crm = 1; req = $o } | ConvertTo-Json -Compress -Depth 5), 45000)
-}
-function ApartaVa($fo, $s) {   # ¿ya contesto?
-  if ($s.ap) { return }
-  if ($s.apT) {
-    if (-not $s.apT.IsCompleted) { return }; $t = $s.apT; $s.apT = $null; $r = $null
-    if ($t.IsFaulted -or $t.IsCanceled) { $s.apN++; $er = ''; try { $er = $t.Exception.GetBaseException().Message } catch {}; if ($s.apN -eq 1) { Log "${fo}: el CRM no contesto el folio ($er), se vuelve a pedir" } } else { try { $r = $t.Result | ConvertFrom-Json } catch {} }
-    if ($r -and $r.ok -and $r.rf) { [IO.File]::WriteAllText($UltF, [string]$r.rf); $s.ap = @([string]$r.rf, [string]$r.fin); $g = ((Get-Date) - $s.ve).TotalSeconds; if ($g -gt 12) { Log ('{0}: el CRM tardo {1:N0} s en dar el folio' -f $fo, $g) }; return }
-    $s.apAt = (Get-Date).AddSeconds(3)
-  }
-  if ((Get-Date) -ge $s.apAt) { $s.apT = ApartaPide $fo $s.v }
-}
-function Armando { foreach ($z in $script:J.Values) { foreach ($q in $z.a, $z.n) { if ($q -and -not $q.p.HasExited) { return $true } } }; return $false }   # una a la vez
-function FolioVa($fo, $s, $p, $tel) {   # ya hay folio: el resto se arma otra vez con el, sin tocar lo primero, que no lo lleva
-  if (-not $s.a.pro -or -not $s.ap -or -not $s.a.fin -or -not $s.a.ok) { return }
-  if (-not $s.n) { if (Armando) { return }; $s.n = Arma $fo $s.v $p[0] $p[1] $s.ap[0] $s.ap[1] '' $tel '-f'; return }
-  ArmaVe $s.n "$fo con folio"; if (-not $s.n.fin) { return }
-  if ($s.n.ok -and [bool]$s.n.junto -eq [bool]$s.a.junto) { $s.a.todo = $s.n.todo; $s.a.final = $s.n.final; $s.a.pro = $false } else { $s.a.ok = $false }; $s.n = $null
-}
+# 30-dic (Fer: «quita eso, ni es importante»): el recibo lleva el folio de la factura, que ya viene de SICAR. Antes se le pedia un numero al CRM y el resto de las hojas esperaba a que contestara.
+function Armando { foreach ($z in $script:J.Values) { if ($z.a -and -not $z.a.p.HasExited) { return $true } }; return $false }   # una a la vez
 function Nuevas {
   $hec = @{}; if (Test-Path $HecF) { foreach ($l in [IO.File]::ReadAllLines($HecF)) { $hec[$l.Trim()] = 1 } }
   foreach ($x in $script:LocL) {
     $fo = [string]$x.factura.serie_folio; if (-not $fo -or $hec[$fo]) { continue }
-    if ($script:J.ContainsKey($fo)) { $s = $script:J[$fo]; if ($s.lh -ne $script:LocH -and $s.est -eq 'arma' -and -not $s.kI) { $s.lh = $script:LocH; $h = $x | ConvertTo-Json -Depth 8 -Compress; if ($h -ne $s.h) { $s.h = $h; $s.v = $x; CargaQuita $s; if ($s.n) { Mata $s.n.p; $s.n = $null }; if ($s.a) { Mata $s.a.p; $s.a = $null; Log "${fo}: SICAR completo los datos, se arma con eso" } } }; continue }
+    if ($script:J.ContainsKey($fo)) { $s = $script:J[$fo]; if ($s.lh -ne $script:LocH -and $s.est -eq 'arma' -and -not $s.kI) { $s.lh = $script:LocH; $h = $x | ConvertTo-Json -Depth 8 -Compress; if ($h -ne $s.h) { $s.h = $h; $s.v = $x; CargaQuita $s; if ($s.a) { Mata $s.a.p; $s.a = $null; Log "${fo}: SICAR completo los datos, se arma con eso" } } }; continue }
     $t = Fecha $x.factura.fecha; if (((Get-Date) - $t).TotalMinutes -gt 30) { continue }
-    $script:J[$fo] = @{ v = $x; lh = $script:LocH; h = ($x | ConvertTo-Json -Depth 8 -Compress); pdf = $null; tf = $t; ve = Get-Date; ap = $null; apAt = [datetime]::MinValue; a = $null; imp = @(); est = 'arma'; conf = $null; kI = '' }; Log "${fo}: vista $([int]((Get-Date) - $t).TotalSeconds) s despues de facturar"; if ($Modo -eq 'si') { [void](ImpHojas) }
+    $script:J[$fo] = @{ v = $x; lh = $script:LocH; h = ($x | ConvertTo-Json -Depth 8 -Compress); pdf = $null; tf = $t; ve = Get-Date; a = $null; imp = @(); est = 'arma'; conf = $null; kI = '' }; Log "${fo}: vista $([int]((Get-Date) - $t).TotalSeconds) s despues de facturar"; if ($Modo -eq 'si') { [void](ImpHojas) }
   }
 }
 function Paso($fo) {
@@ -257,17 +229,14 @@ function Paso($fo) {
   $w = LeeJson (Join-Path $Aqui "ventas\$fo.json"); $p = Propuesta $s.v; $con = $false; $tel = $(if ([string]$w.tel -match '^\d{10}$') { [string]$w.tel } else { '' })
   if ($w) { if ([double]$w.precio -gt 0 -and ([double]$w.enganche -gt 0 -or $w.cero) -and [double]$w.enganche -le [double]$w.precio) { $p = @([double]$w.precio, [double]$w.enganche) }; $con = ([string]$w.paquete -ne 'no') }
   if ($con -and -not $s.conf) { $s.conf = Get-Date; try { $m = (Get-Item (Join-Path $Aqui "ventas\$fo.json")).LastWriteTime; if ($m -gt $s.ve -and $m -lt $s.conf) { $s.conf = $m } } catch {} }
-  ApartaVa $fo $s
   $pdf = Join-Path $D "sicar-trabajo\pdf\$fo factura.pdf"; if (-not (PdfListo $pdf)) { return }; if (-not $s.pdf) { $s.pdf = Get-Date; Log ("${fo}: factura de SICAR lista $([int]($s.pdf - $s.tf).TotalSeconds) s despues de facturar") }
   LifNueva $fo $s.v; $k = Clave $p[0] $p[1]
-  if ($s.a -and ($s.a.k -ne $k -or $s.a.tel -ne $tel) -and ($con -or $s.a.fin) -and $s.est -ne 'cola') { $s.re = [bool]($s.kI -eq $k); if ($s.car.a) { Log "${fo}: cambiaron los datos, se borra lo que estaba cargado" }; CargaQuita $s; $s.med = $false; Mata $s.a.p; $s.a = $null; if ($s.n) { Mata $s.n.p; $s.n = $null }; $s.mal = $null; $s.est = 'arma'; if ($s.kI) { Lista { Apunta $fo $s.kI 'ok' } } }   # corrigieron precio, enganche o telefono
-  if (-not $s.a) { if ($s.mal -eq $k) { return }; if ($script:Cal -and -not $script:Cal.HasExited) { if (((Get-Date) - $script:Cal.StartTime).TotalSeconds -lt 40) { return }; Mata $script:Cal }; if ((Armando) -or (-not $s.ap -and -not $con -and ((Get-Date) - $s.ve).TotalSeconds -lt 6)) { return }   # el folio casi siempre llega en 3 s: con ese poco de espera se arma una sola vez
-    if ($s.ap) { $s.a = Arma $fo $s.v $p[0] $p[1] $s.ap[0] $s.ap[1] '' $tel '' } else { $s.a = Arma $fo $s.v $p[0] $p[1] '000000' '' '' $tel ''; $s.a.pro = $true; Log "${fo}: el CRM no ha dado el folio, se arma lo demas mientras" }; return }
+  if ($s.a -and ($s.a.k -ne $k -or $s.a.tel -ne $tel) -and ($con -or $s.a.fin) -and $s.est -ne 'cola') { $s.re = [bool]($s.kI -eq $k); if ($s.car.a) { Log "${fo}: cambiaron los datos, se borra lo que estaba cargado" }; CargaQuita $s; $s.med = $false; Mata $s.a.p; $s.a = $null; $s.mal = $null; $s.est = 'arma'; if ($s.kI) { Lista { Apunta $fo $s.kI 'ok' } } }   # corrigieron precio, enganche o telefono
+  if (-not $s.a) { if ($s.mal -eq $k) { return }; if ($script:Cal -and -not $script:Cal.HasExited) { if (((Get-Date) - $script:Cal.StartTime).TotalSeconds -lt 40) { return }; Mata $script:Cal }; if (Armando) { return }; $s.a = Arma $fo $s.v $p[0] $p[1] '' '' '' $tel ''; return }
   ArmaVe $s.a $fo; if ($s.a.fin -and -not $s.a.ok) { $s.mal = $k; if ($con) { if ($s.kI) { Lista { Apunta $fo $s.kI 'mal' } }; Cierra $fo 'queda en el servidor' }; return }
-  FolioVa $fo $s $p $tel; if ($s.a.fin -and -not $s.a.ok) { return }
   if (-not $con) { if ($Modo -eq 'si' -and $s.a.ok -and $s.est -eq 'arma' -and -not $s.kI) { Precarga $fo $s $w }; return }
   if ($Modo -ne 'si') {   # sombra: ni una hoja
-    if (-not $s.a.ok -or $s.a.pro) { return }
+    if (-not $s.a.ok) { return }
     if (-not $s.dicho) { $s.dicho = 1; $lis = $(if ($s.a.prim -and $s.a.fin -gt $s.conf) { ($s.a.fin - $s.conf).TotalSeconds } else { 0 }); Log ('{0}: habria empezado a imprimir {1:N0} s despues de confirmar y {2:N0} s despues de facturar' -f $fo, $lis, (($s.conf - $s.tf).TotalSeconds + $lis)) }
     $sv = Join-Path $Tra "$fo\servidor.pdf"; if (Test-Path $sv) { Compara $fo $s.a $sv; Log "${fo}: el servidor llego $([int]((Get-Item $sv).LastWriteTime - $s.tf).TotalSeconds) s despues de facturar"; Cierra $fo '' }
     return
@@ -286,7 +255,6 @@ function Paso($fo) {
   if ($s.est -eq 'resto' -and $s.a.fin) {
     $mal = { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'el resto no salio de aqui; lo manda el servidor completo' }; if (-not $s.a.ok) { & $mal; return }
     if ($s.a.junto -and -not $s.med) { if ($s.a.medio) { $r = Imprime $fo $k $s.a.medio 'el contrato'; if (-not $r) { & $mal; return }; $s.imp += $r }; $s.med = $true }   # apenas acabo de armarse: lo que no lleva nombre no espera a nadie
-    if ($s.a.pro) { if (((Get-Date) - $s.conf).TotalSeconds -gt $FolMax) { Log "${fo}: el CRM nunca dio el folio"; & $mal }; return }   # sin folio bueno no sale el recibo
     $ult = $(if ($s.a.junto) { $s.a.final } else { $s.a.todo })
     if ($ult) {
       # su nombre va en el checklist: se espera mientras la impresora sigue ocupada con lo primero, sin que se note pausa
@@ -305,7 +273,7 @@ function Paso($fo) {
   }
   if ($s.est -eq 'fin' -and ((Get-Date) - $s.finAt).TotalMinutes -gt 12) { Cierra $fo '' }   # un rato mas por si corrigen el precio
 }
-function Cierra($fo, $q) { $s = $script:J[$fo]; CargaQuita $s; if ($s.a) { Mata $s.a.p }; if ($s.n) { Mata $s.n.p }; [IO.File]::AppendAllText($HecF, "$fo`r`n", $Utf8); $script:J.Remove($fo); if ($q) { Log "${fo}: $q" }; Remove-Item (Join-Path $Tra $fo) -Recurse -Force -ErrorAction SilentlyContinue }
+function Cierra($fo, $q) { $s = $script:J[$fo]; CargaQuita $s; if ($s.a) { Mata $s.a.p }; [IO.File]::AppendAllText($HecF, "$fo`r`n", $Utf8); $script:J.Remove($fo); if ($q) { Log "${fo}: $q" }; Remove-Item (Join-Path $Tra $fo) -Recurse -Force -ErrorAction SilentlyContinue }
 
 # ---------- poliza Lifan aparte (Fer 29-dic: «póliza aparte, parte 1 y parte 2 doble cara»; «como se presta a errores, descargue el archivo por default») ----------
 # El PDF queda siempre en Descargas. El cuadro solo sale en las agencias prendidas en motor-hojas\lifan_aparte.json, despues de su prueba en papel; en las demas la poliza sigue dentro del paquete.
