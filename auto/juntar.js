@@ -134,7 +134,6 @@ async function ejecutivo(maestro, extra) {
   try { g.app.cuadre = comprobar(g.app); console.log("Cuadre antes de publicar: " + (g.app.cuadre.ok ? "todo cuadra (" + g.app.cuadre.n + " cifras)" : g.app.cuadre.fallas.map((x) => (x.grave ? "GRAVE " : "") + sinPesos(x.t)).join(" · "))); } catch (e) { g.app.cuadre = { ok: false, n: 0, fallas: [{ grave: 0, t: "no se pudo comprobar: " + (e && e.message || e) }] }; console.log("Cuadre: " + (e && e.message || e)); }
   delete g.app.libro;
   if (g.app.cuadre.fallas.some((x) => x.grave) && process.env.FORZAR !== "true") { try { await api("ejec_cifras", { data: cifrasDe(g.app) }); } catch (e) { /* sin cifras */ } return "no se publicó: " + g.app.cuadre.fallas.filter((x) => x.grave).map((x) => sinPesos(x.t)).join(" · "); }
-  try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   try { const r = await api("ejec_cifras", { data: cifrasDe(g.app) }); console.log("Cifras para Checklist (Drive privado): " + (r && r.ok ? "al día" : "no (" + ((r && r.err) || "sin respuesta") + ")")); } catch (e) { console.log("Cifras para Checklist: " + (e && e.message || e)); }
   const pw = process.env.EJECUTIVO_CLAVE;
   if (!pw) return "sin contraseña del Ejecutivo (secreto EJECUTIVO_CLAVE)";
@@ -158,6 +157,8 @@ async function ejecutivo(maestro, extra) {
   const plantilla = fs.readFileSync(path.join(__dirname, "..", "conciliacion", "plantilla.html"), "utf8");
   const html = E.armar(plantilla, g.app, g.sheets), enc = await E.cifrar(key, salt, html);
   await subir("ejecutivo", "ejecutivo.enc", enc, "ejecutivo");
+  // 31-dic: el Ranking se guarda hasta que ya quedó el Ejecutivo, para que siempre digan lo mismo (antes iba hasta 3 min adelante)
+  try { await api("rank_set", { data: E.ranking(g.app) }); console.log("Ranking: al día"); } catch (e) { console.log("Ranking: " + (e && e.message || e)); }
   // Fer 17-dic 00:54: cifras del Ejecutivo sin cifrar (solo números) para el chat Checklist, en el Drive privado de los RepVentas
   try {
     const c = await require(path.join(__dirname, "cifras.js")).cifras(html, g.app, E);
