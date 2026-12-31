@@ -20,7 +20,15 @@ function Log($t) {
     $f = Join-Path $Aqui 'ventanas.log'
     if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
     [IO.File]::AppendAllText($f, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $t + "`r`n", $Utf8)
+    if (-not $Vend -and $script:VtN -lt 90 -and $t -match $VtRe) { $script:VtN++; [IO.File]::AppendAllText((Join-Path $Aqui ('detalle-' + (Get-Date).ToString('yyyy-MM-dd') + '.txt')), (Get-Date).ToString('HH:mm:ss') + "|vta|$t`r`n", $Utf8) }
   } catch {}
+}
+# (Fer 31-dic: «se traba despues de poner la hoja verde») los pasos de cada venta y las trabas tambien van a detalle-<fecha>.txt, que si sube solo: asi se ve a distancia. Sin datos del cliente
+$VtRe = '^(venta |cuadro abierto \((verde|datos|quien|donde)|se trabo |cambio lento|vuelta lenta|clic de mas)'; $script:VtN = 0
+function VtaAntes {   # una sola vez: lo de hoy y ayer que se quedo en ventanas.log
+  $m = Join-Path $Aqui 'vta-antes.txt'; if ($Vend -or [IO.File]::Exists($m)) { return }; [IO.File]::WriteAllText($m, ''); $f = Join-Path $Aqui 'ventanas.log'; if (-not [IO.File]::Exists($f)) { return }
+  $d = @((Get-Date).ToString('yyyy-MM-dd'), (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')); $l = @([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $_.Length -gt 20 -and $d -contains $_.Substring(0, 10) -and $_.Substring(20) -match $VtRe } | Select-Object -Last 70 | ForEach-Object { $_.Substring(11, 8) + '|vta|(' + $_.Substring(8, 2) + ') ' + $_.Substring(20) })
+  if ($l.Count) { [IO.File]::AppendAllText((Join-Path $Aqui ('detalle-' + $d[0] + '.txt')), ($l -join "`r`n") + "`r`n", $Utf8) }
 }
 function LeeJson($f) { if (Test-Path $f) { try { return ([IO.File]::ReadAllText($f, $Utf8) | ConvertFrom-Json) } catch {} }; return $null }
 $Cfg = LeeJson (Join-Path $Base 'cfg.json'); if (-not $Cfg) { $Cfg = New-Object psobject }
@@ -165,11 +173,11 @@ function Trabaja($v) {
   if ($v.paquete -eq 'no' -and -not $v._limite -and -not $v._edita -and @('donde', 'quien', 'espera', 'fin') -contains $v.paso) { $v._limite = (Get-Date).AddSeconds($Seg) }
   if ($v.paquete -eq 'fallo' -and (Get-Date) -ge $v._re) { MandaDatos $v }   # sin internet: se vuelve a intentar solo
   # si regresaron a revisar y no cambiaron nada, a los 30 s sigue adelante
-  if ($v.paso -eq 'datos' -and $v.conf -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) { Confirma $v; if ($v.paquete -ne 'no') { $v.paso = 'quien'; if ($script:Activa -eq $v) { Pinta }; return } }
+  if ($v.paso -eq 'datos' -and $v.conf -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) { Confirma $v; if ($v.paquete -ne 'no') { $v.paso = 'quien'; $script:LibreMs = 1000; if ($script:Activa -eq $v) { Pinta }; return } }
   # 2) se confirma al picar «Si, datos correctos» o solo a los 30 segundos
   if ($v.paquete -eq 'no' -and $v._limite -and -not $v._edita -and (Get-Date) -ge $v._limite -and (EngOk $v)) {
     $v.paquete = 'si'; $v._limite = $null; $v.conf = Conf $v
-    if ($v.paso -eq 'datos') { $v.paso = 'quien' }
+    if ($v.paso -eq 'datos') { $v.paso = 'quien'; $script:LibreMs = 1000 }   # avanzo solo: quien iba a picar «Si» no le atina a un nombre
     Guarda $v; Log "venta $($v.fol): datos confirmados, precio $($v.precio), enganche $($v.enganche)$(if ($v.telm) { if ($v.tel) { ', telefono completado' } else { ', sin telefono: sale raya' } })$(if ($v._pico) { ' (picaron Si)' } else { ' (solos, a los 30 s)' })"; $v._pico = $false
     if ($v.prueba) { MandaImprimir @{ que = 'Paquete de venta'; lineas = @("Precio de venta real: $(Pesos $v.precio)", "Enganche real: $(Pesos $v.enganche)") } $v }
     else { MandaDatos $v }
@@ -204,7 +212,7 @@ function CorteVuelta {   # si sicar-subir esta ocupado con otra corrida, se vuel
   $n = Get-Date; if ($n -gt $script:CorteFin -or $n -lt $script:CorteAt) { return }
   if (-not (Test-Path $CorteF)) { $script:CorteFin = [datetime]::MinValue; return }
   $script:CorteAt = $n.AddSeconds(12); $sp = Join-Path $Base 'sicar-subir.ps1'
-  if (Test-Path $sp) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden }
+  if (Test-Path $sp) { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $sp + '"')) -WindowStyle Hidden -PassThru | ForEach-Object { try { $_.PriorityClass = 'BelowNormal' } catch {} } }   # arranca justo cuando escriben precio y enganche: que no los trabe
 }
 function MandaQuien($v) {
   $v.quien = 'mandando'; $v._rq = (Get-Date).AddSeconds(20); $vv = $v
@@ -503,10 +511,16 @@ function Ventana {
   if (Test-Path $ic) { $b = New-Object Windows.Media.Imaging.BitmapImage; $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.UriSource = New-Object Uri $ic; $b.EndInit(); $w.Icon = $b }   # solo se ve en la barra de tareas
   $w.FindName('Tarjeta').add_MouseLeftButtonDown({ try { $script:W.DragMove() } catch {} })   # se mueve jalando de cualquier parte vacia
   $w.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } })   # no se cierra a media venta
+  $w.add_PreviewMouseDown({ param($s, $e) if ([DateTime]::UtcNow -lt $script:Libre) { $e.Handled = $true; Log "clic de mas en $($script:PasoV): no cuenta" } })
+  $w.add_PreviewKeyDown({ param($s, $e) if (@('Return', 'Space') -contains [string]$e.Key -and ([DateTime]::UtcNow -lt $script:Libre -or $e.IsRepeat)) { $e.Handled = $true } })
 }
+# (Valle 31-dic, VALL-307 quedo a nombre de otro vendedor) si pican dos veces, o la compu se atora y el clic llega tarde, ese clic caia en el cuadro siguiente y elegia un nombre sin querer.
+# Lo que se pico antes de que el cuadro nuevo se viera no cuenta: los clics atrasados pasan antes que PintaYa (Background), y despues se da medio segundo mas
+$script:Libre = [DateTime]::MinValue; $script:LibreMs = 500
+function PintaYa { $script:Libre = [DateTime]::UtcNow.AddMilliseconds($script:LibreMs); $script:LibreMs = 500 }
 function N($n) { return $script:C.raiz.FindName($n) }
 function Pinta {
-  $v = $script:Activa; $script:PasoV = $v.paso
+  $v = $script:Activa; $cam = $script:PasoV -ne $v.paso; $script:PasoV = $v.paso
   $nom = $(if ($v.paso -eq 'quien' -or $v.paso -eq 'donde') { 'lista' } else { $v.paso })
   $x = Xaml $Vistas_[$nom]; $script:C = @{ raiz = $x }
   $pl = $script:W.FindName('Placa'); $antes = $(if ($script:W.IsVisible) { $pl.ActualHeight } else { 0 })
@@ -628,6 +642,7 @@ function Pinta {
     }
   }
   $script:PintaAt = Get-Date; if ($antes) { Mueve $antes }
+  if ($cam) { $script:Libre = [DateTime]::UtcNow.AddSeconds(2); [void]$script:W.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action]{ PintaYa }) }
 }
 # la misma tarjeta del menu Quejas del CRM: al picarla se abre
 function Pincel($c) { return (New-Object Windows.Media.BrushConverter).ConvertFromString($c) }
@@ -710,7 +725,7 @@ function GuardaPend { foreach ($v in @($script:Pend)) { $script:Pend.Remove($v);
 function Elige($t) {
   if (-not $t) { return }
   $v = $script:Activa
-  if ($v.paso -eq 'quien') { $v.vend = $t; Pasa 'donde'; return }
+  if ($v.paso -eq 'quien') { $v.vend = $t; Log "venta $($v.fol): pican a $t, $([int]((Get-Date) - $script:PintaAt).TotalMilliseconds) ms despues de salir los nombres"; Pasa 'donde'; return }
   $v.orig = $t; $v.quienAt = (Get-Date).ToString('s'); $v._sig = Get-Date; Log "venta $($v.fol): de $($v.vend), llego por $($v.orig)"
   if (-not $v.prueba) { MandaQuien $v }
   Pasa 'espera'; Trabaja $v
@@ -1208,17 +1223,17 @@ function ChPinta($quieto) {
 }
 function MsVe {
   if ((Get-Date) -lt $script:ChAt) { return }; $script:ChAt = (Get-Date).AddSeconds(1); if (-not [IO.File]::Exists($ChF)) { return }; $of = ChOfi; if (-not $of -and $Cfg.prueba) { return }
-  if (-not $script:Ch) { if (-not $of -and [IO.File]::GetLastWriteTime($ChF) -lt (Get-Date).AddHours(-24)) { return }; ChArma; Log 'chat: listo' }; if ($script:ChArr) { return }
+  if (-not $script:Ch) { ChArma; Log 'chat: listo' }; if ($script:ChArr) { return }
   if ($script:Activa -and $script:Activa.paso -notlike 'pend*') { if ($script:ChDlg) { [void][NmC]::Quita((ChHwnd $script:Ch)) }; ChEsconde; return }   # primero la venta; al terminar regresa
   if ($script:ChDlg) { return }   # estan eligiendo un archivo
   $h = [string][IO.File]::GetLastWriteTimeUtc($ChF).Ticks
   if ($h -ne $script:ChH) { $j = LeeJson $ChF; if ($null -eq $j) { return }; $script:ChH = $h; $script:ChL = @($j.c | Where-Object { $_ -and $_.id }); $script:ChCta = [string]$j.cta; $script:ChTi = [string]$j.ti; $script:Ch.FindName('T').Text = $(if ($script:ChTi) { 'Ana · ' + $script:ChTi } else { 'Ana' }); ChPinta; ChCuenta }; AdVe
-  $l = @(ChLista); if (-not $of) { $t = 0; foreach ($m in $l) { $t = [math]::Max($t, [double]$m.t) }; if (([DateTime]::UtcNow - ([datetime]'1970-01-01').AddMilliseconds($t)).TotalHours -ge 24) { ChEsconde; return } }
-  $a = @($script:ChL | Where-Object { -not $_.s }); $u = $(if ($a.Count) { [string]$a[-1].id } else { '' }); $nu = $u -and $u -ne $script:ChUlt; $pri = -not $script:ChUlt; $script:ChUlt = $u; $mini = [IO.File]::Exists($ChM); if ($nu -and $pri -and $mini -and $script:ChYa[$u]) { $nu = $false }   # al prender la compu no se abre por algo que ya vio
+  $l = @(ChLista); $vj = $false; if (-not $of) { $t = 0; foreach ($m in $l) { $t = [math]::Max($t, [double]$m.t) }; if (([DateTime]::UtcNow - ([datetime]'1970-01-01').AddMilliseconds($t)).TotalHours -ge 24) { $vj = $true } }   # (Fer 31-dic: «las 17 compus deben tener bolita de ana») la burbuja esta siempre; lo de hace mas de 24 h ya no abre el cuadro solo
+  $a = @($script:ChL | Where-Object { -not $_.s }); $u = $(if ($a.Count) { [string]$a[-1].id } else { '' }); $nu = $u -and $u -ne $script:ChUlt; $pri = -not $script:ChUlt; $script:ChUlt = $u; $mini = [IO.File]::Exists($ChM); if ($nu -and $pri -and $mini -and $script:ChYa[$u]) { $nu = $false }; if ($vj) { $nu = $false }   # al prender la compu no se abre por algo que ya vio
   ChMuestra $script:ChB
   if ($nu) { $script:ChToco = $false; $script:ChDesde = Get-Date; ChAbre; $z = $script:ChB.FindName('Z'); foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $z.BeginAnimation($p, (Curva 1.6 1 500)) } }
-  elseif ($mini) { if ($l.Count -and -not $l[-1].s -and ((Get-Date) - [IO.File]::GetLastWriteTime($ChM)).TotalMinutes -ge 60) { $script:ChToco = $false; ChAbre } }   # si sigue sin contestar, a la hora se vuelve a abrir
-  elseif (-not $script:Ch.IsVisible) { if ($l.Count) { ChAbre } else { [IO.File]::WriteAllText($ChM, (Get-Date).ToString('s')) } }
+  elseif ($mini) { if ($l.Count -and -not $vj -and -not $l[-1].s -and ((Get-Date) - [IO.File]::GetLastWriteTime($ChM)).TotalMinutes -ge 60) { $script:ChToco = $false; ChAbre } }   # si sigue sin contestar, a la hora se vuelve a abrir
+  elseif (-not $script:Ch.IsVisible) { if ($l.Count -and -not $vj) { ChAbre } else { [IO.File]::WriteAllText($ChM, (Get-Date).ToString('s')) } }
   ChLugar; ChRevisa; ChVistos
 }
 # ---------- que programas se usan (Fer 24-dic: «un programa que rastree que hacen en las compus para ver que mas podemos automatizar») ----------
@@ -1384,7 +1399,7 @@ if (-not $SoloFunciones) {
   try { Ventana } catch { Log "NO PUDO ABRIR LA VENTANA: $($_.Exception.Message)"; exit 4 }
   try { Calienta } catch { Log "calienta: $($_.Exception.Message)" }
   if (-not $Vend) { try { PgCalienta } catch { Log "guia: calienta: $($_.Exception.Message)" } }
-  Retoma; Log 'listo para ventas'; $VerM = [string](LeeJson (Join-Path $Aqui 'version.json')).version; $LisF = Join-Path $Aqui 'cuadros.txt'; try { [IO.File]::WriteAllText($LisF, $VerM) } catch {}   # el agente sabe que esta version si sirve aqui
+  try { VtaAntes } catch {}; Retoma; Log 'listo para ventas'; $VerM = [string](LeeJson (Join-Path $Aqui 'version.json')).version; $LisF = Join-Path $Aqui 'cuadros.txt'; try { [IO.File]::WriteAllText($LisF, $VerM) } catch {}   # el agente sabe que esta version si sirve aqui
   $script:Ancla = Test-Path (Join-Path $Base 'anclado.txt')   # ya hay un icono fijo del CRM en la barra: el nuestro sobra
   if (-not $script:Ancla) { try { Barra } catch { Log "barra: $($_.Exception.Message)" }; }; try { Burbuja } catch { Log "burbuja: $($_.Exception.Message)" }; try { IconoCrm } catch { Log "icono: $($_.Exception.Message)" }; if ($PlOk) { try { IconoPlat } catch { Log "platicas: $($_.Exception.Message)" } }
   $tb = New-Object Windows.Threading.DispatcherTimer; $tb.Interval = [TimeSpan]::FromSeconds(3); $tb.add_Tick({ try { if ((Get-Date) -gt $script:BarraAt) { BarraVe } } catch {}; try { CrmVive } catch { Log "CRM: $($_.Exception.Message)" } }); $script:BarraAt = (Get-Date).AddSeconds(3); $tb.Start()

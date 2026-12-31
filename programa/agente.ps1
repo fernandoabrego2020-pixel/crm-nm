@@ -267,7 +267,16 @@ function Aviso {
   $apa = [int](Test-Path (Join-Path $Prog 'asistente-apagado.txt')); $us = ''; try { $us = UsoLee } catch { Log "uso: $($_.Exception.Message)" }; $sg = "$n|$apa|$us"; $sa = ''; if (Test-Path $UsF) { $sa = [IO.File]::ReadAllText($UsF) }
   if ($ya -eq $n -and -not $hoy -and $sa -eq $sg -and (Get-Date) -lt $script:AcAt) { $script:AqAt = (Get-Date).AddMinutes(5); return }
   $script:AqAt = (Get-Date).AddMinutes(5)   # si no lo recibio el CRM, se intenta otra vez
-  try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; uso = $us; apa = $apa; wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); [IO.File]::WriteAllText($UsF, $sg); $script:AcAt = (Get-Date).AddMinutes(15); ActSwitch $r.act; if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
+  try { $r = Api @{ op = 'pnd_aqui'; impr = $tk; pc = $env:COMPUTERNAME; v = $n; uso = $us; apa = $apa; bu = (Burbu); wa = [int](Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm')) }; if ($r.ok) { [IO.File]::WriteAllText($AqF, $n); [IO.File]::WriteAllText($UsF, $sg); $script:AcAt = (Get-Date).AddMinutes(15); ActSwitch $r.act; if ($ya -ne $n) { Log "el CRM ya sabe que esta compu trae la $n" } } else { Log "aviso de version: $($r.err)" } } catch { Log "aviso de version: $($_.Exception.Message)" }
+}
+# (Fer 31-dic) corregir a distancia de quien fue una venta, por el mismo camino de los cuadros: datos.json «corrige»: {agencia: ["FOLIO|Vendedor|Origen"]}. Una sola vez cada renglon; el CRM rehace solo el RepVentas
+$CoF = Join-Path $D 'corrige-ya.txt'; $script:CoAt = [datetime]::MinValue
+function Corrige {
+  if ($Vend -or $cfg.prueba -or -not $cfg.tok -or (Get-Date) -lt $script:CoAt) { return }; $script:CoAt = (Get-Date).AddMinutes(3)
+  $l = @(); try { $l = @(([IO.File]::ReadAllText((Join-Path $Prog 'datos.json'), $Utf8) | ConvertFrom-Json).corrige.([string]$cfg.suc) | Where-Object { $_ }) } catch {}; if (-not $l.Count) { return }
+  $ya = @(); if (Test-Path $CoF) { $ya = @([IO.File]::ReadAllLines($CoF, $Utf8)) }
+  foreach ($x in $l) { if ($ya -contains $x) { continue }; $q = ([string]$x).Split('|'); if ($q.Count -ne 3) { continue }
+    try { $r = Api @{ op = 'vta_quien'; impr = [string]$cfg.tok; folio = $q[0]; vendedor = $q[1]; origen = $q[2] }; if ($r.ok) { [IO.File]::AppendAllText($CoF, "$x`r`n", $Utf8) }; Log "corrige: $($q[0]) de $($q[1]): $(if ($r.ok) { 'el CRM ya lo tiene' } else { $r.err })" } catch { Log "corrige: $($_.Exception.Message)" } }
 }
 # ---------- oficinas y chat (Fer 26-dic: «agregas aqui oficinas»): las compus donde se eligio 0. Piden conectarse solas, Fer pica de quien es en Impresoras, y reciben mensajes de Ana ----------
 $OfF = Join-Path $D 'oficina.txt'; $OfP = Join-Path $D 'oficina-pide.txt'; $OfM = Join-Path $Prog 'chat.json'; $script:OfCh = [datetime]::MinValue; $script:OfAt = (Get-Date).AddSeconds(15); $script:OfV = [datetime]::MinValue; $script:OfE = ''; $script:OfPe = 0
@@ -296,7 +305,7 @@ function Oficina {
     $ct = Cuenta; $r = Api @{ op = 'pnd_ofi_ve'; impr = $tk; chat = 1; pc = $env:COMPUTERNAME; cta = [string]$ct[0] }
     if ($ag -and $r.pn) { CuentaPide 180 }   # hay algo para una persona de esta agencia: a ver si es quien esta aqui
     if ($ag -and -not $r.ok) { $script:OfAt = (Get-Date).AddMinutes(10) }
-    if ($r.ok -and (-not $ag -or @($r.c | Where-Object { $_ }).Count -or (Test-Path $OfM))) { $c = $(if ($r.PSObject.Properties['c']) { @($r.c) } elseif ($r.m) { @(@{ id = [string]$r.m.id; x = [string]$r.m.x; t = 0 }) } else { @() })
+    if ($r.ok) { $c = $(if ($r.PSObject.Properties['c']) { @($r.c) } elseif ($r.m) { @(@{ id = [string]$r.m.id; x = [string]$r.m.x; t = 0 }) } else { @() })
       $ya = ''; if (Test-Path $OfM) { $ya = [IO.File]::ReadAllText($OfM, $Utf8) }; $script:OfPe = @($c | Where-Object { $_.pe }).Count
       if ($script:OfPe -and $ct[1] -gt 120) { $n0 = @($c).Count; $c = @($c | Where-Object { -not $_.pe -or $ya.Contains('"' + $_.id + '"') }); if ($c.Count -lt $n0) { CuentaPide 20; $script:OfAt = (Get-Date).AddSeconds(6) } }   # lo de una persona no se ensena hasta confirmar que es quien tiene abierto el CRM ahorita
       $o = [ordered]@{ c = @($c) }; if ($r.ti) { $o.ti = [string]$r.ti; $o.cta = [string]$r.cta }; $t = ConvertTo-Json -InputObject $o -Compress -Depth 4
@@ -487,7 +496,7 @@ while ($true) {
   Aviso
   ActManda
   AutoPrueba
-  Oficina; Adjuntos
+  Oficina; Adjuntos; Corrige
   if ($script:Sn) { try { FirmaAqui } catch {}; try { SnVuelta } catch { if ($script:SnErr -ne $_.Exception.Message) { $script:SnErr = $_.Exception.Message; Log "sicar nivel: $($_.Exception.Message)" } } }
   if (-not $Vend) { FacturasADescargas }
   $h = (Get-Date).Hour
