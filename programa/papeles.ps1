@@ -86,9 +86,12 @@ function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy, $tel, $sub) {   # arranca y 
   [IO.File]::WriteAllText($ped, ($o | ConvertTo-Json -Depth 10), $Utf8)
   $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'py\python.exe'; $i.Arguments = '"{0}" "{1}" "{2}"' -f (Join-Path $Gen 'local.py'), $ped, $out; $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = $Gen
   $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8
-  $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_LUEGO'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri
+  $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_LUEGO'] = '1'; $e['NM_GUIA'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri
   if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = [DateTime]::UtcNow.AddHours(-6).ToString('yyyy-MM-dd') }
   $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); tel = [string]$tel; t = Get-Date; prim = $null; fin = $null; ok = $false }
+}
+function GuiaDeja($fo, $a) {   # Fer 30-dic: la guia ya no se imprime; ventanas.ps1 la ensena en su propio cuadro. Si ya esta (o ya la cerraron) no se vuelve a poner
+  try { $g = Hoja $a 'guia.json'; if (-not $g) { return }; $d = Join-Path $Aqui 'guias'; New-Item -ItemType Directory -Force $d | Out-Null; $f = Join-Path $d "$fo.json"; if (-not (Test-Path $f)) { Copy-Item $g "$f.tmp" -Force; Move-Item "$f.tmp" $f -Force; Log "${fo}: la guia va al cuadro" } } catch { Log "${fo}: la guia no llego al cuadro: $($_.Exception.Message)" }
 }
 function Hoja($a, $n) { if (-not (Test-Path $a.out)) { return $null }; $f = Get-ChildItem $a.out -Recurse -Filter $n -File -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { return $f.FullName }; return $null }
 function ArmaVe($a, $fo) {   # como va
@@ -249,7 +252,7 @@ function Paso($fo) {
     if ($s.car.a) { $r = CargaSuelta $s.car.a; if ($r) { $s.car.a = $null; $s.med = $true; Log "${fo}: lo primero sale de la impresora, ya estaba cargado" } else { Log "${fo}: lo cargado ya no estaba, se manda otra vez"; CargaQuita $s } }
     if (-not $r -and $s.a.ok -and $s.a.junto) { $r = Imprime $fo $k $s.a.junto 'factura, guia y contrato'; $s.med = [bool]$r }
     if (-not $r) { $r = Imprime $fo $k $s.a.prim 'factura y guia' }; if (-not $r) { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'la impresora no la acepto; queda en el servidor'; return }
-    $s.imp = @($r); $s.kI = $k; $s.est = 'resto'; $s.t1 = Get-Date; Log ('{0}: imprimiendo {1:N0} s despues de confirmar y {2:N0} s despues de facturar' -f $fo, ((Get-Date) - $s.conf).TotalSeconds, ((Get-Date) - $s.tf).TotalSeconds)
+    GuiaDeja $fo $s.a; $s.imp = @($r); $s.kI = $k; $s.est = 'resto'; $s.t1 = Get-Date; Log ('{0}: imprimiendo {1:N0} s despues de confirmar y {2:N0} s despues de facturar' -f $fo, ((Get-Date) - $s.conf).TotalSeconds, ((Get-Date) - $s.tf).TotalSeconds)
     Log ('{0}: tiempos desde facturar: vista {1:N0}, factura {2:N0}, hojas {3:N0}, confirmo {4:N0}, a la impresora {5:N0}, aceptada {6:N0}' -f $fo, ($s.ve - $s.tf).TotalSeconds, ($s.pdf - $s.tf).TotalSeconds, (($s.a.t - $s.tf).TotalSeconds + $s.a.tp), ($s.conf - $s.tf).TotalSeconds, ($tm - $s.tf).TotalSeconds, ((Get-Date) - $s.tf).TotalSeconds)
   }
   if ($s.est -eq 'resto' -and $s.a.fin) {

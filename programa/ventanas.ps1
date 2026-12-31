@@ -936,6 +936,54 @@ function PlatVe {
       $script:Pl.Left = [math]::Max($a.Left, [math]::Min($a.Right - $script:Pl.ActualWidth, $x)); $script:Pl.Top = [math]::Max($a.Top, [math]::Min($a.Bottom - $script:Pl.ActualHeight, $y)) } }
   elseif ($script:Pl -and $script:Pl.IsVisible -and -not $script:PlVa) { $script:Pl.Hide() }
 }
+# ---------- guia de la entrega (Fer 30-dic: «que aparezca en un cuadro aparte de la pc con tache independiente de los cuadros normales de venta y que no se tapen para ya no imprimirla») ----------
+# papeles.ps1 deja guias\<factura>.json al empezar a imprimir. Va a la izquierda; los cuadros de venta van al centro. Lo palomeado se guarda; con la tache se quita y sale la de la otra venta, si hay.
+$PgD = Join-Path $Aqui 'guias'; $PgF = Join-Path $Aqui 'guia-lugar.txt'; $script:Pg = $null; $script:PgO = $null; $script:PgAt = [datetime]::MinValue; $script:PgArr = $false; $script:PgCo = @('#A7540B', '#2B6B88', '#37825F')
+function PgLista {   # las que nadie ha cerrado, la mas nueva primero; a las 12 horas se quitan solas
+  if (-not [IO.Directory]::Exists($PgD)) { return @() }; $l = @()
+  foreach ($f in [IO.Directory]::GetFiles($PgD, '*.json')) { $h = ((Get-Date) - [IO.File]::GetCreationTime($f)).TotalHours; if ($h -gt 48) { try { [IO.File]::Delete($f) } catch {}; continue }; if ($h -gt 12) { continue }; $j = LeeJson $f; if ($j -and @($j.pasos).Count -and -not $j.fin) { $l += [pscustomobject]@{ f = $f; fo = [IO.Path]::GetFileNameWithoutExtension($f); t = [IO.File]::GetCreationTime($f); j = $j } } }
+  return @($l | Sort-Object t -Descending)
+}
+function PgGuarda { $o = $script:PgO; try { [IO.File]::WriteAllText($o.f, ([ordered]@{ cliente = [string]$o.j.cliente; pasos = @($o.j.pasos); ya = @($o.ya); fin = [bool]$o.fin } | ConvertTo-Json -Depth 5), $Utf8) } catch { Log "guia: no se guardo: $($_.Exception.Message)" } }
+function PgVentana {
+  $b = Xaml "<Window $NS Title=`"Gu&#237;a de la entrega`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" Foreground=`"#17212B`" UseLayoutRounding=`"True`"><Border Width=`"292`" Background=`"#FFFFFF`" CornerRadius=`"14`" BorderBrush=`"#CBD5DC`" BorderThickness=`"1`" Padding=`"18,12,12,14`" RenderOptions.ClearTypeHint=`"Enabled`"><StackPanel><DockPanel><Button x:Name=`"X`" DockPanel.Dock=`"Right`" AutomationProperties.Name=`"Cerrar gu&#237;a`" VerticalAlignment=`"Top`" Margin=`"6,-4,-4,0`"/><StackPanel><TextBlock x:Name=`"T`" FontSize=`"16`" FontWeight=`"SemiBold`" TextTrimming=`"CharacterEllipsis`"/><TextBlock x:Name=`"S`" FontSize=`"12.5`" Foreground=`"#55626D`" Margin=`"0,1,0,0`"/></StackPanel></DockPanel><StackPanel x:Name=`"L`"/></StackPanel></Border></Window>"
+  $x = $b.FindName('X'); $x.Style = $script:W.FindResource('Cierra'); $x.add_Click({ PgCierra })
+  $b.add_MouseLeftButtonDown({ $b = $script:Pg; $x = $b.Left; $y = $b.Top; $script:PgArr = $true; try { $b.DragMove() } catch {}; $script:PgArr = $false; if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -gt 5) { try { [IO.File]::WriteAllText($PgF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
+  $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Pg = $b
+}
+function PgCierra { $o = $script:PgO; if (-not $o) { return }; $o.fin = $true; PgGuarda; Log "guia $($o.fo): la cerraron con $(@($o.ya).Count) de $($o.n)"; $script:PgO = $null; $script:Pg.Hide(); $script:PgAt = [datetime]::MinValue }
+function PgFila($i, $tx) {
+  $b = New-Object Windows.Controls.Button; $b.Style = $script:W.FindResource('Limpio'); $b.Focusable = $false; $b.Tag = $i; $g = New-Object Windows.Controls.DockPanel; $g.Margin = New-Object Windows.Thickness 0, 3.5, 0, 3.5
+  $c = New-Object Windows.Controls.Border; $c.Width = 18; $c.Height = 18; $c.CornerRadius = New-Object Windows.CornerRadius 5; $c.BorderThickness = New-Object Windows.Thickness 1.5; $c.VerticalAlignment = 'Top'; $c.Margin = New-Object Windows.Thickness 0, 1, 9, 0
+  $m = New-Object Windows.Shapes.Path; $m.Data = [Windows.Media.Geometry]::Parse('M3.5,7.5 L6.5,10.5 L12,4.5'); $m.Stroke = Pincel '#FFFFFF'; $m.StrokeThickness = 2; $c.Child = $m; $t = Tx $tx 14 '#17212B' $false 0; $t.TextWrapping = 'Wrap'
+  [void]$g.Children.Add($c); [void]$g.Children.Add($t); $b.Content = $g; [Windows.Automation.AutomationProperties]::SetName($b, [string]$tx); PgMarca $b
+  $b.add_Click({ param($s, $e) $o = $script:PgO; $k = [string]$s.Tag; if (@($o.ya) -contains $k) { $o.ya = @($o.ya | Where-Object { $_ -ne $k }) } else { $o.ya = @($o.ya) + $k }; PgMarca $s; PgGuarda }); return $b
+}
+function PgMarca($b) { $si = @($script:PgO.ya) -contains [string]$b.Tag; $c = $b.Content.Children[0]; $c.Background = Pincel $(if ($si) { '#2FA062' } else { '#FFFFFF' }); $c.BorderBrush = Pincel $(if ($si) { '#2FA062' } else { '#93A3AE' }); $b.Content.Children[1].Opacity = $(if ($si) { 0.5 } else { 1 }) }
+function PgPinta($o, $mas) {
+  $script:PgO = $o; $L = $script:Pg.FindName('L'); $L.Children.Clear(); $n = [string]$o.j.cliente; if ($n) { $n = $CulMx.TextInfo.ToTitleCase($n.ToLower($CulMx)) } else { $n = $o.fo }
+  $script:Pg.FindName('T').Text = $n; $script:Pg.FindName('S').Text = $o.fo + $(if ($mas) { " · y $mas más" } else { '' }); $p = 0; $i = 0
+  foreach ($q in @($o.j.pasos)) {
+    $h = New-Object Windows.Controls.StackPanel; $h.Orientation = 'Horizontal'; $h.Margin = New-Object Windows.Thickness 0, 12, 0, 4; $c = New-Object Windows.Controls.Border; $c.Width = 22; $c.Height = 22; $c.CornerRadius = New-Object Windows.CornerRadius 11; $c.Background = Pincel $script:PgCo[$p % 3]
+    $t = Tx ([string]($p + 1)) 12.5 '#FFFFFF' $true 0; $t.HorizontalAlignment = 'Center'; $t.VerticalAlignment = 'Center'; $c.Child = $t; $u = Tx ([string]$q.t) 14.5 $script:PgCo[$p % 3] $true 0; $u.Margin = New-Object Windows.Thickness 8, 0, 0, 0; $u.VerticalAlignment = 'Center'
+    [void]$h.Children.Add($c); [void]$h.Children.Add($u); [void]$L.Children.Add($h); foreach ($x in @($q.i)) { [void]$L.Children.Add((PgFila ([string]$i) $x)); $i++ }; $p++
+  }; $o.n = $i
+}
+function PgLugar {   # nunca encima del cuadro de venta: su tarjeta mide 420 al centro; aqui se usa lo que sobra a la izquierda, mas chico si la pantalla es chica
+  $a = [Windows.SystemParameters]::WorkArea; $esc = [math]::Max(1.0, [math]::Min(1.35, $a.Height / 720)); $lib = ($a.Width - 420 * $esc) / 2 - 20; $s = $script:Pg.Content; $s.LayoutTransform = $null; $s.Measure((New-Object Windows.Size 2000, 4000))
+  $k = [math]::Max(0.7, [math]::Min($esc, [math]::Min($lib / 292, ($a.Height - 16) / $s.DesiredSize.Height))); $s.LayoutTransform = New-Object Windows.Media.ScaleTransform $k, $k; $script:Pg.UpdateLayout()
+  $w = $script:Pg.ActualWidth; $h = $script:Pg.ActualHeight; $x = $a.Left + 10; $y = $a.Top + ($a.Height - $h) / 2
+  try { $p = [IO.File]::ReadAllText($PgF) -split '\|'; if ($p.Count -eq 2) { $x2 = [math]::Max($a.Left, [math]::Min($a.Right - $w, [double]::Parse($p[0], $Inv))); $y2 = [math]::Max($a.Top, [math]::Min($a.Bottom - $h, [double]::Parse($p[1], $Inv))); $me = $a.Left + $a.Width / 2; if ($x2 + $w -le $me - 210 * $esc -or $x2 -ge $me + 210 * $esc) { $x = $x2; $y = $y2 } } } catch {}   # donde la dejaron, si ahi no tapa la venta
+  $script:Pg.Left = $x; $script:Pg.Top = $y
+}
+function PgVe {
+  if ($script:PgArr) { return }; $n = Get-Date; if ($n -lt $script:PgAt) { return }; $script:PgAt = $n.AddMilliseconds(900)
+  if (ClaudeEnSicar) { if ($script:Pg -and $script:Pg.IsVisible) { $script:Pg.Hide() }; return }   # mientras Claude captura en SICAR no se le atraviesa
+  $l = @(PgLista); if (-not $l.Count) { if ($script:Pg -and $script:Pg.IsVisible) { $script:Pg.Hide(); $script:PgO = $null }; return }
+  if (-not $script:Pg) { PgVentana }; $o = $l[0]; $m = $l.Count - 1; $cam = -not $script:PgO -or $script:PgO.fo -ne $o.fo -or $script:PgM -ne $m
+  if ($cam) { $script:PgM = $m; $o = @{ f = $o.f; fo = $o.fo; j = $o.j; ya = @($o.j.ya | Where-Object { $_ -ne $null } | ForEach-Object { [string]$_ }); fin = $false; n = 0 }; PgPinta $o $m }
+  if (-not $script:Pg.IsVisible) { $script:Pg.Left = -20000; $script:Pg.Show(); $script:Pg.UpdateLayout(); PgLugar; Log "guia $($script:PgO.fo): en pantalla ($([int]$script:Pg.Left),$([int]$script:Pg.Top) $([int]$script:Pg.ActualWidth)x$([int]$script:Pg.ActualHeight))" } elseif ($cam) { PgLugar; Log "guia $($script:PgO.fo): en pantalla" }
+}
 # ---------- cuadro para apagar el asistente de financieras (Fer 24-dic: «poder desactivar al asistente de financieras con un cuadro por si llega a estorbar») ----------
 # Sale solo mientras esta ayudando en una pagina de financiera. Apagado se queda asi hasta que lo prendan, aqui o abajo en Pendientes
 $AsApaF = Join-Path $Aqui 'asistente-apagado.txt'; $AsActF = Join-Path $Aqui 'asistente-activo.txt'; $script:As = $null; $script:AsNo = ''; $script:AsHasta = [datetime]::MinValue
@@ -1293,7 +1341,7 @@ function Vuelta {
     $cr = [Diagnostics.Stopwatch]::StartNew(); $t = @()
     if (-not $Vend) { BuscaVentas }; BuscaAvisos; if (-not $Vend) { Avisa; CorteVuelta; try { EnergiaVe } catch { Log "energia: $($_.Exception.Message)" }; try { AltoVe } catch { Log "alto: $($_.Exception.Message)"; $script:AlAt = (Get-Date).AddMinutes(10) } }; PendVuelta; $t += $cr.ElapsedMilliseconds; RevisaFondo; $t += $cr.ElapsedMilliseconds
     foreach ($v in @($script:Ventas)) { Trabaja $v }; $t += $cr.ElapsedMilliseconds
-    Turno; BurbujaVe; AsisVe; ConsejoVe; try { PlatVe } catch { Log "platicas: $($_.Exception.Message)"; $script:PlAt = (Get-Date).AddMinutes(5) }; try { MsVe } catch { $m = "$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; if ($m -ne $script:ChErr) { $script:ChErr = $m; Log "ERROR: chat: $m" } }; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
+    Turno; BurbujaVe; if (-not $Vend) { try { PgVe } catch { Log "guia: $($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; $script:PgAt = (Get-Date).AddSeconds(20) } }; AsisVe; ConsejoVe; try { PlatVe } catch { Log "platicas: $($_.Exception.Message)"; $script:PlAt = (Get-Date).AddMinutes(5) }; try { MsVe } catch { $m = "$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; if ($m -ne $script:ChErr) { $script:ChErr = $m; Log "ERROR: chat: $m" } }; try { WatsVe } catch { Log "wats: $($_.Exception.Message)" }; if ($cr.ElapsedMilliseconds -gt 200) { Log "vuelta lenta: $($t -join '/')/$($cr.ElapsedMilliseconds) ms" }
     # el agente no actualiza mientras hay una venta en curso
     $oc = Join-Path $Aqui 'ocupado.txt'
     if (@($script:Ventas | Where-Object { $_.paso -notlike 'pend*' }).Count) { if (((Get-Date) - $script:OcupadoAt).TotalSeconds -gt 15) { $script:OcupadoAt = Get-Date; [IO.File]::WriteAllText($oc, (Get-Date).ToString('s')) } } else { $script:OcupadoAt = [datetime]::MinValue; if (Test-Path $oc) { Remove-Item $oc -Force } }
