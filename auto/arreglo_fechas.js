@@ -3,7 +3,7 @@
  * coincidencia de cada una de las 4, o no se toca nada de ese libro. Solo cambia el valor de la celda de Fecha (conserva el estilo).
  * Correrlo dos veces no hace nada. fechas_aplicar guarda respaldo cifrado antes. En el log solo hojas, renglones y conteos. */
 "use strict";
-const D3025 = 46021, D3125 = 46022, MALA = 46387;   // número de Excel: 30/12/2025, 31/12/2025 y 31/12/2026
+const D3025 = 46021, D3125 = 46022, MALA = (v) => v === 46386 || v === 46387;   // número de Excel: 30/12/2025 y 31/12/2025; equivocadas: 30/12/2026 (así están dos en el maestro) y 31/12/2026
 const BUENAS = { "ler-345": D3025, "ler-346": D3025, "ler-347": D3025, "ler-348": D3125 };
 module.exports = async function (H, modo) {
   const { arreglarLibro, celdas, valor, col, poner, norm, at, bajar, subir, respaldo, api } = H;
@@ -33,7 +33,7 @@ module.exports = async function (H, modo) {
     const R = {}; for (const k in BUENAS) R[k] = { mal: [], bien: [] };
     await arreglarLibro(u8, () => true, etq, (xml, et, ss) => {
       const hoja = et.split(" · ").pop();
-      recorre(xml, ss, (f, k, L, v, raro) => { if (raro) return; const r = hoja + " renglón " + at(f.x, "r"); if (v === MALA) R[k].mal.push(r); else if (v === BUENAS[k]) R[k].bien.push(r); });
+      recorre(xml, ss, (f, k, L, v, raro) => { if (raro) return; const r = hoja + " renglón " + at(f.x, "r"); if (MALA(v)) R[k].mal.push(r); else if (v === BUENAS[k]) R[k].bien.push(r); });
       return null;
     });
     return R;
@@ -47,7 +47,7 @@ module.exports = async function (H, modo) {
     let n = 0;
     const out = await arreglarLibro(u8, () => true, etq, (xml, et, ss) => {
       const ch = [];
-      recorre(xml, ss, (f, k, L, v, raro) => { if (!raro && v === MALA) ch.push([f, poner(f.x, L, { n: BUENAS[k] })]); });
+      recorre(xml, ss, (f, k, L, v, raro) => { if (!raro && MALA(v)) ch.push([f, poner(f.x, L, { n: BUENAS[k] })]); });
       if (!ch.length) return null;
       let o = xml; for (const [f, x] of ch.sort((p, q) => q[0].i - p[0].i)) o = o.slice(0, f.i) + x + o.slice(f.i + f.x.length);
       n += ch.length; return o;
