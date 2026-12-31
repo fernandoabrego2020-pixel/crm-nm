@@ -93,7 +93,7 @@ module.exports = async function (H, modo) {
 const ANIO = 365;
 // [ticket, fecha equivocada, renglones de ese ticket con esa fecha ya corregida contando éste]  (el 214 tiene además un pago que siempre estuvo bien)
 const GRUPOS = {
-  lerma: { hoja: { lerma: /^tol ventas$/i, maestro: /^ler vtas$/i }, ticket: "folio", fecha: "fecha", tipo: /^anulacion/, lista: [[767, 46386, 1]] },
+  lerma: { hoja: { lerma: /^tol ventas$/i }, ticket: "folio", fecha: "fecha", tipo: /^anulacion/, lista: [[767, 46386, 1]] },
   almoloya: { hoja: { almoloya: /^alm ?pagos$/i, maestro: /^alm ?pagos$/i }, ticket: "operacion de venta", fecha: "fecha pago", tipo: null,
     lista: [[214, 46379, 2], [216, 46379, 1], [217, 46379, 1]].concat([219, 220, 221, 222, 223, 224, 225, 226, 227, 228].map((t) => [t, 46381, 1])) },
 };
