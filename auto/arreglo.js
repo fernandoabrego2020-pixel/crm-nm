@@ -189,7 +189,7 @@ async function arreglarLibro(u8, prueba, etiqueta, fn) {
 const H7 = { arreglarLibro, celdas, valor, col, poner, sinGuardado, norm, at, bajar, subir, respaldo, api };
 if (require.main !== module) module.exports = H7;
 else if (/^c7_/.test(process.env.ARREGLO || "")) require("./arreglo7.js")(H7, process.env.ARREGLO).catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
-else if (/^fechas_/.test(process.env.ARREGLO || "")) require("./arreglo_fechas.js")(H7, process.env.ARREGLO).catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
+else if (/^fechas2?_/.test(process.env.ARREGLO || "")) require("./arreglo_fechas.js")(H7, process.env.ARREGLO).catch((e) => { console.error("ERROR: " + (e && e.message || e)); process.exit(1); });
 else if (process.env.ARREGLO === "diag") (async () => {   // solo lectura: forma de las hojas de Santiago en el maestro. Al log solo van conteos y forma (ni montos, ni textos, ni clientes)
   const r = await bajar("maestro"); if (!r) { console.log("maestro: no se pudo bajar"); return; }
   const zip = await JSZip.loadAsync(r.u8);
