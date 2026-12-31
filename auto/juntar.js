@@ -191,10 +191,17 @@ function resumenVivo(v) {
   } catch (e) { console.log("Resumen vivo: " + (e && e.message || e)); }
 }
 // v464: lo «en vivo» para el panel de Sergio sale de una sola op del CRM (ejec_vivo, con el mismo OIDC). Si aún no existe, el Ejecutivo sale sin eso y el panel dice «Se conecta pronto».
+// Fer 31-dic: primero se pide, aparte, que el servidor lea las pláticas (tarda más de 4 min); si no alcanza, el Ejecutivo sale con lo último guardado, nunca vacío.
+async function pideVivo(op, seg) {
+  const r = await fetch(EX, { method: "POST", signal: AbortSignal.timeout(seg * 1000), headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op, oidc: await oidc() } }) });
+  return JSON.parse(await r.text());
+}
 async function vivoCRM() {
+  try { const c = await pideVivo("ejec_cli", 290); console.log("Lectura de pláticas: " + (c && c.ok ? (c.ya ? "ya estaba al día" : c.hizo ? "hecha" : "otra en curso") + (c.t ? ", de hace " + Math.round((Date.now() - c.t) / 6e4) + " min" : "") : (c && c.err) || "sin datos")); }
+  catch (e) { console.log("Lectura de pláticas: no alcanzó (" + (e && e.message || e) + "); se usa lo último guardado"); }
   try {
-    const r = await fetch(EX, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ crm: 1, req: { op: "ejec_vivo", oidc: await oidc() } }) });
-    const j = JSON.parse(await r.text());
+    let j = null;
+    for (let i = 0; i < 2 && !(j && j.ok && j.vivo); i++) { try { j = await pideVivo("ejec_vivo", 280); } catch (e) { console.log("Clientes en vivo, intento " + (i + 1) + ": " + (e && e.message || e)); } }
     if (j && j.ok && j.vivo && typeof j.vivo === "object") {
       if (!j.vivo.at) j.vivo.at = new Date().toISOString();
       if (!j.vivo.pfo) {   // v11: fotos corregidas de Info (doc torre/pfi), para que el inventario del Ejecutivo salga igual
