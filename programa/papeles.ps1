@@ -86,7 +86,7 @@ function Arma($fo, $v, $pre, $eng, $rf, $fin, $hoy, $tel, $sub) {   # arranca y 
   [IO.File]::WriteAllText($ped, ($o | ConvertTo-Json -Depth 10), $Utf8)
   $i = New-Object Diagnostics.ProcessStartInfo; $i.FileName = Join-Path $Mot 'py\python.exe'; $i.Arguments = '"{0}" "{1}" "{2}"' -f (Join-Path $Gen 'local.py'), $ped, $out; $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.WorkingDirectory = $Gen
   $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8
-  $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri
+  $e = $i.EnvironmentVariables; $e['PATH'] = (Join-Path $Mot 'pp') + ";$env:WINDIR\System32;$env:WINDIR"; $e['PYTHONUTF8'] = '1'; $e['PYTHONDONTWRITEBYTECODE'] = '1'; $e['NM_PRIMERO'] = '1'; $e['NM_LUEGO'] = '1'; $e['NM_SOFFICE'] = Join-Path $Mot 'lo\program\soffice.exe'; $e['NM_PERFIL'] = ([Uri](Join-Path $D 'motor-perfil')).AbsoluteUri
   if ($hoy) { $e['NM_HOY'] = $hoy } else { $e['NM_HOY'] = [DateTime]::UtcNow.AddHours(-6).ToString('yyyy-MM-dd') }
   $p = [Diagnostics.Process]::Start($i); return @{ p = $p; so = $p.StandardOutput.ReadToEndAsync(); se = $p.StandardError.ReadToEndAsync(); out = $out; ped = $ped; k = (Clave $pre $eng); tel = [string]$tel; t = Get-Date; prim = $null; fin = $null; ok = $false }
 }
@@ -94,7 +94,7 @@ function Hoja($a, $n) { if (-not (Test-Path $a.out)) { return $null }; $f = Get-
 function ArmaVe($a, $fo) {   # como va
   if ($a.fin) { return }; if (-not $a.prim) { $f = Hoja $a '0_PRIMERO.pdf'; if ($f) { $a.prim = $f; $a.tp = ((Get-Date) - $a.t).TotalSeconds } }
   if (-not $a.p.HasExited) { if (((Get-Date) - $a.t).TotalSeconds -lt 180) { return }; Mata $a.p; $a.fin = Get-Date; Log "${fo}: no acabo en 3 min"; return }
-  $a.fin = Get-Date; $a.todo = Hoja $a '1_IMPRIMIR_TODO_hoja_blanca.pdf'; $a.junto = Hoja $a 'A_JUNTO.pdf'; $a.medio = Hoja $a 'A_MEDIO.pdf'; $a.final = Hoja $a 'A_FINAL.pdf'; if (-not $a.prim) { $a.prim = Hoja $a '0_PRIMERO.pdf' }; $a.ok = ($a.p.ExitCode -eq 0 -and $a.todo -and $a.prim); Remove-Item $a.ped -Force -ErrorAction SilentlyContinue
+  $a.fin = Get-Date; $a.todo = Hoja $a '1_IMPRIMIR_TODO_hoja_blanca.pdf'; $a.junto = Hoja $a 'A_JUNTO.pdf'; $a.medio = Hoja $a 'A_MEDIO.pdf'; $a.luego = Hoja $a 'A_LUEGO.pdf'; $a.final = Hoja $a 'A_FINAL.pdf'; if (-not $a.prim) { $a.prim = Hoja $a '0_PRIMERO.pdf' }; $a.ok = ($a.p.ExitCode -eq 0 -and $a.todo -and $a.prim); Remove-Item $a.ped -Force -ErrorAction SilentlyContinue
   if ($a.ok) { Log ('{0}: armada en {1:N1} s (las 2 primeras en {2:N1})' -f $fo, ($a.fin - $a.t).TotalSeconds, $a.tp) }
   else { $er = $null; foreach ($z in (([string]$a.so.Result) -split "`n")) { if ($z -match '^soffice ') { Log "${fo}: $($z.Trim())" } }; $er = ((([string]$a.se.Result) -split "`n") | Where-Object { $_ -match '^\w*(Error|Exception)|Error:' } | Select-Object -Last 1); Log "${fo}: no se pudo armar aqui (codigo $($a.p.ExitCode)) $((([string]$er) -replace "'[^']*'", '…' -replace '\d{5,}', '#').Trim()); la hace el servidor" }
 }
@@ -178,7 +178,7 @@ function Precarga($fo, $s, $w) {   # mientras contestan el cuadro: primero lo qu
   if (-not $s.a.junto) { return }
   if (-not $s.car) { $s.car = @{ a = $null; b = $null; bt = $false }; if (-not (CarPuede (ImpHojas))) { return }; $s.car.a = Carga $fo $s.a.junto 'lo primero'; return }
   if (-not $s.car.a -or -not (CargaLista $s.car.a $fo)) { return }
-  if (-not $s.car.bt) { $s.car.bt = $true; if ($s.a.final) { $s.car.b = Carga $fo (Vendedor $s $w $fo $s.a.final) 'el resto' } } elseif ($s.car.b) { [void](CargaLista $s.car.b $fo) }
+  if (-not $s.car.bt) { $s.car.bt = $true; if ($s.a.luego) { $s.car.b = Carga $fo $s.a.luego 'lo que sigue' } elseif ($s.a.final) { $s.car.b = Carga $fo (Vendedor $s $w $fo $s.a.final) 'el resto' } } elseif ($s.car.b) { [void](CargaLista $s.car.b $fo) }
 }
 function EnCola($l) { foreach ($z in $l) { if (@([NmC]::Lista($z.imp, "trabajo_$($z.j)")).Count) { return $true } }; return $false }
 
@@ -245,7 +245,7 @@ function Paso($fo) {
     $ya = Lista { $e = Estado $fo $k; if (-not $e -or $e -eq 'mal' -or $s.re) { Apunta $fo $k 'va'; return '' }; return $e }
     if ($ya) { Cierra $fo "ya estaba: $ya"; return }
     if ($s.kI -and ($s.kI -ne $k -or $s.re)) { $s.re = $false; try { $da = Join-Path $Aqui 'avisos'; New-Item -ItemType Directory -Force $da | Out-Null; [IO.File]::WriteAllText((Join-Path $da 'corregida.json'), '{"t":"Salen hojas corregidas","x":"Tira las hojas blancas anteriores"}', $Utf8) } catch {} }
-    $tm = Get-Date; $r = $null; $s.med = $false
+    $tm = Get-Date; $r = $null; $s.med = $false; $s.lue = $false
     if ($s.car.a) { $r = CargaSuelta $s.car.a; if ($r) { $s.car.a = $null; $s.med = $true; Log "${fo}: lo primero sale de la impresora, ya estaba cargado" } else { Log "${fo}: lo cargado ya no estaba, se manda otra vez"; CargaQuita $s } }
     if (-not $r -and $s.a.ok -and $s.a.junto) { $r = Imprime $fo $k $s.a.junto 'factura, guia y contrato'; $s.med = [bool]$r }
     if (-not $r) { $r = Imprime $fo $k $s.a.prim 'factura y guia' }; if (-not $r) { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'la impresora no la acepto; queda en el servidor'; return }
@@ -255,10 +255,15 @@ function Paso($fo) {
   if ($s.est -eq 'resto' -and $s.a.fin) {
     $mal = { Lista { Apunta $fo $k 'mal' }; Cierra $fo 'el resto no salio de aqui; lo manda el servidor completo' }; if (-not $s.a.ok) { & $mal; return }
     if ($s.a.junto -and -not $s.med) { if ($s.a.medio) { $r = Imprime $fo $k $s.a.medio 'el contrato'; if (-not $r) { & $mal; return }; $s.imp += $r }; $s.med = $true }   # apenas acabo de armarse: lo que no lleva nombre no espera a nadie
+    if ($s.a.junto -and $s.a.luego -and -not $s.lue) {   # Fer 30-dic: «que salga lo más rápido posible desde que confirman»: solo esperan las 2 hojas que llevan el nombre
+      $r = $null; if ($s.car.b) { $r = CargaSuelta $s.car.b; if ($r) { $s.car.b = $null; Log "${fo}: lo que sigue sale de la impresora, ya estaba cargado" } }
+      if (-not $r) { CargaQuita $s; $r = Imprime $fo $k $s.a.luego 'lo que sigue' }; if (-not $r) { & $mal; return }
+      $s.imp += $r; $s.lue = $true; Log ('{0}: lo que no lleva nombre se mando {1:N0} s despues de confirmar' -f $fo, ((Get-Date) - $s.conf).TotalSeconds)
+    }
     $ult = $(if ($s.a.junto) { $s.a.final } else { $s.a.todo })
     if ($ult) {
       # su nombre va en el checklist: se espera mientras la impresora sigue ocupada con lo primero, sin que se note pausa
-      $seg = ((Get-Date) - $s.conf).TotalSeconds; if (-not $w.vend -and ($seg -lt 9 -or ($seg -lt 12 -and (EnCola $s.imp)))) { return }
+      $seg = ((Get-Date) - $s.conf).TotalSeconds; if (-not $w.vend -and ($seg -lt 9 -or ($seg -lt $(if ($s.lue) { 25 } else { 12 }) -and (EnCola $s.imp)))) { return }   # con lo demas ya saliendo, esperar el nombre no detiene nada
       $r = $null; if ($s.car.b -and -not $w.vend) { $r = CargaSuelta $s.car.b; if ($r) { $s.car.b = $null; Log "${fo}: el resto sale de la impresora, ya estaba cargado" } }
       if (-not $r) { CargaQuita $s; $r = Imprime $fo $k (Vendedor $s $w $fo $ult) 'el resto' }; if (-not $r) { & $mal; return }
       $s.imp += $r; Log ('{0}: el resto se mando {1:N0} s despues de lo primero{2}' -f $fo, ($r.t - $s.t1).TotalSeconds, $(if ($w.vend) { ', con nombre' } else { '' }))
