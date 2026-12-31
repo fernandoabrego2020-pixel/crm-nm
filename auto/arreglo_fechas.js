@@ -8,7 +8,7 @@ const BUENAS = { "ler-345": D3025, "ler-346": D3025, "ler-347": D3025, "ler-348"
 module.exports = async function (H, modo) {
   const { arreglarLibro, celdas, valor, col, poner, norm, at, bajar, subir, respaldo, api } = H;
   const APLICAR = modo === "fechas_aplicar";
-  if (!APLICAR && modo !== "fechas_revisar" && modo !== "local") throw new Error("modo desconocido: " + modo);
+  if (!APLICAR && modo !== "fechas_revisar" && modo !== "fechas_diag" && modo !== "local") throw new Error("modo desconocido: " + modo);
   const filasDe = (xml) => { const F = [], re = /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g; let m; while ((m = re.exec(xml))) F.push({ i: m.index, x: m[0] }); return F; };
   const columnas = (F, ss) => {
     for (const f of F.slice(0, 25)) {
@@ -58,6 +58,16 @@ module.exports = async function (H, modo) {
     return { u8: out, estado: "listo" };
   };
   if (modo === "local") return { corrige };   // para la prueba con archivos en disco
+  if (modo === "fechas_diag") {   // solo lectura: cómo están guardados esos renglones (folio, factura y número de fecha; nada de clientes)
+    const r = await bajar("maestro");
+    await arreglarLibro(r.u8, (n) => /^LER VTAS/i.test(n), "maestro", (xml, et, ss) => {
+      const F = filasDe(xml), C = columnas(F, ss); console.log(et + ": columnas " + JSON.stringify(C));
+      const enc = F.slice(0, 25).map((f) => { const h = {}; for (const c of celdas(f.x)) h[col(c.a)] = norm(valor(c, ss)); return h; }).find((h) => Object.values(h).includes("fact")) || {}, FO = Object.keys(enc).find((k) => enc[k] === "folio");
+      for (const f of F) { const cs = celdas(f.x), v = (L) => { const c = cs.find((q) => col(q.a) === L); return c ? valor(c, ss) : null; }, fo = Number(v(FO)); if (fo >= 766 && fo <= 773) { const c = cs.find((q) => col(q.a) === C.fecha); console.log(et + " renglón " + at(f.x, "r") + " · folio " + fo + " · fact " + JSON.stringify(v(C.fact)) + " · fecha " + JSON.stringify(v(C.fecha)) + (c && /<f\b/.test(c.in) ? " (fórmula)" : "") + (c && at(c.a, "t") ? " t=" + at(c.a, "t") : "")); } }
+      return null;
+    });
+    return;
+  }
   const claves = ["lerma", "lerma_inc", "maestro"], info = (await api("trep_info", { sucs: claves })).info || {};
   let mal = 0;
   for (const k of claves) {
