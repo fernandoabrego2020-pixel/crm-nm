@@ -118,7 +118,7 @@ function Imprime($fo, $k, $ruta, $n) {   # $true si Windows la acepto
 function ColaVe($fo, $L) {
   $an = $null; $i = 0
   foreach ($z in $L) {
-    $i++; if ($z.res) { $an = $z; continue }; $de = $z.t; if ($an -and $an.fin -gt $de) { $de = $an.fin }
+    $i++; if ($z.res) { $an = $z; continue }; $de = $z.t; if ($an -and $an.fin -gt $de -and @(ImpCola $z.imp | Where-Object { ([string]$_.Document).Contains('trabajo_' + $z.j) }).Count) { $de = $an.fin }
     $q = $(if ($an -and $an.res.at -and (@(ImpCola $z.imp) | Where-Object { ([string]$_.Document).Contains('trabajo_' + $z.j) })) { @{ ok = $true; at = 1; msg = 'sigue en la fila' } } else { ImpDecide $z (ImpCola $z.imp) ((Get-Date) - $de).TotalSeconds }); if (-not $q) { return $false }
     if ($q.quita) { if (@($L | Where-Object { $_.res -and $_.res.ok }).Count) { $q.ok = $true; $q.at = 1; $q.msg = "$($q.msg); sigue en la fila" } elseif (-not (ImpQuita $q.quita $z.imp $z.j)) { $q.ok = $true; $q.at = 1 } }
     $z.res = $q; $z.fin = Get-Date; $an = $z; if ($q.msg) { Log "${fo}: trabajo $i de $(@($L).Count): $($q.msg)" }
