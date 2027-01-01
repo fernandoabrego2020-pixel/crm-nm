@@ -605,7 +605,7 @@ function Pinta {
         if ($tel) { $b.add_Click({ param($s, $e) if ($e.OriginalSource -eq $s) { PendWa ([string]$s.Tag) } }) } else { $b.Cursor = [Windows.Input.Cursors]::Arrow; $b.Focusable = $false }
         [void](N 'Filas').Children.Add($b)
       }
-      $nt = $(if ($null -eq $n) { 'No se pudo leer. Se intenta otra vez solo.' } elseif ($n -lt 0) { 'El WhatsApp de esta agencia está desconectado de Ana.' } elseif (-not $hay.Count) { 'Nada pendiente.' } elseif ($n -gt $hay.Count) { "Y $($n - $hay.Count) más." } elseif ($v.pk -eq 'pr') { 'Cambiar lo pone en el CRM y en Ana, para las 7 agencias.' } else { '' })
+      $nt = $(if ($null -eq $n) { 'No se pudo leer. Se intenta otra vez solo.' } elseif ($n -lt 0) { 'El WhatsApp de esta agencia está desconectado de Ana.' } elseif (-not $hay.Count) { 'Nada pendiente.' } elseif ($n -gt $hay.Count) { "Y $($n - $hay.Count) más." } elseif ($v.pk -eq 'pr') { 'Cambia en el CRM y Ana, en las 7 agencias.' } else { '' })
       if ($nt) { (N 'AvX').Text = $nt; (N 'AvX').Visibility = 'Visible' }
       (N 'Rollo').add_ScrollChanged({ param($s, $e) if ($e.VerticalChange) { $script:Activa.rollo = $s.VerticalOffset; $script:Activa.creada = (Get-Date).ToString('s') } }); if ($v.rollo) { (N 'Rollo').UpdateLayout(); (N 'Rollo').ScrollToVerticalOffset($v.rollo) }
     }
