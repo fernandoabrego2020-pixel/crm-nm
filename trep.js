@@ -1490,7 +1490,46 @@ const LIBS = {
   XLSX: "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
   JSZip: "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
   ExcelJS: "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js",
+  PDFLib: "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js",
 };
+const MESES_L = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/* v66 (Fer 31-dic): a qué mes va un ticket. Manda su fecha; si es de más de un mes antes de que se subió (se subió tarde o se leyó mal), va en el mes en que se subió */
+function mesTicket(x) {
+  const su = x.subido ? new Date(x.subido - 6 * 3600e3).toISOString().slice(0, 7) : "", f = /^\d{4}-\d{2}-\d{2}/.test(String(x.fecha || "")) ? String(x.fecha).slice(0, 7) : "";
+  if (!f) return su; if (!su) return f;
+  const n = (k) => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7)), d = n(su) - n(f);
+  return d > 1 || d < 0 ? su : f;
+}
+/* v66: un solo PDF por mes: el formato de reembolso al frente y atrás cada factura original, en el mismo orden */
+async function reembolsoPdf(L, o) {   // o: { titulo, con, sin, pdf: Map(ticket → Uint8Array) }
+  const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold), N = L.rgb(0.1, 0.1, 0.1), G = L.rgb(0.45, 0.45, 0.45), LN = L.rgb(0.75, 0.75, 0.75);
+  const W = 792, H = 612, MX = 36, ok = new Set(F.getCharacterSet()), T = (v) => [...String(v == null ? "" : v)].map((c) => (ok.has(c.codePointAt(0)) ? c : " ")).join("").replace(/\s+/g, " ").trim();
+  const cabe = (t, f, z, w) => { t = T(t); if (f.widthOfTextAtSize(t, z) <= w) return t; while (t && f.widthOfTextAtSize(t + "...", z) > w) t = t.slice(0, -1); return t + "..."; };
+  const mon = (v) => "$" + (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), dia = (s) => { const q = String(s || "").slice(0, 10).split("-"); return q.length === 3 ? q[2] + "/" + q[1] + "/" + q[0].slice(2) : ""; };
+  let pg = doc.addPage([W, H]), y = H - 42; const sig = (h) => { if (y - h < 36) { pg = doc.addPage([W, H]); y = H - 42; } };
+  const tx = (t, x, f, z, c, w) => pg.drawText(w ? cabe(t, f, z, w) : T(t), { x, y, size: z, font: f, color: c || N }), der = (t, x, f, z) => { t = T(t); pg.drawText(t, { x: x - f.widthOfTextAtSize(t, z), y, size: z, font: f, color: N }); };
+  tx(o.titulo, MX, B, 16); y -= 30;
+  const fuera = [], malas = [], src = [], vistas = [];   // una factura que cubre varios tickets va una sola vez
+  for (const x of o.con) { const b = o.pdf.get(x); if (!b) { fuera.push(x); continue; } if (vistas.some((v) => v.length === b.length && v.every((z, i) => z === b[i]))) continue; vistas.push(b); try { const d = await L.PDFDocument.load(b); src.push([x, d]); } catch (e) { malas.push(x); } }
+  const bloque = (nom, xs, sinF) => {
+    sig(60); tx(nom, MX, B, 11); y -= 16;
+    [["FECHA", MX], ["ARTICULO", 178], ["EMISOR", 330], [sinF ? "SIN FACTURA PORQUE" : "FACTURA", 530]].forEach((c) => tx(c[0], c[1], B, 8, G)); der("MONTO", 168, B, 8); y -= 5;
+    pg.drawLine({ start: { x: MX, y }, end: { x: W - MX, y }, thickness: 0.8, color: LN }); y -= 12;
+    for (const x of xs) {
+      sig(16); tx(dia(x.fecha), MX, F, 9); der(x.monto == null || x.monto === "" ? "falta" : mon(x.monto), 168, F, 9); tx(x.articulo || "", 178, F, 9, N, 146); tx(x.emisor || "", 330, F, 9, N, 194);
+      const aviso = sinF ? String(x.motivo || "").replace(/^No se puede facturar:\s*/i, "").replace(/\s*\(Fer, [\d-]+\)\s*$/, "") : (x.factura || "") + (fuera.includes(x) ? "  (falta el PDF)" : malas.includes(x) ? "  (va aparte)" : "");
+      if (!sinF) tx(aviso, 530, F, 9, N, W - MX - 530);
+      else { const ps = T(aviso).split(" "); let l = ""; const ls = []; for (const q of ps) { if (F.widthOfTextAtSize((l + " " + q).trim(), 8) > W - MX - 530) { ls.push(l); l = q; } else l = (l + " " + q).trim(); } ls.push(l); ls.slice(0, 4).forEach((z, i) => { if (i) { y -= 10; sig(12); } tx(z, 530, F, 8); }); }
+      y -= 5; pg.drawLine({ start: { x: MX, y }, end: { x: W - MX, y }, thickness: 0.4, color: LN }); y -= 11;
+    }
+    if (!xs.length) { tx("Ninguno", MX, F, 9, G); y -= 14; }
+    sig(20); const t = xs.reduce((a, x) => a + (Number(x.monto) || 0), 0); tx("TOTAL", MX, B, 10); der(mon(t), 168, B, 10); y -= 30; return t;
+  };
+  const a = bloque("CON FACTURA", o.con, false), b = bloque("SIN FACTURA", o.sin, true);
+  sig(30); tx("TOTAL A REEMBOLSAR", MX, B, 13); der(mon(a + b), W - MX, B, 13);
+  for (const [x, d] of src) { try { (await doc.copyPages(d, d.getPageIndices())).forEach((q) => doc.addPage(q)); } catch (e) { malas.push(x); } }
+  return { u8: await doc.save(), total: a + b, hojas: doc.getPageCount(), fuera, malas };
+}
 const PARTE = 1500000;                                   // tamaño de cada envío al servidor (caracteres base64)
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const CSS = `
@@ -2251,7 +2290,7 @@ function facturas(el, cfg) {
       if (!r || !r.ok || !r.b) { faltan.push(quien); continue; }
       const base = ["Factura", String(x.fecha || "").slice(0, 10), x.emisor || String(r.nombre || "").replace(/^[^_]*__/, "").replace(/\.[^.]+$/, ""), x.monto == null ? "" : Number(x.monto).toFixed(2)].join(" ").replace(/[^\p{L}\p{N} ._-]/gu, " ").replace(/\s+/g, " ").trim();
       usados[base] = (usados[base] || 0) + 1;
-      mas.push({ nombre: base + (usados[base] > 1 ? " " + usados[base] : "") + "." + tipo, u8: deB64(r.b), mime: r.mime || (tipo === "pdf" ? "application/pdf" : "text/xml") });
+      mas.push({ x, nombre: base + (usados[base] > 1 ? " " + usados[base] : "") + "." + tipo, u8: deB64(r.b), mime: r.mime || (tipo === "pdf" ? "application/pdf" : "text/xml") });
     }
     return { mas, faltan };
   }
@@ -2262,7 +2301,7 @@ function facturas(el, cfg) {
     alert(r && r.ok ? "Listo, Ana conectada." : "Ese código no sirvió.");
     cargarLista();
   }
-  async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.robot = r.robot || 0; S.conectar = !!r.conectar; } } catch (e) { /* sin conexión */ } S.cargando = false; pintar(); }
+  async function cargarLista() { try { const r = await cfg.api("tfac_lista", {}); if (r && r.ok) { S.t = r.t || []; S.salida = null; S.robot = r.robot || 0; S.conectar = !!r.conectar; } } catch (e) { /* sin conexión */ } S.cargando = false; pintar(); }
   const jpg = (f) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(im.src); ok(c.toDataURL("image/jpeg", 0.8).split(",")[1]); }; im.onerror = no; im.src = URL.createObjectURL(f); });
   // cualquier archivo: las fotos van como tickets; XML/PDF/Excel como facturas que ya se tenían
   const esFoto = (f) => /^image\//.test(f.type || "") || /\.(jpe?g|png|heic|heif|webp|gif|bmp)$/i.test(f.name || "");
@@ -2351,12 +2390,12 @@ function facturas(el, cfg) {
   }
   async function quitar(id) { if (!confirm("¿Quitar este ticket?")) return; await cfg.api("tfac_borrar", { id }).catch(() => null); cargarLista(); }
   // v61 (Fer 27-dic: «ver reportes anteriores… al picar el reporte se descargue el reporte y las facturas»): cada reporte es el grupo de tickets que se marcaron juntos
-  const anteriores = () => { const g = new Map(); S.t.forEach((x) => { if (x.reporte) g.set(x.reporte, (g.get(x.reporte) || []).concat(x)); }); return [...g].sort((a, b) => b[0] - a[0]).map(([at, xs]) => ({ at, n: xs.length, tot: xs.reduce((s, x) => s + (Number(x.monto) || 0), 0), fac: xs.filter((x) => x.pdf || x.xml).length })); };
-  async function reporte(de) {
-    de = typeof de === "number" ? de : 0;
-    let lista = de ? S.t.filter((x) => x.reporte === de) : S.t.filter((x) => !x.reporte && !abierto(x)), marca = !de;
-    if (!lista.length) { const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0)); lista = S.t.filter((x) => x.reporte && x.reporte === ult); marca = false; }
-    if (!lista.length) return;
+  // v66 (Fer 31-dic): un reporte por mes, siempre completo; se puede volver a sacar las veces que sea
+  const meses = () => { const g = new Map(); S.t.forEach((x) => { const k = mesTicket(x); if (k) g.set(k, (g.get(k) || []).concat(x)); }); return [...g].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([k, xs]) => { const l = xs.filter((x) => !abierto(x)); return { k, l, faltan: xs.length - l.length, n: l.length, tot: l.reduce((s, x) => s + (Number(x.monto) || 0), 0), fac: l.filter((x) => x.pdf || x.xml).length }; }).filter((m) => m.n || m.faltan); };
+  const mesTxt = (k) => MESES_L[Number(k.slice(5, 7)) - 1] + (k.slice(0, 4) === new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 4) ? "" : " " + k.slice(0, 4));
+  async function reporte(k, soloExcel) {
+    const M = meses().find((m) => m.k === k); if (!M || !M.n) return; const lista = M.l;
+    S.salida = null;
     S.err = ""; S.ocupado = "Armando reporte…"; pintar();
     try {
       const X = await cargar("ExcelJS"), wb = new X.Workbook(), ws = wb.addWorksheet("Reembolso", { pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
@@ -2390,21 +2429,26 @@ function facturas(el, cfg) {
       ws.getCell(r, 5).value = "DISPONIBLE"; ws.getCell(r, 6).value = { formula: `F${r - 1}-C${r}`, result: -tot }; ws.getCell(r, 6).numFmt = pesos;
       [[r - 1, 5], [r - 1, 6], [r, 5], [r, 6]].forEach(([y, x]) => { const c = ws.getCell(y, x); c.border = borde; c.font = f9; c.alignment = { horizontal: "center" }; });
       [1, 2, 3].forEach((i) => { ws.getCell(r, i).font = f9; });
-      const hoy = marca ? new Date() : new Date(lista[0].reporte), buf = await wb.xlsx.writeBuffer(), fac = await facturasDe(con);
-      entregar(`Reembolso gastos ${cfg.nombre || ""} ${hoy.getDate()} ${MESES[hoy.getMonth()]}.xlsx`.replace(/\s+/g, " "), new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fac.mas);
-      if (fac.faltan.length) S.err = "Falta la factura de: " + fac.faltan.join(", ");
-      if (marca) await cfg.api("tfac_reporte", { ids: lista.map((x) => x.id) }).catch(() => null);
+      const buf = await wb.xlsx.writeBuffer();
+      const nom = `Reembolso gastos ${cfg.nombre || ""} ${MESES_L[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`.replace(/\s+/g, " ");
+      if (soloExcel) { entregar(nom + ".xlsx", new Uint8Array(buf), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); S.ocupado = false; pintar(); return; }
+      const res = await facturasDe(con), L = await cargar("PDFLib");
+      S.ocupado = "Juntando en un archivo…"; pintar();
+      const P = await reembolsoPdf(L, { titulo: nom, con, sin, pdf: new Map(res.mas.filter((m) => m.mime === "application/pdf").map((m) => [m.x, m.u8])) });
+      const sueltas = res.mas.filter((m) => m.mime !== "application/pdf" || P.malas.includes(m.x));   // la que no se pudo juntar sale aparte, no se pierde
+      entregar(nom + ".pdf", P.u8, "application/pdf", sueltas);
+      S.salida.fac = con.length - P.fuera.length - P.malas.length;
+      const av = []; if (res.faltan.length) av.push("Falta la factura de: " + res.faltan.join(", ")); const sm = lista.filter((x) => x.monto == null || x.monto === "").map((x) => x.emisor || "un ticket"); if (sm.length) av.push("Falta el monto de: " + sm.join(", ")); if (M.faltan) av.push(M.faltan === 1 ? "Falta 1 ticket por facturar" : `Faltan ${M.faltan} tickets por facturar`);
+      S.err = av.join(". ");
       S.ocupado = false; pintar();
       const bt = el.querySelector("[data-baja]"); if (bt && bt.scrollIntoView) bt.scrollIntoView({ block: "center" });
-      if (marca) await cargarLista();
     } catch (e) { S.ocupado = false; S.err = "No se pudo armar el reporte."; pintar(); }
   }
   function pintar() {
     if (el._trp !== yo) return;
-    const nuevos = S.t.filter((x) => !x.reporte), listos = nuevos.filter((x) => !abierto(x));
-    const ult = Math.max(0, ...S.t.map((x) => x.reporte || 0));
+    const ms = meses(), m0 = ms.find((m) => m.n), nuevos = S.t.filter((x) => abierto(x) || (ms[0] && mesTicket(x) === ms[0].k && x.estado !== "cerrado"));
     const fi = h("input", { type: "file", multiple: true, hidden: true, onchange: (e) => repartir([...e.target.files]) });
-    const n = nuevos.length, rep = anteriores();
+    const n = nuevos.length, otros = ms.filter((m) => m.n && m !== m0);
     const dis = !!S.sube || !!S.ocupado;
     const caja = h("div", { class: "ar" },
       h("div", { class: "pl" + (n ? " ok" : " no") }, h("span", {}, S.sube || "Fotos de tickets"), h("i", { "aria-hidden": "true", style: "margin-left:auto" }, S.sube ? "…" : n ? "✓" : "+")),
@@ -2438,27 +2482,25 @@ function facturas(el, cfg) {
       ...conQuitar(x, conFactura(x, estado(x)))));
     el.replaceChildren(h("div", { class: "trp centro" },
       caja, fi, fx, caja2, forma,
-      filas.length ? h("button", { class: "lnk", type: "button", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:4px;cursor:pointer", onclick: () => { S.ver = !S.ver; pintar(); } }, S.ver ? "Ocultar facturas" : `Ver facturas (${filas.length})`) : null,
-      filas.length && S.ver ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
       S.ocupado ? h("p", { class: "msg" }, S.ocupado) : S.cargando ? h("p", { class: "msg", style: "font-size:13px" }, "Cargando facturas…") : null, S.err ? h("p", { class: "err", role: "alert" }, S.err) : null,
-      S.salida && !S.ocupado ? h("div", { style: "display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:40px" },
-        h("p", { class: "msg", style: "font-size:13px;overflow-wrap:anywhere;text-align:center;margin:0" }, S.salida.nombre + (S.salida.mas && S.salida.mas.length ? ` + ${S.salida.mas.length} factura${S.salida.mas.length > 1 ? "s" : ""}` : "")),
+      S.salida && !S.ocupado ? h("div", { style: "display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:80px" },
+        h("p", { class: "msg", style: "font-size:13px;overflow-wrap:anywhere;text-align:center;margin:0" }, S.salida.nombre + (S.salida.fac ? ` · con ${S.salida.fac} factura${S.salida.fac > 1 ? "s" : ""}` : "")),
         h("button", { class: "big", type: "button", "data-baja": "1", style: "width:auto;min-width:180px;padding:0 28px", onclick: () => tomar() }, "Descargar"),
         IOS && S.salida.mas && S.salida.mas.length ? h("div", { class: "ls", style: "width:100%" }, [S.salida].concat(S.salida.mas).map((x) => h("button", { class: "it", type: "button", style: "min-height:48px", onclick: () => tomar(x) },
           h("span", { class: "tx1" }, h("b", { style: "font-weight:500;font-size:14px;overflow-wrap:anywhere" }, x.nombre)), h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "↓")))) : null,
-        listos.length ? h("button", { class: "cb", type: "button", style: "min-height:40px", onclick: () => { S.salida = null; reporte(); } }, "Reporte") : null)
-        : h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:" + (filas.length ? "40px" : "120px"), disabled: !(listos.length || ult) || !!S.ocupado, onclick: reporte }, listos.length || !ult ? "Reporte" : "Último reporte"),
-      rep.length ? h("button", { class: "lnk", type: "button", "aria-expanded": S.verRep ? "true" : "false", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:12px;cursor:pointer", onclick: () => { S.verRep = !S.verRep; pintar(); } }, S.verRep ? "Ocultar reportes anteriores" : "Reportes anteriores") : null,
-      rep.length && S.verRep ? h("div", { class: "ls" }, rep.map((x) => h("button", { class: "it", type: "button", style: "min-height:52px", disabled: dis, onclick: () => { S.salida = null; reporte(x.at); } },
-        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, fechaTxt(new Date(x.at - 6 * 3600e3).toISOString())), h("small", {}, `${x.n} ticket${x.n > 1 ? "s" : ""} · $${x.tot.toFixed(2)} · ${x.fac} factura${x.fac === 1 ? "" : "s"}`)),
-        h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "↓")))) : null,
-      archivados.length ? h("button", { class: "lnk", type: "button", "aria-expanded": S.verArch ? "true" : "false", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;cursor:pointer", onclick: () => { S.verArch = !S.verArch; pintar(); } }, S.verArch ? "Ocultar archivados" : `Archivados (${archivados.length})`) : null,
-      archivados.length && S.verArch ? h("div", { class: "ls" }, archivados.map((x) => h("button", { class: "it", type: "button", style: "min-height:52px", onclick: () => verFoto(x) },
-        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, x.emisor || "Ticket"), h("small", {}, deQuien(x))), h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "›")))) : null,
+        null)
+        : h("button", { class: "big", type: "button", style: "width:auto;min-width:180px;align-self:center;padding:0 28px;margin-top:80px", disabled: !m0 || !!S.ocupado, onclick: () => reporte(m0.k) }, m0 ? "Reporte de " + mesTxt(m0.k) : "Reporte"),
+      filas.length || m0 || archivados.length ? h("button", { class: "lnk", type: "button", "aria-expanded": S.ver ? "true" : "false", style: "align-self:center;background:none;border:0;color:var(--trp-mu);font-size:13px;padding:8px;margin-top:12px;cursor:pointer", onclick: () => { S.ver = !S.ver; pintar(); } }, S.ver ? "Menos" : "Más") : null,
+      S.ver && filas.length ? h("div", { class: "ls", style: "padding:2px 12px" }, filas) : null,
+      S.ver && m0 ? h("div", { class: "ls" }, otros.map((m) => h("button", { class: "it", type: "button", style: "min-height:52px", disabled: dis, onclick: () => reporte(m.k) },
+        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, "Reporte de " + mesTxt(m.k)), h("small", {}, `${m.n} ticket${m.n > 1 ? "s" : ""} · $${m.tot.toFixed(2)}`)), h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "↓"))).concat(h("button", { class: "it", type: "button", style: "min-height:52px", disabled: dis, onclick: () => reporte(m0.k, 1) },
+        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, "Excel de " + mesTxt(m0.k))), h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "↓")))) : null,
+      S.ver && archivados.length ? h("div", { class: "ls" }, archivados.map((x) => h("button", { class: "it", type: "button", style: "min-height:52px", onclick: () => verFoto(x) },
+        h("span", { class: "tx1" }, h("b", { style: "font-weight:500" }, x.emisor || "Ticket"), h("small", {}, "Sin factura · " + deQuien(x))), h("span", { "aria-hidden": "true", style: "color:var(--trp-mu);font-size:18px" }, "›")))) : null,
       S.conectar ? h("button", { class: "cb", type: "button", style: "min-height:36px;align-self:center;font-size:13px", onclick: conectar }, "Conectar a Ana") : null));
   }
   pintar(); cargarLista();
   return { estado: () => S };
 }
-root.TREP = { montar, juntar, facturas, conRepuesto };
+root.TREP = { montar, juntar, facturas, conRepuesto, reembolsoPdf, mesTicket };
 })(typeof window !== "undefined" ? window : globalThis);
