@@ -197,7 +197,7 @@ function Trabaja($v) {
 }
 function MandaDatos($v) {
   $v.paquete = 'mandando'; $v._re = (Get-Date).AddSeconds(30); Guarda $v
-  $vv = $v; Crm @{ op = 'vta_datos'; folio = $v.fol; precio = $v.precio; enganche = $v.enganche; tel = [string]$v.tel } { param($r, $e)
+  $vv = $v; Crm @{ op = 'vta_datos'; folio = $v.fol; precio = $v.precio; enganche = $v.enganche; tel = [string]$v.tel; art = [string]$v.articulo } { param($r, $e)   # art: el CRM compara el precio confirmado con el que da Ana (Fer 31-dic)
     if ($vv.paquete -eq 'no') { return }   # corrigieron mientras se mandaba: ya van en camino los nuevos
     if ($r -and $r.ok) { $vv.paquete = 'si'; [IO.File]::WriteAllText((Join-Path $Aqui 'hojas-ya.txt'), ''); Log "venta $($vv.fol): el CRM recibio los datos$(if ($r.tarde) { ' (ya habia salido con otros: sale corregida)' })"
       if ($r.tarde) { [void](New-Item -ItemType Directory -Force $DirA); [IO.File]::WriteAllText((Join-Path $DirA 'corregida.json'), '{"t":"Salen hojas corregidas","x":"Tira las hojas blancas anteriores"}', $Utf8) } }
@@ -336,7 +336,7 @@ $PendEj = @{   # ejemplos para la compu de prueba
   nc = @{ n = 1; l = @(, @('Winmex Classic 190', 'Ticket 1204 · 22 dic', '', '$3,200')) }
   qj = @{ n = 2; l = @(@{ k = 'e1'; m = 'Lerma · 23 dic · 17:20'; n = 'Ejemplo: la moto salió con falla'; ch = @(@('abierto', 'r'), @('rojo', ''), @('garantia', '')); x = 'El cliente dice que su moto se apaga y que nadie le ha dado respuesta.'; d = @(@('Qué hacer', 'Llamarle y darle cita con el mecánico'), @('Escalado hasta', 'Daniel')); tel = '0000000001'; c = @(, @('Compu Lerma · 23/12 · 18:05', 'Ya se le llamó, viene mañana.')) },
       @{ k = 'e2'; m = 'Lerma · 21 dic · 11:02'; n = 'Ejemplo: no le han dado sus placas'; ch = @(@('abierto', 'r'), @('rojo', ''), @('queja', '')); x = 'Lleva un mes esperando sus placas.'; d = @(, @('Qué hacer', 'Revisar el trámite y avisarle')); tel = '0000000002'; c = @() }) }
-  pr = @{ n = 1; l = @(, @('Winmex Classic 190', 'Valle: $27,500 → $29,900. Aquí: $27,500', '', '', 'pok')) }
+  pr = @{ n = 1; l = @(, @('Winmex Classic 190', 'Valle la vendió en $29,900. Ana la da en $27,500.', '', '', 'pok', 29900, 27500)) }
   es = @{ n = 2; l = @(@('Cliente de ejemplo 1', 'Preguntó si hay en color negro', '0000000003', 'Katy'), @('Cliente de ejemplo 2', 'Pidió la mensualidad', '0000000004', 'Maggy')) }
   in = @{ n = 1; l = @(, @('Cliente de ejemplo 3', 'Le mandaron la cotización y no contestó', '0000000005', 'Katy')) }
   ci = @{ n = 1; l = @(, @('Cliente de ejemplo 4', 'Viene a ver la moto', '0000000006', 'Hoy')) }
@@ -590,14 +590,22 @@ function Pinta {
         $sp = New-Object Windows.Controls.StackPanel; $a1 = New-Object Windows.Controls.TextBlock; $a1.Text = [string]$f[0]; $a1.FontSize = 15; $a1.FontWeight = 'SemiBold'; $a1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($a1)
         if ($f[1]) { $a2 = New-Object Windows.Controls.TextBlock; $a2.Text = [string]$f[1]; $a2.FontSize = 13; $a2.Foreground = $gris; $a2.TextWrapping = 'Wrap'; $a2.MaxHeight = 36; $a2.TextTrimming = 'CharacterEllipsis'; $a2.Margin = New-Object Windows.Thickness 0, 2, 0, 0; [void]$sp.Children.Add($a2) }
         [void]$g.Children.Add($sp); $d = New-Object Windows.Controls.StackPanel; $d.VerticalAlignment = 'Center'; $d.Margin = New-Object Windows.Thickness 12, 0, 0, 0; [Windows.Controls.Grid]::SetColumn($d, 1); [void]$g.Children.Add($d)
-        if ($f.Count -gt 4 -and $f[4] -eq 'pok') { $rb = New-Object Windows.Controls.Button; $rb.Style = $script:W.FindResource('Chico'); $rb.Content = 'Confirmar'; $rb.Tag = [string]$f[0]; $rb.add_Click({ param($s, $e) $e.Handled = $true; $m = [string]$s.Tag; PendManda (PendToca) 'pr' $m @{ op = 'pnd_pok'; m = $m } }); [void]$d.Children.Add($rb) }
+        if ($f.Count -gt 6 -and $f[4] -eq 'pok') {   # (Fer 31-dic: «confirmar no se entiende») alguien la vendio a otro precio que el de Ana: se cambia en el CRM y en Ana, o se deja
+          $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = New-Object Windows.Thickness 0, 8, 0, 0
+          foreach ($z in @('pnd_prc', "Cambiar a $(Pesos $f[5])"), @('pnd_pok', "Dejar en $(Pesos $f[6])")) {
+            $rb = New-Object Windows.Controls.Button; $rb.Style = $script:W.FindResource('Chico'); $rb.Content = $z[1]; $rb.Margin = New-Object Windows.Thickness 0, 0, 8, 0; $rb.Tag = @($z[0], [string]$f[0], $f[5], $f[6]); [Windows.Automation.AutomationProperties]::SetName($rb, "$($z[1]) $($f[0])")
+            $rb.add_Click({ param($s, $e) $e.Handled = $true; $q = @($s.Tag); Log "pendientes: precio de $($q[1]): $(if ($q[0] -eq 'pnd_prc') { "cambiar $($q[3]) a $($q[2])" } else { "dejar en $($q[3])" })"; PendManda (PendToca) 'pr' $q[1] @{ op = $q[0]; m = $q[1]; p = $q[2]; a = $q[3] } }); [void]$wp.Children.Add($rb)
+          }
+          [void]$sp.Children.Add($wp)
+        }
+        elseif ($f.Count -gt 4 -and $f[4] -eq 'pok') { $rb = New-Object Windows.Controls.Button; $rb.Style = $script:W.FindResource('Chico'); $rb.Content = 'Confirmar'; $rb.Tag = [string]$f[0]; $rb.add_Click({ param($s, $e) $e.Handled = $true; $m = [string]$s.Tag; PendManda (PendToca) 'pr' $m @{ op = 'pnd_pok'; m = $m } }); [void]$d.Children.Add($rb) }
         elseif ($der) { $a3 = New-Object Windows.Controls.TextBlock; $a3.Text = $der; $a3.FontSize = 13; $a3.HorizontalAlignment = 'Right'; $a3.Foreground = $gris; [void]$d.Children.Add($a3) }
         if ($tel) { $a4 = New-Object Windows.Controls.TextBlock; $a4.Text = 'WhatsApp'; $a4.FontSize = 13; $a4.HorizontalAlignment = 'Right'; $a4.Foreground = $gris; [void]$d.Children.Add($a4) }
         $b = New-Object Windows.Controls.Button; $b.Style = $script:W.FindResource('Fila'); $b.Content = $g; $b.Tag = $tel; [Windows.Automation.AutomationProperties]::SetName($b, [string]$f[0])
         if ($tel) { $b.add_Click({ param($s, $e) if ($e.OriginalSource -eq $s) { PendWa ([string]$s.Tag) } }) } else { $b.Cursor = [Windows.Input.Cursors]::Arrow; $b.Focusable = $false }
         [void](N 'Filas').Children.Add($b)
       }
-      $nt = $(if ($null -eq $n) { 'No se pudo leer. Se intenta otra vez solo.' } elseif ($n -lt 0) { 'El WhatsApp de esta agencia está desconectado de Ana.' } elseif (-not $hay.Count) { 'Nada pendiente.' } elseif ($n -gt $hay.Count) { "Y $($n - $hay.Count) más." } else { '' })
+      $nt = $(if ($null -eq $n) { 'No se pudo leer. Se intenta otra vez solo.' } elseif ($n -lt 0) { 'El WhatsApp de esta agencia está desconectado de Ana.' } elseif (-not $hay.Count) { 'Nada pendiente.' } elseif ($n -gt $hay.Count) { "Y $($n - $hay.Count) más." } elseif ($v.pk -eq 'pr') { 'Cambiar lo pone en el CRM y en Ana, para las 7 agencias.' } else { '' })
       if ($nt) { (N 'AvX').Text = $nt; (N 'AvX').Visibility = 'Visible' }
       (N 'Rollo').add_ScrollChanged({ param($s, $e) if ($e.VerticalChange) { $script:Activa.rollo = $s.VerticalOffset; $script:Activa.creada = (Get-Date).ToString('s') } }); if ($v.rollo) { (N 'Rollo').UpdateLayout(); (N 'Rollo').ScrollToVerticalOffset($v.rollo) }
     }
