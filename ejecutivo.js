@@ -253,11 +253,11 @@
     const rv = await L.hoja("REPORTEVENTA", 60, 20), RV = (i) => rv[i] || [];
     const NOMBRE = { institucional: "ins", tenancingo: "ten", atlacomulco: "atl", santiago: "san", lerma: "ler", "valle de bravo": "val", almoloya: "alm", "valle de bravo off road": "off" };
     const fCached = mesDe(RV(7)[2]), mesRV = fCached && fCached.y === ANIO ? fCached.m : -1;
-    const ayer = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1));
-    const enMes = hoy.getFullYear() === ANIO && hoy.getMonth() === M;
+    const ayer = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate() - 1));
+    const enMes = hoy.getUTCFullYear() === ANIO && hoy.getUTCMonth() === M;   // «hoy» ya viene en hora de México: se lee en UTC (1-ene: de 12 a 6 am restaba dos veces y el mes cerrado salía con «falta 1 día»)
     const hab = mesRV === M ? num(RV(8)[4]) || habiles(ANIO, M) : habiles(ANIO, M);
     const trans = enMes ? (ayer.getUTCMonth() === M ? habiles(ANIO, M, ayer.getUTCDate()) : 0) : hab;
-    const fecha = enMes ? new Date(Date.UTC(ANIO, M, hoy.getDate())) : new Date(Date.UTC(ANIO, M + 1, 0));
+    const fecha = enMes ? new Date(Date.UTC(ANIO, M, hoy.getUTCDate())) : new Date(Date.UTC(ANIO, M + 1, 0));
     const rvrow = (R) => ({ n: txt(R[2]).replace(/\b\w+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()), ant: num(R[3]), p: num(R[4]), teo: num(R[5]), r: num(R[6]), uant: num(R[12]), up: num(R[13]), uteo: num(R[14]), ur: num(R[15]) });
     const sumaReal = (k, f) => pl[k][f].r.slice(0, M + 1).reduce((s, x) => s + x, 0);
     // venta solo de motos del mes por sucursal (para el precio promedio; lo de Magy va en Institucional)
