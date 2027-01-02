@@ -157,7 +157,7 @@ function Modulos {
   foreach ($m in @($script:V.modulos)) {
     if (-not $m.id) { continue }
     $aqui = (@($m.sucs) -contains '*') -or (@($m.sucs) -contains [string]$cfg.suc) -or ($cfg.prueba -and @($m.sucs) -contains 'prueba')
-    if ($Vend -and @('ventanas', 'financieras', 'asistente', 'cuenta') -notcontains $m.id) { continue }
+    if ($Vend -and @('ventanas', 'financieras', 'asistente', 'cuenta', 'escaner') -notcontains $m.id) { continue }
     $e = $script:Mods[$m.id]; if (-not $e) { $e = @{ p = $null; ult = [datetime]::MinValue; caidas = @() }; $script:Mods[$m.id] = $e }
     if (-not $aqui) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force; $e.p = $null }; continue }
     if ($m.id -eq 'asistente' -and (Test-Path (Join-Path $Prog 'asistente-apagado.txt'))) { if ($e.p -and -not $e.p.HasExited) { Stop-Process -Id $e.p.Id -Force }; $e.p = $null; continue }   # lo apagaron en esta compu
