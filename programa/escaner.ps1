@@ -26,7 +26,7 @@ function EsDe($nombre, $palabras) {   # estan TODAS las palabras del nombre (min
   $n = @((Plano $nombre).Split(' ') | Where-Object { $_.Length -gt 1 -and @('DE', 'DEL', 'LA', 'LAS', 'LOS') -notcontains $_ } | Select-Object -Unique); if ($n.Count -lt 3) { return $false }
   foreach ($x in $n) { $ok = $false; foreach ($y in $palabras) { if (Parecida $x $y) { $ok = $true; break } }; if (-not $ok) { return $false } }; return $true
 }
-$ReF = 'INSTITUTO (NACIONAL|FEDERAL) ELECTORAL|CREDENCIAL PARA VOTAR|CLAVE DE ELECTOR'; $ReR = 'IDMEX'
+$ReF = 'INSTITUTO (NACIONAL|FEDERAL) ELECTORAL|CREDENCIAL PARA VOTAR|CLAVE DE ELECTOR'   # solo la de enfrente: Fer 2-ene, la de atras ya no se pide
 if ($MyInvocation.InvocationName -eq '.') { return }
 try {
   $r = Api @{ op = 'ivi_falta' }; if (-not $r.ok) { Log "el CRM contesto: $($r.err)"; exit 0 }; $Falta = @($r.l | Where-Object { $_ -and $_.f }); if (-not $Falta.Count) { exit 0 }
@@ -56,9 +56,9 @@ try {
     try {
       foreach ($b in (Hojas $x.FullName)) {
         foreach ($g in 'RotateNoneFlipNone', 'Rotate90FlipNone', 'Rotate180FlipNone', 'Rotate90FlipNone') {   # derecha, de lado, de cabeza y del otro lado
-          if ($g -ne 'RotateNoneFlipNone') { if ($g -eq 'Rotate180FlipNone') { $b.RotateFlip('Rotate90FlipNone') } else { $b.RotateFlip($g) } }; $t = Texto $b; if ($t -match $ReF -or ($t -replace ' ', '') -match $ReR) { $es = $true; break }; if ($t.Length -gt 250) { break } }
+          if ($g -ne 'RotateNoneFlipNone') { if ($g -eq 'Rotate180FlipNone') { $b.RotateFlip('Rotate90FlipNone') } else { $b.RotateFlip($g) } }; $t = Texto $b; if ($t -match $ReF) { $es = $true; break }; if ($t.Length -gt 250) { break } }
         if (-not $es) { continue }
-        $pa = @($t.Split(' ') | Select-Object -Unique); $la = $(if ($t -match $ReF) { '1' } else { '2' })
+        $pa = @($t.Split(' ') | Select-Object -Unique); $la = '1'
         foreach ($v in $Falta) { if ($hal["$($v.f)$la"]) { continue }; if (EsDe $v.n $pa) { $c = Chica $b 1800; $f = Join-Path $Tmp 's.jpg'; Jpg $c $f; $c.Dispose(); $q = Api @{ op = 'ivi_ine'; folio = [string]$v.f; n = $la; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) }; if ($q.ok) { $hal["$($v.f)$la"] = 1; $su++; Log "INE de $($v.f) encontrada en $(Split-Path -Leaf $x.DirectoryName)" } else { Log "no se pudo mandar la INE de $($v.f): $($q.err)" } } }
       }
     } catch { if ($le -le 3) { Log "no se leyo un archivo: $($_.Exception.GetBaseException().Message)" } }
