@@ -29,7 +29,7 @@ function EsDe($nombre, $palabras) {   # estan TODAS las palabras del nombre (min
 $ReF = 'INSTITUTO (NACIONAL|FEDERAL) ELECTORAL|CREDENCIAL PARA VOTAR|CLAVE DE ELECTOR'; $ReR = 'IDMEX'
 if ($MyInvocation.InvocationName -eq '.') { return }
 try {
-  $r = Api @{ op = 'ivi_falta' }; if (-not $r.ok) { Log "el CRM contesto: $($r.err)"; exit 0 }; $F = @($r.l | Where-Object { $_ -and $_.f }); if (-not $F.Count) { exit 0 }
+  $r = Api @{ op = 'ivi_falta' }; if (-not $r.ok) { Log "el CRM contesto: $($r.err)"; exit 0 }; $Falta = @($r.l | Where-Object { $_ -and $_.f }); if (-not $Falta.Count) { exit 0 }
   Add-Type -AssemblyName System.Drawing, System.Runtime.WindowsRuntime
   $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]; $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]; $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]; $null = [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType = WindowsRuntime]; $null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
   $Ms = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }; $M1 = @($Ms | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]; $M0 = @($Ms | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
@@ -48,10 +48,10 @@ try {
   # ---------- que archivos: los recientes de donde caen los escaneos, las fotos y lo que se baja ----------
   $De = (Get-Date).AddDays(-12); $Dir = @([Environment]::GetFolderPath('MyPictures'), [Environment]::GetFolderPath('MyDocuments'), [Environment]::GetFolderPath('Desktop'), (Join-Path $env:USERPROFILE 'Downloads'), (Join-Path $env:PUBLIC 'Pictures'), (Join-Path $env:PUBLIC 'Documents'), 'C:\Escaneos', 'C:\Scan', 'C:\EPSCAN') | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
   $VF = Join-Path $Aqui 'escaner-vistos.txt'; $Vi = New-Object Collections.Generic.HashSet[string]; if (Test-Path $VF) { foreach ($x in [IO.File]::ReadAllLines($VF)) { [void]$Vi.Add($x) } }
-  $A = New-Object Collections.ArrayList; $mir = @{}
-  foreach ($d in $Dir) { foreach ($x in @(Get-ChildItem $d -Recurse -Depth 3 -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $De -and @('.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff', '.pdf') -contains $_.Extension.ToLower() -and $_.Length -gt 25KB -and $_.Length -lt 15MB -and $_.Name -notmatch '^(wats-|IVI |trabajo_)|factura|contrato|recibo|poliza|^[A-Z]{3,6}-+\d+' })) { if (-not $mir[$x.FullName]) { $mir[$x.FullName] = 1; [void]$A.Add($x) } } }
+  $Arch = New-Object Collections.ArrayList; $mir = @{}
+  foreach ($d in $Dir) { foreach ($x in @(Get-ChildItem $d -Recurse -Depth 3 -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $De -and @('.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff', '.pdf') -contains $_.Extension.ToLower() -and $_.Length -gt 25KB -and $_.Length -lt 15MB -and $_.Name -notmatch '^(wats-|IVI |trabajo_)|factura|contrato|recibo|poliza|^[A-Z]{3,6}-+\d+' })) { if (-not $mir[$x.FullName]) { $mir[$x.FullName] = 1; [void]$Arch.Add($x) } } }
   $T0 = Get-Date; $le = 0; $su = 0; $hal = @{}
-  foreach ($x in @($A | Sort-Object LastWriteTime -Descending)) {
+  foreach ($x in @($Arch | Sort-Object LastWriteTime -Descending)) {
     if ($le -ge 45 -or ((Get-Date) - $T0).TotalMinutes -ge 8) { break }; $k = ([BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes("$($x.FullName)|$($x.Length)|$($x.LastWriteTimeUtc.Ticks)"))) -replace '-', ''); if ($Vi.Contains($k)) { continue }; $le++; $es = $false
     try {
       foreach ($b in (Hojas $x.FullName)) {
@@ -59,10 +59,10 @@ try {
           if ($g -ne 'RotateNoneFlipNone') { if ($g -eq 'Rotate180FlipNone') { $b.RotateFlip('Rotate90FlipNone') } else { $b.RotateFlip($g) } }; $t = Texto $b; if ($t -match $ReF -or ($t -replace ' ', '') -match $ReR) { $es = $true; break }; if ($t.Length -gt 250) { break } }
         if (-not $es) { continue }
         $pa = @($t.Split(' ') | Select-Object -Unique); $la = $(if ($t -match $ReF) { '1' } else { '2' })
-        foreach ($v in $F) { if ($hal["$($v.f)$la"]) { continue }; if (EsDe $v.n $pa) { $c = Chica $b 1800; $f = Join-Path $Tmp 's.jpg'; Jpg $c $f; $c.Dispose(); $q = Api @{ op = 'ivi_ine'; folio = [string]$v.f; n = $la; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) }; if ($q.ok) { $hal["$($v.f)$la"] = 1; $su++; Log "INE de $($v.f) encontrada en $(Split-Path -Leaf $x.DirectoryName)" } else { Log "no se pudo mandar la INE de $($v.f): $($q.err)" } } }
+        foreach ($v in $Falta) { if ($hal["$($v.f)$la"]) { continue }; if (EsDe $v.n $pa) { $c = Chica $b 1800; $f = Join-Path $Tmp 's.jpg'; Jpg $c $f; $c.Dispose(); $q = Api @{ op = 'ivi_ine'; folio = [string]$v.f; n = $la; b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) }; if ($q.ok) { $hal["$($v.f)$la"] = 1; $su++; Log "INE de $($v.f) encontrada en $(Split-Path -Leaf $x.DirectoryName)" } else { Log "no se pudo mandar la INE de $($v.f): $($q.err)" } } }
       }
     } catch { if ($le -le 3) { Log "no se leyo un archivo: $($_.Exception.GetBaseException().Message)" } }
     if (-not $es) { [void]$Vi.Add($k) }   # una INE se vuelve a mirar: su venta puede facturarse despues
   }
-  [IO.File]::WriteAllLines($VF, [string[]]@($Vi | Select-Object -Last 4000)); Log "$($F.Count) venta(s) sin INE, $($A.Count) archivo(s) recientes, $le leidos, $su mandada(s)"; Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
+  [IO.File]::WriteAllLines($VF, [string[]]@($Vi | Select-Object -Last 4000)); Log "$($Falta.Count) venta(s) sin INE, $($Arch.Count) archivo(s) recientes, $le leidos, $su mandada(s)"; Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 } catch { Log "error: $($_.Exception.GetBaseException().Message) (linea $($_.InvocationInfo.ScriptLineNumber))"; exit 0 }
