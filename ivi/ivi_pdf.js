@@ -1,4 +1,4 @@
-/* Informe PDF con pdf-lib (corre en node; en Apps Script falta probarlo). ivirPdf(PDFLib, informe, {factura:bytes, ine:[bytes jpg], sinPrivados}) */
+/* Informe PDF con pdf-lib (navegador y node). ivirPdf(PDFLib, informe, {factura:bytes, ine:[bytes jpg], pre, atr:{n,por}, chats, sinPrivados}) */
 /* en el anexo no salen NIP, códigos ni contraseñas */
 function ivirTapa(x) {
   return String(x || '')
@@ -37,31 +37,39 @@ async function ivirPdf(L, h, o) {
     if (h.liga) parte('¿Cometimos un error? Presenta evidencia aquí: ' + h.liga, 530, F, 9).forEach((l, i) => { salto(14); txt(l, 40, y - (i ? 0 : 8), 9, F, gris); y -= i ? 12 : 20; });
     return { bytes: await d.save(), paginas: d.getPageCount() };
   }
-  txt('Informe de venta ' + v.folio, 40, y, 18, N); y -= 17; txt(v.moto + ' · ' + v.agencia.toUpperCase() + ' · ' + f(v.fecha), 40, y, 11, F, gris); y -= 24;
-  const dq = h.dueno.quien ? 'De: ' + h.dueno.quien : 'Sin registro antes de la venta' + (h.tramito ? ' · la tramitó ' + h.tramito : '');
-  p.drawRectangle({ x: 40, y: y - 27, width: 532, height: 40, color: L.rgb(.94, .94, .94) }); txt(dq, 50, y - 2, 14, N);
-  txt(h.dueno.quien ? 'Lo registró el ' + f(h.dueno.desde) + ' (' + h.dueno.por + ')' : 'Nadie lo registró en el CRM antes de facturar. Origen: ' + h.origen + '.', 50, y - 19, 9.5); y -= 36;
-  h.ojo.forEach(z => { parte('OJO: ' + z, 530, N, 9.5).forEach(l => { txt(l, 40, y - 4, 9.5, N); y -= 13; }); });
-  if (h.liga) { salto(16); txt('¿Cometimos un error? Presenta evidencia aquí: ' + h.liga, 40, y - 4, 9, F, gris); y -= 14; }
-  if ((h.evidencia || []).length) { titulo('Evidencia presentada (en revisión; no cambia sola al dueño)'); h.evidencia.forEach(e => parte(e.cuando + ' · ' + e.quien + ': ' + e.texto + (e.nombre ? ' [archivo: ' + e.nombre + ']' : ''), 530, F, 9.5).forEach(l => { salto(12); txt(l, 40, y, 9.5); y -= 12; })); }
-  if (h.claude) { titulo('Investigación (Claude)'); parte(h.claude.resumen, 530, F, 10).forEach(l => { salto(13); txt(l, 40, y, 10); y -= 13; });
-    h.claude.hallazgos.forEach(z => parte((z.supuesto ? 'SUPUESTO: ' : '') + z.dato + ' [' + z.fuente + ']', 520, F, 9.5).forEach((l, i) => { salto(12); txt((i ? '  ' : '- ') + l, 40, y, 9.5); y -= 12; }));
-    h.claude.avisos.forEach(z => parte('Aviso: ' + z, 530, N, 9.5).forEach(l => { salto(12); txt(l, 40, y, 9.5, N); y -= 12; })); }
-  else if (h.liga) { salto(14); txt('Sin investigación de Claude todavía: esto salió solo con las reglas del servidor.', 40, y - 4, 9, N); y -= 14; }
+  /* ---------- primera hoja: todo lo que se sabe de esta venta ---------- */
+  const at = o.atr || { n: h.dueno.quien || h.tramito || '', por: h.dueno.quien ? 'lo registró en el CRM antes de la venta' : h.tramito ? 'tramitó la venta; nadie lo había registrado antes' : 'todavía no se sabe' };
+  const pre = o.pre !== undefined ? o.pre : !h.claude, naranja = L.rgb(.88, .42, .05), verde = L.rgb(.1, .5, .25), suave = L.rgb(.96, .96, .96), motoN = lim(v.moto).replace(/\b(MOTOCICLETA|MOTONETA)\b ?/gi, '');
+  txt('IDENTIFICADOR DE VENTAS INSTANTÁNEO', 40, y, 8.5, N, gris);
+  { const et = pre ? 'PRELIMINAR' : 'REVISADO', w = N.widthOfTextAtSize(et, 10) + 20; p.drawRectangle({ x: 572 - w, y: y - 7, width: w, height: 20, color: pre ? naranja : verde }); txt(et, 582 - w, y - 1, 10, N, L.rgb(1, 1, 1)); }
+  y -= 26; parte(motoN, 520, N, 19).slice(0, 2).forEach(l => { txt(l, 40, y, 19, N); y -= 22; });
+  txt(({ aodes: 'Valle de Bravo Off Road', almoloya: 'Zinacantepec', valle: 'Valle de Bravo' }[v.agencia] || v.agencia.charAt(0).toUpperCase() + v.agencia.slice(1)) + ' · ' + f(v.fecha) + ' · ' + v.folio, 40, y + 2, 11, F, gris); y -= 18;
+  p.drawRectangle({ x: 40, y: y - 30, width: 532, height: 42, color: suave }); txt(at.n ? 'Venta de ' + at.n : 'Todavía no se sabe de quién es', 52, y - 5, 15, N); txt(lim(at.por).charAt(0).toUpperCase() + lim(at.por).slice(1) + '.', 52, y - 22, 9.5, F, gris); y -= 46;
+  if (o.ine && o.ine.length && !o.sinPrivados) {
+    let x = 40, alto = 0; for (const b of o.ine.slice(0, 2)) { try { const im = await d.embedJpg(b), k = Math.min(262 / im.width, 165 / im.height); p.drawImage(im, { x, y: y - im.height * k, width: im.width * k, height: im.height * k }); alto = Math.max(alto, im.height * k); x += 270; } catch (e) {} }
+    if (alto) { y -= alto + 11; txt('INE' + (h.ineComo ? ' · encontrada ' + h.ineComo : ''), 40, y, 8, F, gris); y -= 8; }
+  }
+  const nomD = { curp: 'CURP', rfc: 'RFC', idfin: 'Solicitud de crédito' }, val = t => ((h.datos || {})[t] || []).map(x => x.v), D = [], pon = (k, z, n) => { if (z) D.push([k, String(z), n]); };
+  pon('Cliente', c.nombre, 1); pon('Celular', c.celular ? cel(c.celular) : ''); pon('Otros celulares', c.otros.map(cel).join(', ')); pon('Correo', c.correo.join(', ')); ['curp', 'rfc', 'idfin'].forEach(t => pon(nomD[t], val(t).join(', ')));
+  ((h.claude || {}).ficha || []).forEach(z => pon(z.k + (z.supuesto ? ' (supuesto)' : ''), z.v, 2));
+  const pri = (h.linea || []).filter(e => e.t <= v.fecha && !e.otro && !/^factura/.test(e.que))[0], dias = pri ? Math.round((v.fecha - pri.t) / 864e5) : 0;
+  pon('Cómo llegó', h.origen === 'sin comprobar' ? '' : h.origen); if (pri) { pon('Primer contacto', f(pri.t) + ' · ' + pri.quien + ': ' + pri.que); pon('Tardó en comprar', dias < 1 ? 'el mismo día' : dias === 1 ? '1 día' : dias + ' días'); }
+  pon('La tramitó', h.tramito); pon('Precio', v.precio ? '$' + Number(v.precio).toLocaleString('en-US') : ''); pon('Pago', v.pago); pon('Serie', v.serie); if ((h.agencias || []).length > 1) pon('Agencias que lo vieron', h.agencias.join(', '));
+  if (!(o.ine && o.ine.length)) pon('INE', h.ine ? 'no se ha encontrado' : '');
+  y -= 6; D.forEach(z => { const L2 = parte(z[1], 372, z[2] === 1 ? N : F, 10.5), K2 = parte(z[0], 142, F, 9.5), n = Math.max(L2.length, K2.length); salto(13 * n + 8); p.drawLine({ start: { x: 40, y: y + 11 }, end: { x: 572, y: y + 11 }, thickness: .5, color: linea }); K2.forEach((l, i) => txt(l, 40, y - i * 12, 9.5, F, gris)); L2.forEach((l, i) => txt(l, 196, y - i * 13, 10.5, z[2] === 1 ? N : F)); y -= 13 * n + 6; });
+  h.ojo.forEach(z => { parte('OJO: ' + z, 530, N, 9.5).forEach(l => { salto(13); txt(l, 40, y - 2, 9.5, N, naranja); y -= 13; }); });
+  ((h.claude || {}).avisos || []).forEach(z => parte('OJO: ' + z, 530, N, 9.5).forEach(l => { salto(13); txt(l, 40, y - 2, 9.5, N, naranja); y -= 13; }));
+  /* ---------- la historia ---------- */
+  p = d.addPage([612, 792]); y = 752; txt('La historia de esta venta', 40, y, 17, N); y -= 12;
+  if (h.claude && h.claude.resumen) { y -= 8; parte(h.claude.resumen, 530, F, 10.5).forEach(l => { salto(14); txt(l, 40, y, 10.5); y -= 14; }); }
   if ((h.trabajo || []).length) {
-    titulo('Quién trabajó esta venta (solo hechos)');
+    titulo('Con quién habló y cuánto');
     h.trabajo.forEach(w => { salto(26); txt(w.quien, 40, y, 10, N); y -= 12; w.hechos.forEach(z => { const cuando = z.t1 ? f(z.t1) + (z.t2 && z.t2 !== z.t1 ? ' a ' + f(z.t2) : '') : 'sin hora guardada'; const L2 = parte(z.que + (z.n > 1 ? ' · ' + z.n + ' veces' : ''), 250, F, 9.5); salto(11 * L2.length + 3); L2.forEach((l, i) => txt(l, 52, y - i * 11, 9.5)); txt(cuando, 310, y, 8.5, F, gris); txt(z.fuente, 478, y, 8.5, F, gris); y -= 11 * L2.length + 2; }); y -= 2; });
   }
-  titulo('Venta');
-  fila('Folio', v.folio, 'Precio', '$' + Number(v.precio).toLocaleString('en-US')); fila('Moto', v.moto, 'Agencia', v.agencia); fila('Serie', v.serie || 'no hay', 'Fecha', f(v.fecha)); fila('Pago', v.pago || 'no hay');
-  titulo('Cliente');
-  fila('Nombre', c.nombre); fila('Celular', cel(c.celular), c.otros.length ? 'Otro cel.' : '', c.otros.map(cel).join(', ')); fila('Correo', c.correo.join(', ') || 'no se encontró', 'Origen', h.origen);
-  titulo('INE');
-  if (o.sinPrivados) { txt('No se incluye en esta copia.', 40, y, 10, F, gris); y -= 14; }
-  else if (o.ine && o.ine.length) { salto(130); let x = 40; for (const b of o.ine.slice(0, 2)) { const im = await d.embedJpg(b), k = Math.min(250 / im.width, 120 / im.height); p.drawImage(im, { x, y: y - 120, width: im.width * k, height: im.height * k }); x += 270; } y -= 130; }
-  else { parte(h.ine || 'No disponible: no hay foto de INE ligada a esta venta.', 530, F, 10).forEach(l => { txt(l, 40, y, 10, F, gris); y -= 13; }); }
-  titulo('Historia (con quién y cuándo)');
+  titulo('Paso a paso');
   historia();
+  if ((h.evidencia || []).length) { titulo('Evidencia presentada'); const EV = {}; ((h.claude || {}).evidencia || []).forEach(z => { EV[z.id] = z; }); h.evidencia.forEach(e => { const q = EV[e.id]; parte(e.cuando + ' · ' + e.quien + ': ' + e.texto + (e.nombre ? ' [archivo: ' + e.nombre + ']' : ''), 530, F, 9.5).forEach(l => { salto(12); txt(l, 40, y, 9.5); y -= 12; }); parte(q ? ({ si: 'CREÍBLE: ', no: 'NO ES CREÍBLE: ', dudosa: 'DUDOSA: ' }[q.creible] || '') + q.porque : 'Claude la revisa a las 7 pm.', 520, N, 9).forEach(l => { salto(12); txt(l, 50, y, 9, N, q ? (q.creible === 'si' ? verde : naranja) : gris); y -= 13; }); y -= 3; }); }
+  if (((h.claude || {}).hallazgos || []).length) { titulo('Lo que encontró Claude'); h.claude.hallazgos.forEach(z => parte((z.supuesto ? 'SUPUESTO: ' : '') + z.dato + ' [' + z.fuente + ']', 520, F, 9.5).forEach((l, i) => { salto(12); txt((i ? '  ' : '- ') + l, 40, y, 9.5); y -= 12; })); }
   titulo('Dónde se encontró cada dato');
   const nom = { tel: 'Teléfono', correo: 'Correo', curp: 'CURP', rfc: 'RFC', serie: 'Serie', folio: 'Folio', idfin: 'ID financiera', nombre: 'Nombre' };
   Object.keys(h.datos).forEach(t => h.datos[t].forEach(x => { if (t === 'curp' && o.sinPrivados) return; const val = t === 'tel' ? cel(x.v) : t === 'nombre' ? c.nombre : x.v; const L2 = parte(x.de, 250, F, 9); salto(12 * L2.length + 3); txt(nom[t], 40, y, 9, F, gris); txt(val, 112, y, 9); L2.forEach((l, i) => txt(l, 322, y - i * 11, 9, F, gris)); y -= 11 * L2.length + 3; }));
@@ -81,4 +89,5 @@ async function ivirPdf(L, h, o) {
   else { salto(30); y -= 8; txt(o.sinPrivados ? 'Factura de SICAR: no se incluye en esta copia.' : 'Factura de SICAR: no disponible.', 40, y, 10, N); }
   return { bytes: await d.save(), paginas };
 }
+if (typeof window !== 'undefined') window.ivirPdf = ivirPdf;
 if (typeof module !== 'undefined') module.exports = { ivirPdf, ivirTapa };
