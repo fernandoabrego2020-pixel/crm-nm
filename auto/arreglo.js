@@ -259,8 +259,7 @@ else (async () => {
   // Segunda vuelta 26-dic (Fer: «Sergio es la versión correcta, nos tenemos que adecuar a él»). Los importes no van aquí: se leen de «VentasDatos» del CRM
   const VD = (await api("gar_asig", { suc: "valle" })).l || [], pv = (fo) => { const x = VD.find((z) => z.pc && Number(z.folio) === fo && Number(z.precio) > 0); return x ? Number(x.precio) : null; };
   const num = (v, k) => Number(v[k]), enV = (v, de) => /^valle/.test(norm(v[de("suc")])), Va = REGLAS.valle;
-  // VALL-288 (461): va en $60,500 como en SICAR y en el Proyecto (antes se le quitaba la comisión de meses sin intereses)
-  Va.push([V, 461, /^1039mh250/, "con iva", null, 60500, 1, (v, de) => enV(v, de) && num(v, de("con iva")) > 52000 && num(v, de("con iva")) < 60499]);
+  // VALL-288 (461): se queda en 52,648.57. Los reportes de Sergio del 28 y 29-dic cuadran al peso con ese importe (Fer 1-ene 20:04)
   if (pv(470)) { const dif = (v, de) => Math.round((pv(470) - num(v, de("con iva"))) * 100) / 100;
     Va.push([V, 470, /^1110mh250/, "con iva", null, pv(470), 1, (v, de) => enV(v, de) && dif(v, de) > 0 && dif(v, de) <= 200]);
     // en pagos: la nota de crédito es el total de SICAR menos la venta, y lo de la financiera es lo que falta
