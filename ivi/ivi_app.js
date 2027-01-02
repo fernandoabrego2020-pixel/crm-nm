@@ -22,7 +22,7 @@ function pinta(){
    +(L.length?'<div class="ivg2">'+L.map(v=>{const f=foto(v.moto);return '<button type="button" class="ivq" data-ivx="'+esc(v.suc+'~'+v.folio)+'"><i'+(f?'><img src="'+esc(f)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':' class="no">')+'</i><span><b>'+esc(limpia(v.moto).slice(0,40))+'</b><small>'+esc([fch(v.fecha),sel&&!X.f?nomSuc(v.suc):'',v.atr].filter(Boolean).join(' · '))+'</small><em class="ivp'+(v.pre?'':' ok')+'">'+(v.pre?'Preliminar':'Revisado')+'</em></span></button>'}).join('')+'</div>':'<p class="note" style="text-align:center;margin-top:40px">Todavía no hay ventas</p>');
 }
 async function trae(){
-  try{const r=await pide('ivi_lista_get');if(r&&r.ok){X.l=r.ventas;X.err=''}else X.err=r&&r.err==='aparato'?'aparato':'red'}catch(e){X.err=X.l?'':'red'}pinta();
+  try{const r=await pide('ivi_lista_get');if(r&&r.ok){const n=v=>+(/(\d+)$/.exec(v.folio)||[0,0])[1];X.l=r.ventas.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))||a.suc.localeCompare(b.suc)||n(b)-n(a));X.err=''}else X.err=r&&r.err==='aparato'?'aparato':'red'}catch(e){X.err=X.l?'':'red'}pinta();
   if(!MV.d||!MV.d.m){try{const r=await api('motos');if(r&&r.ok&&r.m&&r.m.length){MV.d=r;MV.t=Date.now();pinta()}}catch(e){}}
 }
 const bin=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
