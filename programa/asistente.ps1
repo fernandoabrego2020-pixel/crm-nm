@@ -185,11 +185,14 @@ function Pon($p, $c, $v) {
   if ($c.ro) { return $false }; $c.e.GetCurrentPattern($VP::Pattern).SetValue([string]$v); return $true
 }
 
+# ---------- grabacion (graba.ps1); si falta o falla, el asistente trabaja igual ----------
+function Graba($p) { }; function GrabaFin { }; try { $g = Join-Path $Aqui 'graba.ps1'; if (Test-Path $g) { . $g } } catch { function Graba($p) { }; function GrabaFin { }; Log "grabacion: no cargo ($($_.Exception.Message))" }
+
 # ---------- la consulta en curso ----------
 $TITULO = '^seller\b|galgo|maxi ?web|maxi ?kash|atrato'
 $TITS = @{ MAXIKASH = 'maxi ?(web|kash)'; GALGO = 'galgo|^seller\b'; ATRATO = 'atrato' }
 $script:S = $null; $script:Abri = @(); $script:Vistas = @(); $script:AbreT = @(); $script:LlegaId = ''; $script:VistaAt = Get-Date
-function Termina { $script:S = $null; OfreceQuita }
+function Termina { GrabaFin; $script:S = $null; OfreceQuita }
 function Nuevo { return @{ puse = @{}; mal = @{}; pico = @{}; antes = @{}; aviso = ''; paso = '' } }
 function Pestanas($h) { try { return @($AE::FromHandle($h).FindAll($DE, (Con $CT::TabItem))) } catch { return @() } }
 function Actual($h) {   # la pestana que se esta viendo
@@ -224,6 +227,7 @@ function Ofrece($h) {   # una pregunta por cliente; si la que eligieron ya paso 
   [IO.File]::WriteAllText($OfA, (@{ t = '¿Te ayudo con otra financiera?'; x = 'Lleno los datos que ya pusiste'; resp = 'fin-otra-resp.json'; ops = $q.ToArray() } | ConvertTo-Json -Compress -Depth 4), $Utf8); Log "pregunta si quieren otra: $($o.ops -join ', ')"
 }
 function Empieza($p) {
+  GrabaFin   # otro cliente, otra grabacion
   $script:S = @{ id = (Get-Date).ToString('s'); at = (Get-Date); fin = $p.fin; D = @{}; V = @{}; of = @{ st = ''; con = @(); ops = @(); ult = ''; h = [IntPtr]::Zero; at = (Get-Date) } }; OfreceQuita; foreach ($k in $SITIOS.Keys) { $script:S.V[$k] = Nuevo }; $script:S.V[$p.fin].paso = $p.paso.id; Log "empieza una consulta en $($p.fin)"; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|empieza aqui"; Vivo
 }
 function Junta($p, $w) {   # aprende lo que alguien escribio en la ventana que se esta usando
@@ -273,7 +277,7 @@ function Vuelta {
   $script:VistaAt = Get-Date; $p = Mira $f; if (-not $p) { if (-not $script:S) { $k = Barra-Dice $f; if ($k) { if (-not $script:DijeBarra) { $script:DijeBarra = 1; Log 'la pagina no se deja leer; por la direccion si se cual es' } } }; return }; $ps = $p.paso
   if ($ps.inicio) { if (-not $script:S -or ($p.fin -eq $script:S.fin -and $script:S.V[$p.fin].paso -eq 'otra-vez')) { Empieza $p; return } }
   elseif ($script:S -and $p.fin -eq $script:S.fin -and $ps.id -eq 'tablero') { $script:S.V[$p.fin].paso = 'otra-vez' }   # regreso al tablero: lo que empiece despues es otro cliente
-  if (-not $script:S) { return }; Vivo; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
+  if (-not $script:S) { return }; Vivo; Graba $p; $w = $script:S.V[$p.fin]; $mia = ($p.fin -eq $script:S.fin)
   Cuenta $p $w $ps ([string]$w.lug -replace '^.*\|', ''); Junta $p $w
   $lug = "$($p.fin)|$($p.ruta)|$($ps.id)"; if ($w.lug -ne $lug) { if ($w.lug -match '\|tablero$' -and [int]$w.pico.n) { $w.arranco = $true }; $w.lug = $lug; $w.mal = @{}; $w.puse = @{}; $w.antes = @{}; $w.pico = @{}; $w.aviso = ''; Log "$($p.fin): pantalla $($ps.id)$(if ($ps.llena) { ' [' + ((@($p.campos | ForEach-Object { $(if ($_.pw) { 'contrasena' } elseif ($_.k) { $_.k } else { '?' + $_.n.Substring(0, [math]::Min(40, $_.n.Length)) }) }) + @($p.radios | ForEach-Object { 'o:' + $_.n.Substring(0, [math]::Min(30, $_.n.Length)) })) -join ', ') + ']' })"; if ($mia) { return } }
   $n = 0; if ($ps.llena) { $n = [int](Llena $p $w); if ($n -and -not $mia -and -not $script:S.uso) { $script:S.uso = $true; Uso 'fin'; Deta 'fin' "$($script:S.id.Substring(11, 5))|$($p.fin)|la lleno el asistente" } }; if (-not $n) { Ofrece $f }; if ($n -or $mia) { return }   # donde empezo la persona, ella le pica
@@ -293,7 +297,7 @@ if (-not $SoloFunciones) {
   $mx = New-Object Threading.Mutex($false, ('Local\Asistente-' + (Split-Path -Leaf $Base))); try { if (-not $mx.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   if (Apagado) { exit 0 }; [NmF]::Dpi(); OfreceQuita; Log 'arranca'; $err = ''; try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
   while ($true) {
-    if (Apagado) { Log 'lo apagaron desde el cuadro'; Deta 'fin' 'apagaron el asistente'; exit 0 }
+    if (Apagado) { GrabaFin; Log 'lo apagaron desde el cuadro'; Deta 'fin' 'apagaron el asistente'; exit 0 }
     if (-not $script:S -and ((Get-Date) - $script:VistaAt).TotalMinutes -gt 3) { Log 'ya no hay financieras a la vista: se apaga'; exit 0 }
     $ms = $(if ($script:S) { 600 } else { 1500 })
     try { $sw = [Diagnostics.Stopwatch]::StartNew(); Vuelta; if ($sw.ElapsedMilliseconds -gt 500) { $ms = [math]::Min($(if ($script:S) { 2000 } else { 6000 }), $sw.ElapsedMilliseconds * 3) } }   # pagina pesada: se mira menos seguido
