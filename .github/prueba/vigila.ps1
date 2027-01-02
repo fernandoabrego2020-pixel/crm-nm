@@ -16,7 +16,7 @@ Set-ItemProperty 'HKCU:\Software\Classes\claude\shell\open\command' '(default)' 
 Start-Sleep 2; $ag=Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $B 'agente.ps1')) -WindowStyle Hidden -PassThru
 $ver=([IO.File]::ReadAllText((Join-Path $R 'programa-oficina\version.json'))|ConvertFrom-Json).version
 Ok (Hasta { (Lee (Join-Path $P 'version.json')).Contains('"' + $ver + '"') } 180) "se actualiza sola a la $ver"
-Ok (Hasta { (Lee $L) -match '"vig": 1' } 150) 'le dice al CRM que sabe vigilar'
+$s=Hasta { (Lee $L) -match '"vig": 1' } 150; Ok $s 'le dice al CRM que sabe vigilar'; if(-not $s){ Get-Content (Join-Path $B 'registro.txt'); exit 1 }
 $enc=New-Object Text.UTF8Encoding $false
 function Manda($id,$q,$s,$r,$x){ Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; Start-Sleep 1; [IO.File]::WriteAllText($E,(@{id=$id;q=$q;s=$s;r=$r;h='2027-01-02 11:00';x=$x}|ConvertTo-Json -Compress),$enc) }
 function Dijo($id,$x){ (Lee $L) -split "`n" | Where-Object { $_ -match 'pnd_vgl' -and $_ -match $id -and $_ -match $x } }
