@@ -11,7 +11,8 @@ async function ivirPdf(L, h, o) {
   o = o || {}; const d = await L.PDFDocument.create(), F = await d.embedFont(L.StandardFonts.Helvetica), N = await d.embedFont(L.StandardFonts.HelveticaBold);
   const gris = L.rgb(.42, .42, .42), negro = L.rgb(.08, .08, .08), linea = L.rgb(.82, .82, .82);
   let p = d.addPage([612, 792]), y = 752;
-  const lim = s => String(s == null ? '' : s).replace(/[^\x20-\x7E\u00A0-\u00FF·«»“”’–—…]/g, '').replace(/\s+/g, ' ').trim();
+  const AGN = { almoloya: 'Zinacantepec', aodes: 'Off Road', valle: 'Valle', lerma: 'Lerma', santiago: 'Santiago', tenancingo: 'Tenancingo', atlacomulco: 'Atlacomulco', general: 'General' };   /* como les decimos */
+  const lim = s => String(s == null ? '' : s).replace(/(^|[^@\wáéíóúñ])(almoloya|aodes|valle|lerma|santiago|tenancingo|atlacomulco|general)(?![@\wáéíóúñ.])/g, (m, x, y) => x + AGN[y]).replace(/[^\x20-\x7E\u00A0-\u00FF·«»“”’–—…]/g, '').replace(/\s+/g, ' ').trim();
   const f = ms => { const x = new Date(ms - 6 * 36e5); return x.getUTCDate() + ' ' + 'ene feb mar abr may jun jul ago sep oct nov dic'.split(' ')[x.getUTCMonth()] + ' ' + ('0' + x.getUTCHours()).slice(-2) + ':' + ('0' + x.getUTCMinutes()).slice(-2); };
   const cel = t => t ? t.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3') : 'no hay';
   function salto(n) { if (y - n < 40) { p = d.addPage([612, 792]); y = 752; } }
