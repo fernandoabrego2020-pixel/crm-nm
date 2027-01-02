@@ -30,6 +30,10 @@ Ok (Hasta { Dijo 'V1798900000002' '"x": "enviado"' } 160) 'falla: llega con su a
 Manda 'V1798900000003' 'PRUEBA' '' '' ''; Ok (Hasta { Dijo 'V1798900000003' '"x": "enviado"' } 160) 'prueba'; Ok ((Lee $log) -match 'Listo, sí llegué') 'la prueba solo pide contestar'
 [IO.File]::WriteAllText($FMod,'nada'); Manda 'V1798900000004' 'PAPELEO' 'lerma' 'LER-9' ''; Ok (Hasta { Dijo 'V1798900000004' 'no-abre' } 260) 'si Claude no abre, se lo dice al CRM'
 [IO.File]::WriteAllText($FMod,'normal'); Manda 'V1798900000005' 'BORRAR' 'lerma' 'x' ''; Ok (Hasta { (Lee (Join-Path $P 'compra.log')) -match 'vigila raro' } 90) 'un sistema que no conoce no se escribe'
+# Claude abierto pero sin contenido que se pueda leer (como la compu de Fer el 1-ene)
+Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; Start-Sleep 2; Start-Process $edge -ArgumentList @('--no-first-run','--disable-renderer-accessibility',"--user-data-dir=$T\perfil",'--app=http://127.0.0.1:8125/c'); Start-Sleep 8
+[IO.File]::WriteAllText($E,(@{id='V1798900000006';q='PRUEBA';s='';r='';h='2027-01-02 11:00';x=''}|ConvertTo-Json -Compress),$enc)
+Ok (Hasta { Dijo 'V1798900000006' '"x": "enviado"' } 300) 'Claude sin contenido: se reinicia solo y si manda'; Ok ((Lee (Join-Path $P 'compra.log')) -match 'Claude sin contenido: reiniciado') 'si fue por el reinicio'
 # lo de antes sigue: la compra de prueba
 Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; [IO.File]::WriteAllText((Join-Path $P 'probar-compra.txt'),'x'); Ok (Hasta { (Lee $log) -match 'PRUEBA C\d{12}' } 120) 'Comprar sigue abriendo igual'
 Get-Content (Join-Path $B 'registro.txt')|Select-Object -Last 40; Get-Content (Join-Path $P 'compra.log')|Select-Object -Last 40
