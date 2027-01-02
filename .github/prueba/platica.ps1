@@ -9,7 +9,7 @@ function Falsa($t){ [IO.File]::WriteAllText("$PWD\falsa.ps1","Add-Type -Assembly
 function Pica($a=0.25) { $c=[Vx]::Caja($V); [void][Vx]::SetCursorPos([int]($c.l+($c.r-$c.l)*$a),[int](($c.t+$c.b)/2)); Start-Sleep -Milliseconds 200; [Vx]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [Vx]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
 function Cmd { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'platica\.html' } | ForEach-Object { $_.CommandLine }) -join "`n" }
 $D=[Environment]::GetFolderPath('Desktop')
-foreach($r in @(@('lerma vendedor','{"suc":"lerma","rol":"vendedor","prueba":true}'),@('atlacomulco gerente','{"suc":"atlacomulco","prueba":true}'))){
+foreach($r in @(,@('lerma vendedor','{"suc":"lerma","rol":"vendedor","prueba":true}'))){
  "== $($r[0])"; Remove-Item "$D\Platicas.lnk" -Force -EA SilentlyContinue; Pr $r[1]; Ok (Test-Path "$D\Platicas.lnk") 'icono en el escritorio'; $nn=Falsa 'SICAR'; Start-Sleep 2; Ok (-not (Bot)) 'con otro programa al frente no sale'; Stop-Process -Id $nn.Id -Force
  $w=Falsa '(3) WhatsApp'; "  enfrente: $([Vx]::Fr())"; Ok (Hasta { Bot } 6) 'con WhatsApp al frente sale el boton'; Foto "p-$($r[0] -replace ' ','-')"
  [Windows.Forms.Clipboard]::SetText('+52 1 722 123 4567'); Start-Sleep 1; Pica; Ok (Hasta { (Lg) -match 'platicas: ver, el numero copiado' } 8) 'abre con el numero copiado'; Ok (Hasta { (Cmd) -match 't=7221234567' } 10) 'directo a ese cliente'

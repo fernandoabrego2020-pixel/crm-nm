@@ -908,7 +908,7 @@ $PlOk = (@('lerma', 'atlacomulco') -contains $Suc) -and -not [IO.File]::Exists((
 if ($PlOk -and -not ('NmW' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition @'
 using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;using System.Threading;using System.Windows.Automation;
 public static class NmW{[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern uint GetClipboardSequenceNumber();
- static uint yo=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;public static IntPtr H;public static string Titulo(){var h=GetForegroundWindow();if(h==IntPtr.Zero)return "";uint p;GetWindowThreadProcessId(h,out p);if(p==yo)return "*";H=h;var s=new StringBuilder(300);GetWindowText(h,s,300);return s.ToString();}
+ static uint yo=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;static uint Pd,Pv;static string Pn="";public static string Proc(){if(Pd!=Pv){Pv=Pd;try{Pn=System.Diagnostics.Process.GetProcessById((int)Pd).ProcessName;}catch{Pn="";}}return Pn;}public static IntPtr H;public static string Titulo(){var h=GetForegroundWindow();if(h==IntPtr.Zero)return "";uint p;GetWindowThreadProcessId(h,out p);if(p==yo)return "*";H=h;Pd=p;var s=new StringBuilder(300);GetWindowText(h,s,300);return s.ToString();}
  public static volatile bool Listo;public static volatile string Texto="";static int vez;
  public static void Empieza(IntPtr h,int ms){Listo=false;Texto="";int v=++vez;var t=new Thread(()=>{var z=DateTime.UtcNow.AddMilliseconds(ms);string r="";try{while(DateTime.UtcNow<z&&v==vez){r=Una(h);if(r.IndexOf('\t')>0)break;Thread.Sleep(200);}}catch{}if(v==vez){Texto=r;Listo=true;}});t.IsBackground=true;t.Start();var u=new Thread(()=>{Thread.Sleep(ms+400);if(v==vez&&!Listo)Listo=true;});u.IsBackground=true;u.Start();}
  static string Lim(string s){s=(s??"").Replace('\t',' ').Replace('\r',' ').Replace('\n',' ').Trim();return s.Length>90?s.Substring(0,90):s;}
@@ -920,6 +920,57 @@ public static class NmW{[DllImport("user32.dll")]static extern IntPtr GetForegro
   A.Sort((p,q)=>p.Key.CompareTo(q.Key));M.Sort((p,q)=>q.Key.CompareTo(p.Key));var a=new List<string>();foreach(var x in A){if(a.Count<3&&x.Value.IndexOf("WhatsApp")<0)a.Add(x.Value);}var m=new List<string>();foreach(var x in M){if(m.Count<6)m.Add(x.Value);}
   return a.Count+m.Count==0?"":string.Join("\n",a.ToArray())+"\t"+string.Join("\n",m.ToArray());}}
 '@ }
+# ---------- respuesta de Ana sobre lo que esta en pantalla (Fer 2-ene: «en atlacomulco en su pc que al picar un botón estando en wats app o chrome se active una ia con el prompt de Ana, genere una respuesta, vea la respuesta y el vendedor decida si enviarla sin abrir el crm») ----------
+# Solo al picar el boton se toma foto de ESA ventana (en WhatsApp sin la lista de chats), se manda al servidor y se olvida; no se guarda en la compu. La respuesta sale en un cuadro: se puede corregir, pegar en el chat (nunca se manda sola) o pedir otra
+$RaOk = $PlOk -and @('atlacomulco') -contains $Suc; $script:Ra = $null; $script:RaH = [IntPtr]::Zero; $script:RaEs = ''; $script:RaNum = 0; $script:RaDij = ''; $script:RaDe = ''; $script:RaTx = [datetime]::MinValue
+if ($RaOk -and -not ('NmR' -as [type])) { Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System;using System.IO;using System.Drawing;using System.Drawing.Imaging;using System.Drawing.Drawing2D;using System.Runtime.InteropServices;using System.Threading;
+public static class NmR{[StructLayout(LayoutKind.Sequential)]public struct R{public int L,T,D,B;}
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);[DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);
+ public static volatile bool Listo,Pego,PegoBien;public static volatile string B64="";
+ static bool Lisa(Bitmap b){int a=b.GetPixel(b.Width/2,b.Height/2).ToArgb(),n=0;for(int i=1;i<14;i++)for(int j=1;j<14;j++)if(b.GetPixel(b.Width*i/14,b.Height*j/14).ToArgb()!=a)n++;return n<4;}
+ public static void Foto(IntPtr h,double quita){Listo=false;B64="";var t=new Thread(()=>{try{R r;GetWindowRect(h,out r);int w=r.D-r.L,a=r.B-r.T;if(w>200&&a>200){using(var b=new Bitmap(w,a,PixelFormat.Format24bppRgb)){
+  using(var g=Graphics.FromImage(b)){var d=g.GetHdc();bool ok=PrintWindow(h,d,2);g.ReleaseHdc(d);}if(Lisa(b)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(r.L,r.T,0,0,new Size(w,a));}
+  int x=(int)(w*quita),u=w-x;double k=Math.Min(1.0,1500.0/u);int W=(int)(u*k),A=(int)(a*k);using(var c=new Bitmap(W,A,PixelFormat.Format24bppRgb)){using(var g=Graphics.FromImage(c)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(b,new Rectangle(0,0,W,A),new Rectangle(x,0,u,a),GraphicsUnit.Pixel);}
+   ImageCodecInfo e=null;foreach(var z in ImageCodecInfo.GetImageEncoders())if(z.MimeType=="image/jpeg")e=z;var q=new EncoderParameters(1);q.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,84L);using(var m=new MemoryStream()){c.Save(m,e,q);B64=Convert.ToBase64String(m.ToArray());}}}}}catch{}Listo=true;});t.IsBackground=true;t.Start();}
+ public static void Pega(IntPtr h){Pego=false;PegoBien=false;var t=new Thread(()=>{try{SetForegroundWindow(h);for(int i=0;i<12&&GetForegroundWindow()!=h;i++)Thread.Sleep(50);Thread.Sleep(180);if(GetForegroundWindow()==h){keybd_event(17,0,0,UIntPtr.Zero);keybd_event(86,0,0,UIntPtr.Zero);Thread.Sleep(30);keybd_event(86,0,2,UIntPtr.Zero);keybd_event(17,0,2,UIntPtr.Zero);PegoBien=true;}}catch{}Pego=true;});t.IsBackground=true;t.Start();}}
+"@ }
+function RaVentana {
+  $b = Xaml "<Window $NS Title=`"Respuesta de Ana`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" Foreground=`"#17212B`" UseLayoutRounding=`"True`"><Border Width=`"400`" Background=`"#FFFFFF`" CornerRadius=`"16`" BorderBrush=`"#CBD5DC`" BorderThickness=`"1`" Padding=`"18,12,12,16`" RenderOptions.ClearTypeHint=`"Enabled`"><StackPanel><DockPanel><Button x:Name=`"X`" DockPanel.Dock=`"Right`" AutomationProperties.Name=`"Cerrar`" VerticalAlignment=`"Top`" Margin=`"6,-4,-4,0`"/><StackPanel><TextBlock x:Name=`"T`" FontSize=`"17`" FontWeight=`"SemiBold`" TextTrimming=`"CharacterEllipsis`"/><TextBlock x:Name=`"U`" FontSize=`"13`" Foreground=`"#55626D`" TextWrapping=`"Wrap`" MaxHeight=`"36`" TextTrimming=`"CharacterEllipsis`" Margin=`"0,2,0,0`"/></StackPanel></DockPanel><StackPanel x:Name=`"C`" Margin=`"0,10,6,0`"><Border Background=`"#F1F5F7`" CornerRadius=`"12`" Padding=`"12,10,8,10`"><TextBox x:Name=`"R`" AutomationProperties.Name=`"Respuesta`" FontSize=`"15.5`" TextWrapping=`"Wrap`" AcceptsReturn=`"True`" MaxHeight=`"300`" VerticalScrollBarVisibility=`"Auto`" Background=`"Transparent`" BorderThickness=`"0`" Foreground=`"#17212B`"/></Border><TextBlock x:Name=`"O`" FontSize=`"13`" Foreground=`"#B4531F`" TextWrapping=`"Wrap`" Margin=`"2,8,0,0`"/></StackPanel><DockPanel x:Name=`"K`" Margin=`"0,12,6,0`"><Button x:Name=`"B`" DockPanel.Dock=`"Right`" MinWidth=`"92`" Margin=`"8,0,0,0`" Content=`"Otra`"/><Button x:Name=`"P`" Content=`"Pegar en el chat`"/></DockPanel></StackPanel></Border></Window>"
+  $b.FindName('X').Style = $script:W.FindResource('Cierra'); $b.FindName('P').Style = $script:W.FindResource('Azul'); $b.FindName('B').Style = $script:W.FindResource('Chico'); $b.FindName('B').Height = 46
+  $b.FindName('X').add_Click({ $script:RaNum++; $script:RaEs = ''; $script:Ra.Hide(); PlTextos }); $b.FindName('P').add_Click({ RaPega }); $b.FindName('B').add_Click({ RaPide $script:RaDij })
+  $b.add_MouseLeftButtonDown({ try { $script:Ra.DragMove() } catch {} }); $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Ra = $b
+}
+function RaPon($t, $u, $r, $o, $bot) {   # $bot: 2 = pegar y otra, 1 = solo otra vez, 0 = esperando
+  $b = $script:Ra; $b.FindName('T').Text = [string]$t; $b.FindName('U').Text = [string]$u; $b.FindName('U').Visibility = $(if ($u) { 'Visible' } else { 'Collapsed' }); $b.FindName('R').Text = [string]$r; $b.FindName('O').Text = [string]$o; $b.FindName('O').Visibility = $(if ($o) { 'Visible' } else { 'Collapsed' })
+  $b.FindName('C').Visibility = $(if ($r) { 'Visible' } else { 'Collapsed' }); $b.FindName('K').Visibility = $(if ($bot) { 'Visible' } else { 'Collapsed' }); $b.FindName('P').Visibility = $(if ($bot -eq 2) { 'Visible' } else { 'Collapsed' }); $b.FindName('B').Content = $(if ($bot -eq 2) { 'Otra' } else { 'Otra vez' })
+  if (-not $b.IsVisible) { $b.Left = -20000; $b.Show() }; $b.UpdateLayout(); $a = [Windows.SystemParameters]::WorkArea; $p = $script:Pl; $x = $p.Left + $p.ActualWidth - $b.ActualWidth; $y = $p.Top - $b.ActualHeight - 8; if ($y -lt $a.Top + 8) { $y = $p.Top + $p.ActualHeight + 8 }
+  $b.Left = [math]::Max($a.Left + 8, [math]::Min($a.Right - $b.ActualWidth - 8, $x)); $b.Top = [math]::Max($a.Top + 8, [math]::Min($a.Bottom - $b.ActualHeight - 8, $y))
+}
+function RaPide($antes) {
+  if ($script:RaEs) { return }; if (-not $script:Ra) { RaVentana }; if (-not $antes -or $script:RaH -eq [IntPtr]::Zero) { $script:RaH = [NmW]::H; $script:RaWa = $script:PlWa }
+  $script:RaDij = [string]$antes; $script:RaEs = 'foto'; $script:RaNum++; $script:RaT0 = Get-Date; $script:Pl.FindName('TB').Text = 'Ana está leyendo...'; [NmR]::Foto($script:RaH, $(if ($script:RaWa) { 0.25 } else { 0.0 })); RaPon 'Ana está leyendo...' '' '' '' 0
+}
+function RaSigue {   # cada vuelta del reloj: ya esta la foto, o ya se pego
+  if ($script:RaEs -eq 'foto' -and [NmR]::Listo) {
+    $f = [NmR]::B64; [NmR]::B64 = ''; if (-not $f) { RaLlega $null 'sin foto' $script:RaNum; return }
+    $script:RaEs = 'ia'; $q = @{ op = 'ana_resp'; impr = $PendTok; img = $f }; if ($script:RaDij) { $q.antes = $script:RaDij }
+    Fondo $Pide @{ url = $Url; req = $q } ([scriptblock]::Create("param(`$r, `$e) RaLlega `$r `$e $($script:RaNum)"))
+  }
+  if ($script:RaEs -eq 'pega' -and [NmR]::Pego) { $script:RaEs = ''; $script:Pl.FindName('TB').Text = $(if ([NmR]::PegoBien) { 'Revísala y mándala' } else { 'Copiada: Ctrl + V' }); $script:RaTx = (Get-Date).AddSeconds(5); Log "respuesta de Ana: $(if ([NmR]::PegoBien) { 'pegada' } else { 'copiada' })"; Uso 'anp' }
+  if ($script:RaTx -ne [datetime]::MinValue -and (Get-Date) -gt $script:RaTx -and -not $script:RaEs) { $script:RaTx = [datetime]::MinValue; PlTextos }
+}
+function RaLlega($r, $e, $n) {
+  if ($n -ne $script:RaNum) { return }; $script:RaEs = ''; PlTextos; $s = [int]((Get-Date) - $script:RaT0).TotalSeconds
+  if ($r -and $r.ok) { $script:RaDij = [string]$r.mejor; $u = $(if ($r.ultimo) { "«$($r.ultimo)»" } else { '' }); RaPon $(if ($r.cliente) { $r.cliente } else { 'Respuesta de Ana' }) $u (([string]$r.mejor) -replace "`r?`n", "`r`n") $r.ojo 2; Log "respuesta de Ana: lista en $s s"; Uso 'anr'; return }
+  $k = $(if ($r) { [string]$r.err } else { [string]$e }); $m = $(if ($k -eq 'nada') { 'No veo ninguna plática abierta' } elseif ($k -eq 'limite') { 'Ya fueron muchas. Espera un rato' } elseif ($k -eq 'perm') { 'Aquí todavía no está prendido' } else { 'No se pudo. Intenta otra vez' })
+  RaPon $m $(if ($r -and $r.msg) { $r.msg } else { '' }) '' '' 1; $script:RaDij = ''; Log "respuesta de Ana: no salio en $s s ($k)"
+}
+function RaPega {
+  $t = $script:Ra.FindName('R').Text.Trim(); if (-not $t -or $script:RaEs) { return }; $ok = $false; for ($i = 0; $i -lt 5 -and -not $ok; $i++) { try { [Windows.Clipboard]::SetDataObject($t, $true); $ok = $true } catch { Start-Sleep -Milliseconds 60 } }
+  if (-not $ok) { Log 'respuesta de Ana: no se pudo copiar'; $script:Ra.FindName('O').Text = 'No se pudo copiar. Intenta otra vez'; $script:Ra.FindName('O').Visibility = 'Visible'; return }
+  $script:RaEs = 'pega'; $script:Ra.Hide(); [NmR]::Pega($script:RaH)
+}
 function PlTel($t) { if (-not $t -or $t.Length -gt 40 -or $t -match '[a-zA-Z$]') { return '' }; $d = $t -replace '\D', ''; if ($d.Length -eq 10) { return $d }; if ($d -match '^(521|52)(\d{10})$') { return $Matches[2] }; return '' }
 function AbrePlat($que, $tx) {
   $u = '#w=1' + $(if ($que -eq 'ia') { '&ia=1' }); $de = 'sin cliente'; $t = ''; $p = ([string]$tx).Split("`t"); foreach ($x in $p[0].Split("`n")) { if (-not $t) { $t = PlTel $x } }
@@ -930,34 +981,37 @@ function AbrePlat($que, $tx) {
   }
   $x = ExeCrm; if ($x) { Start-Process $x -ArgumentList @("--app=$PlU$u") } else { Start-Process ($PlU + $u) }; Log "platicas: $(if ($que -eq 'ia') { 'mejor respuesta' } else { 'ver' }), $de"; Uso $(if ($que -eq 'ia') { 'plr' } else { 'pla' }); if ($Cfg.prueba) { Log "platicas prueba: $([Uri]::UnescapeDataString($u) -replace "[\n\t]", "/")" }
 }
-function PlPide($que) {   # con WhatsApp al frente se lee que chat es (1.6 segundos cuando mucho) y luego se abre
+function PlPide($que) {
+  if ($RaOk) { RaPide ''; return }   # con WhatsApp al frente se lee que chat es (1.6 segundos cuando mucho) y luego se abre
   if ($script:PlVa) { return }; $script:PlVa = $que; $script:Pl.FindName($(if ($que -eq 'ia') { 'TB' } else { 'TA' })).Text = 'Abriendo...'
   if ($script:PlWa) { [NmW]::Empieza([NmW]::H, 1600) } else { [NmW]::Texto = ''; [NmW]::Listo = $true }
 }
 function IconoPlat {
+  if ($RaOk) { $lk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Platicas.lnk'; if ([IO.File]::Exists($lk)) { [IO.File]::Delete($lk); Log 'platicas: se quita el icono' }; return }   # Fer 2-ene: no era eso lo que pidio
   $x = ExeCrm; if (-not $x) { return }; $lk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Platicas.lnk'; $ar = "--app=$PlU"
   $l = (New-Object -ComObject WScript.Shell).CreateShortcut($lk); if ($l.TargetPath -eq $x -and $l.Arguments -eq $ar) { return }
   $l.TargetPath = $x; $l.Arguments = $ar; $l.WorkingDirectory = Split-Path $x; $l.IconLocation = (Join-Path $Aqui 'crm.ico'); $l.Description = 'Platicas'; $l.Save(); Log 'platicas: icono en el escritorio'
 }
-function PlTextos { $script:Pl.FindName('TA').Text = "Ver pl$([char]0xE1)tica"; $script:Pl.FindName('TB').Text = 'Mejor respuesta' }
+function PlTextos { if ($RaOk) { $script:Pl.FindName('TB').Text = 'Respuesta de Ana'; return }; $script:Pl.FindName('TA').Text = "Ver pl$([char]0xE1)tica"; $script:Pl.FindName('TB').Text = 'Mejor respuesta' }
 function PlBoton {
   $q = { param($n, $k, $c) "<Border x:Name=`"$n`" Cursor=`"Hand`" AutomationProperties.Name=`"$n`" Background=`"$c`" CornerRadius=`"20`" Padding=`"17,9,17,10`" Margin=`"3`"><TextBlock x:Name=`"$k`" FontSize=`"15.5`" FontWeight=`"SemiBold`" Foreground=`"#FFFFFF`"/></Border>" }
   $b = Xaml "<Window $NS Title=`"Pl&#225;ticas de WhatsApp`" WindowStyle=`"None`" AllowsTransparency=`"True`" Background=`"Transparent`" Topmost=`"True`" ResizeMode=`"NoResize`" ShowInTaskbar=`"False`" ShowActivated=`"False`" SizeToContent=`"WidthAndHeight`" WindowStartupLocation=`"Manual`" FontFamily=`"$Letra`" UseLayoutRounding=`"True`"><Border Background=`"#18202B`" CornerRadius=`"24`" Padding=`"3`" Margin=`"4`"><StackPanel Orientation=`"Horizontal`">$(& $q 'BA' 'TA' '#2F3B4B')$(& $q 'BB' 'TB' '#E8481C')</StackPanel></Border></Window>"
   $b.FindName('BA').add_PreviewMouseLeftButtonDown({ $script:PlQue = 'ver' }); $b.FindName('BB').add_PreviewMouseLeftButtonDown({ $script:PlQue = 'ia' })
   $b.add_MouseLeftButtonDown({ $b = $script:Pl; $q = $script:PlQue; $script:PlQue = ''; $x = $b.Left; $y = $b.Top; $script:PlArr = $true; try { $b.DragMove() } catch {}; $script:PlArr = $false
       if ([math]::Abs($b.Left - $x) + [math]::Abs($b.Top - $y) -lt 5) { if ($q) { try { PlPide $q } catch { Log "platicas: $($_.Exception.Message)" } } } else { try { [IO.File]::WriteAllText($PlF, $b.Left.ToString($Inv) + '|' + $b.Top.ToString($Inv)) } catch {} } })
-  $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Pl = $b; PlTextos; Log 'platicas: botones listos'
+  $b.add_Closing({ param($s, $e) if (-not $script:Salir) { $e.Cancel = $true } }); $script:Pl = $b; if ($RaOk) { $b.FindName('BA').Visibility = 'Collapsed' }; PlTextos; Log 'platicas: botones listos'
 }
 function PlatVe {
   if (-not $PlOk -or $script:PlArr) { return }
+  if ($RaOk) { RaSigue }
   if ($script:PlVa -and [NmW]::Listo) { $q = $script:PlVa; $script:PlVa = ''; PlTextos; AbrePlat $q ([NmW]::Texto) }
   if ((Get-Date) -lt $script:PlAt) { return }; $script:PlAt = (Get-Date).AddMilliseconds(500); $n = [NmW]::GetClipboardSequenceNumber(); if ($n -ne $script:PlSec) { if ($script:PlSec -ge 0) { $script:PlCop = Get-Date }; $script:PlSec = $n }
   $v = $script:Activa -and $script:Activa.paso -notlike 'pend*' -and $script:W.IsVisible; $t = [NmW]::Titulo(); if ($t -eq '*' -and -not $v) { return }   # con una venta en pantalla no estorba
-  $script:PlWa = $t -match '^(\(\d+\) )?WhatsApp'; $ve = -not $v -and ($script:PlWa -or $t -match '^(Program Manager$|CRM Novamotos)')
+  $script:PlWa = $t -match '^(\(\d+\) )?WhatsApp'; $ve = -not $v -and ($script:PlWa -or $(if ($RaOk) { [NmW]::Proc() -match '^(chrome|msedge|firefox|brave|opera|WhatsApp)' -and $t -notmatch 'CRM Novamotos|galgo|maxi ?(web|kash)|atrato|bazcredito' } else { $t -match '^(Program Manager$|CRM Novamotos)' }))
   if ($ve) { if (-not $script:Pl) { PlBoton }; if (-not $script:Pl.IsVisible) { $a = [Windows.SystemParameters]::WorkArea; $script:Pl.Left = -20000; $script:Pl.Show(); $x = $a.Right - $script:Pl.ActualWidth - 90; $y = $a.Bottom - 146
       try { $p = [IO.File]::ReadAllText($PlF) -split '\|'; if ($p.Count -eq 2) { $x = [double]::Parse($p[0], $Inv); $y = [double]::Parse($p[1], $Inv) } } catch {}
       $script:Pl.Left = [math]::Max($a.Left, [math]::Min($a.Right - $script:Pl.ActualWidth, $x)); $script:Pl.Top = [math]::Max($a.Top, [math]::Min($a.Bottom - $script:Pl.ActualHeight, $y)) } }
-  elseif ($script:Pl -and $script:Pl.IsVisible -and -not $script:PlVa) { $script:Pl.Hide() }
+  elseif ($script:Pl -and $script:Pl.IsVisible -and -not $script:PlVa -and -not $script:RaEs) { $script:Pl.Hide(); if ($script:Ra -and $script:Ra.IsVisible) { $script:RaNum++; $script:Ra.Hide() } }
 }
 # ---------- guia de la entrega (Fer 30-dic: «que aparezca en un cuadro aparte de la pc con tache independiente de los cuadros normales de venta y que no se tapen para ya no imprimirla») ----------
 # papeles.ps1 deja guias\<factura>.json al empezar a imprimir. Va a la izquierda; los cuadros de venta van al centro. Lo palomeado se guarda; con la tache se quita y sale la de la otra venta, si hay.
