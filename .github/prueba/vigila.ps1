@@ -24,6 +24,7 @@ $log="$FMod.log"
 Manda 'V1798900000001' 'PAPELEO' 'tenancingo' 'TEN --748' ''; $t0=Get-Date
 Ok (Hasta { Dijo 'V1798900000001' '"x": "enviado"' } 160) "papeleo: abre Claude, pega y manda ($([int]((Get-Date)-$t0).TotalSeconds) s)"
 $g=Lee $log; Ok ($g -match 'VIGILA V1798900000001 \| PAPELEO \| SUC=tenancingo \| REF=TEN --748' -and $g -match 'instrucciones vigilante v1' -and $g -match 'sección PAPELEO') 'el texto dice que sistema y que tramite'
+Ok ($g -match 'vgl_llegue_get, args \{"id":"V1798900000001"\}') 'pide confirmar la llegada en el CRM'
 Ok (([regex]::Matches($g,'/enviado')).Count -eq 1) 'se manda una sola vez'
 Manda 'V1798900000002' 'FALLA' '' '' "Robot Galgo, cel …1234: falla del robot.`nSantiago, factura SAN-557: los papeles se quedaron a medias."
 Ok (Hasta { Dijo 'V1798900000002' '"x": "enviado"' } 160) 'falla: llega con su aviso'; $g=Lee $log; Ok ($g -match 'AVISO DEL SISTEMA' -and $g -match 'SAN-557') 'trae el texto de la falla'

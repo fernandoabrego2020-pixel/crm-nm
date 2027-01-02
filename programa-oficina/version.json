@@ -1,5 +1,5 @@
 {
- "version": "1.19.2.6",
+ "version": "1.19.2.7",
  "autoprueba": "27dic-a",
  "salud": 1,
  "modulos": [
@@ -83,7 +83,7 @@
   "alto.ps1": "530ee2548f4069252ac58f379d39d329c464acb982f8912668f6b8fa70bfb532",
   "asistente.ps1": "cc237ab9ee6a40335d49d2a1424d476a808969e6c5a17c8379e6eb0168b0136c",
   "autoprueba.ps1": "28c34a78a7091f0e64ec41d72dea552bec03b0b5f0db8d0a9cf8b276c5d8d476",
-  "compra.ps1": "d10ac436c7dbb042f92ab83ce2d40587580bf0586edfef2589d9561103df484a",
+  "compra.ps1": "959dfc2427f5266455106ff2d1c2e3a67f46380bd6f925bd4e3a80b48f1a820a",
   "cuenta.ps1": "b79cad2faa1597cacdd2089fe7d3f6959b4865102e238137b1ee5005c4e946c2",
   "crm.ico": "5e02eaa346c56686c030a6814ffb1ee27b6c5d448f2b06510f1dad2d66b4ca51",
   "crm.png": "01c7f810cbd20e6b815229f8f1f8c01b366b7b82e4155b91c62c058132a7b441",
