@@ -206,6 +206,12 @@ function Pantalla {
 # (1-ene, compu de Fer) Claude abierto y al frente, pero su ventana no deja leer nada de adentro (solo Minimizar y Restaurar). Si no esta trabajando, se cierra y se vuelve a abrir
 function Ciego { $w = @(Ventanas); if (-not $w.Count) { return $false }; foreach ($h in $w) { foreach ($e in (Todos $h $CT::Edit)) { return $false }; foreach ($e in (Todos $h $CT::Text)) { return $false } }; return $true }   # en la compu de Fer si hay un documento, pero vacio
 function Gasto { $s = 0.0; foreach ($x in @(Get-Process -Name $Proc -ErrorAction SilentlyContinue)) { try { $s += $x.TotalProcessorTime.TotalSeconds } catch {} }; return $s }
+function ACiegas($q) {
+  Start-Process (Enlace $q); Start-Sleep -Seconds 12; $w = @(Ventanas); if (-not $w.Count) { return 'no-abre sin ventana' }
+  [void][NmC]::Frente($w[0]); Start-Sleep -Milliseconds 900; $p = 0; [void][NmL]::GetWindowThreadProcessId([NmL]::GetForegroundWindow(), [ref]$p); $n = ''; try { $n = (Get-Process -Id $p).ProcessName } catch {}
+  if ($n -ne $Proc) { return "no-abre al frente esta $n" }
+  [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Seconds 3; return 'a ciegas'
+}
 function Revive {
   $a = Gasto; Start-Sleep -Seconds 20; $b = Gasto; if ($b - $a -gt 6) { return 'esta trabajando' }   # menos de un tercio de un nucleo: nadie lo esta usando
   $ruta = ''; foreach ($x in @(Get-Process -Name $Proc -ErrorAction SilentlyContinue)) { if ($x.MainWindowHandle -ne [IntPtr]::Zero) { try { $ruta = [string]$x.Path } catch {} } }; if (-not $ruta) { return 'no se sabe cual es' }
@@ -216,7 +222,10 @@ function HazV($j) {   # abre, pega y manda; lo que paso le llega al CRM por el a
   $q = [pscustomobject]@{ tipo = 'vig'; id = [string]$j.id; que = [string]$j.q; suc = [string]$j.s; ref = [string]$j.r; hora = [string]$j.h; x = ([string]$j.x -replace '[\x00-\x09\x0b-\x1f]', ' '); st = ''; t = '' }
   [IO.File]::WriteAllText($VigAc, $q.id); Log "vigila $($q.id): $($q.que) $($q.suc)"
   try { $r = Abre $q } catch { $r = 'error ' + $_.Exception.Message }
-  if ($r -match '^no-abre' -and (Ciego)) { $z = Revive; Log "Claude sin contenido: $z"; Deta 'vig' "$($q.id)|Claude sin contenido: $z"; if ($z -eq 'reiniciado') { try { $r = Abre $q } catch { $r = 'error ' + $_.Exception.Message } } elseif ($r -match '^no-abre') { $r = "no-abre ($z)" } }
+  if ($r -match '^no-abre' -and (Ciego)) {   # no se puede leer la ventana, pero el enlace ya dejo el texto escrito: se manda con Enter. Si de verdad llego lo confirma el propio chat en el CRM
+    $z = ''; if ($j.z) { $z = Revive; Log "Claude sin contenido: $z"; if ($z -eq 'reiniciado') { try { $r = Abre $q } catch { $r = 'error ' + $_.Exception.Message } } }
+    if ($r -ne 'enviado') { $f = Pantalla; $r = (ACiegas $q) + $(if ($z) { " ($z)" }) + $f }; Deta 'vig' "$($q.id)|a ciegas|$z"
+  }
   if ($r -match '^no-abre') { try { $r = ($r -replace '^no-abre p(\d+) w(\d+) e(\d+) b(\d+)', 'no-abre $1.$2.$3.$4') + (Pantalla) } catch { $r += ' ?' } }
   Log "vigila $($q.id): $r"; Deta 'vig' "$($q.id)|$($q.que)|$r"; Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   [IO.File]::WriteAllText((Join-Path $Aqui "mensaje-va-$($q.id).json"), (@{ op = 'pnd_vgl'; id = $q.id; x = [string]$r } | ConvertTo-Json -Compress), $Utf8); Remove-Item $VigAc -Force -ErrorAction SilentlyContinue

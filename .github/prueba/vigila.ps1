@@ -32,11 +32,13 @@ Manda 'V1798900000003' 'PRUEBA' '' '' ''; Ok (Hasta { Dijo 'V1798900000003' '"x"
 [IO.File]::WriteAllText($FMod,'normal'); Manda 'V1798900000005' 'BORRAR' 'lerma' 'x' ''; Ok (Hasta { (Lee (Join-Path $P 'compra.log')) -match 'vigila raro' } 90) 'un sistema que no conoce no se escribe'
 # Claude abierto pero sin contenido que se pueda leer (como la compu de Fer el 1-ene)
 Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; Start-Sleep 2; $fd=Join-Path $T 'falso'; New-Item -ItemType Directory -Force $fd|Out-Null; $fe=Join-Path $fd 'msedge.exe'
-Add-Type -OutputAssembly $fe -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition 'public class Z{[System.STAThread]public static void Main(){var f=new System.Windows.Forms.Form();f.Text="Claude";f.Width=900;f.Height=600;System.Windows.Forms.Application.Run(f);}}'
+Add-Type -OutputAssembly $fe -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition 'public class Z{[System.STAThread]public static void Main(){var f=new System.Windows.Forms.Form();f.Text="Claude";f.Width=900;f.Height=600;f.KeyPreview=true;f.KeyDown+=(s,e)=>System.IO.File.AppendAllText(System.Reflection.Assembly.GetExecutingAssembly().Location+".txt",e.KeyCode+" ");System.Windows.Forms.Application.Run(f);}}'
 [IO.File]::WriteAllText($ab,"param(`$u)`r`nif (Get-Process msedge -EA SilentlyContinue | Where-Object { `$_.Path -eq '$fe' }) { exit }`r`nStart-Process '$edge' -ArgumentList @('--no-first-run','--user-data-dir=$T\perfil',('--app=http://127.0.0.1:8125/c?u=' + [Uri]::EscapeDataString(`$u)))")
 Start-Process $fe; Start-Sleep 5
 [IO.File]::WriteAllText($E,(@{id='V1798900000006';q='PRUEBA';s='';r='';h='2027-01-02 11:00';x=''}|ConvertTo-Json -Compress),$enc)
-Ok (Hasta { Dijo 'V1798900000006' '"x": "enviado"' } 300) 'Claude sin contenido: se reinicia solo y si manda'; Ok ((Lee (Join-Path $P 'compra.log')) -match 'Claude sin contenido: reiniciado') 'si fue por el reinicio'
+Ok (Hasta { Dijo 'V1798900000006' 'a ciegas' } 300) 'ventana que no se puede leer: manda con Enter'; Ok ((Lee "$fe.txt") -match 'Return|Enter') 'y el Enter si le llega a Claude'; Ok ([bool](Get-Process msedge | Where-Object { $_.Path -eq $fe })) 'sin cerrar Claude la primera vez'
+[IO.File]::WriteAllText($E,(@{id='V1798900000007';q='PRUEBA';s='';r='';h='2027-01-02 11:00';x='';z=1}|ConvertTo-Json -Compress),$enc)
+Ok (Hasta { Dijo 'V1798900000007' '"x": "enviado"' } 300) 'segunda vez: lo reinicia y si manda'; Ok ((Lee (Join-Path $P 'compra.log')) -match 'Claude sin contenido: reiniciado') 'si fue por el reinicio'
 # lo de antes sigue: la compra de prueba
 Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; [IO.File]::WriteAllText((Join-Path $P 'probar-compra.txt'),'x'); Ok (Hasta { (Lee $log) -match 'PRUEBA C\d{12}' } 120) 'Comprar sigue abriendo igual'
 (Lee $L) -split "`n" | Where-Object { $_ -match 'pnd_vgl' -and $_ -match 'no-abre' } | ForEach-Object { Write-Host "OK    $_" }
