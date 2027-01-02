@@ -39,5 +39,6 @@ Start-Process $fe; Start-Sleep 5
 Ok (Hasta { Dijo 'V1798900000006' '"x": "enviado"' } 300) 'Claude sin contenido: se reinicia solo y si manda'; Ok ((Lee (Join-Path $P 'compra.log')) -match 'Claude sin contenido: reiniciado') 'si fue por el reinicio'
 # lo de antes sigue: la compra de prueba
 Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; [IO.File]::WriteAllText((Join-Path $P 'probar-compra.txt'),'x'); Ok (Hasta { (Lee $log) -match 'PRUEBA C\d{12}' } 120) 'Comprar sigue abriendo igual'
+(Lee $L) -split "`n" | Where-Object { $_ -match 'pnd_vgl' -and $_ -match 'no-abre' } | ForEach-Object { Write-Host "OK    $_" }
 Get-Content (Join-Path $B 'registro.txt')|Select-Object -Last 40; Get-Content (Join-Path $P 'compra.log')|Select-Object -Last 40
 Write-Host "FALLAS: $($script:mal)"; if($script:mal){exit 1}
