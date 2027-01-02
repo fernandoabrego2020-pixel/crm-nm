@@ -189,11 +189,19 @@ function VeGuia($q) {
 }
 $PedV = Join-Path $Aqui 'vigila-pedida.json'; $VigAc = Join-Path $Aqui 'vigila-ocupado.txt'
 # por que no aparecio: pantalla bloqueada, Claude minimizado, que programa esta al frente y como se llaman el cuadro y el boton que si ve (son letreros de Claude, nada de lo escrito)
+function Corta($x, $n) { $x = ([string]$x -replace '\s+', ' ').Trim(); if ($x.Length -gt $n) { return $x.Substring(0, $n) }; return $x }
 function Pantalla {
   if (-not ('NmL' -as [type])) { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmL{[DllImport("user32.dll",SetLastError=true)]static extern IntPtr OpenInputDesktop(uint f,bool i,uint a);[DllImport("user32.dll")]static extern bool CloseDesktop(IntPtr h);[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]static extern bool SwitchDesktop(IntPtr h);public static bool Bloq(){IntPtr h=OpenInputDesktop(0,false,256);if(h==IntPtr.Zero)return true;bool o=SwitchDesktop(h);CloseDesktop(h);return !o;}}' }
-  $p = 0; [void][NmL]::GetWindowThreadProcessId([NmL]::GetForegroundWindow(), [ref]$p); $fr = ''; try { $fr = (Get-Process -Id $p).ProcessName } catch {}; $w = @(Ventanas); $en = ''; $bn = ''
-  if ($w.Count) { foreach ($e in (Todos $w[0] $CT::Edit)) { $en += [string]$e.Cached.Name + ',' }; foreach ($e in (Todos $w[0] $CT::Button)) { $bn += [string]$e.Cached.Name + ',' } }
-  return (' L{0} M{1} F:{2} E:{3} B:{4}' -f [int][NmL]::Bloq(), [int]($w.Count -and [NmL]::IsIconic($w[0])), ($fr + '            ').Substring(0, 12).Trim(), ($en + (' ' * 14)).Substring(0, 14).Trim(), ($bn + (' ' * 20)).Substring(0, 20).Trim())
+  $p = 0; [void][NmL]::GetWindowThreadProcessId([NmL]::GetForegroundWindow(), [ref]$p); $fr = ''; try { $fr = (Get-Process -Id $p).ProcessName } catch {}; $w = @(Ventanas); $s = ''
+  $ver = ''; try { $ver = [string](Get-Process -Name $Proc | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1).MainModule.FileVersionInfo.FileVersion } catch {}
+  foreach ($h in $w) {
+    $d = ''; foreach ($e in (Todos $h $CT::Document)) { $v = ''; try { $v = [string]$e.GetCachedPropertyValue($VP::ValueProperty) } catch {}; $d += Corta ([string]$e.Cached.Name + '=' + ($v -replace '[?#].*', '')) 60; $d += ';' }
+    $n = 0; $en = ''; foreach ($e in (Todos $h $CT::Edit)) { $n++; $l = (ValorDe $e).Length; $en += (Corta ([string]$e.Cached.Name) 20) + ":$l;" }
+    $bn = ''; $k = 0; foreach ($e in (Todos $h $CT::Button)) { $k++; if ($k -le 22) { $bn += (Corta ([string]$e.Cached.Name) 18) + ',' } }
+    $tn = ''; $m = 0; foreach ($e in (Todos $h $CT::Text)) { $m++; if ($m -le 10) { $tn += (Corta ([string]$e.Cached.Name) 30) + ',' } }
+    $s += " | D:$d E$n`:$en B$k`:$bn T$m`:$tn"
+  }
+  return (Corta (' L{0} M{1} F:{2} v{3}{4}' -f [int][NmL]::Bloq(), [int]($w.Count -and [NmL]::IsIconic($w[0])), $fr, $ver, $s) 840)
 }
 # (1-ene, compu de Fer) Claude abierto y al frente, pero su ventana no deja leer nada de adentro (solo Minimizar y Restaurar). Si no esta trabajando, se cierra y se vuelve a abrir
 function Ciego { $w = @(Ventanas); if (-not $w.Count) { return $false }; foreach ($h in $w) { foreach ($e in (Todos $h $CT::Document)) { return $false } }; return $true }
