@@ -75,6 +75,15 @@
    "sucs": [
     "*"
    ]
+  },
+  {
+   "id": "escaner",
+   "archivo": "escaner.ps1",
+   "tipo": "cada",
+   "minutos": 20,
+   "sucs": [
+    "*"
+   ]
   }
  ],
  "archivos": {
