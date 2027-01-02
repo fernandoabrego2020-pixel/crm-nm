@@ -188,10 +188,18 @@ function VeGuia($q) {
   if ($r.paso) { FinF $q 'nadie la hizo: pasa a otra agencia' } elseif ($r.fin) { FinF $q $(if ($r.ya) { 'ya llego la factura' } else { 'terminada' }) }
 }
 $PedV = Join-Path $Aqui 'vigila-pedida.json'; $VigAc = Join-Path $Aqui 'vigila-ocupado.txt'
+# por que no aparecio: pantalla bloqueada, Claude minimizado, que programa esta al frente y como se llaman el cuadro y el boton que si ve (son letreros de Claude, nada de lo escrito)
+function Pantalla {
+  if (-not ('NmL' -as [type])) { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class NmL{[DllImport("user32.dll",SetLastError=true)]static extern IntPtr OpenInputDesktop(uint f,bool i,uint a);[DllImport("user32.dll")]static extern bool CloseDesktop(IntPtr h);[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);[DllImport("user32.dll")]static extern bool SwitchDesktop(IntPtr h);public static bool Bloq(){IntPtr h=OpenInputDesktop(0,false,256);if(h==IntPtr.Zero)return true;bool o=SwitchDesktop(h);CloseDesktop(h);return !o;}}' }
+  $p = 0; [void][NmL]::GetWindowThreadProcessId([NmL]::GetForegroundWindow(), [ref]$p); $fr = ''; try { $fr = (Get-Process -Id $p).ProcessName } catch {}; $w = @(Ventanas); $en = ''; $bn = ''
+  if ($w.Count) { foreach ($e in (Todos $w[0] $CT::Edit)) { $en += [string]$e.Cached.Name + ',' }; foreach ($e in (Todos $w[0] $CT::Button)) { $bn += [string]$e.Cached.Name + ',' } }
+  return (' L{0} M{1} F:{2} E:{3} B:{4}' -f [int][NmL]::Bloq(), [int]($w.Count -and [NmL]::IsIconic($w[0])), ($fr + '            ').Substring(0, 12).Trim(), ($en + (' ' * 14)).Substring(0, 14).Trim(), ($bn + (' ' * 20)).Substring(0, 20).Trim())
+}
 function HazV($j) {   # abre, pega y manda; lo que paso le llega al CRM por el agente (mensaje-va). No espera a que termine: cada tramite es un chat aparte
   $q = [pscustomobject]@{ tipo = 'vig'; id = [string]$j.id; que = [string]$j.q; suc = [string]$j.s; ref = [string]$j.r; hora = [string]$j.h; x = ([string]$j.x -replace '[\x00-\x09\x0b-\x1f]', ' '); st = ''; t = '' }
   [IO.File]::WriteAllText($VigAc, $q.id); Log "vigila $($q.id): $($q.que) $($q.suc)"
   try { $r = Abre $q } catch { $r = 'error ' + $_.Exception.Message }
+  if ($r -match '^no-abre') { try { $r = ($r -replace '^no-abre p(\d+) w(\d+) e(\d+) b(\d+)', 'no-abre $1.$2.$3.$4') + (Pantalla) } catch { $r += ' ?' } }
   Log "vigila $($q.id): $r"; Deta 'vig' "$($q.id)|$($q.que)|$r"; Remove-Item (Join-Path $Avisos 'sesion.json'), (Join-Path $Avisos 'enviar.json') -Force -ErrorAction SilentlyContinue
   [IO.File]::WriteAllText((Join-Path $Aqui "mensaje-va-$($q.id).json"), (@{ op = 'pnd_vgl'; id = $q.id; x = [string]$r } | ConvertTo-Json -Compress), $Utf8); Remove-Item $VigAc -Force -ErrorAction SilentlyContinue
 }
