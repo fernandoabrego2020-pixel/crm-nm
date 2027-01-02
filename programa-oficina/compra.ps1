@@ -196,7 +196,7 @@ function Pantalla {
   return (' L{0} M{1} F:{2} E:{3} B:{4}' -f [int][NmL]::Bloq(), [int]($w.Count -and [NmL]::IsIconic($w[0])), ($fr + '            ').Substring(0, 12).Trim(), ($en + (' ' * 14)).Substring(0, 14).Trim(), ($bn + (' ' * 20)).Substring(0, 20).Trim())
 }
 # (1-ene, compu de Fer) Claude abierto y al frente, pero su ventana no deja leer nada de adentro (solo Minimizar y Restaurar). Si no esta trabajando, se cierra y se vuelve a abrir
-function Ciego { $w = @(Ventanas); if (-not $w.Count) { return $false }; foreach ($h in $w) { if (@(Todos $h $CT::Document).Count) { return $false } }; return $true }
+function Ciego { $w = @(Ventanas); if (-not $w.Count) { return $false }; foreach ($h in $w) { foreach ($e in (Todos $h $CT::Document)) { return $false } }; return $true }
 function Gasto { $s = 0.0; foreach ($x in @(Get-Process -Name $Proc -ErrorAction SilentlyContinue)) { try { $s += $x.TotalProcessorTime.TotalSeconds } catch {} }; return $s }
 function Revive {
   $a = Gasto; Start-Sleep -Seconds 20; $b = Gasto; if ($b - $a -gt 6) { return 'esta trabajando' }   # menos de un tercio de un nucleo: nadie lo esta usando
