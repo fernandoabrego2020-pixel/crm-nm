@@ -31,7 +31,10 @@ Manda 'V1798900000003' 'PRUEBA' '' '' ''; Ok (Hasta { Dijo 'V1798900000003' '"x"
 [IO.File]::WriteAllText($FMod,'nada'); Manda 'V1798900000004' 'PAPELEO' 'lerma' 'LER-9' ''; Ok (Hasta { Dijo 'V1798900000004' 'no-abre' } 260) 'si Claude no abre, se lo dice al CRM'
 [IO.File]::WriteAllText($FMod,'normal'); Manda 'V1798900000005' 'BORRAR' 'lerma' 'x' ''; Ok (Hasta { (Lee (Join-Path $P 'compra.log')) -match 'vigila raro' } 90) 'un sistema que no conoce no se escribe'
 # Claude abierto pero sin contenido que se pueda leer (como la compu de Fer el 1-ene)
-Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; Start-Sleep 2; Start-Process $edge -ArgumentList @('--no-first-run','--disable-renderer-accessibility',"--user-data-dir=$T\perfil",'--app=http://127.0.0.1:8125/c'); Start-Sleep 8
+Get-Process msedge -EA SilentlyContinue|Stop-Process -Force -EA SilentlyContinue; Start-Sleep 2; $fd=Join-Path $T 'falso'; New-Item -ItemType Directory -Force $fd|Out-Null; $fe=Join-Path $fd 'msedge.exe'
+Add-Type -OutputAssembly $fe -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition 'public class Z{[System.STAThread]public static void Main(){var f=new System.Windows.Forms.Form();f.Text="Claude";f.Width=900;f.Height=600;System.Windows.Forms.Application.Run(f);}}'
+[IO.File]::WriteAllText($ab,"param(`$u)`r`nif (Get-Process msedge -EA SilentlyContinue | Where-Object { `$_.Path -eq '$fe' }) { exit }`r`nStart-Process '$edge' -ArgumentList @('--no-first-run','--user-data-dir=$T\perfil',('--app=http://127.0.0.1:8125/c?u=' + [Uri]::EscapeDataString(`$u)))")
+Start-Process $fe; Start-Sleep 5
 [IO.File]::WriteAllText($E,(@{id='V1798900000006';q='PRUEBA';s='';r='';h='2027-01-02 11:00';x=''}|ConvertTo-Json -Compress),$enc)
 Ok (Hasta { Dijo 'V1798900000006' '"x": "enviado"' } 300) 'Claude sin contenido: se reinicia solo y si manda'; Ok ((Lee (Join-Path $P 'compra.log')) -match 'Claude sin contenido: reiniciado') 'si fue por el reinicio'
 # lo de antes sigue: la compra de prueba
