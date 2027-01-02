@@ -1,0 +1,155 @@
+{
+ "activas": [
+  "lerma",
+  "santiago",
+  "atlacomulco",
+  "tenancingo",
+  "valle",
+  "aodes",
+  "almoloya"
+ ],
+ "instalar": [
+  "lerma",
+  "santiago",
+  "atlacomulco",
+  "tenancingo",
+  "valle",
+  "aodes",
+  "almoloya"
+ ],
+ "agencias_listas": true,
+ "segundos": 30,
+ "vendedores": {
+  "lerma": [
+   "Yatzin",
+   "Daniel",
+   "Fer"
+  ],
+  "santiago": [
+   "Katya",
+   "Magy"
+  ],
+  "atlacomulco": [
+   "Abel",
+   "David"
+  ],
+  "tenancingo": [
+   "Lola",
+   "Alexis",
+   "Antonio"
+  ],
+  "valle": [
+   "Andrea",
+   "Carlos",
+   "Armando"
+  ],
+  "aodes": [
+   "Karla",
+   "Armando",
+   "Andrea"
+  ],
+  "almoloya": [
+   "Jary",
+   "Armando"
+  ]
+ },
+ "origenes": {
+  "lerma": [
+   "Tienda",
+   "Facebook",
+   "Cambaceo",
+   "Recomendado"
+  ],
+  "santiago": [
+   "Tienda",
+   "Cambaceo",
+   "Lead",
+   "Referido"
+  ],
+  "atlacomulco": [
+   "Tienda",
+   "Facebook",
+   "Cambaceo"
+  ],
+  "tenancingo": [
+   "Cambaceo",
+   "Facebook",
+   "Piso",
+   "Recomendado"
+  ],
+  "valle": [
+   "Facebook",
+   "Cambaceo",
+   "Tienda",
+   "Referenciado"
+  ],
+  "aodes": [
+   "Tienda",
+   "Facebook"
+  ],
+  "almoloya": [
+   "Tienda",
+   "Publicidad"
+  ]
+ },
+ "asistente": {
+  "precio": "36400",
+  "enganche": "4000",
+  "cuando": "Entre una semana y un mes",
+  "uso": "Para generar ingresos"
+ },
+ "consejos": {
+  "hasta": "2026-12-31",
+  "lista": [
+   {
+    "id": "imagenes",
+    "para": "*",
+    "t": "Puedes mandar las imágenes que ves en el CRM a la app de WhatsApp con el primer botón de la izquierda. Si vas a mandar varias, selecciona primero la palomita."
+   },
+   {
+    "id": "creditos",
+    "para": "*",
+    "t": "Puedes ver todos tus créditos aprobados en la pestaña Prospectos. Se llena sola cuando detecta un crédito nuevo en tus usuarios de las financieras o una venta de contado."
+   },
+   {
+    "id": "facturar",
+    "para": "g",
+    "t": "Ana ya puede facturar por ti: desde tu celular abre el botón Facturar y tómale foto a los tickets. También te llena tu formato de reembolso de gastos."
+   },
+   {
+    "id": "ranking",
+    "para": "*",
+    "t": "¿Quieres saber si subiste en el ranking? Velo en el CRM, en el botón Ranking."
+   },
+   {
+    "id": "ana",
+    "para": "v",
+    "t": "Cuando estés muy ocupado y no tengas tiempo de contestar los leads, puedes prender a Ana en horario de agencia con el botón Ana. No olvides apagarla."
+   }
+  ]
+ },
+ "corrige": {
+  "valle": [
+   "VALL-307|Andrea|Tienda"
+  ]
+ },
+ "sicar_cuadro": {
+  "candado": {
+   "lerma": "mira"
+  }
+ },
+ "papeles": {
+  "tenancingo": "si",
+  "santiago": "si",
+  "lerma": "si",
+  "atlacomulco": "si",
+  "valle": "si",
+  "aodes": "si",
+  "almoloya": "si"
+ },
+ "motor": {
+  "v": "1",
+  "url": "https://github.com/fernandoabrego2020-pixel/crm-nm/releases/download/motor-1/motor-1.zip",
+  "sha": "897620420329db54c4f5509216a0fb5b2c4f5ba2a69fe4e362a6e6ab1b57ef68"
+ }
+}

@@ -1,0 +1,2 @@
+Version del programa SOLO para las compus de oficina (las que tienen oficina.txt). Las agencias usan programa/.
+OJO: mientras exista esta carpeta, las oficinas NO toman programa/. Al publicar una version nueva en programa/, rehacer esta con crm-ventas/programa-fuente/parche_oficina.py y firmarla, o borrarla si programa/ ya trae el vigilante.
