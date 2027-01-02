@@ -269,10 +269,7 @@ else (async () => {
   // Almoloya 405 (ALM-257): duplicada, se rehizo como 406 (ALM-258) con el mismo cliente y chasis; en el Proyecto está cancelada en 0 y en SICAR ya no existe
   const C405 = /^symss4107t1001114/, e257 = (v, de) => norm(v[de("fact")]).replace(/ /g, "") === "alm-257";
   (REGLAS.almoloya = REGLAS.almoloya || []).push([V, 405, C405, "con iva", null, 0, 1, e257], [V, 405, C405, "costo", null, 0, 1, e257], [V, 405, C405, "tipo", null, "CANCELADO", 1, e257]);
-  // Tenancingo 1248 (TEN-734): cancelada en SICAR después de armado el reporte y la moto ya volvió al inventario (comprobado 1-ene)
-  const C1248 = /^0878mh180/, e734 = (v, de) => norm(v[de("fact")]).replace(/[ -]/g, "") === "ten734";
-  (REGLAS.tenancingo = REGLAS.tenancingo || []).push([V, 1248, C1248, "con iva", null, 0, 1, e734], [V, 1248, C1248, "costo", null, 0, 1, e734], [V, 1248, C1248, "tipo", null, "CANCELACION", 1, e734],
-    [P, 1248, C1248, "cobrado", null, 0, 3, e734], [P, 1248, C1248, "concepto", null, "CANCELADA EN SICAR", 3, e734], [P, 1248, C1248, "tipo pago", null, "CANCELADO", 3, e734]);
+  // Tenancingo 1248 (TEN-734): se deja como está hasta que Sergio la capture en el Proyecto (Fer 1-ene: «que se vea como el archivo proyecto»)
   // Almoloya 426: la factura se canceló en SICAR y se volvió a hacer con otra unidad (es el 427); estaba contada dos veces
   const enA = (v, de) => /^alm/.test(norm(v[de("fact")]).replace(/ /g, "")), C426 = /^1415mh125/;
   (REGLAS.almoloya = REGLAS.almoloya || []).push([V, 426, C426, "con iva", null, 0, 1, enA], [V, 426, C426, "costo", null, 0, 1, enA], [V, 426, C426, "tipo", null, "CANCELACION", 1, enA],
